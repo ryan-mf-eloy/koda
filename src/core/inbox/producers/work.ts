@@ -2,6 +2,7 @@ import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
 import type { ConsumedEvent, ConsumedName } from './events';
 import { chatHref, pushKey, taskHref } from './keys';
+import { commentItem, mentionItem } from './mentions';
 import type { InboxConsumerDeps } from './ports';
 
 type Event<N extends ConsumedName> = Extract<ConsumedEvent, { name: N }>;
@@ -164,21 +165,10 @@ export function createWorkProducers(deps: Pick<InboxConsumerDeps, 'sources' | 'i
 
   function itemOf(event: ConsumedEvent): Item | undefined {
     switch (event.name) {
-      case 'message.mentioned_user': {
-        const { agentId, conversationId, messageId } = event.payload;
-        return {
-          kind: 'mention',
-          titleKey: 'inbox.mention',
-          titleParams: {
-            agent: agentOf(agentId),
-            place: sources.conversationTitle(conversationId) ?? '',
-          },
-          coalesceKey: `mention:${conversationId}`,
-          href: chatHref(conversationId, messageId),
-          agentId,
-          conversationId,
-          messageId,
-        };
+      case 'task.commented': {
+        const { taskId, eventId, actor } = event.payload;
+        const said = actor.kind === 'agent' ? sources.mentions.inComment(eventId) : undefined;
+        return said && commentItem(sources, taskId, said);
       }
       case 'rule.pending_confirmation': {
         const rule = sources.pendingRule(event.payload.ruleId);
@@ -264,9 +254,12 @@ export function createWorkProducers(deps: Pick<InboxConsumerDeps, 'sources' | 'i
     /** Work that ended while the user looked elsewhere. An automation has its own destination. */
     finished(event: Event<'run.completed'>, tx: WriteTx): void {
       const { runId, trigger, parentRunId } = event.payload;
-      if (!USER_TRIGGERS.has(trigger) || parentRunId) return;
       const run = sources.run(runId);
       if (!run || run.automationRunId !== null) return;
+      // An agent that calls the person says more than that it finished.
+      const said = sources.mentions.inRun(runId);
+      if (said) return add(event, mentionItem(sources, said, runId), tx);
+      if (!USER_TRIGGERS.has(trigger) || parentRunId) return;
       const chat = chatHref(run.conversationId);
       const href = run.taskId ? taskHref(run.taskId) : chat;
       if (sources.viewing?.(chat) || sources.viewing?.(href)) return;

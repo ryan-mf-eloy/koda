@@ -484,6 +484,7 @@
     "task_source_removed": "Task sync with {{source}} for {{scope}} ended with its account. Changes not sent: {{count}}",
     "task_source_stopped": "Task sync with {{source}} stopped for {{scope}}",
     "mention": "{{agent}} mentioned you in {{place}}",
+    "task_mention": "{{agent}} mentioned you in a comment on {{key}}",
     "rule_pending": "Confirm the rule for {{agent}} that a device asked for",
     "run_finished": "{{agent}} finished",
     "detached_worker_finished": "A background worker of {{agent}} finished",

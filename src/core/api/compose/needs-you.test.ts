@@ -244,7 +244,7 @@ describe('inboxSourcesOf over the real tables', () => {
     expect(ny.list({}).items).toEqual([]);
     set("update tool_calls set status = 'unknown' where step_id = ?", STEP);
     set("update runs set status = 'paused' where id = ?", RUN);
-    record('step.outcome_unknown', { runId: RUN, stepId: STEP });
+    record('run.paused', runPayload(RUN));
     expect(ny.list({}).items).toMatchObject([{ key: `run:${RUN}`, reason: 'unknown' }]);
   });
 

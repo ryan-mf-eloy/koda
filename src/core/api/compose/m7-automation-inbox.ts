@@ -1,6 +1,7 @@
 import type { Id } from '@koda/contracts/ids';
 import type { WorkEvents, WriteTx } from '../../db';
-import type { InboxService, NewInboxItem } from '../../inbox';
+import { mentionItem, type InboxService, type InboxSources, type NewInboxItem } from '../../inbox';
+import { mentionFacts } from './m11-mentions';
 import type { Kernel } from './types';
 
 /** The inbox items of automations (L25 §5.2, L18 §5.8), written once per stored event. */
@@ -27,7 +28,22 @@ const TOLD: ReadonlySet<string> = new Set(['failures', 'integration', 'secret', 
 
 export const troubleKey = (automationId: string) => `automation:${automationId}`;
 
-export function automationInbox(k: Pick<Kernel, 'db'>, inbox: InboxService, events: WorkEvents) {
+export function automationInbox(
+  k: Pick<Kernel, 'db'>,
+  inbox: InboxService,
+  events: WorkEvents,
+  viewing: NonNullable<InboxSources['viewing']>,
+) {
+  const mentions = mentionFacts(k.db);
+  const text = (sql: string) => {
+    const read = k.db.conn.prepare<[string], string>(sql).pluck();
+    return (id: string) => read.get(id);
+  };
+  const names = {
+    agentName: text('select name from agents where id = ?'),
+    conversationTitle: text('select title from conversations where id = ?'),
+    viewing,
+  };
   const readRow = (id: string) =>
     k.db.conn
       .prepare<[string], Row>(
@@ -155,6 +171,11 @@ export function automationInbox(k: Pick<Kernel, 'db'>, inbox: InboxService, even
         link(tx, automationRunId, id);
         return;
       }
+      // What it posted can call the person, as every message of an agent (R5678).
+      const said =
+        run.output_message_id === null ? undefined : mentions.inMessage(run.output_message_id);
+      const item = said && mentionItem(names, said, run.run_id ?? undefined);
+      if (item) inbox.add({ ...item, ...at }, tx);
       // Posted already, or nobody asked for it.
       const quiet =
         run.status !== 'success' ||

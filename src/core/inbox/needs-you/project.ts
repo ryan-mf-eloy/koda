@@ -173,8 +173,6 @@ export function createProjection(deps: Deps) {
         case 'host.deferred_resolved':
         case 'worker.deferred_waiting':
           return recomputeDeferred(tx, event.payload.callId);
-        case 'step.outcome_unknown':
-          return recomputeRun(tx, event.payload.runId, event.at);
         default:
           if (!('runId' in event.payload) || !event.payload.runId) return false;
           return recomputeRun(tx, event.payload.runId, event.at, {

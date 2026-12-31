@@ -17,6 +17,7 @@ const PARENT = nid('run', 2);
 const CNV = nid('cnv', 1);
 const PARENT_CNV = nid('cnv', 2);
 const RULE = nid('rul', 1);
+const MSG = nid('msg', 1);
 const AUTOMATION = nid('aut', 1);
 const ACCOUNT = nid('acc', 1);
 
@@ -446,5 +447,48 @@ describe('workers and finished runs', () => {
     run(RUN, { status: 'completed', automationRunId: nid('arn', 1) });
     completed('automation');
     expect(items()).toEqual([]);
+  });
+
+  const said = { messageId: MSG, conversationId: CNV, agentId: AGENT, text: '@you' };
+
+  it('L25 §5.2, R5678: an agent that calls the person leaves a mention in place of the end of its run', () => {
+    run(RUN, { status: 'completed' });
+    sources.mentions.inRun = (id) => (id === RUN ? said : undefined);
+    completed('user');
+    completed('channel');
+    completed('delegate', { parentRunId: PARENT });
+    expect(items()).toMatchObject([
+      {
+        kind: 'mention',
+        count: 3,
+        title: { key: 'inbox.mention', params: { place: 'Launch' } },
+        href: `/chat/${CNV}?message=${MSG}`,
+      },
+    ]);
+  });
+
+  it('L25 §5.2, R5678: a mention on screen leaves nothing', () => {
+    run(RUN, { status: 'completed' });
+    sources.mentions.inRun = () => said;
+    sources.viewing = (href) => href === `/chat/${CNV}`;
+    completed('user');
+    expect(items()).toEqual([]);
+  });
+
+  it('L25 §5.2, R5678: a comment of an agent can call the person too, and one of a person does not', () => {
+    const comment = (actor: Record<string, string>) =>
+      record('task.commented', { taskId: TASK, eventId: nid('tev', 1), actor, mentions: [] });
+    sources.mentions.inComment = () => ({ agentId: AGENT, text: '@you, look.' });
+    comment({ kind: 'user' });
+    expect(items()).toEqual([]);
+    comment({ kind: 'agent', agentId: AGENT });
+    expect(items()).toMatchObject([
+      {
+        kind: 'mention',
+        title: { key: 'inbox.task_mention', params: { key: 'KODA-7' } },
+        body: { raw: '@you, look.' },
+        href: `/tasks/${TASK}`,
+      },
+    ]);
   });
 });

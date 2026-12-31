@@ -484,6 +484,7 @@
     "task_source_removed": "A sincronização de tarefas com {{source}} para {{scope}} acabou junto com a conta. Alterações não enviadas: {{count}}",
     "task_source_stopped": "A sincronização de tarefas com {{source}} parou para {{scope}}",
     "mention": "{{agent}} mencionou você em {{place}}",
+    "task_mention": "{{agent}} mencionou você em um comentário em {{key}}",
     "rule_pending": "Confirme a regra para {{agent}} que um dispositivo pediu",
     "run_finished": "{{agent}} terminou",
     "detached_worker_finished": "Um worker em segundo plano de {{agent}} terminou",

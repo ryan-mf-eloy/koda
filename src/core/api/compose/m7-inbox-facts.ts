@@ -10,11 +10,15 @@ const VENDORS: Record<string, string> = {
   jira: 'Jira',
 };
 
-function firstLine(text: string): string | undefined {
+/** The first line that has something, or the first one that `is` true for. */
+export function firstLine(
+  text: string,
+  is: (line: string) => boolean = (part) => part !== '',
+): string | undefined {
   const line = text
     .split('\n')
     .map((part) => part.trim())
-    .find((part) => part !== '');
+    .find(is);
   // A character cut in two is dropped.
   return line?.slice(0, LINE_MAX).replace(/[\uD800-\uDBFF]$/, '');
 }

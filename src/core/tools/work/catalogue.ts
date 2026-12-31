@@ -62,7 +62,7 @@ export const WORK_TOOL_DECLARATIONS: Readonly<Record<WorkToolName, Declaration>>
   task_comment: {
     ...task,
     classes: ['write'],
-    description: 'Write a comment on a task. It starts no run.',
+    description: 'Write a comment on a task. It starts no run. @you in it calls the person.',
   },
   task_list: {
     ...task,

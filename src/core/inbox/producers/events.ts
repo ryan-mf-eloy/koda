@@ -22,7 +22,6 @@ export const CONSUMED_EVENTS = [
   'run.failed',
   'run.cancelled',
   'run.interrupted',
-  'step.outcome_unknown',
 ] as const satisfies readonly EventName[];
 
 /** What both the items and the needs-you rows of held pushes follow (L17 §4.6). */
@@ -33,7 +32,7 @@ export const PUSH_EVENTS = [
 
 /** What only makes, or closes, an item (L25 §5.2): tasks, workers, rules, mentions and drops. */
 export const WORK_EVENTS = [
-  'message.mentioned_user',
+  'task.commented',
   'rule.pending_confirmation',
   'rule.updated',
   'rule.deleted',

@@ -43,6 +43,8 @@ export interface AutomationParts {
   conversations: ConversationsModule['service'];
   runs: EngineRuns;
   inbox: InboxService;
+  /** Whether the person looks at a page now (L25 §5.7). */
+  viewing(href: string): boolean;
   untrusted: AutomationsDeps['untrusted'];
   /** Other computers that can fire an automation (§5.13). */
   elsewhere?: AutomationsDeps['elsewhere'];
@@ -153,7 +155,7 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     ...(parts.elsewhere ? { elsewhere: parts.elsewhere } : {}),
     turnedOn: (id) => notices.resolved(id),
   });
-  const notices = automationInbox(k, parts.inbox, workEvents);
+  const notices = automationInbox(k, parts.inbox, workEvents, (href) => parts.viewing(href));
 
   /** One at a time: two of them would sign the same rows. */
   let sweeping = Promise.resolve();

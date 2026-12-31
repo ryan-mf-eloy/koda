@@ -143,7 +143,25 @@ export interface UpkeepFacts {
   embeddingPaused(spaceId: string): boolean;
 }
 
+/** A message of an agent that calls the person by name. */
+export interface NamedIn {
+  messageId: string;
+  conversationId: string;
+  agentId: string;
+  /** The line that does. */
+  text: string;
+}
+
+/** Where agents call the person (R5678). The names stay in the store. */
+export interface MentionFacts {
+  /** The last message of a run that does. */
+  inRun(runId: string): NamedIn | undefined;
+  /** A comment of an agent on a task that does. */
+  inComment(eventId: string): Pick<NamedIn, 'agentId' | 'text'> | undefined;
+}
+
 export interface InboxSources extends WorkFacts, NoticeFacts, UpkeepFacts {
+  mentions: MentionFacts;
   /** The login that Koda uses on the forge of a project. */
   forgeLogin?: ((repoId: string) => string | undefined) | undefined;
   /** Absent until L17's two-way sync offers it: no push is held, so no row and no item exists. */

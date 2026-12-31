@@ -45,6 +45,7 @@ export function fakeSources(): FakeSources {
       forCall: (callId) => deferred.find((call) => call.callId === callId),
     },
     heldPushes: { list: () => [...pushes.values()], forTask: (id) => pushes.get(id) },
+    mentions: { inRun: () => undefined, inComment: () => undefined },
     task: () => ({ key: 'KODA-7', source: 'Linear' }),
     taskSourceScope: () => 'Mobile',
     conversationTitle: () => 'Launch',

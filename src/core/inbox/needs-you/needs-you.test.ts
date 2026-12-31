@@ -399,7 +399,7 @@ describe('runs (L25 §5.2, §5.13)', () => {
 
   it('a run with an unknown step and no approval is an unknown row', () => {
     run({ status: 'paused', hasUnknownStep: true });
-    record('step.outcome_unknown', { runId: RUN, stepId: nid('stp', 1) });
+    emitRun('run.paused');
     expect(rows()).toMatchObject([{ reason: 'unknown' }]);
   });
 

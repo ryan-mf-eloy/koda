@@ -12,6 +12,7 @@ import {
 } from '../../inbox';
 import { createEventCursors, type Db } from '../../db';
 import { workFactsOf } from './m7-inbox-facts';
+import { mentionFacts } from './m11-mentions';
 import { startSubject } from './m9-session-runs';
 import type { Kernel } from './types';
 
@@ -168,6 +169,7 @@ export function inboxSourcesOf(db: Db, more: InboxPorts = {}): InboxSources {
     pendingStandalone: () => (standalone.all() as ApprovalRow[]).map(approvalOf),
     candidateRuns: () => (candidates.all() as RunRow[]).map(runOf),
     agentName: (id) => agent.get(id) as string | undefined,
+    mentions: mentionFacts(db),
     ...workFactsOf(db),
     ...more,
   };
