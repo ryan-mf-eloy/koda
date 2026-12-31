@@ -1,44 +1,17 @@
 import { createHash } from 'node:crypto';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { rpc } from '../../e2e/electron/launch';
-import { createNativeChat } from '../../e2e/electron/native-chat';
 import { pdf } from '../../test/fixtures/pdf';
 import { percentile, record } from '../../test/fixtures/perf-record';
 import { idOf } from '../seed/spec';
 import { go } from './probe';
+import { send, sessions } from './sessions';
 import { startStreamServer } from './stream-server';
 import { test } from './window';
 
 const SHOWN_MS = 30_000;
 const LOADED_MS = 40_000;
 const settle = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-type Server = Awaited<ReturnType<typeof startStreamServer>>;
-
-/** Three sessions of `W-stream`. They ask nobody, so no card stops them. */
-async function sessions(app: ElectronApplication, server: Server) {
-  const chat = await createNativeChat(
-    app,
-    { passphrase: 'a passphrase for a measurement' } as never,
-    { url: server.url } as never,
-  );
-  const ids = [chat.conversationId];
-  while (ids.length < 3) {
-    const { value } = await rpc<{ value: { id: string } }>(app, 'conversations.create', {
-      kind: 'session',
-      agentIds: [chat.agentId],
-    });
-    ids.push(value.id);
-  }
-  return ids;
-}
-
-const send = (app: ElectronApplication, ids: readonly string[]) =>
-  Promise.all(
-    ids.map((conversationId) =>
-      rpc(app, 'sessions.send', { conversationId, text: 'Write.', delivery: 'queue' }),
-    ),
-  );
 
 /** A PDF of 20 MB: real pages with text, and one object that no page uses. */
 async function addPdf(app: ElectronApplication): Promise<void> {

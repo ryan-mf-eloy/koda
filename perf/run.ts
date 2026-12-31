@@ -74,10 +74,13 @@ if (!values.from) {
   if (values.build) ran = run('electron-vite', ['build', '--mode', 'test']);
   ran = run('vitest', vitest('perf/seed/make.perf.ts')) && ran;
   if (jobs.includes('core')) ran = run('vitest', vitest(...CORE_BENCHES), env) && ran;
-  const electron = jobs.filter((job) => job !== 'core');
+  if (jobs.includes('soak')) ran = run('vitest', vitest('perf/soak'), env) && ran;
+  const electron = jobs.filter((job) => job === 'electron' || job === 'soak');
+  // The soak alone runs its own file only.
+  const files = jobs.includes('electron') ? [] : ['soak'];
   if (electron.length > 0)
     ran =
-      run('playwright', ['test', '--config', 'perf/playwright.config.ts'], {
+      run('playwright', ['test', '--config', 'perf/playwright.config.ts', ...files], {
         ...env,
         KODA_PERF_JOBS: electron.join(','),
       }) && ran;

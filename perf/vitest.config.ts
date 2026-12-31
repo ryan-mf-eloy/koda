@@ -21,7 +21,7 @@ export default defineConfig({
       resolve(root, 'test/setup/git-config.ts'),
     ],
     include: [
-      'perf/{core,seed}/**/*.perf.ts',
+      'perf/{core,seed,soak}/**/*.perf.ts',
       'perf/**/*.test.ts',
       // Two budgets that have a test of their own. `pnpm perf` turns on their long part.
       'src/core/api/compose/terminal-host.test.ts',

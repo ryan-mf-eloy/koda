@@ -7,6 +7,7 @@ import { addRun, alarms, HISTORY_MAX, type History } from './trend';
 
 const run = (over: Partial<Run> = {}): Run => ({
   runner: 'ci-linux',
+  machine: 'linux x64',
   commit: 'abc',
   at: '2027-01-01T00:00:00.000Z',
   load: 1,
@@ -65,7 +66,6 @@ describe('the gate of a perf run', () => {
 
   it('writes a table with the misses in it', () => {
     const one = run({
-      machine: 'linux x64',
       rows: [row('B3.ready', 900, 20)],
     });
     expect(RunSchema.parse(JSON.parse(JSON.stringify(one)))).toEqual(one);
