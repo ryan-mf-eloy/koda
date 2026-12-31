@@ -1,7 +1,7 @@
 node_modules
 out
 dist-web
-release
+/release
 pnpm-lock.yaml
 test-results
 test-results-electron

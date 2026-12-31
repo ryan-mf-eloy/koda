@@ -432,7 +432,7 @@ export default tseslint.config(
       '.koda-dev-data',
       'out',
       'dist-web',
-      'release',
+      'release/**',
       'node_modules',
       'test-results',
       'playwright-report',
