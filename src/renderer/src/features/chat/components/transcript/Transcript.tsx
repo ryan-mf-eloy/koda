@@ -9,7 +9,7 @@ import { EmptyConversation } from '../EmptyConversation';
 import { PreviousSessions } from './PreviousSessions';
 import { HistoryStart } from './HistoryStart';
 import { JumpToLatest } from './JumpToLatest';
-import { TranscriptRows } from './TranscriptRows';
+import { LiveRows } from './TranscriptRows';
 import { ThinkingRow } from './ThinkingRow';
 
 function TranscriptStart({
@@ -114,7 +114,8 @@ export function Transcript({ empty }: { empty?: boolean }) {
         <div
           ref={content}
           role="log"
-          aria-live="polite"
+          // Rows that come back while a person scrolls are not new, so they are not read aloud.
+          aria-live={atBottom ? 'polite' : 'off'}
           aria-relevant="additions"
           className={cn(
             'mx-auto flex w-full flex-col gap-4 px-6 pt-2 pb-10',
@@ -123,7 +124,8 @@ export function Transcript({ empty }: { empty?: boolean }) {
           )}
         >
           <TranscriptStart root={viewport} empty={empty} />
-          <TranscriptRows
+          <LiveRows
+            viewport={viewport}
             messages={messages}
             streamingId={chat?.streamingId}
             hasEarlier={chat?.nextCursor != null}
