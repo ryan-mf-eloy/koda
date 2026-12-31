@@ -184,18 +184,11 @@
   },
   "panel": {
     "worktree": "Worktree",
-    "status": "Status",
-    "branch": "Branch",
-    "base": "Base",
-    "path": "Caminho",
     "sessions_one": "{{count}} sessão",
     "sessions_other": "{{count}} sessões",
     "noSessions": "Nenhum agente trabalhando aqui.",
     "pullRequest": "Pull request",
     "noPullRequest": "Esta branch ainda não tem pull request.",
-    "repository": "Repositório",
-    "host": "Host",
-    "defaultBranch": "Branch padrão",
     "recentRuns": "Execuções recentes",
     "justOpened": "recém-aberto"
   },
@@ -327,7 +320,6 @@
     "noReviewers": "Nenhum revisor ainda.",
     "labels": "Etiquetas",
     "linked": "Itens vinculados",
-    "noLinked": "Nada vinculado.",
     "task": "Tarefa",
     "issueOpen": "Issue aberta",
     "issueClosed": "Issue fechada"
@@ -341,13 +333,6 @@
       "failing_other": "{{count}} verificações falhando",
       "pending": "Aguardando verificações ou revisão",
       "ready": "Pronto para mesclar"
-    },
-    "description": {
-      "closed": "Este pull request foi fechado.",
-      "changes-requested": "Um revisor pediu alterações. Resolva antes de mesclar.",
-      "failing": "Corrija as verificações que falharam ou rode de novo antes de mesclar.",
-      "pending": "A mesclagem libera quando as verificações terminarem e um revisor aprovar.",
-      "ready": "Aprovado, verificações ok e sem conflitos com {{branch}}."
     },
     "mergedInto": "Em {{branch}} com {{method}}",
     "method": {
@@ -449,7 +434,6 @@
     "empty": "Nenhuma execução ainda",
     "emptyHint": "As execuções aparecem aqui quando o CI começa neste repositório.",
     "back": "Pipelines",
-    "started": "Iniciada",
     "graph": "Etapas do pipeline",
     "rerunFailed": "Rodar falhas de novo",
     "rerunJob": "Rodar job de novo",

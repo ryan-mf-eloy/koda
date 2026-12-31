@@ -1,3 +1,4 @@
+import { CloudDownload } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -144,6 +145,7 @@ export function CommitPanel({
         <Button
           size="sm"
           variant="ghost"
+          icon={<CloudDownload strokeWidth={1.75} />}
           disabled={locked}
           onClick={() => {
             setLast('fetch');
@@ -215,6 +217,9 @@ export function CommitPanel({
           onPrimary={() => void primary()}
           onAlternative={(value) => void alternative(value)}
         />
+      )}
+      {changes.stage === 'commit' && !message.trim() && (
+        <p className="text-center text-xs text-fg-muted">{t('commit.needsMessage')}</p>
       )}
       {fork && <p className="text-xs text-fg-muted">{t('commit.fork')}</p>}
       <CommandError error={error} />

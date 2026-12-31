@@ -13,13 +13,14 @@ interface Props {
   active: boolean;
   clear: number;
   refresh: () => Promise<void>;
+  /** The code of a shell that just ended, or nothing while one runs. The pane's bar says it. */
+  onExit: (code: number | null | undefined) => void;
 }
 
-export function TerminalViewport({ session, active, clear, refresh }: Props) {
+export function TerminalViewport({ session, active, clear, refresh, onExit }: Props) {
   const { t } = useTranslation('code');
   const [attempt, retry] = useState(0);
   const [state, setState] = useState<ScreenState>('waiting');
-  const [exit, setExit] = useState<number | null>();
   const [failure, setFailure] = useState<'tooLarge' | 'failed' | 'resize'>();
   const [link, review] = useState<string>();
   const { run: write } = useCommand('code.writeTerminal');
@@ -62,7 +63,7 @@ export function TerminalViewport({ session, active, clear, refresh }: Props) {
           status: (next, code) => {
             setState(next);
             if (next === 'exited') {
-              setExit(code);
+              onExit(code);
               void refresh();
             }
           },
@@ -76,17 +77,16 @@ export function TerminalViewport({ session, active, clear, refresh }: Props) {
       screen.current?.dispose();
       screen.current = undefined;
     };
-  }, [layer, id, generation, attempt, refresh, write, resize]);
+  }, [layer, id, generation, attempt, refresh, write, resize, onExit]);
   function reconnect() {
     setState('waiting');
     setFailure(undefined);
-    setExit(undefined);
+    onExit(undefined);
     retry((n) => n + 1);
     void refresh();
   }
   const canRetry =
     failure || state === 'unavailable' || (state === 'failed' && session.state !== 'exited');
-  const code = exit === undefined ? session.exitCode : exit;
   const exited = state === 'exited' || session.state === 'exited';
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-inset">
@@ -96,7 +96,7 @@ export function TerminalViewport({ session, active, clear, refresh }: Props) {
         aria-label={session.title}
         className="m-3 min-h-0 flex-1 overflow-hidden font-mono text-xs"
       />
-      {canRetry || !ready || state === 'waiting' || exited ? (
+      {canRetry || !ready || (state === 'waiting' && !exited) ? (
         <div
           className={cn(
             'flex items-center justify-between gap-2 px-3 py-2 text-xs',
@@ -108,9 +108,7 @@ export function TerminalViewport({ session, active, clear, refresh }: Props) {
             ? t(`terminal.${failure ?? state}`)
             : !ready
               ? t('terminal.disconnected')
-              : exited
-                ? t('terminal.exit', { code: code ?? '—' })
-                : t('terminal.waiting')}
+              : t('terminal.waiting')}
           {canRetry && (
             <Button size="sm" onClick={reconnect}>
               {t('common:actions.retry')}

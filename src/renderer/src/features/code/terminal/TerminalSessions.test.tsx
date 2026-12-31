@@ -298,3 +298,16 @@ it('L20 §9.7: creation and rename refresh the worktree list and never fabricate
     { id: session.id, title: 'new name' },
   ]);
 });
+
+it.each([
+  [null, 'terminal.ended'],
+  [0, 'terminal.exit'],
+  [1, 'terminal.exit'],
+])('R5794: an ended terminal with exit code %s says %s', (exitCode, text) => {
+  peer = codePeer({ attachTerminal: async () => streams(), resizeTerminal: async () => ok() });
+  render(
+    <TerminalPane session={{ ...session, state: 'exited', exitCode }} active refresh={vi.fn()} />,
+    { wrapper: Wrapper },
+  );
+  expect(screen.getAllByText(text)).toHaveLength(1);
+});
