@@ -137,7 +137,6 @@ export const ERROR_CATALOGUE = {
   'agent.confirm_mismatch': { retryable: false },
   'agent.busy': { retryable: false },
   'agent.version_not_found': { retryable: false },
-  'agent.output_dir_unavailable': { retryable: false },
   'agent.no_model': { retryable: false },
   'template.not_found': { retryable: false },
   'template.name_taken': { retryable: false },

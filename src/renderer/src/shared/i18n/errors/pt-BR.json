@@ -10,7 +10,6 @@
     "name_taken": "Outro agente já tem este nome.",
     "no_model": "Escolha um modelo para este agente primeiro.",
     "not_found": "Este agente não existe mais.",
-    "output_dir_unavailable": "A pasta de saída do agente não está disponível.",
     "version_not_found": "Essa versão das instruções não existe mais.",
     "audience_denied": "Este agente não recebe mensagens suas.",
     "no_lead": "Esta conversa não tem um agente líder. Escolha um líder nos membros ou mencione um agente."
