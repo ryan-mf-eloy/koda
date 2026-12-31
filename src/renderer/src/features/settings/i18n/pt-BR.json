@@ -60,7 +60,6 @@
     "goesTo": "Os relatórios vão para {{host}}.",
     "noAddress": "Ainda não há um endereço. Os relatórios esperam neste computador por 30 dias no máximo.",
     "waiting_one": "{{count}} relatório espera o envio.",
-    "waiting_many": "{{count}} relatórios esperam o envio.",
     "waiting_other": "{{count}} relatórios esperam o envio.",
     "refused": "O último envio falhou: o servidor respondeu {{status}}.",
     "nobodyAnswered": "O último envio falhou: ninguém respondeu.",
