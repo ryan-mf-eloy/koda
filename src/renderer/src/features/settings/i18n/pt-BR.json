@@ -1027,7 +1027,7 @@
     "backup": "Fazer backup agora",
     "restore": "Restaurar",
     "deleteBackup": "Excluir backup",
-    "previewOf": "Prévia: {{name}}"
+    "previewOf": "Testar: {{name}}"
   },
   "toasts": {
     "folderChanged": "Pasta do espaço de trabalho alterada para {{path}}",

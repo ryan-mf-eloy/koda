@@ -14,5 +14,8 @@ for (const route of routes) {
     await page.waitForLoadState('networkidle');
 
     expect(errors).toEqual([]);
+    // An address that nobody serves ends at Home, where every check of this list would pass.
+    const shown = new URL(page.url()).hash.slice(1);
+    if (route.path !== '/home') expect(shown).not.toMatch(/^\/home/);
   });
 }

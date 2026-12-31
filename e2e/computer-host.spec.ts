@@ -15,7 +15,7 @@ const TEXT = {
     ...{ answer: 'Answer', fill: 'Fill in a saved sign-in?', password: 'Fills in the password of' },
     ...{ yes: 'Allow once', takeOver: /· browser on mac-mini$/, open: 'Open the page' },
     ...{ reports: 'The page is on mac-mini, which gives this address:' },
-    ...{ details: 'Details of mac-mini', screen: /no program for the screen of a Mac host yet/ },
+    ...{ details: 'Details of mac-mini', screen: /while the control of a screen is off/ },
   },
   'pt-BR': {
     ...{ allow: 'Permitir Invoices em hosts', create: 'Criar', item: 'Nova conversa em um host' },
@@ -24,10 +24,7 @@ const TEXT = {
     ...{ password: 'Preenche a senha de', yes: 'Permitir uma vez' },
     ...{ takeOver: /· navegador em mac-mini$/, open: 'Abrir a página' },
     ...{ reports: 'A página está em mac-mini, que informa este endereço:' },
-    ...{
-      details: 'Detalhes de mac-mini',
-      screen: /não tem um programa para a tela de um host Mac/,
-    },
+    ...{ details: 'Detalhes de mac-mini', screen: /enquanto o controle da tela estiver desligado/ },
   },
 };
 
