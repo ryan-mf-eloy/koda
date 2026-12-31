@@ -94,7 +94,7 @@ export async function pass(h: Pair, ms: number, step = 60_000): Promise<void> {
   }
 }
 
-const AT_WORK = "select count(*) from automation_runs where status in ('queued', 'running')";
+export const AT_WORK = "select count(*) from automation_runs where status in ('queued', 'running')";
 
 /** Hours go by on both computers. What fires ends before more time goes by. */
 export async function together(h: Pair, ms: number, step = HOUR / 4): Promise<void> {

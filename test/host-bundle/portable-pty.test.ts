@@ -61,13 +61,15 @@ describe.skipIf(process.platform === 'win32' || !hasScript)(
       expect(await run.exit).toEqual({ exitCode: 3 });
     });
 
-    it('R5415: gives a `script` that refuses a socket a pipe, as that of macOS', async () => {
+    it('R5415: gives a `script` that refuses a socket a plain pipe, as that of macOS', async () => {
       const bin = mkdtempSync(join(tmpdir(), 'koda-script-'));
       onTestFinished(() => rmSync(bin, { recursive: true, force: true }));
       const PATH = process.env.PATH ?? '';
       const words = [
         '#!/bin/sh',
-        'if [ -S /dev/stdin ]; then echo "script: tcgetattr/ioctl: refused" >&2; exit 1; fi',
+        // A named pipe of macOS is a pair of sockets, and its answer to `script` is that of one.
+        'case $(readlink /proc/self/fd/0) in socket:*|/*)',
+        '  echo "script: tcgetattr/ioctl: refused" >&2; exit 1 ;; esac',
         'PATH=${PATH#*:} exec script "$@"',
       ].join('\n');
       writeFileSync(join(bin, 'script'), words, { mode: 0o755 });

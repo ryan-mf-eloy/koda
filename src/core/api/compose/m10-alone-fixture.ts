@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { firedBy, type Pair, pass } from './m10-autonomy-fixture';
+import { AT_WORK, firedBy, type Pair, pass } from './m10-autonomy-fixture';
 
 /** A host that is alone, and what the desktop knows of it afterwards. */
 
@@ -34,13 +34,18 @@ export async function putBack(h: Pair, older: string): Promise<void> {
 
 /** Less than two pings, so an answer is there before the link counts as silent. */
 const STEP = 20_000;
-/** Hours go by on both computers in steps that a link lives through. */
+/**
+ * Hours go by on both computers in steps that a link lives through. A run ends before more time
+ * goes by, because its work can take the turn of an answer.
+ */
 export async function linked(h: Pair, ms: number): Promise<void> {
   const session = h.p.cores().current(h.p.id);
+  const working = h.host.prepare(AT_WORK).pluck();
   for (let left = ms; left > 0; left -= STEP) {
     h.t.clock.advance(STEP);
     await pass(h, STEP, STEP);
     for (let i = 0; i < 4; i += 1) await new Promise((done) => setImmediate(done));
+    if (working.get() !== 0) await h.until(() => working.get()).toBe(0);
   }
   // It is the one of the beginning, not another one after a jump.
   expect(h.p.cores().current(h.p.id)).toBe(session);

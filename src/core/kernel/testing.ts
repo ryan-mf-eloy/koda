@@ -17,13 +17,24 @@ export function realTempDir(prefix: string): string {
   return realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
 }
 
+const HELD = ['EBUSY', 'EPERM', 'ENOTEMPTY', 'EMFILE', 'ENFILE'];
 /**
  * Removes a test directory. Close every database and file in it first: Windows refuses to delete
  * an open file (`EBUSY`), and the folder of a process that was stopped until the system has ended
- * it. The retries only absorb that and a scanner, about 5 s in all.
+ * it. The retries only absorb that and a scanner, about 10 s in all. The ones of `rmSync` count for
+ * each file, so a program that lived on with many of them would hold a test for minutes.
  */
 export function removeDir(path: string): void {
-  rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (let left = 50; ; left -= 1) {
+    try {
+      return rmSync(path, { recursive: true, force: true });
+    } catch (error) {
+      const { code = '' } = error as NodeJS.ErrnoException;
+      if (left === 0 || !HELD.includes(code)) throw error;
+      Atomics.wait(pause, 0, 0, 200);
+    }
+  }
 }
 
 export function tempDir(prefix = 'koda-test-'): { path: string; cleanup(): void } {
