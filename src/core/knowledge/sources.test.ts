@@ -324,7 +324,15 @@ it('L13 AC 24: a truncated replacement listing cannot mix new files with the old
     })),
     cursor: 'bad',
   });
-  await h.s.updateSelection({ id, selection: [{ externalId: 'other', name: 'Other' }] }, caller);
+  // A dialog that changes the picks starts from them (R5615).
+  const accountId = h.acc.id;
+  expect(await h.s.get({ id }, caller)).toMatchObject({
+    accountId,
+    selection: [{ externalId: 'first', name: 'One' }],
+  });
+  const selection = [{ externalId: 'other', name: 'Other' }];
+  await h.s.updateSelection({ id, selection }, caller);
+  expect(await h.s.get({ id }, caller)).toMatchObject({ accountId, selection });
   await h.drain();
   expect(
     h.t.db.conn.prepare('SELECT external_id FROM knowledge_docs WHERE item_id=?').pluck().all(id),

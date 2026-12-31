@@ -39,6 +39,9 @@ export const knowledgeContract = {
       warnings: z.array(KeyTextSchema),
       skipped: z.int().nonnegative(),
       nextSyncAt: z.iso.datetime().nullable(),
+      /** What a person picked at the source, and with which account. */
+      selection: selection.optional(),
+      accountId: accountId.optional(),
     }),
   ),
   docs: oc

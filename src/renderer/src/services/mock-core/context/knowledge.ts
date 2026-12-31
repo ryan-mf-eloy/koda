@@ -151,8 +151,14 @@ function detail(row: KnowledgeRow) {
     skipped: item.skippedCount ?? 0,
     warnings: item.warnings ?? [],
     nextSyncAt,
+    ...(row.selection ? { selection: row.selection } : {}),
+    ...(row.accountId ? { accountId: row.accountId } : {}),
   };
 }
+/** The same picks in any order: an item without an account is connected again by them. */
+const pickKey = (picks: KnowledgeRow['selection'] = []) =>
+  JSON.stringify(picks.map((pick) => pick.externalId).sort());
+
 export const knowledgeHandlers = {
   'knowledge.list': ({ agentId }, { state }) => {
     state.agent(agentId);
@@ -189,6 +195,14 @@ export const knowledgeHandlers = {
   },
   'knowledge.connect': ({ agentId, brand, accountId, selection }, { state }) => {
     const files = selectedFiles(state, brand, accountId, selection);
+    const key = pickKey(selection);
+    const detached = state.knowledge
+      .owned(agentId)
+      .find((r) => r.item.source?.brand === brand && !r.accountId && pickKey(r.selection) === key);
+    if (detached) {
+      Object.assign(detached, { accountId, selection, files });
+      return indexItem(state, detached);
+    }
     const row = makeItem(
       state,
       agentId,
@@ -201,7 +215,8 @@ export const knowledgeHandlers = {
       },
       files,
     );
-    row.accountId = accountId;
+    row.accountId = accountId as KnowledgeRow['accountId'];
+    row.selection = selection;
     return addItem(state, row);
   },
   'knowledge.updateSelection': ({ id, selection }, { state }) => {
@@ -209,6 +224,7 @@ export const knowledgeHandlers = {
     if (!row.item.source || !row.accountId) fail('integrations.not_connected');
     row.files = selectedFiles(state, row.item.source.brand, row.accountId, selection);
     row.item.source.itemCount = row.files.length;
+    row.selection = selection;
     return indexItem(state, row);
   },
   'knowledge.retry': ({ id }, { state }) => refresh(state, id, 'retry'),

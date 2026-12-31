@@ -12,6 +12,7 @@ import {
 } from '@koda/contracts/entities/knowledge';
 import { scopedTopic, toStoredTopic } from '@koda/contracts/topics';
 import type { Id } from '@koda/contracts/ids';
+import { idSchema } from '@koda/contracts/schemas/id-schema';
 import type { WriteTx } from '../db';
 import type { ContextService, ContextCaller } from '@koda/contracts/rpc/context-service';
 import type { KnowledgeDeps } from './ports';
@@ -209,6 +210,12 @@ export function queries(d: KnowledgeDeps): Pick<Service, 'list' | 'get' | 'docs'
         warnings: item.warnings ?? [],
         skipped: r.skipped_count,
         nextSyncAt: r.next_sync_at === null ? null : toIso(r.next_sync_at),
+        ...(r.origin === 'connector' && r.source_selection !== null
+          ? { selection: selection(r) }
+          : {}),
+        ...(r.source_account_id === null
+          ? {}
+          : { accountId: idSchema('acc').parse(r.source_account_id) }),
       };
     },
     docs({ id, cursor, limit, tainted }, { principal }) {

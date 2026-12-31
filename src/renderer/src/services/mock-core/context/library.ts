@@ -21,7 +21,8 @@ export type KnowledgeRow = {
   chunks: Map<number, Chunk>;
   files: MockFile[];
   blobId?: string;
-  accountId?: string;
+  accountId?: OutputOf<'knowledge.get'>['accountId'];
+  selection?: OutputOf<'knowledge.get'>['selection'];
 };
 const brands: KnowledgeBrand[] = [
   'google-drive',

@@ -565,6 +565,7 @@
       "items_one": "{{count}} item",
       "items_other": "{{count}} itens",
       "syncsDaily": "Sincroniza diariamente",
+      "picked": "Escolhidos até agora",
       "syncHint": "Só o que você escolher é compartilhado. O Koda sincroniza diariamente e você pode desconectar quando quiser.",
       "submit": "Conectar",
       "done": "{{name}} conectado",

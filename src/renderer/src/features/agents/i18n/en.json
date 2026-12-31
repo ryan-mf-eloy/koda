@@ -565,6 +565,7 @@
       "items_one": "{{count}} item",
       "items_other": "{{count}} items",
       "syncsDaily": "Syncs daily",
+      "picked": "Picked so far",
       "syncHint": "Only what you pick is shared. Koda syncs it daily, and you can disconnect at any time.",
       "submit": "Connect",
       "done": "{{name}} connected",
