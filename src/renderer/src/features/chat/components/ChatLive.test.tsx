@@ -703,17 +703,29 @@ describe('L07 §9: action routing from the chat', () => {
     expect(harness.callsTo('sessions.send')).toHaveLength(0);
     expect(box).toHaveValue('');
   });
-  it('uses the same export command in the header and the slash menu', async () => {
+  it('L06 §5.16: an export says what a transcript can hold, from the header and from the slash menu', async () => {
     const box = await open();
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     await user.click(screen.getAllByRole('button', { name: 'More' })[0]!);
     await user.click(await screen.findByRole('menuitem', { name: 'Export transcript' }));
-    await advance(300);
+    const answer = async (name: string) => {
+      const dialog = await screen.findByRole('dialog', { name: 'Export this conversation?' });
+      expect(dialog).toHaveTextContent(/passwords or keys/);
+      await user.click(within(dialog).getByRole('button', { name }));
+      await advance(500);
+    };
+    await answer('Export');
     expect(harness.callsTo('conversations.export')).toHaveLength(1);
-    fireEvent.change(box, { target: { value: '/export' } });
-    fireEvent.keyDown(box, { key: 'Enter' });
-    await advance(500);
-    expect(harness.callsTo('conversations.export')).toHaveLength(2);
+    for (const [name, calls] of [
+      ['Cancel', 1],
+      ['Export', 2],
+    ] as const) {
+      fireEvent.change(box, { target: { value: '/export' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await advance(500);
+      await answer(name);
+      expect(harness.callsTo('conversations.export')).toHaveLength(calls);
+    }
     expect(box).toHaveValue('');
   });
   it('L06 AC 25: keeps a concurrent draft and refreshes the transcript after a smaller-window handoff', async () => {

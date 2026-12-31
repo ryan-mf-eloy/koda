@@ -23,9 +23,9 @@ import { coreEntityId, ON_THIS_COMPUTER, useQuery } from '@/services';
 import { useChat } from '../chat-context';
 import { ClearConversationDialog } from '../context/ClearConversationDialog';
 import { deleteConversation, finishConversation, reopenConversation, useChatStore } from '../model';
-import { useExportConversation } from '../use-export-conversation';
+import { ExportConversationDialog } from '../ExportConversationDialog';
 
-type Ask = 'clear' | 'finish' | 'delete';
+type Ask = 'export' | 'clear' | 'finish' | 'delete';
 const icon = (Icon: LucideIcon) => <Icon strokeWidth={1.75} />;
 
 /** The ⋯ menu of a conversation: its link and file, and how it ends (L06 §4.3). */
@@ -34,7 +34,6 @@ export function ConversationMenu() {
   const navigate = useNavigate();
   const { conversation } = useChat();
   const { id } = conversation;
-  const exportChat = useExportConversation();
   const busy = useChatStore((state) => state.chats[id]?.busy ?? false);
   const row = useQuery('conversations.get', { id: coreEntityId('cnv', id) as `cnv_${string}` }).data
     ?.conversation;
@@ -80,7 +79,7 @@ export function ConversationMenu() {
           {t('header.copyLink')}
         </MenuItem>
         {ON_THIS_COMPUTER ? (
-          <MenuItem icon={icon(Download)} onSelect={() => void exportChat()}>
+          <MenuItem icon={icon(Download)} onSelect={() => setAsk('export')}>
             {t('header.export')}
           </MenuItem>
         ) : null}
@@ -107,6 +106,10 @@ export function ConversationMenu() {
           </MenuItem>
         ) : null}
       </Menu>
+      <ExportConversationDialog
+        open={ask === 'export'}
+        onOpenChange={(shown) => setAsk(shown ? 'export' : undefined)}
+      />
       <ClearConversationDialog
         open={ask === 'clear'}
         onOpenChange={(shown) => setAsk(shown ? 'clear' : undefined)}

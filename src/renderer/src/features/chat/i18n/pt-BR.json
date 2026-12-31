@@ -269,6 +269,8 @@
     "diffStat": "{{added}} linhas adicionadas, {{removed}} removidas",
     "openChanges": "Ver alterações",
     "exportedTo": "Exportado para {{path}}",
+    "exportTitle": "Exportar esta conversa?",
+    "exportDescription": "O Koda grava as mensagens desta conversa em um arquivo Markdown. Ele não é criptografado e pode conter senhas ou chaves que alguém colou aqui.",
     "searching": "Buscando…",
     "searchNewest": "Só os resultados mais recentes aparecem.",
     "finish": "Concluir sessão",

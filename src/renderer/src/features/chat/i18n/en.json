@@ -269,6 +269,8 @@
     "diffStat": "{{added}} lines added, {{removed}} removed",
     "openChanges": "Open changes",
     "exportedTo": "Exported to {{path}}",
+    "exportTitle": "Export this conversation?",
+    "exportDescription": "Koda writes the messages of this conversation to a Markdown file. It is not encrypted, and it can have passwords or keys that somebody pasted here.",
     "searching": "Searching…",
     "searchNewest": "Only the newest results are shown.",
     "finish": "Finish session",

@@ -7,7 +7,7 @@ import { coreModelId } from '@/services';
 import { resolveModelEffort } from '@/features/providers';
 import { useChat } from '../chat-context';
 import { compactConversation, forkFrom, switchChatModel, useChatStore } from '../model';
-import { useExportConversation } from '../use-export-conversation';
+import { ExportConversationDialog } from '../ExportConversationDialog';
 import { useConversationContext } from '../context/use-conversation-context';
 import { ClearConversationDialog } from '../context/ClearConversationDialog';
 
@@ -22,7 +22,7 @@ const BUILT_INS = new Set([
   'remember',
 ]);
 const MAX_FOCUS = 500;
-type ActionPanel = 'help' | 'clear' | 'plan';
+type ActionPanel = 'help' | 'clear' | 'export' | 'plan';
 
 function usePrefill(id: string) {
   const location = useLocation();
@@ -84,7 +84,6 @@ export function useChatCommands() {
   const { t } = useTranslation('chat');
   const navigate = useNavigate();
   usePrefill(id);
-  const exportChat = useExportConversation();
   const [panel, setPanel] = useState<ActionPanel>();
   const [pending, setPending] = useState(false);
   const { switching, switchTo } = useChatModel();
@@ -126,10 +125,9 @@ export function useChatCommands() {
         if (fork) void navigate('/chat/' + fork);
         return !!fork;
       }
-      case 'export':
-        return exportChat();
       case 'help':
       case 'clear':
+      case 'export':
       case 'plan':
         setPanel(name);
         return true;
@@ -179,6 +177,12 @@ export function useChatCommands() {
       )}
       <ClearConversationDialog
         open={panel === 'clear'}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+      />
+      <ExportConversationDialog
+        open={panel === 'export'}
         onOpenChange={(open) => {
           if (!open) close();
         }}
