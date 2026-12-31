@@ -111,3 +111,29 @@ of what is in those two folders, and L09 §5.7.3 says so now.
 What the reader did not read: budgets and taint across workers, memory and skills; the kill switch while
 a run is on hold, in the queue or being recovered; MCP over stdio on a Windows host; `core/forge/**`; the
 transports of Telegram and Discord. Windows and macOS were judged by reading only.
+
+## Round 2, R2b: the data of the person, updates and what runs for long
+
+One blocker, two majors and four minors. The corrections of 11A, 11D and of F1 were read again.
+
+| ID              | Failure before correction                                                                                                                                        | Correction and case                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| R2b-1 · blocker | One answer of a site, `HTTP/1.1 200 O\x01K` or the number `099`, ended the Core with every run in it: of a command over plain HTTP and of a page in the browser. | `1f30a5db` · R5746 · [`pass-reply.test.ts`](../../src/core/egress-proxy/pass-reply.test.ts)            |
+| R2b-2 · major   | "Go back" with a damaged backup was told as done, with the request to install the earlier version.                                                               | `1f30a5db` · R5747 · [`go-back.test.ts`](../../src/core/storage/go-back.test.ts)                       |
+| R2b-3 · major   | After an update the copy from before it was deleted and an older one stayed, when the clock had been ahead at the update before.                                 | `1f30a5db` · R5748 · [`pre-update.test.ts`](../../src/core/db/pre-update.test.ts)                      |
+| R2b-4 · minor   | An export with the files of the agents failed whole when one of them was deleted meanwhile.                                                                      | `1f30a5db` · R5749 · [`export-consistency.test.ts`](../../src/core/storage/export-consistency.test.ts) |
+| R2b-5 · minor   | An import kept a damaged file whose damage no check had found yet.                                                                                               | `1f30a5db` · R5750 · [`damaged-blob.test.ts`](../../src/core/storage/damaged-blob.test.ts)             |
+| R2b-6 · minor   | A connection that broke after a refused answer of the update server was an uncaught error of main.                                                               | `1f30a5db` · R5751 · [`electron.test.ts`](../../src/main/updates/electron.test.ts)                     |
+| R2b-7 · minor   | "Delete everything" failed at its first step on a disk without a free block.                                                                                     | `1f30a5db` · R5752 · [`wipe-full-disk.test.ts`](../../src/core/storage/wipe-full-disk.test.ts)         |
+
+R2b-6 named a second place, `autoUpdater` without a listener after Squirrel has the file. That one is no
+defect: the library keeps a listener of its own on it for as long as the app runs.
+
+What held: the listeners of every program, worker, socket and file watcher that the reader reached, the
+cut and repeated updates of R5717, the end of a restore on a full disk, and the archive after a file is
+left out of it.
+
+What the reader did not read: `core/secrets`, `core/skills`, most of `core/memory`, `core/uploads` and
+`core/artifacts`; the seals of a restore; the wake timer, the statement cache and the indexer of F1; and
+the listeners of SSH, Windows hosts, MCP, the adapters of the runtimes, the browser, the terminals and
+PostgreSQL. A further reader has them.
