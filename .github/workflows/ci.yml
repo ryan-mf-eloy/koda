@@ -668,6 +668,14 @@ jobs:
         with:
           name: helpers
           path: out/helpers
+      - name: Close what a new Windows puts over the whole screen
+        shell: pwsh
+        run: |
+          # "Let's finish setting up your device" covers the window of the tests and takes its clicks.
+          $asks = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+          New-Item -Path $asks -Force | Out-Null
+          Set-ItemProperty -Path $asks -Name ScoobeSystemSettingEnabled -Value 0 -Type DWord
+          Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
       - run: pnpm exec vitest run --project helpers
         env:
           # Without a desktop the tests of `koda-desk.exe` fail here, and do not only stay out.

@@ -195,3 +195,88 @@ jobs:
           });
           PROBE_END
           pnpm exec playwright test -c playwright.electron.config.ts zz-probe --retries=0 --workers=1 || true
+
+  # Why the second start of the app ends with -1 on Windows.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - run: pnpm exec electron-vite build --mode test
+      - name: Look
+        run: |
+          cat > e2e/electron/zz-second.electron.ts <<'PROBE_END'
+          import { spawn } from 'node:child_process';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createRequire } from 'node:module';
+          import { join } from 'node:path';
+          import { setTimeout as sleep } from 'node:timers/promises';
+          import { expect } from '@playwright/test';
+          import { test } from './desktop';
+          import { coreRuns, mainWindow } from './launch';
+
+          const program = createRequire(join(process.cwd(), 'package.json'))('electron') as string;
+          const INDEX = 'out/main/index.js';
+          const source = readFileSync(INDEX, 'utf8');
+          const say = (text: string) => process.stdout.write(`PROBE ${text.replaceAll('\n', '\nPROBE ')}\n`);
+          const QUIT = /else if \(!startDesktop\) \{?\s*([\w$]+)\.quit\(\);/;
+          const instead = (code: (app: string) => string) => (text: string) =>
+            text.replace(QUIT, (whole, app: string) => whole.replace(`${app}.quit();`, code(app)));
+          const VARIANTS: Record<string, (text: string) => string> = {
+            'as it is': (text) => text,
+            'app.exit(0)': instead((app) => `${app}.exit(0);`),
+            'process.exit(0)': instead(() => 'process.exit(0);'),
+            'quit when ready': instead((app) => `${app}.whenReady().then(() => ${app}.quit());`),
+            'exit(0) when ready': instead((app) => `${app}.whenReady().then(() => ${app}.exit(0));`),
+          };
+          test('the second start', async ({ desktop }) => {
+            test.setTimeout(300_000);
+            const app = await desktop.launch();
+            await mainWindow(app);
+            await coreRuns(app);
+            const env = (desktop as unknown as { environment(): Record<string, string> }).environment();
+            say(`matches ${String(QUIT.test(source))}`);
+            for (const [name, change] of Object.entries(VARIANTS))
+              for (const limit of [1_000, 20_000]) {
+                writeFileSync(INDEX, change(source));
+                const started = performance.now();
+                const at = () => String(Math.round(performance.now() - started));
+                const child = spawn(program, [`--user-data-dir=${desktop.profile}`, '.', 'koda://run/delete'], {
+                  env,
+                  stdio: ['ignore', 'pipe', 'pipe'],
+                  timeout: limit,
+                  killSignal: 'SIGKILL',
+                });
+                child.stdout.on('data', (part: Buffer) => say(`${name} @${at()} out ${part.toString().trim()}`));
+                child.stderr.on('data', (part: Buffer) => say(`${name} @${at()} err ${part.toString().trim()}`));
+                await new Promise<void>((done) =>
+                  child.on('exit', (code, signal) => {
+                    say(`${name} limit ${String(limit)} @${at()} EXIT ${String(code)} ${String(signal)}`);
+                    done();
+                  }),
+                );
+                await sleep(500);
+              }
+            writeFileSync(INDEX, source);
+            expect(true).toBe(true);
+            await app.close();
+          });
+          PROBE_END
+          pnpm exec playwright test -c playwright.electron.config.ts zz-second crash-removal --retries=0 --workers=1 || true
