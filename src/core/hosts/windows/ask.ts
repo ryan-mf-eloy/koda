@@ -8,6 +8,10 @@ import type { Tier, Words } from './launch';
 /** Questions to a supervisor whose answers are lines of JSON (L24b §5.30). */
 
 const IDLE_MS = 30_000;
+/** A supervisor that is there answers at once. The others read or write a whole tree. */
+const QUICK_MS = 30_000;
+const LONG_MS = 10 * 60_000;
+const LONG = new Set(['list', 'move', 'copy']);
 /** A folder with a hundred thousand names is one line. */
 const MAX_LINE = 64 * 1024 * 1024;
 
@@ -91,54 +95,85 @@ export async function askOnce(
   }
 }
 
-type Waiting = { resolve(answer: unknown): void; reject(error: unknown): void };
+interface Waiting {
+  limitMs: number;
+  resolve(answer: unknown): void;
+  reject(error: unknown): void;
+}
 
 /**
  * File questions one after the other over one channel. It goes after a while without any, so that
- * it lets an unused link end.
+ * it lets an unused link end. A question without an answer takes the channel with it: the answers
+ * have no names, only the order of the questions (R5560).
  */
 export function createFileQuestions(
   link: Pick<HostLink, 'exec'>,
   clock: Clock,
   tier: () => Promise<Tier>,
 ) {
-  let open: Promise<{ channel: HostChannel; waiting: Waiting[] }> | undefined;
+  type Open = { channel: HostChannel; put(one: Waiting, request: object): void };
+  let open: Promise<Open> | undefined;
   let busy = 0;
   let cancelIdle: CancelTimer = () => undefined;
 
-  async function begin() {
+  async function begin(left: () => void): Promise<Open> {
     const start = (await tier()).start(['fs']);
     const channel = await link.exec(WINDOWS_COMMAND, { class: 'long' });
     const waiting: Waiting[] = [];
+    let cancel: CancelTimer = () => undefined;
+    const gone = (error: unknown) => {
+      cancel();
+      left();
+      for (const one of waiting.splice(0)) one.reject(error);
+    };
+    const none = () => new KodaError('host.unreachable', { detail: 'fs' });
+    /** Only the first question counts: the others wait for it. */
+    const watch = () => {
+      cancel();
+      const first = waiting[0];
+      if (!first) return;
+      cancel = clock.setTimer(first.limitMs, () => {
+        gone(none());
+        channel.close();
+      });
+    };
     channel.stdin.on('error', () => undefined);
     channel.stderr.resume();
     eachLine(channel.stdout, (line) => {
       const answer = jsonOf(line);
-      if (answer !== undefined) waiting.shift()?.resolve(answer);
+      if (answer === undefined) return;
+      waiting.shift()?.resolve(answer);
+      watch();
     });
-    const gone = (error: unknown) => {
-      open = undefined;
-      for (const one of waiting.splice(0)) one.reject(error);
-    };
-    channel.exited.then(() => gone(new KodaError('host.unreachable', { detail: 'fs' })), gone);
+    channel.exited.then(() => gone(none()), gone);
     channel.stdin.write(start);
-    return { channel, waiting };
+    return {
+      channel,
+      put(one, request) {
+        waiting.push(one);
+        if (waiting.length === 1) watch();
+        channel.stdin.write(JSON.stringify(request) + '\n');
+      },
+    };
   }
 
-  return async function ask(request: object): Promise<unknown> {
+  return async function ask(request: { op: string } & Record<string, unknown>): Promise<unknown> {
     busy += 1;
     cancelIdle();
     try {
       if (!open) {
-        const first = begin();
-        open = first;
-        first.catch(() => (open = undefined));
+        // A channel that ends late must not take the place of a newer one.
+        const left = () => {
+          if (open === mine) open = undefined;
+        };
+        const mine = begin(left);
+        open = mine;
+        mine.catch(left);
       }
-      const { channel, waiting } = await open;
+      const { channel, put } = await open;
       const answer = await new Promise<unknown>((resolve, reject) => {
         if (!channel.stdin.writable) return reject(new KodaError('host.offline'));
-        waiting.push({ resolve, reject });
-        channel.stdin.write(JSON.stringify(request) + '\n');
+        put({ limitMs: LONG.has(request.op) ? LONG_MS : QUICK_MS, resolve, reject }, request);
       });
       const failure = failureOf(answer);
       if (failure !== undefined) throw failure;
