@@ -2,12 +2,13 @@ import * as z from 'zod';
 import type { HostAutonomyStatusSchema } from '@koda/contracts/entities/hosts';
 import type { Db } from '../../db';
 import type { HostOwedView, HostRow } from '../registry';
+import { shareLeft } from './shares';
 import { owedView } from '../registry';
 import type { Boot } from './boot';
+import { envelopeOf } from './envelope';
 import type { Installs } from './installs';
 import type { AutonomyDeps } from './ports';
 import type { SentRows } from './sent';
-import { envelopeOf } from './tell';
 
 /** What the card and the dialogs of a host show (L24b §3.1). References only, never a value. */
 
@@ -121,7 +122,7 @@ export function createAutonomyViews(
       const at = lastSync.get(id) as number | null | undefined;
       const known = row.autonomy_ack_version !== null;
       const agents = installs.agents(id);
-      const amounts = envelopeOf(deps.budgets(agents), row.autonomy_envelope_pct);
+      const amounts = envelopeOf(deps, { id, pct: row.autonomy_envelope_pct }, agents);
       return {
         enabled: row.autonomy === 'on',
         bootService: row.boot_service,
@@ -157,6 +158,7 @@ export function createAutonomyViews(
               exhausted: exhausted(id),
             }
           : null,
+        shareLeftPct: shareLeft(rows.all(), id, (hostId) => sent.get(hostId) !== undefined),
         lastSyncAt: syncedAt(id),
         // With another version there the two do not speak, so the host cannot say it (§5.22).
         quiesced: quiesced || (row.autonomy === 'on' && OTHER_VERSION.has(row.core_state)),

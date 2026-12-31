@@ -330,6 +330,8 @@
     "orphanNever": "Nunca",
     "envelope": "Parte dos seus orçamentos",
     "envelopeHint": "Quanto de cada orçamento o host pode gastar sem perguntar a este computador.",
+    "envelopeLeft": "Os outros hosts deixam {{max}}% para dar.",
+    "envelopeNone": "Os outros hosts já têm todos os seus orçamentos. Diminua antes a parte de um deles.",
     "envelopeOpen": "{{pct}}%. Nenhum orçamento mensal definido.",
     "envelopeMonth": "{{pct}}%, até {{amount}} por mês",
     "webhookBase": "Endereço para webhooks",

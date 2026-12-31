@@ -49,9 +49,9 @@ export function committedSpend(
   const given = createCommittedSpend(db, (rootRunId) => spend.spend({ scope: 'run', rootRunId }));
   const alone = createEnvelopeSpend(db);
   const begins = periodStart();
-  return ({ period, zone, limitMicroUsd, ...subject }) => {
+  return ({ period, zone, limitMicroUsd, basis, ...subject }) => {
     const { agentId } = subject;
-    const share = { limitMicroUsd, since: begins(period, zone) };
+    const share = { limitMicroUsd, basis, since: begins(period, zone) };
     return given(subject) + alone({ ...share, ...(agentId === undefined ? {} : { agentId }) });
   };
 }

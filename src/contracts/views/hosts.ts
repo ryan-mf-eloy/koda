@@ -305,6 +305,8 @@ export interface HostAutonomyStatus {
     agentDay: { agentId: ID; microUsd: number }[];
     exhausted: boolean;
   } | null;
+  /** The most that this host can get: the shares of all hosts are 100 % together. */
+  shareLeftPct?: number | undefined;
   lastSyncAt: ISODate | null;
   /** The host waits for an update and starts nothing. */
   quiesced: boolean;

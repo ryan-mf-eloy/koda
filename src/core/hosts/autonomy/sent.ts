@@ -1,12 +1,15 @@
 import * as z from 'zod';
 import type { Db, WriteTx } from '../../db';
+import { HeldEnvelopeSchema } from '../ledger/held';
 
 /**
  * What the host was told last (`host_sync.autonomy_sent`). While there is something, the host may
- * still run on its own. It holds no rule and no amount, only a digest of them.
+ * still run on its own. It holds a digest of the rules, and the amounts that the host may have.
  */
 const Sent = z.object({
   ...{ at: z.int(), digest: z.string(), roomRev: z.int().optional() },
+  /** Counted as gone here until the host has told what it spent of it (§5.33.7). */
+  envelope: HeldEnvelopeSchema.optional().catch(undefined),
   /** Koda put something there that starts its Core, or was about to (§5.33.5). */
   boot: z
     .object({

@@ -330,6 +330,8 @@
     "orphanNever": "Never",
     "envelope": "Share of your budgets",
     "envelopeHint": "How much of each budget the host may spend without asking this computer.",
+    "envelopeLeft": "The other hosts leave {{max}}% to give.",
+    "envelopeNone": "The other hosts have all of your budgets. Lower the share of one of them first.",
     "envelopeOpen": "{{pct}}%. No monthly budget is set.",
     "envelopeMonth": "{{pct}}%, up to {{amount}} a month",
     "webhookBase": "Address for webhooks",

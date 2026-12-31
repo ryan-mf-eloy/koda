@@ -34,7 +34,7 @@ export function createHostAutonomy(deps: AutonomyDeps) {
   let off = () => undefined as void;
 
   return {
-    services: { set: createSet(deps, { state, clocks }) },
+    services: { set: createSet(deps, { state, clocks, clock }) },
     firing: createFiring(deps, { state, gate, templates, lend: lending.lend }),
     /** Agents that a run of an automation may give work to without its desktop. */
     delegates: createDelegates(deps, { templates, carried, lend: lending.lend }),

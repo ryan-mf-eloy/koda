@@ -1,3 +1,4 @@
+import { KodaError } from '@koda/contracts/errors';
 import type { HostAutonomyStatus, HostOwedView } from '@koda/contracts/views/hosts';
 import type { MockContext, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
@@ -45,7 +46,13 @@ export function owedView(host: MockHost, ctx: MockContext): HostOwedView {
 const isOwed = ({ uninstalls, pausesOwed, controlsOwed, cleanupPending }: HostOwedView) =>
   cleanupPending || uninstalls.length + pausesOwed + controlsOwed > 0;
 
-function check(host: MockHost, input: Input): void {
+/** What the other hosts leave of the budgets, in percent (L24b §5.33.7). */
+const shareLeft = (host: MockHost, { state }: MockContext): number =>
+  [...state.hosts.rows.values()]
+    .filter((one) => one.id !== host.id && one.autonomyOn)
+    .reduce((left, one) => Math.max(0, left - one.envelopePct), 100);
+
+function check(host: MockHost, input: Input, ctx: MockContext): void {
   if (host.archivedAt || host.kind === 'local') fail('host.not_found', host.id);
   if (!input.enabled) return;
   if (host.mode !== 'remote-core') fail('host.autonomy_requires_core');
@@ -55,6 +62,11 @@ function check(host: MockHost, input: Input): void {
   const already = host.autonomyOn && host.orphanDays === null;
   if (orphanDays === null && !already && input.orphanAckVersion !== ORPHAN_ACK_VERSION)
     fail('host.autonomy_ack_required');
+  const pct = input.envelopePct ?? host.envelopePct;
+  const more = !host.autonomyOn || pct > host.envelopePct;
+  const max = shareLeft(host, ctx);
+  if (more && pct > max)
+    throw new KodaError('rpc.invalid_input', { params: { field: 'envelopePct', max } });
 }
 
 function save(host: MockHost, input: Input, { state, kernel }: MockContext): void {
@@ -94,6 +106,7 @@ function statusView(host: MockHost, ctx: MockContext): HostAutonomyStatus {
     envelope: host.autonomyOn
       ? { workspaceMonthMicroUsd: null, agentDay: [], exhausted: false }
       : null,
+    shareLeftPct: shareLeft(host, ctx),
     lastSyncAt: syncedAt(host, ctx),
     quiesced: false,
     room: roomView(host, ctx),
@@ -107,7 +120,7 @@ export const autonomyHandlers: MockHandlers = {
   'hosts.setAutonomy': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'hosts.setAutonomy', () => {
       const host = find(input, ctx);
-      check(host, input as Input);
+      check(host, input as Input, ctx);
       save(host, input as Input, ctx);
       const { hosts } = ctx.state;
       return result(detailView(host, ctx.kernel, ctx.clientId), hosts.changed(host.id));

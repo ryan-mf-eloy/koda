@@ -37,6 +37,7 @@ export interface BudgetsDeps {
     exceptRoot?: string;
     /** The budget that asks. A host that runs on its own may spend a share of it. */
     limitMicroUsd: number;
+    basis: BudgetRow['basis'];
     /** `YYYY-MM-DD` or `YYYY-MM`, in `zone`. */
     period: string;
     zone: string;
@@ -105,7 +106,7 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
       const zone = deps.zone.zone();
       const day = localDay(deps.clock.now(), zone);
       const more = deps.committed({
-        ...{ limitMicroUsd: row.limitMicroUsd, zone },
+        ...{ limitMicroUsd: row.limitMicroUsd, basis: row.basis, zone },
         period: row.scope === 'agent-day' ? day : day.slice(0, 7),
         ...(agentId === undefined ? {} : { agentId }),
         ...(subject.rootRunId === undefined ? {} : { exceptRoot: subject.rootRunId }),

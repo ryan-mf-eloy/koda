@@ -321,3 +321,27 @@ it('R5433, R5434: says why the data is still there, and gives the line of an adm
     fireEvent.click(close);
   expect(await screen.findByRole('button', { name: 'Give up mac-mini' })).toBeVisible();
 });
+
+it('R5437: says what the other hosts leave of the budgets, and takes no more', async () => {
+  const h = await show();
+  const { value } = await h.core.client.hosts.create({
+    host: { name: 'other', address: 'other.local' },
+  });
+  Object.assign(h.core.state.hosts.get(value.id), { autonomyOn: true, envelopePct: 70 });
+  const id = (await row()).dataset['host'] as `hst_${string}`;
+  fireEvent.click(await screen.findByRole('button', { name: 'Let it run on its own' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(await dialog.findByText(/The other hosts leave 30% to give/)).toBeVisible();
+  const share = dialog.getByLabelText('Share of your budgets');
+  fireEvent.change(share, { target: { value: '31' } });
+  click('I understand and want to turn it on', 'checkbox');
+  click('Turn on');
+  expect(await dialog.findByText('Enter a number from 1 to 30.')).toBeVisible();
+  expect(calls(h)).toHaveLength(0);
+  await expect(
+    h.core.client.hosts.setAutonomy({ id, enabled: true, ackVersion: 1, envelopePct: 31 }),
+  ).rejects.toMatchObject({ code: 'rpc.invalid_input' });
+  fireEvent.change(share, { target: { value: '30' } });
+  click('Turn on');
+  await waitFor(() => expect(calls(h).at(-1)).toMatchObject({ envelopePct: 30 }));
+});

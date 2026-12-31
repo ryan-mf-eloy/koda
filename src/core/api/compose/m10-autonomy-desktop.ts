@@ -17,6 +17,7 @@ import type { CoveredSigning } from './covered';
 import { keyPageOf } from './m10-cleanup';
 import { policySnapshots } from './m10-autonomy-policy';
 import { keepHosts } from './m10-host-keep';
+import { hostBudgets } from './m10-host-budgets';
 import type { HostLinks } from './m10-hosts';
 import type { RemoteAccess } from './m10-remote';
 import { desktopRooms } from './m10-room';
@@ -105,23 +106,7 @@ export function desktopAutonomy(
     installs: deps.installs,
     policy: policySnapshots(k, { m3, signing, grantsOf: deps.grantsOf }),
     webhookPort: () => settingOf(k, 'automations.webhookPort'),
-    budgets(agentIds) {
-      const list = budgets.list({}).filter(({ enabled }) => enabled);
-      const day = (agentId: string) => {
-        const own = list.filter(({ scope }) => scope === 'agent-day');
-        return own.find((one) => one.agentId === agentId) ?? own.find((one) => !one.agentId);
-      };
-      const month = list.find(({ scope }) => scope === 'workspace-month');
-      return {
-        agentDay: Object.fromEntries(
-          agentIds.flatMap((id) => {
-            const amount = day(id)?.limitMicroUsd;
-            return amount === undefined ? [] : [[id, amount]];
-          }),
-        ),
-        workspaceMonth: month?.limitMicroUsd ?? 0,
-      };
-    },
+    budgets: hostBudgets(k, budgets),
     grants: { of: (hostId) => grants.ofHost(hostId).map(grantOf), revoke: grants.revokeHost },
     vendorOf(ref) {
       const brand = connectionOf(ref)?.brand;

@@ -91,7 +91,7 @@ export {
   type SyncRows,
   openLocalWay,
 } from './link';
-export { createCommittedSpend, createEnvelopeSpend } from './ledger';
+export { createCommittedSpend, createEnvelopeBook, createEnvelopeSpend } from './ledger';
 export {
   createAutonomy,
   type AutonomyDeps,

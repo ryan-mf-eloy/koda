@@ -8,15 +8,26 @@ import type { HeldInstall } from './ports';
  * be read counts as never written, so a damaged one never allows anything.
  */
 
+const AmountsSchema = z.object({
+  agentDay: z.record(z.string(), z.int().min(0)),
+  workspaceMonth: z.int().min(0),
+});
+const PeriodsSchema = z.object({ agentDay: z.int(), workspaceMonth: z.int() });
 const SCHEMAS = {
   enabled: z.boolean(),
   orphanAfterMs: z.int().min(0).nullable(),
-  envelope: z.object({
-    agentDay: z.record(z.string(), z.int().min(0)),
-    workspaceMonth: z.int().min(0),
+  /** `since` is in the time of this host, `theirs` the same in the time of the desktop. */
+  envelope: AmountsSchema.extend({
+    since: PeriodsSchema.optional(),
+    theirs: PeriodsSchema.optional(),
+    /** From when the spend counts: the earliest `since` that this period ever had here. */
+    from: PeriodsSchema.optional(),
+    next: AmountsSchema.optional(),
   }),
   webhookBind: z.object({ port: z.int(), baseUrl: z.string() }).nullable(),
   policy: PolicySnapshotV1Schema,
+  /** The highest time since the desktop was here, which was at `desktopAt` (`time.ts`). */
+  seen: z.object({ at: z.int(), desktopAt: z.int() }),
   /** The orphan timer ran out, and no reconcile came since. */
   orphaned: z.boolean(),
   /** Runs that a lease stopped. The person decides about them at the desktop. */

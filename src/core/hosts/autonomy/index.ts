@@ -13,7 +13,7 @@ import { createStanding } from './standing';
 import { createTelling } from './tell';
 import { createAutonomyViews, type HostAutonomyStatus } from './views';
 
-export type { Amounts, AutonomyDeps, HostGrant, HostInstalls } from './ports';
+export type { AutonomyDeps, HostGrant, HostInstalls } from './ports';
 export type { AutonomyInput } from './opt-in';
 export type { BootAccess } from './boot';
 
@@ -32,7 +32,7 @@ export function createAutonomy(deps: AutonomyDeps) {
   const telling = createTelling(deps, { ...parts, boot });
   const views = createAutonomyViews(deps, { db, boot, ...parts });
   const standing = createStanding(deps, { installs, views });
-  const optIn = createOptIn(deps);
+  const optIn = createOptIn(deps, { sent });
   const giving = createAbandon(deps, { views, sent });
   const hasInstall = db.conn.prepare('select 1 from host_installs where host_id = ? limit 1');
   const quiesced = new Map<string, boolean>();
