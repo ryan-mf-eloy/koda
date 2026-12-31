@@ -156,6 +156,10 @@ export function DecisionBlock({
     );
   }
 
+  // What the person agrees to for later is read before the answer, not found in a tooltip.
+  const rule = block.id.startsWith('apr_')
+    ? block.options.find((option) => option.id === 'always-allow')?.description
+    : undefined;
   const sandboxNotice =
     compact && block.id.startsWith('apr_')
       ? block.details?.find((row) => row.label === tChat('pending.noSandbox'))
@@ -214,6 +218,11 @@ export function DecisionBlock({
         <p className="flex flex-col gap-1 text-xs">
           <span className="font-medium text-warning">{sandboxNotice.label}</span>
           <span className="text-fg-secondary">{sandboxNotice.value}</span>
+        </p>
+      ) : null}
+      {rule ? (
+        <p className={cn('wrap-anywhere text-fg-secondary', compact ? 'text-xs' : 'text-sm')}>
+          {rule}
         </p>
       ) : null}
       <PhoneAnswer

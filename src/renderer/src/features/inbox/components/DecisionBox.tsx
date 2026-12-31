@@ -83,6 +83,7 @@ export function DecisionBox({ item }: DecisionBoxProps) {
         {card ? (
           <DecisionFacts card={card} noSandbox={approval.data?.details.noSandbox === true} />
         ) : null}
+        {card?.rule ? <p className="text-sm wrap-anywhere text-fg-secondary">{card.rule}</p> : null}
         <PhoneAnswer approvalId={approvalId} label={(option) => label(option as DecisionOption)}>
           {options.length ? (
             <>

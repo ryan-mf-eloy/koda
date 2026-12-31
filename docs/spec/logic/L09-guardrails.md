@@ -2267,7 +2267,10 @@ UI changes required (R18):
    Retry / Continue without it / Stop for expired approvals, and a read-only state for approvals
    answerable only at the desktop.
 3. Approval decision blocks show a "Permission request" header with a shield icon, the proposed
-   rule, and hide "Always allow" when not offered.
+   rule, and hide "Always allow" when not offered. The rule is a sentence above the options: for
+   whom it is and what it allows, in the words of the rules list. When the answer made no rule
+   (vault locked) or one that waits for the computer (§5.8.3), a notice says so. The card does not
+   edit the rule: Settings does (§5.7.1, R5635).
 4. Audience copy: "Workspace" → "My agents" ("Other agents can hand it work and mention it in
    channels"); "Anyone with the link" → "Anyone who messages it" ("People who reach it through a
    connected app can give it work. It never sees your memory, knowledge or files, or anything else

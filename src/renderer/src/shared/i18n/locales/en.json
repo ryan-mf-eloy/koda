@@ -669,7 +669,20 @@
         "host": "Connect to {{host}}",
         "recipient": "Send to {{target}}",
         "tool": "Use {{toolName}}"
-      }
+      },
+      "access": {
+        "read": "Read",
+        "write": "Write",
+        "delete": "Delete"
+      },
+      "proposed": {
+        "agent": "“Always allow” saves a rule for this agent: {{rule}}",
+        "agentAny": "“Always allow” saves a rule for this agent: {{rule}}, with any further arguments",
+        "everyone": "“Always allow” saves a rule for every agent: {{rule}}",
+        "everyoneAny": "“Always allow” saves a rule for every agent: {{rule}}, with any further arguments"
+      },
+      "notSaved": "Allowed this once. Koda could not save the rule because the vault is locked.",
+      "toConfirm": "Allowed this once. The rule counts after you confirm it on your computer."
     },
     "detail": {
       "reviewFiles": "The command finished. Allow Koda to read these versions of the changed instruction and CI files? File count",

@@ -150,6 +150,7 @@ export {
   toApprovalCard,
   type ApprovalCardView,
 } from './views/approvals';
+export { ruleNotice } from './views/rule-text';
 export { applyStatusItem, toAgentLiveView, type AgentLiveView } from './views/status';
 export type {
   AgentLiveItem,
