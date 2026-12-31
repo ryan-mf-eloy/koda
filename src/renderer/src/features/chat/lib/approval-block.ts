@@ -14,22 +14,19 @@ export function approvalBlock(
   t: Translate,
   hostName: (id: string) => string,
 ): DecisionBlock {
-  // What the approval is about comes first in the line under the title (the pending card is
-  // compact: it shows no detail rows): the host of a network request, the target of a tool call.
-  // A target the Core already lists among its rows is not repeated.
-  const shown = card.details.some((row) => row.value === card.target);
+  // What the approval is about comes first in the line under the title: the host of a network
+  // request, the target of a tool call. The pending card is compact and shows the detail rows only
+  // of a question that has an `about`. The rows of another host are its own words: they never take
+  // the place of a line of this computer, whatever they say (R5449).
+  const inRows = card.about !== undefined && !card.hostId;
   const target =
-    card.target && !shown
+    card.target && !inRows
       ? t(card.kind === 'egress' ? 'pending.target.egress' : 'pending.target.default', {
           target: card.target,
         })
       : undefined;
-  // Whose question it is. A row that this Core wrote says it already.
-  const host = card.hostId && hostName(card.hostId);
   const lines = [
-    ...(host && !card.details.some((row) => row.value === host)
-      ? [t('pending.onHost', { host })]
-      : []),
+    ...(card.hostId ? [t('pending.onHost', { host: hostName(card.hostId) })] : []),
     ...(target ? [target] : []),
     ...card.reasons,
   ];

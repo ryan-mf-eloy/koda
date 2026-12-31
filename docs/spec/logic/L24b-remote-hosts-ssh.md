@@ -1981,6 +1981,9 @@ the root's whole tree so far)` (in that budget's basis) as committed spend in it
   sub), and its `apr_` id is unused locally or already that host's copy (§5.27). It takes
   `kind`, `details` and `expires_at` from the host but **recomputes `answerableBy` on the desktop**
   from the kind (L09 §5.8). A copy failing these checks is not created (§5.27).
+- **Whose question it is (R5449).** The rows of the details are the host's own words. The card says
+  "On <host>." from `hostId` for every copy, and names the target, whatever the rows say. No line of
+  this computer is left out because a value of a row looks like it.
 - An answer is applied locally (first answer wins locally) and forwarded with
   `hostlink.approvals.answer`; the host applies first-answer-wins again and reports the outcome,
   which the desktop copy adopts (§4.7).
