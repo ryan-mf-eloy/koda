@@ -26,36 +26,85 @@ ${text}
       .catch((error: unknown) => ({ code: -1, stdout: '', stderr: String(error) }));
     say(`${name}: ${JSON.stringify(said).slice(0, 1_500)}`);
   };
-  await ask('who', 'whoami /all | Select-Object -First 60');
+  const connect = '$s=New-Object -ComObject Schedule.Service; $s.Connect(); ';
   await ask(
-    'taskkill tree',
-    '$p=Tree; taskkill.exe /T /F /PID $p.Id 2>&1; "$LASTEXITCODE left $(Started $p.Id) $(Pings)"',
+    'com',
+    connect +
+      '"$($s.Connected) $($s.TargetServer) $($s.ConnectedUser)"; $s.GetFolder("\\").GetFolders(0) | % { $_.Path }; $s.GetFolder("\\").GetTasks(1) | % { $_.Path } | Select-Object -First 5; try{ $s.GetFolder("\\Koda") }catch{ "none $_ $($_.Exception.HResult)" }',
+  );
+  const task = (
+    kind: string,
+    trigger: string,
+  ) => `$d=$s.NewTask(0); $d.Settings.DisallowStartIfOnBatteries=$false; $d.Settings.ExecutionTimeLimit="PT0S"
+$a=$d.Actions.Create(0); $a.Path='powershell.exe'; $a.Arguments='-NoProfile -Command "[IO.File]::WriteAllText($env:USERPROFILE+''\\probe-task.txt'',''ran'')"'
+${trigger}
+$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name
+try{ $f=$s.GetFolder('\\Koda') }catch{ try{ $f=$s.GetFolder('\\').CreateFolder('Koda') }catch{ "folder $_"; $f=$s.GetFolder('\\') } }
+try{ $t=$f.RegisterTaskDefinition('probe',$d,6,$me,$null,${kind}); "made $($t.Path) $($t.State)"; $null=$t.Run($null); Start-Sleep -Seconds 4; "result $($t.LastTaskResult) $(Test-Path (Join-Path $env:USERPROFILE 'probe-task.txt'))"; Remove-Item (Join-Path $env:USERPROFILE 'probe-task.txt') -ErrorAction SilentlyContinue }catch{ "not made $_ $($_.Exception.HResult)" }
+"there $(@($f.GetTasks(1) | % { $_.Path }) -join ',')"
+try{ $f.DeleteTask('probe',0); 'dropped' }catch{ "not dropped $_" }
+try{ $s.GetFolder('\\').DeleteFolder('Koda',0); 'folder gone' }catch{ "folder stays $_" }`;
+  await ask('com s4u plain', connect + task('2', ''));
+  await ask('com s4u boot', connect + task('2', '$null=$d.Triggers.Create(8)'));
+  await ask(
+    'com login',
+    connect +
+      task(
+        '3',
+        '$g=$d.Triggers.Create(9); $g.UserId=[Security.Principal.WindowsIdentity]::GetCurrent().Name',
+      ),
   );
   await ask(
-    'taskkill one',
-    '$p=Tree; taskkill.exe /F /PID $p.Id 2>&1; "$LASTEXITCODE left $(Started $p.Id) $(Pings)"',
+    'schtasks',
+    'schtasks.exe /Query /TN "\\Koda\\none" 2>&1; "$LASTEXITCODE"; schtasks.exe /Create /F /SC ONLOGON /TN koda-probe2 /TR "cmd.exe /c exit" 2>&1; "$LASTEXITCODE"; schtasks.exe /Create /F /SC ONCE /ST 23:59 /TN koda-probe3 /TR "cmd.exe /c exit" 2>&1; "$LASTEXITCODE"; schtasks.exe /Delete /F /TN koda-probe3 2>&1; "$LASTEXITCODE"',
   );
   await ask(
-    'own',
-    '$p=Tree; "before $(Pings)"; $of=Parents; "parents $($of.Count) of $($of[$p.Id]) $PID"; End-Tree $p.Id; "left $(Started $p.Id) $(Pings)"',
+    'cmdlets',
+    'try{ Get-ScheduledTask -TaskPath "\\Koda\\" -TaskName none -ErrorAction SilentlyContinue; "nothing" }catch{ "threw $_" }',
   );
-  await ask('cim', 'try{ @(Get-CimInstance Win32_Process -ErrorAction Stop).Count }catch{ "$_" }');
+  await ask('netstat', 'netstat.exe -ano -p TCP | Select-Object -First 12; "$LASTEXITCODE"');
   await ask(
-    'os',
-    'try{ (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).TotalVisibleMemorySize }catch{ "$_" }',
-  );
-  await ask(
-    'wmi create',
-    'try{ (Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine="cmd.exe /c exit"} -ErrorAction Stop).ReturnValue }catch{ "$_" }',
+    'iphlp',
+    '$n=Native-Call "iphlpapi.dll" "GetExtendedTcpTable" ([uint32]) ([type[]]@([byte[]],[int].MakeByRefType(),[bool],[int],[int],[int])); $size=0; $null=$n::GetExtendedTcpTable($null,[ref]$size,$false,2,3,0); $b=New-Object byte[] $size; $r=$n::GetExtendedTcpTable($b,[ref]$size,$false,2,3,0); "$r $size $([BitConverter]::ToInt32($b,0))"; for($i=0;$i -lt 5;$i++){ $at=4+24*$i; "$([BitConverter]::ToInt32($b,$at)) $($b[$at+4]).$($b[$at+5]).$($b[$at+6]).$($b[$at+7]):$($b[$at+8]*256+$b[$at+9]) $([BitConverter]::ToInt32($b,$at+20))" }',
   );
   await ask(
-    'ports',
-    'try{ @(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count }catch{ "$_" }',
+    'iphlp6',
+    '$n=Native-Call "iphlpapi.dll" "GetExtendedTcpTable" ([uint32]) ([type[]]@([byte[]],[int].MakeByRefType(),[bool],[int],[int],[int])); $size=0; $null=$n::GetExtendedTcpTable($null,[ref]$size,$false,23,3,0); $b=New-Object byte[] $size; $r=$n::GetExtendedTcpTable($b,[ref]$size,$false,23,3,0); "$r $size $([BitConverter]::ToInt32($b,0))"; for($i=0;$i -lt 3;$i++){ $at=4+56*$i; "$([Net.IPAddress]::new([byte[]]$b[$at..($at+15)])) $($b[$at+20]*256+$b[$at+21]) state $([BitConverter]::ToInt32($b,$at+48)) pid $([BitConverter]::ToInt32($b,$at+52))" }',
   );
   await ask(
-    'git',
-    'git --version; $env:GIT_CONFIG_NOSYSTEM="1"; Set-Location $env:USERPROFILE; git init --quiet probe-repo; git -C probe-repo rev-parse --show-toplevel --show-object-format 2>&1; (Get-Acl probe-repo).Owner',
+    'memory',
+    '$n=Native-Call "kernel32.dll" "GlobalMemoryStatusEx" ([bool]) ([type[]]@([byte[]])); $b=New-Object byte[] 64; $b[0]=64; "$($n::GlobalMemoryStatusEx($b)) $([BitConverter]::ToInt32($b,4)) $([BitConverter]::ToUInt64($b,8)) $([BitConverter]::ToUInt64($b,16))"',
   );
+  await ask(
+    'times',
+    '$n=Native-Call "kernel32.dll" "GetSystemTimes" ([bool]) ([type[]]@([byte[]],[byte[]],[byte[]])); $i=New-Object byte[] 8; $k=New-Object byte[] 8; $u=New-Object byte[] 8; "$($n::GetSystemTimes($i,$k,$u)) $([BitConverter]::ToUInt64($i,0)) $([BitConverter]::ToUInt64($k,0)) $([BitConverter]::ToUInt64($u,0))"',
+  );
+  await ask(
+    'drive',
+    '$drive=Get-PSDrive -PSProvider FileSystem -Name $env:USERPROFILE.Substring(0,1); "$($drive.Free) $($drive.Used)"',
+  );
+  await ask(
+    'names',
+    '@(Get-Process | Select-Object -First 200 | % { "$($_.Id) $($_.ProcessName)" }).Count; (Parents).Count',
+  );
+  const { windows } = await host.driver.traits();
+  say(`traits ${JSON.stringify(windows)}`);
+  await ask(
+    'git codes',
+    'Set-Location $env:USERPROFILE; git init --quiet probe-repo; git -C probe-repo remote get-url --end-of-options origin 2>&1; "$LASTEXITCODE"; (Get-Command git).Source',
+  );
+  const run = async (argv: string[]) => {
+    const channel = await host.driver.run(
+      { argv, cwd: host.driver.home, env: {} },
+      { class: 'short' },
+    );
+    channel.stdout.resume();
+    channel.stderr.resume();
+    say(`run ${argv.join(' ').slice(0, 90)}: ${JSON.stringify(await channel.exited)}`);
+  };
+  await run(['cmd.exe', '/d', '/c', 'exit', '2']);
+  await run(['cmd.exe', '/d', '/c', 'exit', '7']);
+  await run(['git.exe', '-C', 'probe-repo', 'remote', 'get-url', '--end-of-options', 'origin']);
   try {
     say(runs('taskkill.exe', '/F', '/IM', 'ping.exe').slice(0, 200));
   } catch {

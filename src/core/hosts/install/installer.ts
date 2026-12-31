@@ -49,6 +49,8 @@ const createRunStep =
     if (!answer) throw failed(step, 'no_answer');
     if (answer.ok) return { words: answer.words };
     if (except.includes(answer.reason)) return { reason: answer.reason };
+    if (process.env['KODA_PROBE'])
+      console.error('[probe] step', step, answer.reason, JSON.stringify(result).slice(0, 900));
     throw failed(step, answer.reason);
   };
 
