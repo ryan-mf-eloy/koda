@@ -57,9 +57,12 @@ async function crashBoth(app: ElectronApplication, desktop: DesktopScenario) {
     .poll(async () => (await supervisor(app)).coreEpoch, { timeout: 30_000 })
     .toBe(before.coreEpoch + 1);
   await coreRuns(app);
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.forcefullyCrashRenderer();
-  });
+  // `forcefullyCrashRenderer` leaves a dump without a fault on macOS, which is no crash report.
+  const page = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.webContents.getOSProcessId(),
+  );
+  if (!page) throw new Error('no window');
+  crash(page);
   await expect.poll(dumps, { timeout: 20_000 }).toBe(2);
 }
 

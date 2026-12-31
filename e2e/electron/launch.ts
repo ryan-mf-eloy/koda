@@ -19,6 +19,9 @@ const APP_URL = /^app:\/\/koda\//;
 function desktopArgs(profile: string): string[] {
   return [
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+    // Playwright gives it to the app that it starts. Without it a Mac asks for the login keychain, which
+    // an empty home folder does not have, and no program ends below that question.
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
     `--user-data-dir=${profile}`,
     '.',
   ];
