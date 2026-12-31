@@ -188,14 +188,18 @@ export function FormBlock({
   const errorCount = Object.keys(errors).length;
 
   return (
-    <BlockCard tone="warning" narrow={!compact}>
+    <BlockCard tone={compact ? 'plain' : 'request'} narrow={!compact}>
       <form noValidate onSubmit={submit} aria-label={block.title} className="flex flex-col">
-        <div className={cn('flex flex-col gap-1 px-4', compact ? 'pt-3' : 'pt-4')}>
-          <p className="flex items-center gap-1.5 text-2xs font-medium text-warning">
-            <ClipboardList strokeWidth={1.75} className="size-3.5" aria-hidden />
-            {t('form.needed')}
-          </p>
-          <h3 className="text-base font-medium text-fg">{block.title}</h3>
+        <div className={cn('flex flex-col gap-1', compact ? 'px-2.5 pt-1' : 'px-4 pt-4')}>
+          {compact ? null : (
+            <>
+              <p className="flex items-center gap-1.5 text-2xs font-medium text-fg-muted">
+                <ClipboardList strokeWidth={1.75} className="size-3.5 text-warning" aria-hidden />
+                {t('form.needed')}
+              </p>
+              <h3 className="text-base font-medium text-fg">{block.title}</h3>
+            </>
+          )}
           {block.description ? (
             <p className="text-sm text-fg-secondary">{block.description}</p>
           ) : null}
@@ -203,7 +207,7 @@ export function FormBlock({
             <SecureOrigin origin={block.targetOrigin} agentId={block.requestingAgentId} />
           ) : null}
         </div>
-        <div className={cn('flex flex-col px-4', compact ? 'gap-3 py-3' : 'gap-4 py-4')}>
+        <div className={cn('flex flex-col', compact ? 'gap-3 px-2.5 py-2' : 'gap-4 p-4')}>
           {elsewhere ? (
             <p className="text-sm text-fg">{t('form.onComputer')}</p>
           ) : (
@@ -219,7 +223,12 @@ export function FormBlock({
             ))
           )}
         </div>
-        <div className="flex items-center justify-end gap-3 px-4 pb-4">
+        <div
+          className={cn(
+            'flex items-center justify-end gap-3',
+            compact ? 'px-2.5 pb-2' : 'px-4 pb-4',
+          )}
+        >
           {errorCount > 0 ? (
             <p className="mr-auto text-xs text-danger" aria-live="polite">
               {t('form.fixErrors', { count: errorCount })}

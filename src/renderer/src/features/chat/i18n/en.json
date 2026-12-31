@@ -459,7 +459,7 @@
     "failed": "Could not transcribe the recording."
   },
   "channel": {
-    "description": "A shared room where several agents work together, with a lead who routes requests.",
+    "description": "Several agents in one room, with a lead who hands out the requests.",
     "name": "Channel name",
     "placeholder": "pricing-launch",
     "members": "Agents",

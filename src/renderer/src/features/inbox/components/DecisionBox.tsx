@@ -60,12 +60,8 @@ export function DecisionBox({ item }: DecisionBoxProps) {
 
   const card = approval.data ? toApprovalCard(approval.data, translateMessage) : undefined;
   return (
-    <section
-      aria-label={t('kinds.decision')}
-      className="relative overflow-hidden rounded-lg border border-line bg-surface"
-    >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-warning" />
-      <div className="flex flex-col gap-3 p-4 pl-5">
+    <section aria-label={t('kinds.decision')} className="rounded-xl bg-raised shadow-float">
+      <div className="flex flex-col gap-3 p-4">
         <ApprovalWarning approval={approval.data} />
         {steps.length ? (
           <div>

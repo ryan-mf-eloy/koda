@@ -1,10 +1,13 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import { cn } from '@/shared/lib/cn';
 
-export type BlockCardTone = 'neutral' | 'warning' | 'danger' | 'success';
+export type BlockCardTone = 'plain' | 'neutral' | 'request' | 'danger' | 'success';
 
 export interface BlockCardProps extends HTMLAttributes<HTMLDivElement> {
-  /** A hairline in the state's colour. The surface stays neutral; the header carries the label. */
+  /**
+   * A hairline in the state's colour; the surface stays neutral and the header carries the label.
+   * `request` (an approval, a question, a form) has no border: a soft shadow lifts it.
+   */
   tone?: BlockCardTone;
   /** Narrow cards (links, files, entities, requests) stop at a readable width. */
   narrow?: boolean;
@@ -19,10 +22,11 @@ export function BlockCard({ tone = 'neutral', narrow, className, ...props }: Blo
   return (
     <div
       className={cn(
-        'relative w-full min-w-0 overflow-hidden rounded-xl border bg-surface',
+        'relative w-full min-w-0 overflow-hidden rounded-xl',
+        tone === 'request' && 'bg-raised shadow-float',
+        tone !== 'request' && tone !== 'plain' && 'border bg-surface',
         narrow ? 'max-w-xl' : 'max-w-full',
         tone === 'neutral' && 'border-line',
-        tone === 'warning' && 'border-warning-line',
         tone === 'danger' && 'border-danger-line',
         tone === 'success' && 'border-success-line',
         className,

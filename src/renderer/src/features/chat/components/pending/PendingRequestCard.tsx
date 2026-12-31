@@ -13,6 +13,7 @@ import { ON_THIS_COMPUTER } from '@/services';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { useAnswerEntries } from '@/shared/lib/deferred-answers';
 import { useReducedMotion } from '@/shared/preferences';
+import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
 import { useNow } from '@/shared/live';
 import {
@@ -131,14 +132,16 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       exit="exit"
       role="region"
       aria-label={label}
-      className="flex flex-col rounded-xl border border-warning-line bg-surface shadow-md outline-none focus-visible:ring-3 focus-visible:ring-hover"
+      className="flex flex-col rounded-xl bg-raised shadow-float outline-none focus-visible:ring-3 focus-visible:ring-hover"
     >
-      <div className="flex min-h-11 items-center gap-2.5 py-1.5 pr-1.5 pl-2.5">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5 pr-1.5 pl-2.5">
         {agent ? (
           <AgentAvatar agent={agent} mood="waiting" size="sm" label={null} animated={false} />
         ) : null}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium text-fg">
+        <div className="flex min-w-0 flex-1 basis-48 flex-col">
+          <span
+            className={cn('text-sm font-medium text-fg', expanded ? 'wrap-anywhere' : 'truncate')}
+          >
             {current.block.id.startsWith('eli_')
               ? translateMessage({ key: current.block.title })
               : current.block.title}
@@ -155,40 +158,42 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
             ) : null}
           </span>
         </div>
-        {pending.length > 1 ? (
-          <>
-            <IconButton
-              label={t('pending.previous')}
-              size="sm"
-              onClick={() => setCursor((index - 1 + pending.length) % pending.length)}
-            >
-              <ChevronLeft strokeWidth={1.75} />
-            </IconButton>
-            <IconButton
-              label={t('pending.next')}
-              size="sm"
-              onClick={() => setCursor((index + 1) % pending.length)}
-            >
-              <ChevronRight strokeWidth={1.75} />
-            </IconButton>
-          </>
-        ) : null}
-        <IconButton
-          label={t('pending.show')}
-          size="sm"
-          disabled={!current.messageId}
-          onClick={() => current.messageId && revealMessage(current.messageId, reduced)}
-        >
-          <LocateFixed strokeWidth={1.75} />
-        </IconButton>
-        <Button
-          variant={expanded ? 'secondary' : 'primary'}
-          size="sm"
-          aria-expanded={expanded}
-          onClick={() => setOpen(expanded ? null : current.key)}
-        >
-          {expanded ? t('pending.hide') : answerLabel}
-        </Button>
+        <div className="ml-auto flex items-center gap-2.5">
+          {pending.length > 1 ? (
+            <>
+              <IconButton
+                label={t('pending.previous')}
+                size="sm"
+                onClick={() => setCursor((index - 1 + pending.length) % pending.length)}
+              >
+                <ChevronLeft strokeWidth={1.75} />
+              </IconButton>
+              <IconButton
+                label={t('pending.next')}
+                size="sm"
+                onClick={() => setCursor((index + 1) % pending.length)}
+              >
+                <ChevronRight strokeWidth={1.75} />
+              </IconButton>
+            </>
+          ) : null}
+          <IconButton
+            label={t('pending.show')}
+            size="sm"
+            disabled={!current.messageId}
+            onClick={() => current.messageId && revealMessage(current.messageId, reduced)}
+          >
+            <LocateFixed strokeWidth={1.75} />
+          </IconButton>
+          <Button
+            variant={expanded ? 'secondary' : 'primary'}
+            size="sm"
+            aria-expanded={expanded}
+            onClick={() => setOpen(expanded ? null : current.key)}
+          >
+            {expanded ? t('pending.hide') : answerLabel}
+          </Button>
+        </div>
       </div>
       <PendingAnnouncer
         expiresAt={current.block.expiresAt ?? null}

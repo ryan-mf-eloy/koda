@@ -167,7 +167,7 @@ function Banner({ icon, text, actions, wrap }: BannerProps) {
     <div
       role="status"
       className={cn(
-        'flex min-h-10 items-center gap-2 rounded-lg border border-warning-line bg-surface py-1 pr-1.5 pl-3 text-sm',
+        'flex min-h-10 items-center gap-2 rounded-lg bg-raised py-1 pr-1.5 pl-3 text-sm shadow-float',
       )}
     >
       <span aria-hidden className="shrink-0 text-warning">

@@ -459,7 +459,7 @@
     "failed": "Não foi possível transcrever a gravação."
   },
   "channel": {
-    "description": "Uma sala compartilhada em que vários agentes trabalham juntos, com um líder que distribui os pedidos.",
+    "description": "Vários agentes em uma sala, com um líder que distribui os pedidos.",
     "name": "Nome do canal",
     "placeholder": "lancamento-precos",
     "members": "Agentes",
