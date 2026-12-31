@@ -19,7 +19,8 @@ const MAX_STUCK = 2;
 
 export interface ReadOptions {
   signal?: AbortSignal | undefined;
-  timeoutMs?: number;
+  /** `null`: no limit, for work whose time depends on the size of the file. A signal ends it. */
+  timeoutMs?: number | null;
   /** The error of a read past its limit. */
   timeoutCode?: KodaErrorCode;
   /**
@@ -137,16 +138,19 @@ export function createReaderPool({ file, entry, clock, logger, size }: ReaderPoo
     const failed = new Promise<never>((_, reject) => (fail = reject));
     failed.catch(() => undefined);
     const abort = () => fail(new KodaError('rpc.cancelled'));
-    const cancelTimer = clock.setTimer(timeoutMs ?? READ_TIMEOUT_MS, () =>
-      fail(new KodaError(timeoutCode ?? 'db.busy', { detail: `read ${name}` })),
-    );
+    const cancelTimer =
+      timeoutMs === null
+        ? undefined
+        : clock.setTimer(timeoutMs ?? READ_TIMEOUT_MS, () =>
+            fail(new KodaError(timeoutCode ?? 'db.busy', { detail: `read ${name}` })),
+          );
     running.add(fail);
     signal?.addEventListener('abort', abort, { once: true });
     if (closed || signal?.aborted) abort();
     return {
       failed,
       clear() {
-        cancelTimer();
+        cancelTimer?.();
         running.delete(fail);
         signal?.removeEventListener('abort', abort);
       },

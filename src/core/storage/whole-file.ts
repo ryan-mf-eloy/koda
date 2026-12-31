@@ -1,8 +1,5 @@
 import type { Db, ReadDefinition, ReaderPool } from '../db';
 
-/** A copy or a check of a database of many gigabytes on a slow disk. */
-const LIMIT_MS = 30 * 60_000;
-
 /** Work that reads every page of the database (L02 §5.3). */
 export type WholeFile = <I, O>(definition: ReadDefinition<I, O>, input: I) => Promise<O>;
 
@@ -15,7 +12,8 @@ export function createWholeFile(
   return async (definition, input) =>
     readers
       ? readers.read(definition, input, {
-          timeoutMs: LIMIT_MS,
+          // A big file on a slow disk takes long, and a computer can sleep meanwhile.
+          timeoutMs: null,
           background: true,
           signal: stopped,
         })

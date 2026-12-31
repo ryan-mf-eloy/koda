@@ -697,7 +697,8 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     thread. Each read runs in one read transaction, so all of its statements see one snapshot.
   - A message to the Core holds at most 8 MiB. A read that can return more is a stream: the thread
     reads the next page when the consumer asks for it.
-  - Every read has a limit, by default 30 s from the request to its last page. When the limit
+  - Every read has a limit, by default 30 s from the request to its last page. Only a
+    read of the whole file has none: its time depends on the disk, and the computer can sleep (R5517). When the limit
     passes or the caller cancels, the caller gets its error at once and the thread stops at its
     next check. A scan checks inside the statement with the SQL function `check_read()`, once in
     many rows. A thread that is still busy 5 s later is replaced, at most two at a time.

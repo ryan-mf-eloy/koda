@@ -224,6 +224,12 @@ describe('L02 §5.3 reader pool', () => {
     expect(await pool.read(spin, { n: 3 }, { background: true })).toBe(3);
   });
 
+  it('R5517: a read without a limit goes on while the computer sleeps', async () => {
+    const work = pool.read(spin, { n: LONG }, { background: true, timeoutMs: null });
+    t.clock.advance(24 * 60 * 60_000);
+    expect(await work).toBe(LONG);
+  });
+
   it('L27 B13: a read of the whole file does not map it, and the next read maps again', async () => {
     const before = await pool.read(mapped, {});
     expect(before).toBeGreaterThan(0);
