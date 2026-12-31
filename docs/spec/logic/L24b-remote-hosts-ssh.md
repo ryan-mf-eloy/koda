@@ -3983,7 +3983,7 @@ open for the coordinator.
   25 events of §3.3 and the codes of §3.4. `coreBundles` and `hostHelpers` of the build manifest are
   in `src/contracts/host-builds.ts`.
 - The columns that this list asked for came with the five migrations of M10.
-- The text of the `portable` risk is `hosts:core.portable.risk` in the interface (§5.29). `hosts.autonomy.risk`, `hosts.autonomy.orphan_risk`
+- The text `host.portable_core_risk` (§5.29) is `hosts:core.portable.risk` in the interface. `hosts.autonomy.risk`, `hosts.autonomy.orphan_risk`
   and `hosts.autonomy.device_path_risk` (§5.33) come with the screens that show them.
 
 ### Other documents
