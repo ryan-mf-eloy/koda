@@ -40,7 +40,8 @@ import { createMainWindow, navigateChat } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const override = app.isPackaged ? undefined : process.env['KODA_DATA_DIR'];
-const dataDir = override || app.getPath('userData');
+/** Asking Electron for this folder makes it, and a smoke run leaves nothing in the home folder. */
+const dataDirOf = () => override || app.getPath('userData');
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
 let frames: FrameAccess | undefined;
@@ -72,10 +73,11 @@ if (smoke) {
   });
 } else if (removal) {
   const print = (line: string) => void process.stdout.write(`${line}\n`);
-  void runRemoval(dataDir, removal, print).then((code) => app.exit(code));
+  void runRemoval(dataDirOf(), removal, print).then((code) => app.exit(code));
 } else if (!startDesktop) {
   app.quit();
 } else {
+  const dataDir = dataDirOf();
   // Blink may issue a DNS hint before a document's mutation observer can remove it.
   app.commandLine.appendSwitch('blink-settings', 'dnsPrefetchingEnabled=false');
   registerAppScheme();
