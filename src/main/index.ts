@@ -1,5 +1,6 @@
 import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import { join } from 'node:path';
+import { repository } from '../../package.json';
 import { app, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
 import { handleDrop } from './drop-grants';
 import {
@@ -37,10 +38,12 @@ import { claimSingleInstance, registerChatProtocol } from './single-instance';
 import { runSmoke, smokeFlags } from './smoke';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
+import { refuseBare, startedBare } from './no-sandbox';
 import { createOnlineWatch } from './online-watch';
 import { traySurface } from './tray/electron';
 import { createTray, type Tray } from './tray/tray';
 import { desktopUpdates } from './updates/desktop';
+import { repositoryPage } from './updates/names';
 import { createMainWindow, navigateChat } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -59,8 +62,9 @@ const answers = new AnswerBarrier(
 );
 const removal = removalFlags(process.argv);
 const smoke = smokeFlags(process.argv);
+const bare = startedBare(process.argv);
 const startDesktop =
-  smoke || removal
+  bare || smoke || removal
     ? undefined
     : claimSingleInstance(
         (route) => {
@@ -73,7 +77,10 @@ const startDesktop =
         (window, route) => navigateChat(window, devServerUrl, route),
       );
 
-if (smoke) {
+if (bare) {
+  const page = `${repositoryPage(repository.url)}/blob/main/docs/linux-sandbox.md`;
+  void refuseBare(() => mainStrings(app.getLocale()), page);
+} else if (smoke) {
   void runSmoke(smoke).catch((error: unknown) => {
     process.stderr.write(`smoke: ${error instanceof Error ? error.message : String(error)}\n`);
     app.exit(1);

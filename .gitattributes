@@ -1,2 +1,4 @@
 # The list is signed: another line end is another list.
 test/fixtures/publish/SHASUMS256.txt -text
+# pnpm compares and applies them line by line, and the packages have plain line ends.
+patches/*.patch -text

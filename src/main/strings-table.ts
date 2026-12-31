@@ -29,6 +29,10 @@ export const MAIN_STRINGS_EN = {
   'shell.tray.pause': 'Pause every agent',
   'shell.tray.quit': 'Quit Koda',
   'shell.updating': 'Updating your data…',
+  'shell.noSandbox.title': 'Koda cannot start safely here',
+  'shell.noSandbox.detail':
+    'This system does not let the AppImage of Koda make user namespaces. Without them the pages in Koda would run without a sandbox. Install the .deb package, or add an AppArmor profile for this file.',
+  'shell.noSandbox.open': 'Open the instructions',
   'shell.coreFailed.title': 'Koda could not start',
   'shell.coreFailed.detail': 'Koda’s engine stopped working ({code}). You can try again.',
   'shell.coreFailed.detailNoRetry':
@@ -165,6 +169,10 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.tray.pause': 'Pausar todos os agentes',
   'shell.tray.quit': 'Sair do Koda',
   'shell.updating': 'Atualizando seus dados…',
+  'shell.noSandbox.title': 'O Koda não consegue iniciar com segurança aqui',
+  'shell.noSandbox.detail':
+    'Este sistema não deixa o AppImage do Koda criar namespaces de usuário. Sem eles, as páginas do Koda rodariam sem sandbox. Instale o pacote .deb ou adicione um perfil do AppArmor para este arquivo.',
+  'shell.noSandbox.open': 'Abrir as instruções',
   'shell.coreFailed.title': 'O Koda não conseguiu iniciar',
   'shell.coreFailed.detail':
     'O motor do Koda parou de funcionar ({code}). Você pode tentar de novo.',

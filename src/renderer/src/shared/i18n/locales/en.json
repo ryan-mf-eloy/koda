@@ -223,6 +223,11 @@
       "leaveAnyway": "Leave anyway"
     },
     "updating": "Updating your data…",
+    "noSandbox": {
+      "title": "Koda cannot start safely here",
+      "detail": "This system does not let the AppImage of Koda make user namespaces. Without them the pages in Koda would run without a sandbox. Install the .deb package, or add an AppArmor profile for this file.",
+      "open": "Open the instructions"
+    },
     "coreFailed": {
       "title": "Koda could not start",
       "detail": "Koda’s engine stopped working ({{code}}). You can try again.",

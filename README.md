@@ -231,8 +231,9 @@ More screens in [`docs/screenshots/`](docs/screenshots).
 | To build it | Node 22 or newer and pnpm 10 or newer                             |
 
 Commands of agents run in a sandbox on macOS and Linux. On Linux it needs `bubblewrap` and `socat`, and
-without them Koda refuses such commands until you decide otherwise in the settings. Windows has no
-sandbox for them: an approved command there has your own rights, and the card says so.
+without them Koda refuses such commands until you decide otherwise in the settings. Ubuntu 23.10 and later
+also want a profile, which the `deb` brings ([more](docs/linux-sandbox.md)). Windows has no sandbox for
+them: an approved command there has your own rights, and the card says so.
 
 ```bash
 pnpm install

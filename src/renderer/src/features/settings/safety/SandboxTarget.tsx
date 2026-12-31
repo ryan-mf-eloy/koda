@@ -5,6 +5,8 @@ import type { GuardrailsState } from './types';
 import { Badge, ConfirmDialog, Switch } from '@/design-system/primitives';
 import { useCommand } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { LINUX_SANDBOX } from '@/shared/lib/repository';
+import { ExternalLink } from '../components/ExternalLink';
 
 type Sandbox = GuardrailsState['sandbox'][number];
 const TONE = {
@@ -43,6 +45,11 @@ export function SandboxTarget({ sandbox }: { sandbox: Sandbox }) {
           ? translateMessage({ key: sandbox.reasonKey })
           : t(`safety.sandbox.hint.${sandbox.status}`)}
       </p>
+      {/userns/.test(sandbox.reasonKey ?? '') && (
+        <span className="-ml-2 self-start">
+          <ExternalLink href={LINUX_SANDBOX} label={t('safety.sandbox.howTo')} />
+        </span>
+      )}
       <div className="flex items-center gap-3">
         <label htmlFor={id} className="min-w-0 flex-1 text-sm text-fg-secondary">
           {t('safety.sandbox.allow')}

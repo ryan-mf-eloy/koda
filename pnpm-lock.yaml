@@ -17,6 +17,11 @@ overrides:
   '@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linuxmusl-x64': '-'
   '@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linuxmusl-arm64': '-'
 
+patchedDependencies:
+  app-builder-lib@26.18.0:
+    hash: 1f51a13b6167d474dd5562c1b761354e9027bd72a77f14b30dd72817a3521b2f
+    path: patches/app-builder-lib@26.18.0.patch
+
 importers:
 
   .:
@@ -9401,7 +9406,7 @@ snapshots:
 
   anynum@1.0.1: {}
 
-  app-builder-lib@26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0):
+  app-builder-lib@26.18.0(patch_hash=1f51a13b6167d474dd5562c1b761354e9027bd72a77f14b30dd72817a3521b2f)(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0):
     dependencies:
       '@electron/asar': 3.4.1
       '@electron/fuses': 1.8.0
@@ -9945,7 +9950,7 @@ snapshots:
 
   dmg-builder@26.18.0(electron-builder-squirrel-windows@26.18.0):
     dependencies:
-      app-builder-lib: 26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)
+      app-builder-lib: 26.18.0(patch_hash=1f51a13b6167d474dd5562c1b761354e9027bd72a77f14b30dd72817a3521b2f)(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)
       builder-util: 26.16.0
       fs-extra: 10.1.0
       js-yaml: 4.3.3
@@ -10017,7 +10022,7 @@ snapshots:
 
   electron-builder-squirrel-windows@26.18.0(dmg-builder@26.18.0):
     dependencies:
-      app-builder-lib: 26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)
+      app-builder-lib: 26.18.0(patch_hash=1f51a13b6167d474dd5562c1b761354e9027bd72a77f14b30dd72817a3521b2f)(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)
       builder-util: 26.16.0
       electron-winstaller: 5.4.0
     transitivePeerDependencies:
@@ -10026,7 +10031,7 @@ snapshots:
 
   electron-builder@26.18.0(electron-builder-squirrel-windows@26.18.0):
     dependencies:
-      app-builder-lib: 26.18.0(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)
+      app-builder-lib: 26.18.0(patch_hash=1f51a13b6167d474dd5562c1b761354e9027bd72a77f14b30dd72817a3521b2f)(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)
       builder-util: 26.16.0
       builder-util-runtime: 9.7.0
       chalk: 4.1.2

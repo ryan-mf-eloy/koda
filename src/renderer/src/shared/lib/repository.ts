@@ -5,3 +5,6 @@ export const REPOSITORY = repository.url.replace(/^git\+/, '').replace(/\.git$/,
 
 export const releaseNotes = (version: string) =>
   `${REPOSITORY}/releases/tag/v${encodeURIComponent(version)}`;
+
+/** What a person can do when Linux gives the sandbox no user namespaces (L29 §5.1). */
+export const LINUX_SANDBOX = `${REPOSITORY}/blob/main/docs/linux-sandbox.md`;

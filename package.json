@@ -218,6 +218,9 @@
       "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-darwin-arm64": "-",
       "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linuxmusl-x64": "-",
       "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linuxmusl-arm64": "-"
+    },
+    "patchedDependencies": {
+      "app-builder-lib@26.18.0": "patches/app-builder-lib@26.18.0.patch"
     }
   }
 }

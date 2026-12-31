@@ -15,7 +15,11 @@ vi.mock('@/services', async (importOriginal) => ({
   useConnection: () => ({ state: 'ready', capabilities: null }),
   useQuery: () => ({
     status: 'ready',
-    data: { sandbox: [{ target: 'local', status: 'unavailable', reasonKey: 'userns_restricted' }] },
+    data: {
+      sandbox: [
+        { target: 'local', status: 'unavailable', reasonKey: 'guardrails.sandbox.ubuntu_userns' },
+      ],
+    },
   }),
 }));
 
@@ -43,7 +47,7 @@ it('L15 AC 31, 37, 43: shows the sandbox reason, clears secrets and tests only t
     .mockResolvedValueOnce({ needsConsent: true, consentSummary: summary, configHash: hash })
     .mockResolvedValueOnce({ ok: true, tools: [], latencyMs: 10, protocolVersion: 'test' });
   render(<McpEditor initial={{ ...emptyDraft(), name: 'db', command: 'cmd' }} onClose={vi.fn()} />);
-  expect(screen.getByText(/userns_restricted/)).toBeVisible();
+  expect(screen.getByText(/^Ubuntu restricts the user namespaces.*choose Docker\.$/)).toBeVisible();
   fireEvent.change(screen.getByLabelText('Variable 1 name'), { target: { value: 'TOKEN' } });
   const input = screen.getByLabelText('Variable 1 value');
   fireEvent.input(input, { target: { value: 'FAKE_CANARY' } });

@@ -1622,6 +1622,7 @@
         "unsandboxed": "Commands here run without a sandbox.",
         "not_applicable": "Koda has no sandbox for this system."
       },
+      "howTo": "Show the ways to allow it",
       "allow": "Run commands without a sandbox",
       "askTitle": "Run commands on {{name}} without a sandbox?",
       "accept": "I understand, allow it",

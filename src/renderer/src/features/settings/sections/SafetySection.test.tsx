@@ -257,6 +257,29 @@ describe('Settings → Permissions & safety: limits, sandbox and the rest', () =
     ]);
   }, 60_000);
 
+  it.each([
+    ['guardrails.sandbox.ubuntu_userns', /^Ubuntu restricts the user namespaces/, 1],
+    ['guardrails.sandbox.reason.bwrap_missing', /^The sandbox needs bubblewrap/, 0],
+  ])('L29 §5.1: %s shows the page that says how to allow it', async (reasonKey, words, links) => {
+    await open({
+      client: (core) =>
+        wrapClient(core.client, (path, call) =>
+          path === 'guardrails.state'
+            ? async (input, options) => {
+                const state = (await call(input, options)) as { sandbox: object[] };
+                const row = { ...state.sandbox[0], status: 'unavailable', reasonKey };
+                return { ...state, sandbox: [row] };
+              }
+            : call,
+        ),
+    });
+    await screen.findByText(words);
+    const found = screen.queryAllByRole('link', { name: 'Show the ways to allow it' });
+    expect(found.map((link) => link.getAttribute('href'))).toEqual(
+      links ? [expect.stringMatching(/^https:\/\/github\.com\/.+\/docs\/linux-sandbox\.md$/)] : [],
+    );
+  });
+
   it('adds and removes a protected path, and wants a full path for the sandbox', async () => {
     const h = await open();
     const paths = await screen.findByRole('textbox', { name: 'Add to More protected paths' });

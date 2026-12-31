@@ -223,6 +223,11 @@
       "leaveAnyway": "Sair mesmo assim"
     },
     "updating": "Atualizando seus dados…",
+    "noSandbox": {
+      "title": "O Koda não consegue iniciar com segurança aqui",
+      "detail": "Este sistema não deixa o AppImage do Koda criar namespaces de usuário. Sem eles, as páginas do Koda rodariam sem sandbox. Instale o pacote .deb ou adicione um perfil do AppArmor para este arquivo.",
+      "open": "Abrir as instruções"
+    },
     "coreFailed": {
       "title": "O Koda não conseguiu iniciar",
       "detail": "O motor do Koda parou de funcionar ({{code}}). Você pode tentar de novo.",

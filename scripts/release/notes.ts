@@ -74,8 +74,8 @@ This build is not signed, so Windows warns.
 Koda tells you about a new version, and you install it by hand.`,
   linux: `### Linux: the first start
 
-- AppImage: \`chmod +x Koda-*.AppImage\`, and start it. Ubuntu 24.04 and later let it start only with an
-  AppArmor profile, which the \`deb\` brings.
+- AppImage: \`chmod +x Koda-*.AppImage\`, and start it. Ubuntu 23.10 and later let it start only with an
+  AppArmor profile, which the \`deb\` brings. [The ways out]({docs}/linux-sandbox.md).
 - \`deb\`: \`sudo apt install ./Koda-*.deb\`.`,
 } as const;
 
@@ -99,6 +99,7 @@ export function page({ summary, subjects, publicKey, attested, repository }: Pag
         shipped && target.startsWith(platform) && (platform === 'linux' || !signed),
     ),
   );
+  const docs = `https://github.com/${repository}/blob/main/docs`;
   const told = packages.flatMap(({ target, shipped, preview }) =>
     !shipped
       ? [`- ${NAMES[target]}: this version does not start there, so it has no download.`]
@@ -111,7 +112,7 @@ export function page({ summary, subjects, publicKey, attested, repository }: Pag
     changes ?? 'This is the first release.',
     ...(told.length > 0 ? ['## Known about this version', told.join('\n')] : []),
     '## Install',
-    ...systems.map((platform) => FIRST_START[platform]),
+    ...systems.map((platform) => FIRST_START[platform].replace('{docs}', docs)),
     '## Check a download',
     [
       '`SHA256SUMS` has every file, and `SHA256SUMS.minisig` is its signature:',

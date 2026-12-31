@@ -9,6 +9,7 @@ import {
   Switch,
 } from '@/design-system/primitives';
 import { useQuery } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import type { McpDraft, ArgRow } from '../../lib/mcp';
 import { EnvVarRows } from '../EnvVarRows';
 import { McpSecret } from './McpSecret';
@@ -137,7 +138,9 @@ export function McpLaunch({ draft, set }: Props) {
       />
       {local?.status !== 'active' && (
         <p className="text-xs text-fg-muted">
-          {t('mcpManage.sandboxReason', { reason: local?.reasonKey ?? t('mcpManage.unknown') })}
+          {local?.reasonKey
+            ? t('mcpManage.sandboxReason', { reason: translateMessage({ key: local.reasonKey }) })
+            : t('mcpManage.sandboxNone')}
         </p>
       )}
     </>

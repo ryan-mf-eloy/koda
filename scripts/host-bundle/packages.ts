@@ -36,6 +36,8 @@ export function packagesFor(target: Target): string {
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
   for (const file of files) cpSync(join(root, file), join(folder, file));
+  // The lockfile names each patch with its hash, also those of packages that no host gets.
+  cpSync(join(root, 'patches'), join(folder, 'patches'), { recursive: true });
   for (const name of readdirSync(join(root, 'packages'))) {
     mkdirSync(join(folder, 'packages', name), { recursive: true });
     cpSync(

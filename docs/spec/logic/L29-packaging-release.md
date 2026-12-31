@@ -207,18 +207,18 @@ guided restore (§5.5).
 - Linux AppArmor: on Ubuntu 24.04 and later, unprivileged user namespaces are restricted, and both
   Electron's sandbox and bubblewrap (L09 §5.10) need them. The `deb` installs
   `/etc/apparmor.d/dev.koda.app` granting `userns` to the installed binary and reloads it in
-  `postinst`. The AppImage cannot install a profile: at launch Koda detects the restriction
-  (`/proc/sys/kernel/apparmor_restrict_unprivileged_userns` = 1 and no profile for its path) and
-  shows a clear error with the documented profile snippet and the `deb` as the alternative; the
-  M0 spike decides whether the check runs in the AppImage's launcher script or in main before the
-  first window. The supported-distro list in the docs names the tested ones. The profile snippet
-  and its install commands (`sudo install -m 644 dev.koda.app /etc/apparmor.d/`,
-  `sudo apparmor_parser -r /etc/apparmor.d/dev.koda.app`) and, as the second fix, the sysctl
-  `kernel.apparmor_restrict_unprivileged_userns=0` with its system-wide trade-off stated, are
-  published on one page of the release notes and website, "Linux: sandbox on Ubuntu 24.04"; the
-  same page is the target of
-  L09's `guardrails.sandbox.ubuntu_userns` notice and of L15's `mcp.sandbox_unavailable` with
-  reason `userns_restricted`.
+  `postinst`. The AppImage cannot install a profile. The launcher that electron-builder writes into it
+  used to add `--no-sandbox` when a test of user namespaces failed, so the renderer ran without the
+  sandbox of Chromium and nobody was told. Koda changes that script (`patches/`, R5659). It asks
+  `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` and whether its own process has a profile;
+  on other systems it tries `unshare -Ur true`. Without namespaces it starts Koda with
+  `--koda-no-sandbox`, and main shows one native dialog (`src/main/no-sandbox.ts`): what is missing,
+  the page with the ways out, and **Quit**. No data is opened and no page is shown. A person who types
+  `--no-sandbox` gets Koda without it. The page is `docs/linux-sandbox.md` in the repository: the `deb`,
+  a profile for the file, and the sysctl `kernel.apparmor_restrict_unprivileged_userns=0` with its
+  system-wide trade-off stated. The release notes link to it, and so does the row of the sandbox in
+  Settings when L09's notice `guardrails.sandbox.ubuntu_userns` or the reason `userns_restricted`
+  stands there. L15's `mcp.sandbox_unavailable` shows the same words.
   The release smoke test runs Koda’s actual sandbox probe under the installed profile. It
   verifies that the shipped `apply-seccomp` helper can start a nested user namespace inside
   bubblewrap, then runs a confined command with the bundled ripgrep and the egress bridge.
@@ -850,27 +850,27 @@ no date and no folder of the build computer, so one lockfile gives the same byte
 
 ## 6. Failure and recovery
 
-| Failure                                         | User sees                                                                                                  | Recovery                                                            |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Update feed unreachable                         | About shows "Couldn't check for updates"                                                                   | next scheduled check                                                |
-| Feed answers 404                                | nothing (logged)                                                                                           | next scheduled check                                                |
-| Feed or download signature mismatch             | "Update failed verification"                                                                               | download discarded; retried at next check                           |
-| Feed with a lower `feedSeq` than already seen   | "Update failed verification"                                                                               | feed ignored; the next check fetches again (edge4#19)               |
-| Feed signed more than 45 days ago (`feedSeq`)   | About: "Update information may be out of date"                                                             | monthly re-sign by `rollout.yml`                                    |
-| Chromium archive does not match `browserBuilds` | "Browser download failed verification" (L23)                                                               | not retried with that pin; next app update brings a new pin         |
-| Quit during download                            | nothing                                                                                                    | partial file discarded; next launch checks again                    |
-| Install fails (permissions, AV lock on Windows) | `error` with `update.install_failed` in About; the version that runs stays                                 | "Try again" in About, or the release page                           |
-| Crash loop or newer database after an update    | safe mode / "database is newer" screen (L01) with the guided recovery                                      | §5.5 guided recovery                                                |
-| Bad release published                           | —                                                                                                          | maintainer halts it (`rollout.yml` with 0) and rolls forward (§4.2) |
-| AppImage blocked by AppArmor (Ubuntu 24.04+)    | error with the profile snippet and the `deb` alternative                                                   | install the profile or the `deb`                                    |
-| Native module fails to load in a packaged build | caught by `package-smoke` before release                                                                   | —                                                                   |
-| Architecture without a native smoke runner      | artifact published with `-preview` and the emulation note (§5.7)                                           | next release with a native runner                                   |
-| Managed-runtime archive does not match its pin  | release job fails at step 2                                                                                | fix the pin or wait for the vendor; never shipped with a mismatch   |
-| Crash upload endpoint unreachable or rejects    | Privacy row shows "Last send failed" with the HTTP status                                                  | retried with backoff for 30 days, then the envelope is dropped      |
-| Musl Node build missing upstream for a release  | the pins in `scripts/host-bundle/node.json` stay at the last version that has every build, for all targets | —                                                                   |
-| Notarisation rejected (signed track)            | release job fails with the notary log                                                                      | fix and re-tag                                                      |
-| Signing secrets missing for a platform          | that platform's artifacts are built on the unsigned track and published                                    | — (default, R31)                                                    |
-| `RELEASE_SIGNING_KEY` missing                   | release job refuses to start                                                                               | add the key                                                         |
+| Failure                                          | User sees                                                                                                  | Recovery                                                            |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Update feed unreachable                          | About shows "Couldn't check for updates"                                                                   | next scheduled check                                                |
+| Feed answers 404                                 | nothing (logged)                                                                                           | next scheduled check                                                |
+| Feed or download signature mismatch              | "Update failed verification"                                                                               | download discarded; retried at next check                           |
+| Feed with a lower `feedSeq` than already seen    | "Update failed verification"                                                                               | feed ignored; the next check fetches again (edge4#19)               |
+| Feed signed more than 45 days ago (`feedSeq`)    | About: "Update information may be out of date"                                                             | monthly re-sign by `rollout.yml`                                    |
+| Chromium archive does not match `browserBuilds`  | "Browser download failed verification" (L23)                                                               | not retried with that pin; next app update brings a new pin         |
+| Quit during download                             | nothing                                                                                                    | partial file discarded; next launch checks again                    |
+| Install fails (permissions, AV lock on Windows)  | `error` with `update.install_failed` in About; the version that runs stays                                 | "Try again" in About, or the release page                           |
+| Crash loop or newer database after an update     | safe mode / "database is newer" screen (L01) with the guided recovery                                      | §5.5 guided recovery                                                |
+| Bad release published                            | —                                                                                                          | maintainer halts it (`rollout.yml` with 0) and rolls forward (§4.2) |
+| AppImage without user namespaces (Ubuntu 23.10+) | "Koda cannot start safely here" with the page of the ways out (R5659)                                      | the `deb`, a profile for the file, or the sysctl                    |
+| Native module fails to load in a packaged build  | caught by `package-smoke` before release                                                                   | —                                                                   |
+| Architecture without a native smoke runner       | artifact published with `-preview` and the emulation note (§5.7)                                           | next release with a native runner                                   |
+| Managed-runtime archive does not match its pin   | release job fails at step 2                                                                                | fix the pin or wait for the vendor; never shipped with a mismatch   |
+| Crash upload endpoint unreachable or rejects     | Privacy row shows "Last send failed" with the HTTP status                                                  | retried with backoff for 30 days, then the envelope is dropped      |
+| Musl Node build missing upstream for a release   | the pins in `scripts/host-bundle/node.json` stay at the last version that has every build, for all targets | —                                                                   |
+| Notarisation rejected (signed track)             | release job fails with the notary log                                                                      | fix and re-tag                                                      |
+| Signing secrets missing for a platform           | that platform's artifacts are built on the unsigned track and published                                    | — (default, R31)                                                    |
+| `RELEASE_SIGNING_KEY` missing                    | release job refuses to start                                                                               | add the key                                                         |
 
 ## 7. Security
 
