@@ -10,13 +10,15 @@ import {
   createHostRows,
   createHostRuntimes,
   createLinkRecords,
+  createPlaceCheck,
   owedView,
   probeHost,
-  removeOverLink,
+  placeOverLink,
   systemDialer,
   type AutonomyModule,
   type CoreUpdates,
   type HostLink,
+  type HostRunsModule,
   type LeaveReason,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
@@ -78,6 +80,8 @@ export function buildHostLinks(
     attempts,
     records,
     async prepare(link, signal) {
+      // Another machine than the one that has the Koda of this desktop is asked for nothing.
+      await place.check(link, signal);
       // What an earlier use still owes the host goes first.
       await registry.prepare(link, signal);
       await use.drivers.prepare(link, signal);
@@ -102,15 +106,25 @@ export function buildHostLinks(
   }
 
   const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
-  const remove = removeOverLink({
+  const hasCore = (hostId: string) => rows.find(hostId)?.core_version != null;
+  const { isThere, remove } = placeOverLink({
     ...k,
-    hasCore: (hostId) => rows.find(hostId)?.core_version != null,
+    hasCore,
+    keyOf: (hostId) => rows.find(hostId)?.host_key_sha256 ?? null,
+    gone: (hostId) =>
+      k.db.write((tx) => rows.update(tx, hostId, { core_state: 'none', core_version: null })),
+  });
+  const place = createPlaceCheck({
+    ...{ rows, logger, isThere },
+    keeps: (row) => alone()?.keeps(row) ?? false,
   });
   const left = (tx: WriteTx, hostId: string, reason: LeaveReason) => {
     for (const listener of leaving) listener(tx, hostId, reason);
   };
   /** "Run on its own" (C4). A host has none of it, so it is never set there. */
   const autonomy = late<AutonomyModule>('host autonomy');
+  /** The kill switch that each host has of its own (§5.26). */
+  const ownSwitch = late<HostRunsModule['ownSwitch']>('the kill switches of hosts');
   const alone = () => (autonomy.isSet() ? autonomy.get() : undefined);
   const registry = createHostRegistry({
     ...k,
@@ -132,8 +146,10 @@ export function buildHostLinks(
     }),
     async remove(link, signal) {
       const { hostId } = link;
-      await updates.cancel(hostId);
       const row = rows.find(hostId);
+      if (row?.core_version != null && !(await isThere(link, signal)))
+        throw new KodaError('host.place_changed');
+      await updates.cancel(hostId);
       if (row?.mode === 'remote-core' && row.core_version !== null) await cores.last(link, signal);
       await remove(link, signal);
       use.drivers.renew(link);
@@ -154,6 +170,7 @@ export function buildHostLinks(
     asked: (hostId) => cores.retry(hostId),
     runtimes: offeredRuntimes,
     coreError: (hostId) => cores.status(hostId).error ?? alone()?.problem(hostId) ?? null,
+    killSwitchOn: (hostId) => ownSwitch.isSet() && ownSwitch.get().of(hostId),
     installs: (hostId) => alone()?.installed(hostId) ?? 0,
     owed: (row, reachable) => alone()?.owed(row) ?? owedView(row, reachable),
     holds: (row) => alone()?.holds(row) ?? false,
@@ -234,7 +251,8 @@ export function buildHostLinks(
       if (!servesWork(row) || row?.hidden) throw new KodaError('host.not_found');
     },
     boot: cores.boot,
-    ...{ autonomy, left, detail: registry.detail, abandoned: registry.abandoned },
+    ...{ autonomy, ownSwitch, left, detail: registry.detail, abandoned: registry.abandoned },
+    cleanupError: registry.cleanupError,
     /** Without the last link: this computer keeps nothing of it either (L02 §5.11). */
     async removeNow(link: HostLink, signal: AbortSignal) {
       await updates.cancel(link.hostId);

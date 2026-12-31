@@ -9,11 +9,17 @@ import type { InstallRow, InstallRows } from './rows';
 /** Stops that the host made by itself. Any other reason is the one that was wanted. */
 const OWN = new Set(['failures', 'lease_expired', 'orphan_stopped']);
 
-/** `again`: another call is worth it. `over`: nothing of a removed install runs there any more. */
+/**
+ * `again`: another call is worth it. `over`: nothing of a removed install runs there any more.
+ * `lacks`: the host did not say yet what a removed one had handled.
+ */
 export interface Taken {
   again: boolean;
   over: boolean;
+  lacks?: true;
 }
+/** True while the host may still have another name for it on this link (R5435). */
+export type MayRenew = (row: InstallRow) => boolean;
 const DONE: Taken = { again: false, over: false };
 const AGAIN: Taken = { again: true, over: false };
 
@@ -61,7 +67,7 @@ export function createAnswers(
     const over = { again: false, over: seen.running !== true };
     if (row.removed_at !== null) return over;
     // It did not fit into the answer. Without it nobody knows what the host has handled.
-    if (gone && !seen.intake) return AGAIN;
+    if (gone && !seen.intake) return { ...DONE, lacks: true };
     rows.patch(tx, row.install_id, {
       ...{ uninstall_owed: 0, removed_at: clock.now(), owed_at: null, last_error: null },
       generation_acked: row.generation,
@@ -75,10 +81,22 @@ export function createAnswers(
     return over;
   }
 
-  function wanted(tx: WriteTx, row: InstallRow, seen: InstallObservedV1): Taken {
+  /** The host refuses every name. The person sees that, and it stays owed. */
+  function waits(tx: WriteTx, { install_id: id, owed_at: owedAt }: InstallRow): Taken {
+    rows.patch(tx, id, { last_error: 'host.install_stale', owed_at: owedAt ?? clock.now() });
+    return DONE;
+  }
+
+  function wanted(
+    tx: WriteTx,
+    row: InstallRow,
+    seen: InstallObservedV1,
+    mayRenew: MayRenew,
+  ): Taken {
     const { install_id: id } = row;
     const last = later(seen.lastScheduledAt, row.host_last_scheduled);
     if (seen.state === 'removed' || seen.state === 'tombstoned') {
+      if (!mayRenew(row)) return waits(tx, row);
       const { intake } = seen;
       const resumeAfter = later(row.resume_after, last, intake?.lastScheduledAt);
       renew(tx, row, { resumeAfter, intake, owed: false });
@@ -93,6 +111,7 @@ export function createAnswers(
     }
     // It counts further than this side. A copy of an older time was put back here (§4.8).
     if (seen.generationApplied > row.generation) {
+      if (!mayRenew(row)) return waits(tx, row);
       rows.patch(tx, id, { generation: seen.generationApplied + 1 });
       return AGAIN;
     }
@@ -131,13 +150,14 @@ export function createAnswers(
 
   return {
     renew,
-    take: (asked: InstallRow, seen: InstallObservedV1): Taken =>
+    waits,
+    take: (asked: InstallRow, seen: InstallObservedV1, mayRenew: MayRenew): Taken =>
       deps.db.write((tx) => {
         const row = rows.get(asked.install_id);
         if (!row) return DONE;
         // The person changed it while the host answered. This is no answer to that.
         if (row.generation !== asked.generation) return AGAIN;
-        return row.desired === 'removed' ? removed(tx, row, seen) : wanted(tx, row, seen);
+        return row.desired === 'removed' ? removed(tx, row, seen) : wanted(tx, row, seen, mayRenew);
       }),
   };
 }

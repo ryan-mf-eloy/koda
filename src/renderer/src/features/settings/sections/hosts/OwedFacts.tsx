@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link, Timestamp } from '@/design-system/primitives';
+import { CleanupFacts } from '@/features/hosts';
 import type { HostOwedView } from '@/services';
 
 /** Only an address of the web becomes a link: a list like this names vendors, never a program. */
@@ -54,6 +55,7 @@ export function OwedFacts({ owed }: { owed: HostOwedView }) {
       ) : null}
       {waiting > 0 ? <p>{t('owed.waiting', { count: waiting })}</p> : null}
       {owed.cleanupPending ? <p>{t('cleanupPending')}</p> : null}
+      <CleanupFacts owed={owed} />
     </div>
   );
 }

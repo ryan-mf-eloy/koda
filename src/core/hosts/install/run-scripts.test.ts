@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createIdGenerator, FakeClock } from '../../kernel';
-import { createHostInstaller } from './installer';
+import { createHostInstaller, createHostRemoval } from './installer';
 import { createProcInfo } from '../../processes';
 import { fakeBuilds, folderHost, smallBundle } from '../../../../test/fixtures/folder-host';
 
@@ -277,5 +277,29 @@ onPosix('the removal of a namespace (L24b §5.23)', () => {
       messageRef: { params: { step: 'remove', reason: 'link' } },
     });
     expect(existsSync(outside)).toBe(true);
+  });
+});
+
+onPosix('R5432: the place of a host', () => {
+  const isThere = () =>
+    createHostRemoval({ ids: createIdGenerator(new FakeClock()) }).isThere(host(), signal);
+
+  it('is told by the folder of the namespace, and looking makes no folder', async () => {
+    expect(await isThere()).toBe(false);
+    expect(existsSync(join(home, '.koda'))).toBe(false);
+    // The folder alone proves nothing: a helper makes it on every host.
+    mkdirSync(at('n', NS, 'run'), { recursive: true });
+    expect(await isThere()).toBe(false);
+    mkdirSync(at('n', NS, 'data'));
+    writeFileSync(at('n', NS, 'data/link.key'), 'x');
+    expect(await isThere()).toBe(true);
+    rmSync(at('n', NS, 'data'), { recursive: true });
+    writeFileSync(at('n', NS, 'core-version'), VERSION);
+    expect(await isThere()).toBe(true);
+  });
+
+  it('has no answer when the home folder is not there', async () => {
+    rmSync(home, { recursive: true });
+    await expect(isThere()).rejects.toMatchObject({ code: expect.stringMatching(/^host\./) });
   });
 });

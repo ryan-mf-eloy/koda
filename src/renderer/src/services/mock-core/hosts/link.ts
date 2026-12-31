@@ -67,6 +67,14 @@ export async function connect(ctx: MockContext, host: MockHost): Promise<void> {
   if (peer.failure) end({ state: 'failed', error: peer.failure.code });
   if (peer.asksCode && !(await askCode(ctx, host)))
     end({ state: 'needs_user', error: 'host.auth_interactive_required' });
+  // Another machine than the one that has the Koda of this desktop (L24b §5.23.1).
+  const kept = host.autonomyOn || ctx.state.installs.status(host.id).length > 0;
+  const elsewhere = host.corePlace !== undefined && host.corePlace !== peer.key.sha256;
+  if (elsewhere && (kept || host.cleanupPending)) {
+    if (host.cleanupPending) host.cleanupError = { code: 'host.place_changed' };
+    end({ state: 'needs_user', error: 'host.place_changed' });
+  }
+  if (host.cleanupError?.code === 'host.place_changed') delete host.cleanupError;
   go('online');
   // Koda leaves a host that works over SSH only.
   if (host.mode === 'agentless') host.core = { state: 'none' };
@@ -131,7 +139,8 @@ export function drop(ctx: Pick<MockContext, 'state'>, host: MockHost, why: keyof
   link.attempt += 1;
   link.prompt?.withdraw();
   if (why === 'edited') delete link.shownKey;
-  if ((STAYS[why] as readonly HostLinkState[]).includes(link.state)) return;
+  const looksAgain = why === 'disconnect' && link.error === 'host.place_changed';
+  if (!looksAgain && (STAYS[why] as readonly HostLinkState[]).includes(link.state)) return;
   link.state = 'idle';
   delete link.error;
   for (const forward of ctx.state.hosts.forwards.values())

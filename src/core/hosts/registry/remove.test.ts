@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeSsh, type FakeSsh } from '../../../../test/fake-ssh';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { newNamespace } from './rows';
-import { removeOverLink } from './remove';
+import { placeOverLink } from './remove';
 import { hostRig, type HostRig } from './testing';
 
 const ME = { principal: 'local-desktop', clientId: 'window-1' } as const;
@@ -19,7 +19,9 @@ beforeEach(async () => {
   rig = hostRig(t);
   there = mkdtempSync(join(tmpdir(), 'koda-host-'));
   fake = await startFakeSsh({ users: rig.users, home: there });
-  hosts = await rig.registry({ remove: removeOverLink({ ...t, hasCore: () => false }) });
+  hosts = await rig.registry({
+    remove: placeOverLink({ ...t, hasCore: () => false, keyOf: () => null }).remove,
+  });
 });
 afterEach(async () => {
   hosts.stop();

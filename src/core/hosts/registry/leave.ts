@@ -1,6 +1,7 @@
 import { publishEvent, type WriteTx } from '../../db';
-import { isKodaError, KodaError } from '../../kernel';
+import { asKodaError, isKodaError, KodaError } from '../../kernel';
 import type { HostHold, HostLink } from '../ports';
+import { HOST_CLEANUP_STEPS } from '@koda/contracts/views/hosts';
 import type { Caller, HostOwedView, RegistryDeps } from './deps';
 import { entity } from './edit';
 import { hostChanged } from './records';
@@ -29,6 +30,18 @@ export function owedView(row: HostRow, reachable: boolean): HostOwedView {
   };
 }
 
+/** Why a removal stopped, in the words of the installer. Never what a host said. */
+function stopOf(error: unknown): NonNullable<HostOwedView['cleanupError']> {
+  const { code, messageRef } = asKodaError(error);
+  const { step, reason } = messageRef.params ?? {};
+  const known = HOST_CLEANUP_STEPS.find((one) => one === step);
+  return {
+    code,
+    ...(known ? { step: known } : {}),
+    ...(typeof reason === 'string' && /^[a-z_\d]{1,40}$/.test(reason) ? { reason } : {}),
+  };
+}
+
 /** Goes on without its caller when `signal` ends first. */
 async function waited(work: Promise<void>, signal: AbortSignal): Promise<void> {
   work.catch(() => undefined);
@@ -44,7 +57,17 @@ async function waited(work: Promise<void>, signal: AbortSignal): Promise<void> {
 
 export function createLeaving(deps: RegistryDeps) {
   const { db, rows, links, clock, logger } = deps;
-  const owed = deps.owed ?? owedView;
+  /** Why the last try on a link stopped, by host. A new start of this computer tries again. */
+  const stops = new Map<string, ReturnType<typeof stopOf>>();
+  const stopped = (id: string) =>
+    links.status(id).error === 'host.place_changed'
+      ? { code: 'host.place_changed' as const }
+      : stops.get(id);
+  function owed(row: HostRow, reachable: boolean): HostOwedView {
+    const view = deps.owed?.(row, reachable) ?? owedView(row, reachable);
+    const cleanupError = row.cleanup_pending ? stopped(row.id) : undefined;
+    return cleanupError ? { ...view, cleanupError } : view;
+  }
   /** An archived host is tried until its cleanup is done, and for nothing else. */
   const owing = new Map<string, HostHold>();
 
@@ -67,8 +90,10 @@ export function createLeaving(deps: RegistryDeps) {
     } catch (error) {
       if (signal.aborted || (isKodaError(error) && error.code === 'host.offline')) throw error;
       logger.warn('host cleanup failed', { hostId, error });
+      stops.set(hostId, stopOf(error));
       return;
     }
+    stops.delete(hostId);
     const commit = (tx: WriteTx) => {
       rows.update(tx, hostId, { cleanup_pending: false, core_state: 'none', core_version: null });
       deps.left?.(tx, hostId, 'host_removed');
@@ -112,6 +137,9 @@ export function createLeaving(deps: RegistryDeps) {
     try {
       const link = links.current(id);
       if (link) await waited(onOpen(link), both);
+      // A person asks again, so the machine that was another one is looked at again too.
+      else if (links.status(id).error === 'host.place_changed')
+        await links.connect(id, undefined, both);
       else await links.need(id, both);
     } catch (error) {
       if (signal?.aborted) throw new KodaError('rpc.cancelled');
@@ -133,6 +161,8 @@ export function createLeaving(deps: RegistryDeps) {
 
   return {
     settle,
+    /** Why the removal of Koda there stopped, while it is owed. */
+    cleanupError: (id: string) => (rows.find(id)?.cleanup_pending ? stopped(id) : undefined),
     /** At the start of the Core: what an archived host still has. */
     resume(): void {
       for (const row of rows.all())
@@ -142,8 +172,16 @@ export function createLeaving(deps: RegistryDeps) {
     async forget(id: string, { signal }: Caller) {
       rows.get(id);
       if (deps.work.of(id).runs > 0) throw new KodaError('host.busy');
+      // It goes with the rest of what is known about the host, and is for the person after that.
+      const { adminUndo } = owed(rows.get(id), true);
       const removed = await clean(id, signal);
-      return { removed, unreachable: !removed, owed: owed(rows.get(id), removed) };
+      const left = owed(rows.get(id), removed);
+      return {
+        removed,
+        // Without a reason nobody got there, or the removal still goes on.
+        unreachable: !removed && !left.cleanupError,
+        owed: adminUndo ? { ...left, adminUndo } : left,
+      };
     },
 
     async archive(id: string, { principal, signal }: Caller) {

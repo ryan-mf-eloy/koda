@@ -75,6 +75,9 @@ describe.skipIf(process.platform === 'win32')('an automation that moves', TIME, 
     expect(here(h, id)[2]).toEqual({ key: at(3), origin: 'local', dup: false });
     await over();
 
+    // The clock went on in steps of more than 45 s, and any of them can have ended the link.
+    await h.away();
+    await h.back();
     await automations.installOnHost({ id, hostId: h.p.id });
     await h.until(() => installRow(h, id)).toMatchObject({ state: 'installed' });
     await h.away();

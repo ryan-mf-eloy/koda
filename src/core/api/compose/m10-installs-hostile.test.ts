@@ -144,9 +144,9 @@ describe.skipIf(process.platform === 'win32')('a host that lies about its instal
       return { ...answer, observed };
     });
     await ask(h, id);
-    await h.until(() => asked).toBeGreaterThan(1);
-    await expect.poll(() => asked, { timeout: 20_000 }).toBe(200);
+    // Three new counts, and then it waits for the next link (R5435).
+    await h.until(() => installRow(h, id)).toMatchObject({ last_error: 'host.install_stale' });
     await h.until(() => h.p.link().state).toBe('linked');
-    expect(asked).toBe(200);
+    expect(asked).toBeLessThanOrEqual(6);
   });
 });

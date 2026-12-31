@@ -135,6 +135,8 @@ export const hostRuns = {
             automationRunsHead: Count,
             /** Copies of what waits for an answer there (L24b §4.7). */
             approvals: z.array(ApprovalSchema).max(1_000),
+            /** The kill switch of the host, also when a paired device engaged it (R5430). */
+            killSwitch: z.boolean().optional(),
           }),
           Count,
         ),

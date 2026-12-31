@@ -155,8 +155,13 @@ export function createEdits(deps: RegistryDeps) {
         const reach =
           changes(row).some((field) => REACH.has(field)) || patch.secretFormId !== undefined;
         const { runs, own } = deps.work.of(id);
+        // The way back to the machine that has the runs. Nothing of them is reached from here.
+        const astray = row.archived_at === null && links.status(id).error === 'host.place_changed';
         // What the Core of the other copy does goes on there. Its runs only end in this copy.
-        if ((reach && runs > 0) || (resetNamespace && own > 0)) throw new KodaError('host.busy');
+        if ((reach && runs > 0 && !astray) || (resetNamespace && own > 0))
+          throw new KodaError('host.busy');
+        // A new name would forget the machine that still works alone, and say nothing about it.
+        if (resetNamespace && astray) throw new KodaError('host.place_changed');
         if (withoutCore(row) && deps.holds?.(row)) throw new KodaError('host.autonomy_on');
         return reach || resetNamespace === true;
       };

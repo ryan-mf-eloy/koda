@@ -20,7 +20,15 @@ import { createIdGenerator, FakeClock } from '../../../kernel';
 import { fakeWindows, hasPowerShell } from '../../windows/testing';
 import { createHostInstaller } from '../installer';
 import type { InstallHost } from '../ports';
-import { adminCommand, bootPlan, SIGN, taskArguments, unitOf, type BootPlace } from './plan';
+import {
+  adminCommand,
+  adminUndo,
+  bootPlan,
+  SIGN,
+  taskArguments,
+  unitOf,
+  type BootPlace,
+} from './plan';
 
 /** What starts the Core of a host with the host (L24b §5.33.5). */
 
@@ -230,6 +238,19 @@ describe('the texts of the boot service', () => {
     const admin = adminCommand(place('/Users/ana', { os: 'darwin' }), "an'a");
     expect(admin).toContain(`/Library/LaunchDaemons/dev.koda.core.${NS}.plist`);
     expect(admin).toContain(`-insert UserName -string 'an'\\''a'`);
+  });
+
+  it('R5434: gives the line that takes back what an administrator did, on every system', () => {
+    const undo = (os: string) => adminUndo({ os, namespace: NS }, "an'a");
+    expect(undo('linux')).toBe(`sudo loginctl disable-linger 'an'\\''a'`);
+    expect(undo('darwin')).toBe(
+      `sudo launchctl bootout system/dev.koda.core.${NS}; ` +
+        `sudo rm -f /Library/LaunchDaemons/dev.koda.core.${NS}.plist`,
+    );
+    expect(undo('windows')).toBe(
+      `Unregister-ScheduledTask -TaskPath \\Koda\\ -TaskName core-${NS} -Confirm:$false`,
+    );
+    expect(undo('freebsd')).toBeNull();
   });
 
   it('names the task of a Windows host, and gives an administrator the command for its start', () => {

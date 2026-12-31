@@ -1,10 +1,10 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Dialog, toast } from '@/design-system/primitives';
-import { useCommand, type HostDetailView } from '@/services';
+import { useCommand, useQuery, type HostDetailView } from '@/services';
 import { AUTONOMY_ACK_VERSION, ORPHAN_ACK_VERSION } from '@/services/limits';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { draftErrors, draftOf, toCommand, type AutonomyDraft } from './autonomy-draft';
+import { draftErrors, draftOf, shareMax, toCommand, type AutonomyDraft } from './autonomy-draft';
 import { AutonomyFields } from './AutonomyFields';
 
 export interface AutonomyDialogProps {
@@ -30,7 +30,9 @@ export function AutonomyDialog({ host, again = false, onClose }: AutonomyDialogP
   // A newer statement counts as a new question, and only the Core knows which one was answered.
   const asks = !on || again || asked;
   const asksOrphan = draft.orphanNever && (asks || host.orphanDays !== null);
-  const errors = draftErrors(draft);
+  const status = useQuery('hosts.autonomyStatus', { id: host.id as `hst_${string}` });
+  const share = shareMax(host, status.data?.shareLeftPct);
+  const errors = draftErrors(draft, share);
   const missing = (asks && !agreed) || (asksOrphan && !orphanAgreed);
   const change = (patch: Partial<AutonomyDraft>) => setDraft((now) => ({ ...now, ...patch }));
 
@@ -96,6 +98,7 @@ export function AutonomyDialog({ host, again = false, onClose }: AutonomyDialogP
           host={host}
           draft={draft}
           errors={checked ? errors : []}
+          share={share}
           onChange={change}
           orphanAsk={
             asksOrphan ? (

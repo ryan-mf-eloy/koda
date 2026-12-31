@@ -20,6 +20,7 @@ import { HostRow, type HostAction } from './HostRow';
 export interface HostAutonomySlots {
   details: (host: HostDetailView) => ReactNode;
   reenable: (id: string, onClose: () => void) => ReactNode;
+  giveUp: (host: HostView, onClose: () => void) => ReactNode;
 }
 
 /** The hosts of Settings → Hosts with every dialog that they open (L24b §9). */
@@ -64,7 +65,7 @@ export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
         {owed.map((host) => (
           <li key={host.id} className="flex flex-col gap-1 py-3">
             <span className="text-sm text-fg-muted">{t('removed', { name: host.name })}</span>
-            <HostNotice host={host} onAnswer={(question) => act(question, host)} />
+            <HostNotice host={host} onAnswer={(answer) => act(answer, host)} />
           </li>
         ))}
       </ul>
@@ -83,6 +84,9 @@ export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
       ) : null}
       {dialog && asked.action === 'reenable' && open
         ? autonomy.reenable(target.id, () => setOpen(false))
+        : null}
+      {dialog && asked.action === 'give-up' && open
+        ? autonomy.giveUp(target, () => setOpen(false))
         : null}
       {dialog && asked.action === 'edit' && open ? (
         <HostDialog key={target.id} host={target} onClose={() => setOpen(false)} />

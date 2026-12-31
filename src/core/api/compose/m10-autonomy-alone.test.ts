@@ -9,6 +9,7 @@ import {
   fire,
   firedBy,
   give,
+  DAY,
   HOUR,
   indexOf,
   optIn,
@@ -92,6 +93,31 @@ describe.skipIf(process.platform === 'win32')('what stops a host that is alone',
     await h.away();
     await pass(h, 6 * HOUR);
     await h.until(() => runsOf(h, one.id).length).toBeGreaterThan(known);
+  });
+
+  it('R5438: a clock that is wrong for a moment ends nothing for good, and one that is set back gives no time', async () => {
+    const h = await pair();
+    await optIn(h, { orphanDays: 2, maxOfflineDays: 2 });
+    const one = await give(h, { cron: '0 */6 * * *' });
+    await ready(h);
+    await h.away();
+    await h.load(Array.from({ length: 9 }, () => said('Quiet')));
+    const { clock } = h.p.host;
+    const right = clock.now();
+    clock.setWall(right + 90 * DAY);
+    await pass(h, 5 * 60_000);
+    clock.setWall(right + 5 * 60_000);
+    await pass(h, HOUR);
+    expect(existsSync(keyFile(h))).toBe(true);
+    await fire(h, one.id, 1, 6 * HOUR);
+
+    // Every day it is set back to the first one.
+    for (let day = 0; day < 3; day += 1) {
+      await pass(h, 20 * HOUR);
+      clock.setWall(clock.now() - 19 * HOUR);
+    }
+    await pass(h, DAY);
+    expect(existsSync(keyFile(h))).toBe(false);
   });
 
   it('fires nothing while it is stopped, and nothing for an agent that no policy names', async () => {

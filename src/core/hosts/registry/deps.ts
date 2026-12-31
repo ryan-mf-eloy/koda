@@ -61,6 +61,8 @@ export interface RegistryDeps extends RecordDeps {
   coreError?(hostId: string): KodaErrorCode | null;
   /** Automations that the host fires by itself. */
   installs?(hostId: string): number;
+  /** The kill switch of the host itself is on (§5.26). */
+  killSwitchOn?(hostId: string): boolean;
   /** What a host still has or is owed, when it has a Core of its own (§5.23). */
   owed?(row: HostRow, reachable: boolean): HostOwedView;
   /** The Koda there works alone, or still has something that only it can give back (§5.33). */

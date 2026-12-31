@@ -171,7 +171,7 @@ function changesReach(host: MockHost, patch: HostPatch): boolean {
 export function update(ctx: MockContext, host: MockHost, patch: HostPatch): void {
   check(ctx, patch, host);
   const reach = changesReach(host, patch);
-  if (reach && host.runs > 0) fail('host.busy');
+  if (reach && host.runs > 0 && host.link.error !== 'host.place_changed') fail('host.busy');
   write(ctx, host, patch, host.id);
   if (reach) drop(ctx, host, 'edited');
 }

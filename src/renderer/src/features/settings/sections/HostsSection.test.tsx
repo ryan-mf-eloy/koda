@@ -307,3 +307,14 @@ it('says who else reaches a model of this computer while the host forwards no so
   h.core.state.hosts.changed(host.id);
   expect(await card.findByText(/other users of the host can reach/)).toBeVisible();
 });
+
+it('R5430: says that the kill switch of a host itself is on, and where a person releases it', async () => {
+  const h = await show();
+  const { hosts } = h.core.state;
+  const mini = hosts.get(fixtureId('hst', 'mac-mini'));
+  mini.killSwitchOn = true;
+  hosts.changed(mini.id);
+  expect(
+    await within(await row('mac-mini')).findByText(/^The kill switch of this host is on/),
+  ).toHaveTextContent('Release it in Settings, Permissions & safety.');
+});

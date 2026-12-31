@@ -1,6 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Collapsible, toast } from '@/design-system/primitives';
-import { useQuery, type HostAutonomyStatus, type HostDetailView } from '@/services';
+import { Button, Checkbox, Collapsible } from '@/design-system/primitives';
+import { CleanupFacts, CopyCommand } from '@/features/hosts';
+import {
+  useQuery,
+  type HostAutonomyStatus,
+  type HostDetailView,
+  type HostOwedView,
+} from '@/services';
 
 /** What starts Koda together with its host (L24b §5.33.5). */
 
@@ -82,21 +88,23 @@ export function bootText({ bootService, boot }: HostAutonomyStatus) {
 }
 
 /** What is left for the person: the step that failed, or what an administrator can do. */
-export function BootNotes({ name, status }: { name: string; status: HostAutonomyStatus }) {
+export function BootNotes({
+  name,
+  status,
+  owed,
+}: {
+  name: string;
+  status: HostAutonomyStatus;
+  /** What the host has. With it goes the line that takes back an administrator's command. */
+  owed?: HostOwedView | undefined;
+}) {
   const { t } = useTranslation('hosts');
   const { bootService, boot } = status;
   if (bootService !== 'installed' && bootService !== 'failed') return null;
   const command = boot?.adminCommand;
+  const undo = owed?.adminUndo;
   const step = boot?.failedStep ?? '';
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast({ tone: 'success', title: t('autonomy.boot.copied') });
-    } catch {
-      toast({ tone: 'danger', title: t('autonomy.boot.notCopied') });
-    }
-  };
-  if (bootService !== 'failed' && !command) return null;
+  if (bootService !== 'failed' && !command && !undo) return null;
   return (
     <div className="flex w-full flex-col items-start gap-2">
       {bootService === 'failed' ? (
@@ -107,12 +115,10 @@ export function BootNotes({ name, status }: { name: string; status: HostAutonomy
       {command ? (
         <>
           <p className="text-xs text-fg-muted">{t('autonomy.boot.admin', { name })}</p>
-          <Text>{command}</Text>
-          <Button size="sm" variant="ghost" onClick={() => void copy(command)}>
-            {t('autonomy.boot.copy')}
-          </Button>
+          <CopyCommand>{command}</CopyCommand>
         </>
       ) : null}
+      {owed && undo ? <CleanupFacts owed={{ ...owed, cleanupError: undefined }} /> : null}
     </div>
   );
 }

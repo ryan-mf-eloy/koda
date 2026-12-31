@@ -7,7 +7,14 @@ import { bootPlan, type BootPlace, type BootPlan } from './plan';
 import { installLinux, installMac, removePosix } from './posix';
 import { installWindows, removeWindows } from './windows';
 
-export { adminCommand, bootPlan, type BootFile, type BootPlace, type BootPlan } from './plan';
+export {
+  adminCommand,
+  adminUndo,
+  bootPlan,
+  type BootFile,
+  type BootPlace,
+  type BootPlan,
+} from './plan';
 
 /** What the host said after it was set up. */
 export interface BootState {

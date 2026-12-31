@@ -1,5 +1,6 @@
 import type { HostRuns, HostStop, PendingInput } from '../../engine';
 import type { WriteTx } from '../../db';
+import { KodaError } from '../../kernel';
 import type { HostRunsDeps } from './ports';
 import type { Owed } from './owed';
 import {
@@ -54,7 +55,10 @@ export function createOutbox(
   deps: Pick<
     HostRunsDeps,
     'db' | 'clock' | 'ids' | 'cores' | 'files' | 'blobs' | 'meet' | 'completed' | 'over'
-  >,
+  > & {
+    /** The kill switch of the host itself is on. */
+    isStopped(hostId: string): boolean;
+  },
   owed: Owed,
   work: HostWork,
 ) {
@@ -149,6 +153,9 @@ export function createOutbox(
     release(tx, runId) {
       const row = hostRun(tx, runId);
       if (row?.state !== 'outbox') return false;
+      // Nothing becomes `queued` under a switch (L06 §4.1, R90).
+      if (deps.isStopped(row.host_id))
+        throw new KodaError('guardrail.killed', { params: { hostId: row.host_id } });
       tx.afterCommit(() => {
         work.dispatch(row.host_id);
         go(row.host_id);

@@ -6,7 +6,7 @@ import { MOCK_CORE_VERSION } from '../handlers/system';
 import type { MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { InputOf } from '../../procedures';
-import { wait } from './link';
+import { peerOf, wait } from './link';
 import type { MockHost, MockHosts } from './state';
 
 /** The Koda on a host: installed, updated and watched (L24b §4.3, §5.13, §5.22). */
@@ -28,6 +28,7 @@ export const answers = ({ link, core }: MockHost): boolean =>
 async function put(hosts: MockHosts, host: MockHost, job: Journal<HostJobProgress>): Promise<void> {
   const enter = (state: HostCoreState, version?: string) => {
     host.core = { ...(version ? { version } : {}), state };
+    if (state === 'installed') host.corePlace = peerOf(host).key.sha256;
     hosts.changed(host.id);
   };
   const before = host.core.version;

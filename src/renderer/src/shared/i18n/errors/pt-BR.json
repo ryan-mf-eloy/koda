@@ -463,6 +463,7 @@
     "not_found": "Este host não existe mais.",
     "offline": "O host está offline. Reconecte-se para acessar o arquivo.",
     "path_denied": "O host não permite acesso a esta pasta.",
+    "place_changed": "Outro computador responde no endereço deste host, ou ele perdeu o que o Koda colocou lá. Volte ao endereço antigo ou desista do computador antigo.",
     "provider_unreachable": "O host não consegue acessar o provedor deste modelo.",
     "proxy_command_unconfirmed": "Leia e confirme antes o comando de conexão deste host.",
     "run_tombstoned": "Esta execução já foi cancelada.",

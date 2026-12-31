@@ -11,6 +11,7 @@ import type { Contents } from './contents';
 import type { InstallsDeps } from './ports';
 import { createReconcile } from './reconcile';
 import { createRecords } from './records';
+import { createRenewals } from './renewals';
 import { createInstallRows } from './rows';
 
 /** One wish and one answer after the other, against a host of a few lines (L24b §4.8, §5.33.4). */
@@ -58,7 +59,7 @@ function rig() {
   const answers = createAnswers(deps, { rows, contents });
   let refreshed = false;
   const reconcile = createReconcile(deps, {
-    ...{ rows, contents, answers },
+    ...{ rows, contents, answers, renewals: createRenewals() },
     // The content of a new name is made here.
     prepare() {
       const bare = rows.ofHost(HOST).filter((row) => row.template_sha256 === null);
@@ -139,16 +140,20 @@ function rig() {
     },
     want: (desired: 'installed' | 'paused' | 'removed', reason: 'user' | null = 'user') =>
       t.db.write((tx) => records.want(tx, AUT, { desired, reason, rev: 1 })),
+    /** Another link to the same host. */
+    relink: () => ({ ...session }),
+    count: () => rows.ofHost(HOST).length,
     now: (automationId = AUT) => rows.newest(automationId),
-    async run({ refresh = false } = {}) {
+    async run({ refresh = false, ...options }: { refresh?: boolean; session?: CoreSession } = {}) {
       refreshed = refresh;
       let first = 0;
       calls.length = 0;
-      const over = await reconcile.run(session, () => {
+      const { over, atLimit } = await reconcile.run(options.session ?? session, () => {
         first += 1;
         refreshed = false;
         return Promise.resolve();
       });
+      if (atLimit) throw new Error('the pass did not end');
       return { over, first, rounds: calls.length };
     },
     told: () =>
@@ -311,5 +316,80 @@ describe('L24b §4.8: what is wanted and what the host has', () => {
     await expect(r.run()).rejects.toMatchObject({ code: 'rpc.invalid_input' });
     expect(r.now()).toEqual(before);
     expect(r.now(twin)).toMatchObject({ state: 'installing', generation_acked: null });
+  });
+
+  describe('R5435: a host that always says no', () => {
+    const stuck = { state: 'installing', last_error: 'host.install_stale', desired: 'installed' };
+
+    it.each([
+      ['every name is used up', { state: 'tombstoned', generationApplied: 0 }],
+      ['every name is gone', { state: 'removed', generationApplied: 9, intake: intake() }],
+    ])('%s: three other names on a link, and then it waits', async (_what, says) => {
+      r.install();
+      r.host.answer = ({ desired }) => (desired === 'removed' ? {} : says);
+      expect(await r.run()).toMatchObject({ rounds: 4 });
+      expect(r.count()).toBe(4);
+      expect(r.now()).toMatchObject(stuck);
+      const held = r.now();
+      expect(await r.run()).toMatchObject({ rounds: 1 });
+      expect(r.now()).toEqual(held);
+      // The next link tries again, and a host that means it takes it.
+      r.host.answer = undefined;
+      await r.run({ session: r.relink() });
+      expect(r.now()).toMatchObject({ install_id: held!.install_id, state: 'installed' });
+    });
+
+    it('content that is always too old there ends the same way', async () => {
+      r.install();
+      r.host.refuses = 'host.install_stale';
+      await r.run();
+      expect(r.now()).toMatchObject(stuck);
+      expect(r.puts).toHaveLength(4);
+      await r.run();
+      expect(r.puts).toHaveLength(4);
+      // The person wants something else of it.
+      r.host.refuses = undefined;
+      r.want('installed', null);
+      await r.run();
+      expect(r.now()).toMatchObject({ state: 'installed', last_error: null });
+    });
+
+    it('a count that jumps is followed three times', async () => {
+      r.install();
+      r.host.answer = ({ generation }) => ({ state: 'active', generationApplied: generation + 1 });
+      expect(await r.run()).toMatchObject({ rounds: 4 });
+      expect(r.now()).toMatchObject({ ...stuck, generation: 7 });
+    });
+
+    it('an older version and an unknown name are asked once', async () => {
+      r.install();
+      await r.run();
+      r.want('paused');
+      r.host.answer = () => ({ state: 'active', generationApplied: 1, rev: 0 });
+      expect(await r.run()).toMatchObject({ rounds: 1 });
+      expect(r.now()).toMatchObject({ state: 'installing', desired: 'paused' });
+      r.host.answer = () => ({ state: 'unknown', generationApplied: 0 });
+      expect(await r.run()).toMatchObject({ rounds: 1 });
+    });
+
+    it('what removed ones had handled is asked for as long as answers bring some', async () => {
+      const others = [1, 2, 3].map((n) => `aut_01J0000000000000000000001${n}`);
+      for (const one of others) r.install(one);
+      await r.run();
+      for (const one of others)
+        r.t.db.write((tx) =>
+          r.records.want(tx, one, { desired: 'removed', reason: 'user', rev: 1 }),
+        );
+      const left = [...others];
+      let told = '';
+      r.host.answer = ({ installId }) => {
+        if (r.rows.get(installId)?.removed_at !== null) return {};
+        if (told === '' && left.length > 1) told = installId;
+        return installId === told ? {} : { intake: undefined };
+      };
+      // One of three in the first answer, and nothing more after it.
+      expect(await r.run()).toMatchObject({ rounds: 2 });
+      expect(others.filter((one) => r.now(one)?.uninstall_owed === 1)).toHaveLength(2);
+    });
   });
 });

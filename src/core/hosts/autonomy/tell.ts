@@ -1,26 +1,17 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson, KodaError } from '../../kernel';
 import { publishEvent } from '../../db';
-import { shareOf } from '../ledger/envelopes';
 import type { CoreSession, HostHello } from '../link/ports';
 import type { HostRow } from '../registry';
 import type { Boot } from './boot';
+import { either, envelopeOf } from './envelope';
 import type { Installs } from './installs';
-import type { Amounts, AutonomyDeps } from './ports';
+import type { AutonomyDeps } from './ports';
 import type { SentRows } from './sent';
 
 /** What a host that runs on its own hears from this desktop, and in which order (L24b §5.28). */
 
 const DAY = 86_400_000;
-
-/** The share of each budget. */
-export function envelopeOf({ agentDay, workspaceMonth }: Amounts, pct: number): Amounts {
-  const share = (amount: number) => shareOf(amount, pct);
-  return {
-    agentDay: Object.fromEntries(Object.entries(agentDay).map(([id, one]) => [id, share(one)])),
-    workspaceMonth: workspaceMonth > 0 ? share(workspaceMonth) : 0,
-  };
-}
 
 export function createTelling(
   deps: AutonomyDeps,
@@ -33,7 +24,7 @@ export function createTelling(
     // The host takes the newer of two, so a clock that went back must not make this one the older.
     const at = Math.max(clock.now(), (sent.get(row.id)?.at ?? 0) + 1);
     const policy = deps.policy(row.id, agents, at);
-    const envelope = envelopeOf(deps.budgets(agents), row.autonomy_envelope_pct);
+    const envelope = envelopeOf(deps, { id: row.id, pct: row.autonomy_envelope_pct }, agents);
     const orphanAfterMs = row.autonomy_orphan_days === null ? null : row.autonomy_orphan_days * DAY;
     const { autonomy_webhook_base: baseUrl } = row;
     const input = {
@@ -56,11 +47,18 @@ export function createTelling(
     if (row.autonomy !== 'on') return;
     const { at, digest, input } = messageOf(row);
     if (options.onlyNew && sent.get(hostId)?.digest === digest) return;
+    const { envelope } = input;
+    // The answer can be lost, and then the host has these amounts or the ones before.
+    db.write((tx) => {
+      const before = sent.get(hostId);
+      const held = either(before?.envelope, envelope);
+      sent.set(tx, hostId, { ...before, at, digest: before?.digest ?? '', envelope: held });
+    });
     const { vaultKey } = await call.hostlink.autonomy.set({
       ...input,
       ...(options.rotateKey ? { rotateKey: true } : {}),
     });
-    db.write((tx) => sent.set(tx, hostId, { ...sent.get(hostId), at, digest }));
+    db.write((tx) => sent.set(tx, hostId, { ...sent.get(hostId), at, digest, envelope }));
     if (options.rotateKey || vault.problem(hostId) !== 'key_file_insecure')
       await vault.repaired(hostId, signal);
     // A key that did not exist before opens nothing that was there.

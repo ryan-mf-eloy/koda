@@ -53,6 +53,14 @@ export interface BudgetsService {
   }): boolean;
   /** The caps of a run that goes to a host (§5.13 "Host runs"). */
   remaining(run: { rootRunId: string; agentId: string }): RemainingBudget;
+  /**
+   * What is left of the budgets of the day of an agent and of the month, with what the hosts were
+   * promised. Below zero when more was spent. Undefined without such a budget.
+   */
+  periodLeft(
+    scope: 'agent-day' | 'workspace-month',
+    agentId?: string,
+  ): (Pick<BudgetRow, 'limitMicroUsd' | 'basis'> & { left: number }) | undefined;
   /** The local day (`YYYY-MM-DD`, workspace zone) of `at`: the period a day budget counts in. */
   dayOf(at: number): string;
   onUsageRecorded(event: UsageRecorded): void;
@@ -203,6 +211,17 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
       });
     },
     remaining: (run) => remainingFor(ctx, run),
+    periodLeft(scope, agentId) {
+      const row =
+        scope === 'agent-day'
+          ? agentId && ctx.store.effective('agent-day', agentId)
+          : ctx.store.own('workspace-month', null);
+      if (!row || !row.enabled) return undefined;
+      const totals = ctx.promised(row, agentId === undefined ? {} : { agentId });
+      const { limitMicroUsd, basis } = row;
+      const spent = totals ? spentIn(basis, totals) : 0;
+      return { limitMicroUsd, basis, left: limitMicroUsd - spent };
+    },
     dayOf: (at) => localDay(at, deps.zone.zone()),
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
     copyAgentDay: (from, companion) => copyAgentDay(ctx, from, companion),

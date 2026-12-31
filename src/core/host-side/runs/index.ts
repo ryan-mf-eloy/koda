@@ -76,6 +76,8 @@ export function createHostRunServices(deps: HostRunsDeps) {
     onSpent: () => watch.moved(),
     /** After the commit of a run of an installed automation, also of one that started nothing. */
     onAutomationRun: () => watch.moved(),
+    /** The kill switch was engaged or released here. */
+    onKillSwitch: () => watch.moved(),
     /** After the commit of anything that happened to an approval. */
     onApproval: (approvalId: string) => watch.asked(approvalId),
     /** After the commit of an event. */

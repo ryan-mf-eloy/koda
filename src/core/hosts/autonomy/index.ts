@@ -13,7 +13,7 @@ import { createStanding } from './standing';
 import { createTelling } from './tell';
 import { createAutonomyViews, type HostAutonomyStatus } from './views';
 
-export type { Amounts, AutonomyDeps, HostGrant, HostInstalls } from './ports';
+export type { AutonomyDeps, HostGrant, HostInstalls } from './ports';
 export type { AutonomyInput } from './opt-in';
 export type { BootAccess } from './boot';
 
@@ -30,9 +30,9 @@ export function createAutonomy(deps: AutonomyDeps) {
   const parts = { installs, sent };
   const boot = createBoot(deps, parts);
   const telling = createTelling(deps, { ...parts, boot });
-  const views = createAutonomyViews(deps, { db, ...parts });
+  const views = createAutonomyViews(deps, { db, boot, ...parts });
   const standing = createStanding(deps, { installs, views });
-  const optIn = createOptIn(deps);
+  const optIn = createOptIn(deps, { sent });
   const giving = createAbandon(deps, { views, sent });
   const hasInstall = db.conn.prepare('select 1 from host_installs where host_id = ? limit 1');
   const quiesced = new Map<string, boolean>();
@@ -116,6 +116,7 @@ export function createAutonomy(deps: AutonomyDeps) {
       vault.problem(hostId) === 'key_file_insecure' ? ('vault.key_file_insecure' as const) : null,
     owed: (row: HostRow) => views.owed(row),
     holds: (row: HostRow) => views.holds(row),
+    keeps: (row: HostRow) => views.keeps(row),
     /** Koda is to leave the host. Its automations come back first, with what they did (§5.23). */
     leaving: (tx: WriteTx, hostId: string): void =>
       deps.installs.removeAll(tx, hostId, 'host-archived'),
