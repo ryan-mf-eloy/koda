@@ -68,6 +68,15 @@ const SCENARIOS: Record<
       client.automations.update({ id: 'aut_01JM0CK0000000000000000099', patch: { name: 'x' } }),
     ).rejects.toMatchObject({ code: 'rpc.not_found' });
   },
+  'app.revealPath': async (client) => {
+    // Only a desktop can open a folder. A Core without one says so, and changes nothing.
+    const before = await head(client);
+    for (const which of ['logs', 'workspace'] as const)
+      await expect(client.app.revealPath({ which })).rejects.toMatchObject({
+        code: 'core.no_host',
+      });
+    expect(await feedSince(client, before)).toEqual([]);
+  },
   'bridge.setSettings': async (client) => {
     // No account of a chat service is connected in this seed, so the entry of the state machine is
     // the refusal. `m7-bridge.contract.ts` has the settings of a connected one.
