@@ -106,6 +106,27 @@ it('L28 AC 13 / L29 AC 1: CI runs for main, claude/**, pull requests and dispatc
   expect(hasCiTriggers(source)).toBe(true);
 });
 
+it.each(['ci.yml', 'soak.yml'])(
+  'L29 §5.7: %s checks a pull request as it would be merged, also one from a fork',
+  (file) => {
+    const { jobs } = z
+      .object({
+        jobs: z.record(
+          z.string(),
+          z.object({ steps: z.array(z.object({ run: z.string().optional() })) }),
+        ),
+      })
+      .parse(parseWorkflow(workflowFile(file)));
+    const [first, ...more] = Object.values(jobs).map(({ steps }) => steps[0]?.run ?? '');
+    expect(more.every((run) => run === first)).toBe(true);
+    // The branch of a fork is not in this repository, or it is another one with the same name.
+    expect(workflowFile(file)).not.toContain('head_ref');
+    expect(first).toMatch(
+      /= pull_request \];? then\n(?: .*\n)* +git fetch .*"\$GITHUB_REF"\n +git checkout -q FETCH_HEAD\nelse\n +git clone .*--branch "\$GITHUB_REF_NAME"/,
+    );
+  },
+);
+
 const push = "push: {branches: [main, 'claude/**']}";
 const events = 'pull_request: null, workflow_dispatch: null';
 it.each([

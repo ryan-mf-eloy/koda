@@ -26,13 +26,19 @@ jobs:
       - name: Check out
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ github.head_ref || github.ref_name }}
         run: |
           # In the environment, because every program can read the arguments of another.
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
           GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
           export GIT_CONFIG_VALUE_0
-          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The change as it would be merged: the branch of a fork is not in this repository.
+            git init -q --object-format=sha256 .
+            git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_REF"
+            git checkout -q FETCH_HEAD
+          else
+            git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/${GITHUB_REPOSITORY}.git" .
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -72,13 +78,19 @@ jobs:
       - name: Check out
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ github.head_ref || github.ref_name }}
         run: |
           # In the environment, because every program can read the arguments of another.
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
           GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
           export GIT_CONFIG_VALUE_0
-          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The change as it would be merged: the branch of a fork is not in this repository.
+            git init -q --object-format=sha256 .
+            git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_REF"
+            git checkout -q FETCH_HEAD
+          else
+            git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/${GITHUB_REPOSITORY}.git" .
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
