@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import type { Readable, Writable } from 'node:stream';
 import { spawn as spawnPty } from 'node-pty';
 import type { PseudoTtyInfo, ServerChannel, Session } from 'ssh2';
 import { serveSftp } from './sftp';
@@ -93,8 +94,24 @@ export function serveSession(session: Session, ctx: SessionContext): void {
     signal = (name) => void child.kill(name as NodeJS.Signals);
     channel.pipe(child.stdin);
     child.stdin.on('error', () => undefined);
-    child.stdout.pipe(channel, { end: false });
-    child.stderr.pipe(channel.stderr, { end: false });
+    // One piece at a time. When both outputs wait for room, `ssh2` forgets the errors, and at the end
+    // it closes the channel without them. OpenSSH sends both.
+    let sent = Promise.resolve();
+    const give = (from: Readable, to: Writable) =>
+      from.on('data', (chunk: Buffer) => {
+        from.pause();
+        sent = sent.then(
+          () =>
+            new Promise((resolve) => {
+              to.write(chunk, () => {
+                from.resume();
+                resolve();
+              });
+            }),
+        );
+      });
+    give(child.stdout, channel);
+    give(child.stderr, channel.stderr);
     // A command without a terminal is not told that its channel is gone: its pipes are.
     channel.on('close', () => {
       child.stdin.destroy();
@@ -104,7 +121,7 @@ export function serveSession(session: Session, ctx: SessionContext): void {
     child.on('error', () => ended(channel, 127));
     child.on('close', (code, by) => {
       children.delete(entry);
-      ended(channel, code, by ?? undefined);
+      void sent.then(() => ended(channel, code, by ?? undefined));
     });
   }
 
