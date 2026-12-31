@@ -199,11 +199,8 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
       if (
         killed ||
         !(options.exit ?? (primary ? i.acceptExit : undefined) ?? [0]).includes(exitCode)
-      ) {
-        if (process.env['KODA_PROBE'])
-          console.error('[probe] git exit', args.join(' ').slice(-200), exitCode, signal, killed);
+      )
         throw failure(diagnostics.text(), killed);
-      }
       return { stdout: output.finish(), exitCode };
     } catch (error) {
       if (!finished) proc.kill('SIGKILL');

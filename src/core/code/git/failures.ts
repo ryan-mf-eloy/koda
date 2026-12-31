@@ -61,7 +61,6 @@ function hookFailure({ text, agent }: FailedCommand) {
 
 export function gitFailure(failed: FailedCommand): KodaError {
   const { cmd, protocol, text } = failed;
-  if (process.env['KODA_PROBE']) console.error('[probe] git', cmd, JSON.stringify(text));
   if (LOCKED.test(text)) return new KodaError('git.index_locked');
   if (cmd === 'lfs') return new KodaError('git.lfs_missing');
   if (protocol) {
