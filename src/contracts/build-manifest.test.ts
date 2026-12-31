@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BuildManifestSchema, PackagePartSchema } from './build-manifest';
+import { BuildManifestSchema, packageParts, PackagePartSchema } from './build-manifest';
 
 const sha256 = 'a'.repeat(64);
 const manifest = {
@@ -63,4 +63,13 @@ it('every host with `koda-hook` has its other programs on the list of parts', ()
     expect(programs(`win32-${arch}`)).toEqual(windows.map((name) => name + '.exe'));
     expect(programs(`darwin-${arch}`)).toEqual(['koda-hook', 'koda-desk']);
   }
+});
+
+it('only a package for macOS has the addon of the Keychain', () => {
+  const addon = 'addons/koda-keychain.node';
+  expect(packageParts('darwin')).toEqual(PackagePartSchema.options);
+  for (const platform of ['linux', 'win32'])
+    expect(packageParts(platform)).toEqual(
+      PackagePartSchema.options.filter((part) => part !== addon),
+    );
 });

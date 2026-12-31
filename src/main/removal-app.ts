@@ -3,6 +3,7 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/message-port';
 import { KodaError } from '@koda/contracts/errors';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { ownKeychain } from './bridge/own-keychain';
 import { CoreSupervisor } from './core-supervisor';
 import { realMainClock } from './crash-history';
 import { createDesk } from './desk';
@@ -33,6 +34,8 @@ export function runRemoval(
     ...{ dataDir, strings, once: true },
     appVersion: app.getVersion(),
     host: electronHost(),
+    // The wipe takes the anchor out too (L02 §5.11).
+    anchorKeychain: ownKeychain(),
     desk: createDesk({ strings, open: () => undefined, post: () => undefined }).handlers,
     ui: { updating: () => undefined, failed: fail, blocked: fail },
     log: (line) => void process.stderr.write(`[main] ${line}\n`),

@@ -131,7 +131,7 @@ The Windows row, item by item:
 - The tray, the notification that Koda goes on, the hidden start and the login item of Linux and of an
   unsigned Mac had a text in L01, L09, L18, L23 and L26 and no code: main answered `tray.setState` with
   an error. Found by the search for things that no package had, and built by the coordinator (R5622 to
-  R5626).
+  R5626). The same search found the Keychain addon of R4564 without an owner (R5627).
 - MCP servers over stdio on a Windows host (R5095) are for package W2.
 
 ## 5. Final verification

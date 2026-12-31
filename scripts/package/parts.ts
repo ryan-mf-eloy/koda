@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import {
-  PackagePartSchema,
+  packageParts,
   type MissingPart,
   type PackagePart,
 } from '../../src/contracts/build-manifest.ts';
@@ -32,9 +32,10 @@ export interface Part {
 
 export function partsOf(target: Target, out: string): Part[] {
   const own = `host-helpers/${target.platform}-${target.arch}/`;
-  return PackagePartSchema.options.map((part) => ({
+  const here = `helpers/${target.platform}-${target.arch}/`;
+  return packageParts(target.platform).map((part) => ({
     part,
-    from: join(out, part.replace(/^host-helpers\//, 'helpers/')),
+    from: join(out, part.replace(/^host-helpers\//, 'helpers/').replace(/^addons\//, here)),
     to: [part, ...(part.startsWith(own) && OWN.test(part) ? [`helpers/${basename(part)}`] : [])],
   }));
 }

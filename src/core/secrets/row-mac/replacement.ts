@@ -19,7 +19,7 @@ const aborted = () =>
   });
 
 /** A previous commit may still be waiting for step 3. Preserve the slot the live DB relies on. */
-function activeSlot(anchor: Anchor, readCurrent: ReadCurrent): Anchor {
+export function activeSlot(anchor: Anchor, readCurrent: ReadCurrent): Anchor {
   const pending = anchor.pending;
   if (!pending) return anchor;
   const active = readCurrent(

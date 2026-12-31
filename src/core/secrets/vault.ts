@@ -91,8 +91,7 @@ export function createVault(deps: VaultDeps): Vault {
       serial(() => commands.setRecoveryPassphrase(input, principal)),
     rekey: (input, principal) => serial(() => lifecycle.rekey(input, principal)),
     // §5.2, §5.14: the reset seals the covered rows in its own transaction (never re-signed as found).
-    reset: (principal) =>
-      serial(() => lifecycle.reset(principal, (tx) => rowMac?.sealForReset(tx.conn))),
+    reset: (principal) => serial(() => lifecycle.reset(principal, () => rowMac?.sealForReset())),
 
     requireUnlocked() {
       switch (ctx.state) {
