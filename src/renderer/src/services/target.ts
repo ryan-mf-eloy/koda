@@ -3,6 +3,9 @@
  * or `pwa` (M10). Fixed at build time by the Vite `define` `__KODA_TARGET__` (declared in
  * `env.d.ts`); never detected at run time, so a desktop build without its preload stays a desktop
  * build (`reconnecting`) and never falls back to the mock.
+ *
+ * Code that needs the fixtures of the web demo asks `__KODA_TARGET__` as well: only the define at the
+ * place of use lets a build for a person leave the fixtures out.
  */
 export type KodaTarget = typeof __KODA_TARGET__;
 
