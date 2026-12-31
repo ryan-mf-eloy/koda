@@ -1,4 +1,3 @@
-import { KodaError } from '@koda/contracts/errors';
 import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
@@ -12,6 +11,8 @@ import { AnswerBarrier } from './answer-flush';
 import { CoreSupervisor } from './core-supervisor';
 import { createDesktopComputer, isSurface, type Computer } from './computer';
 import { createDesk } from './desk';
+import { desktopCrashReports, startCrashpad } from './crash/electron';
+import { followCrashSetting } from './crash/settings';
 import { realMainClock } from './crash-history';
 import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
@@ -19,7 +20,8 @@ import { serveLocalFrames } from './local-frames';
 import type { FrameAccess } from './frame-access';
 import { hardenSessions } from './hardening';
 import { APP_ORIGIN, applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
-import { prepareRemoval, removalFlags } from './prepare-removal';
+import { removalFlags } from './prepare-removal';
+import { runRemoval } from './removal-app';
 import { holdOsShutdown, requestQuitDecision, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance, registerChatProtocol } from './single-instance';
 import { runSmoke, smokeFlags } from './smoke';
@@ -29,6 +31,8 @@ import { createOnlineWatch } from './online-watch';
 import { createMainWindow, navigateChat } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+const override = app.isPackaged ? undefined : process.env['KODA_DATA_DIR'];
+const dataDir = override || app.getPath('userData');
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
 let frames: FrameAccess | undefined;
@@ -59,25 +63,17 @@ if (smoke) {
     app.exit(1);
   });
 } else if (removal) {
-  // L29 has not built `app.prepareRemoval` yet, so the flag changes nothing and says so.
-  void prepareRemoval({
-    clock: realMainClock,
-    ...removal,
-    available: false,
-    lock: () => app.requestSingleInstanceLock(),
-    connect: () => Promise.reject(new KodaError('core.internal', { detail: 'prepare-removal' })),
-    stop: () => Promise.resolve(),
-    print: (line) => void process.stdout.write(`${line}\n`),
-  }).then((code) => app.exit(code));
+  const print = (line: string) => void process.stdout.write(`${line}\n`);
+  void runRemoval(dataDir, removal, print).then((code) => app.exit(code));
 } else if (!startDesktop) {
   app.quit();
 } else {
   // Blink may issue a DNS hint before a document's mutation observer can remove it.
   app.commandLine.appendSwitch('blink-settings', 'dnsPrefetchingEnabled=false');
   registerAppScheme();
-  const override = app.isPackaged ? undefined : process.env['KODA_DATA_DIR'];
-  const dataDir = override || app.getPath('userData');
   const log = (message: string) => console.warn(`[main] ${message}`);
+  startCrashpad(dataDir);
+  const reports = desktopCrashReports(dataDir, log);
   // Replaced by the OS locale once the app is ready; `live` always reads the current table.
   let strings = mainStrings('en');
   const live: MainStrings = {
@@ -99,7 +95,7 @@ if (smoke) {
       ? Math.max(1, deadlineMs - Math.ceil(performance.now() - started))
       : deadlineMs;
     try {
-      await supervisor.stop(reason, remaining);
+      await Promise.all([supervisor.stop(reason, remaining), reports.stop()]);
     } finally {
       quitting = true;
       app.quit();
@@ -136,6 +132,10 @@ if (smoke) {
     strings: live,
     desk: desk.handlers,
     computer: () => computer,
+    release: { 'crash.uploadStatus': reports.status },
+    onCore: reports.coreStarted,
+    onSystem: (client, gone) =>
+      void followCrashSetting(client, realMainClock, gone, (now) => void reports.configure(now)),
     ui: supervisorUi(live, {
       dataDir,
       restart: () => supervisor.restart(),

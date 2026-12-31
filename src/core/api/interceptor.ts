@@ -1,5 +1,9 @@
 import type { ProcedureClientInterceptorOptions } from '@orpc/server';
-import { resolveMeta, type ResolvedProcedureMeta } from '@koda/contracts/procedure-meta';
+import {
+  resolveMeta,
+  USER_WAIT_TIMEOUT_MS,
+  type ResolvedProcedureMeta,
+} from '@koda/contracts/procedure-meta';
 import { principalKind, type Principal } from '@koda/contracts/principal';
 import { procedureMeta, type ProcedurePath } from '@koda/contracts/rpc';
 import { KodaError, type Clock, type Logger } from '../kernel';
@@ -113,7 +117,9 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
   return async ({ next, ...options }) => {
     const procedure = options.path.join('.');
     const { principal, clientId } = options.context;
-    const started = deps.clock.now();
+    const started = deps.clock.monotonic();
+    /** The time of a person, or of a dialog, says nothing about the Core. */
+    let waited = false;
     let meta: ResolvedProcedureMeta | undefined;
     let code = 'ok';
     let issues: string | undefined;
@@ -173,6 +179,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         claimed = { key: rawKey, input };
       }
       if (meta.kind === 'command') devices?.accepted(principal, path);
+      waited = asks || meta.nativeConfirm === true || meta.timeoutMs === USER_WAIT_TIMEOUT_MS;
       if (asks && devices && !devices.askedByOwner(path)) {
         await askFirst(devices, deps, {
           ...{ path, meta, principal, input },
@@ -258,7 +265,8 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       if (koda.code === 'rpc.invalid_input') issues = koda.detail;
       throw toWireError(koda);
     } finally {
-      const ms = deps.clock.now() - started;
+      const ms = deps.clock.monotonic() - started;
+      if (meta && meta.kind !== 'stream' && !waited) deps.guards.timed?.(procedure, ms);
       const fields = {
         procedure,
         principal: principalKind(principal),

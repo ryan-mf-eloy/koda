@@ -10,7 +10,7 @@ import { owedText } from './owed-text';
 type Away = Record<string, HostOwedView | null>;
 
 /** Koda was there, and nobody knows that it is gone. */
-const mayKeep = ({ kind, lastSeenAt, archivedAt, cleanupPending }: HostView) =>
+export const mayKeep = ({ kind, lastSeenAt, archivedAt, cleanupPending }: HostView) =>
   kind === 'ssh' && lastSeenAt !== undefined && (archivedAt === undefined || !!cleanupPending);
 
 /**

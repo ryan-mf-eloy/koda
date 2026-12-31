@@ -625,14 +625,16 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
 - Electron's Crashpad writes minidumps to `userData/Crashpad` with Crashpad's own upload disabled
   (`uploadToServer: false`) in every build: a minidump can hold memory fragments, including
   conversation text, so it never leaves the machine except in an export the user asks for. The
-  Core and utility processes log uncaught errors to the local log (L01).
+  Core and utility processes log uncaught errors to the local log (L01). The line of the Core has
+  the type, the code and Koda's own frames, and not the message (R5364).
 - `app.exportDiagnostics` writes `koda-diagnostics-<ts>.zip` to the chosen folder: `app.about`
-  output, the last 3 days of logs passed through the L03 secret redactor with absolute paths
-  replaced by `~`, `perf.slow` (L27), and, only with `includeCrashDumps`, the minidumps of the last
-  7 days. Minidumps are copied as-is and are **not redacted**: the option's text (message key
+  output, the last 3 days of logs passed through the L03 secret redactor with the home folder
+  replaced by `~`, `perf.slow` with the marks and samples (L27), and, only with `includeCrashDumps`
+  and after a system dialog, the minidumps of the last 7 days (R5365). Minidumps are copied as-is and are **not redacted**: the option's text (message key
   `privacy.export_dumps_risk`) says dumps "can contain passwords, API keys and conversation text
   and are not redacted", and the option is off by default.
 - Crash dumps older than 30 days are deleted at launch.
+- "Open crash reports folder" shows `userData/crash` through `app.revealPath` (L26 §3).
 
 #### 5.9.2 Opt-in crash upload (R65)
 
@@ -670,6 +672,15 @@ endpoint over HTTPS (proxy per L03), at most 10 per hour, and deletes each after
 failures retry with backoff for 30 days, then the file is dropped. Turning the setting off deletes
 the outbox. The endpoint must be `https:` (a loopback `http:` endpoint is allowed for local
 testing).
+
+**Details** (R5369–R5371). The outbox holds at most 50 files, each written under another name first
+and readable only by its person; when it is full, the first reports stay. The sender looks at a file
+only when it has the form that the builder writes, follows no redirect, waits after a failure from
+one minute up to six hours (or as `Retry-After` says), and does not hold the other reports back for
+one that is refused. `crash/state.json` exists while the setting is on: since when, the last runs
+with their versions and the numbers of their Cores, the dumps that were read, and the last sends. A
+crash from before the switch was turned on is never read. Without an address the reports wait.
+Turning the setting off ends a send that is on its way and deletes the outbox and this file.
 
 ### 5.10 Managed runtimes (R66)
 
@@ -728,17 +739,26 @@ url, mirrorUrl, size, sha256 }` in the build manifest's `browserBuilds`, and att
 
 **How an installer reaches the Core (round 8).** An NSIS script cannot run Core procedures, and
 after the files are removed nothing can. So the uninstaller, before removing files, runs the
-installed binary as `Koda.exe --prepare-removal [--wipe-data]`: a main flag that starts the Core
-without a window (with the main bridge, so wake, login-item and anchor steps work; L01 §3.6), calls `app.prepareRemoval` with the user's choice (`wipeData` runs `revokeAll` and then
-the L02 wipe), prints the steps and exits within 60 s. On failure or timeout the uninstaller says
+installed binary as `Koda.exe --prepare-removal [--wipe-data]`: a main flag that starts one
+Core in safe mode without a window (with the main bridge, so wake, login-item and anchor steps work; L01 §3.6), calls `app.prepareRemoval` with the user's choice (`wipeData` runs `revokeAll` and then
+the L02 wipe), prints the steps and exits within 60 s. When `revokeAll` could not take everything
+back, the data stays for a second try (R5366). On failure or timeout the uninstaller says
 the data folder was left in place and where it is. The same flag (without `--wipe-data`) serves the
 `deb` `prerm` to remove the login item.
+
+The question of the Windows uninstaller is a page of its own with the folder and an unticked box.
+Without a window (`/S`) the data stays unless `--wipe-data` is given, and exit code 2 says that the
+clean-up was not whole. The script also takes the task, the login item and the `koda://` entry
+itself, for a Koda that could not; that entry only while it opens this very program. An update runs
+the old uninstaller and changes nothing of this (R5374). The `prerm` runs the flag as each person
+who has the login item, and never keeps the package from going (R5375).
 
 Remote hosts are not touched by uninstalling the desktop; their autonomous automations keep
 running until their lease ends (`autonomy_max_offline_days`, L24b §5.33.8), and "Remove Koda from
 this computer" lists them with what is still owed to each (`hosts.owed`, `HostOwedView`: vault
 entries, installs, uninstalls, deferred calls, revocations; L24b §3.1) and offers "Forget all
-hosts" first (L24b §5.23); a host that cannot be reached is listed with `hosts.abandon` and the
+hosts" first (L24b §5.23), which is part of deleting the data, because nothing else remembers them
+(R5377); a host that cannot be reached is listed with `hosts.abandon` and the
 orphan timer that will clean it up on its own (L24b §5.23).
 
 ## 6. Failure and recovery

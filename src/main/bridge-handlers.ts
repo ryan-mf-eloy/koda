@@ -63,7 +63,7 @@ export function createBridgeHandlers(deps: {
   /** Desktop use and the global shortcuts (`computer/`). */
   computer?: ComputerHandlers | undefined;
   /** The updater and the crash reports (L29). */
-  release?: ReleaseHandlers | undefined;
+  release?: Partial<ReleaseHandlers> | undefined;
   /** macOS only, with the `koda-keychain` addon loaded (L03 §5.14). */
   anchorKeychain?: AnchorKeychain;
 }): (method: CoreToMainMethod, params: unknown) => Promise<unknown> {
@@ -164,7 +164,8 @@ export function createBridgeHandlers(deps: {
     'tray.setState': () => notYet('tray.setState'),
     ...(deps.desk ?? NO_DESK),
     ...(deps.computer ?? NO_COMPUTER),
-    ...(deps.release ?? NO_RELEASE),
+    ...NO_RELEASE,
+    ...deps.release,
   };
 
   return (method, params) => {

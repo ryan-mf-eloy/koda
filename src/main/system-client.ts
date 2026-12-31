@@ -10,16 +10,25 @@ export const SETTINGS_READ_TIMEOUT_MS = 2_000;
  * main's bridge-internal `system` client (L01 §3.6, §5.9): it may call only `feed.changes` and
  * `settings.all`. A fresh port arrives on every Core `ready`; `undefined` while the Core is gone.
  */
-export function createSystemClient(clock: MainClock) {
+export function createSystemClient(
+  clock: MainClock,
+  /** Each client, with a signal for the moment in which its Core is gone. */
+  follow?: (client: KodaClient, signal: AbortSignal) => void,
+) {
   let client: KodaClient | undefined;
+  let gone: AbortController | undefined;
   return {
     setPort(port: SupportedMessagePort | undefined): void {
+      gone?.abort();
+      gone = undefined;
       if (!port) {
         client = undefined;
         return;
       }
       (port as { start?: () => void }).start?.();
       client = createORPCClient(new RPCLink({ port }));
+      gone = new AbortController();
+      follow?.(client, gone.signal);
     },
     /** The `confirmClose` setting; `true` (its default) when it cannot be read in time. */
     async confirmClose(): Promise<boolean> {

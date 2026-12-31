@@ -220,4 +220,6 @@ export interface RpcGuards {
   streams: StreamRegistry;
   disk: DiskGuard;
   rateLimit: RateLimiter;
+  /** Hears how long a query or a command took that waited for nobody (L27 §2). */
+  timed?: (procedure: string, ms: number) => void;
 }

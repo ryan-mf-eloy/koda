@@ -70,6 +70,7 @@ export class DesktopScenario {
   private readonly providerKeys: string[] = [];
   private readonly providers: FakeProviderServer[] = [];
   private readonly apps = new Set<ElectronApplication>();
+  private program = '';
   private readonly payloads: unknown[] = [];
 
   constructor(private readonly electron: Electron) {}
@@ -132,6 +133,7 @@ export class DesktopScenario {
     if (renderer) env['ELECTRON_RENDERER_URL'] = renderer;
     const app = await launch(this.electron, env, this.profile, this.payloads, args);
     this.apps.add(app);
+    this.program = app.process().spawnfile;
     app.once('close', () => this.apps.delete(app));
     const profiles = await app.evaluate(async ({ app, session }) => {
       await app.whenReady();
@@ -154,8 +156,9 @@ export class DesktopScenario {
     return launchAgain(app, this.environment(), this.profile, args);
   }
 
-  runFlag(app: ElectronApplication, args: string[]) {
-    return runFlag(app, this.environment(), this.profile, args);
+  /** The program of the last launch, which can have ended. */
+  runFlag(args: string[]) {
+    return runFlag(this.program, this.environment(), this.profile, args);
   }
 
   /** Capture the isolated renderer only after it dismisses the credential form. */

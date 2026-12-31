@@ -32,6 +32,7 @@ import type {
   StorageBridge,
   StorageService,
   StorageSettings,
+  WipeOutcome,
   WipeParticipants,
 } from './ports';
 import { registerHandlers, type ContentMaintenance } from './handlers';
@@ -40,7 +41,7 @@ import { createJobRunner } from './runner';
 import { keepRecurringChains, scheduleRecurring } from './schedule';
 import { createKnownSchemas } from './schema-hash';
 import { createStorageService } from './service';
-import { truncateResults } from './wipe';
+import { revokeAll, runWipe, truncateResults, wipeHosts, type WipeDeps } from './wipe';
 
 export interface StorageDeps extends AccountingPorts {
   content?: ContentMaintenance;
@@ -81,6 +82,13 @@ export interface Storage {
   service: StorageService;
   installAgentImport(target: AgentImportTarget): ImportAgents;
   accounting: AgentAccounting;
+  /** The parts of the wipe for `app.prepareRemoval` (L29 §5.11), which has asked already. */
+  removal: {
+    revokeAll(): Promise<WipeOutcome>;
+    /** Absent: nobody here can reach a host. */
+    hosts: (() => Promise<WipeOutcome>) | undefined;
+    wipe(revoked: WipeOutcome): Promise<WipeOutcome>;
+  };
   jobs: Jobs;
   runner: JobRunner;
   blobs: Blobs;
@@ -231,6 +239,25 @@ export function createStorage(deps: StorageDeps): Storage {
 
   keepRecurringChains(jobs, clock);
 
+  const wipeDeps: WipeDeps = {
+    clock,
+    logger,
+    layout,
+    bridge: deps.bridge,
+    ...opt('mcpRoot', deps.mcpRoot),
+    participants: deps.participants ?? {},
+    vault: deps.secrets,
+    workspaceFolder,
+    runTempRoot,
+    stopStorage,
+    guard,
+    ...opt('fault', deps.fault),
+    restart: deps.restart,
+    instanceId() {
+      const id = deps.meta.get('instance.id');
+      return typeof id === 'string' ? id : undefined;
+    },
+  };
   const service = createStorageService({
     layout,
     db,
@@ -246,21 +273,7 @@ export function createStorage(deps: StorageDeps): Storage {
     paths: deps.paths,
     devices: deps.devices,
     importDeps,
-    wipeDeps: {
-      clock,
-      logger,
-      layout,
-      bridge: deps.bridge,
-      ...opt('mcpRoot', deps.mcpRoot),
-      participants: deps.participants ?? {},
-      vault: deps.secrets,
-      workspaceFolder,
-      runTempRoot,
-      stopStorage,
-      guard,
-      ...opt('fault', deps.fault),
-      restart: deps.restart,
-    },
+    wipeDeps,
     exportGrants,
     workspaceAgentsDirSync,
     outputDirs,
@@ -272,6 +285,11 @@ export function createStorage(deps: StorageDeps): Storage {
     installAgentImport: (target) =>
       installAgentImport({ registry, ids, disk, layout, schemas, jobs, runner }, target),
     accounting,
+    removal: {
+      revokeAll: () => revokeAll(wipeDeps),
+      hosts: wipeDeps.participants.hostsWipeRemoteData && (() => wipeHosts(wipeDeps)),
+      wipe: (revoked) => runWipe(wipeDeps, { alsoWorkspaceFiles: false, revoked }),
+    },
     jobs,
     runner,
     blobs,

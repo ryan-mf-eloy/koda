@@ -1287,6 +1287,9 @@ at the vendor). The marker's `op` alone decides: a wipe marker whose other field
 still a wipe (a bad `phase` reads as `started`, a missing one — the first M1 format — as `done`;
 bad result rows are dropped).
 
+`Koda --prepare-removal --wipe-data` has no next boot: when the Core has ended and the marker says
+`done`, main deletes the files that step 3 left (L01 §3.6, R5373).
+
 Steps 2–4 and 6 run through optional participant ports; a participant that is not composed yet
 records no row. Each participant keeps the per-item limits above (5 s per hook or grant, 10 s per
 host); storage bounds each participant call at 60 s (a row with `errorKey = 'rpc.timeout'`) and

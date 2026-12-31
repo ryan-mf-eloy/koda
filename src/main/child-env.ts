@@ -14,7 +14,7 @@ export function desktopCoreEnvironment(
   const names: string[] = platform === 'linux' ? ['XAUTHORITY', 'XDG_SESSION_TYPE'] : [];
   // Tests can exercise the release policy. A caller cannot opt a release build into test hooks.
   if (__KODA_TEST_HOOKS__ && testHooks) {
-    names.push('KODA_TEST_PROVIDER_BASE', 'KODA_FAULTS');
+    names.push('KODA_TEST_PROVIDER_BASE', 'KODA_FAULTS', 'KODA_PERF_STRICT');
     if (platform === 'darwin') names.push('CFFIXED_USER_HOME');
   }
 

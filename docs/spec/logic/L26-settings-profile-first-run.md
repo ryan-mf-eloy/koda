@@ -435,19 +435,20 @@ grant with its prefix, supports revoking default and user grants, and never send
 remote image request to build the list. Backups use the two `backup.*` settings and
 the storage job stream. A wipe requires a localized typed confirmation followed by
 the native confirmation. The optional workspace checkbox starts unchecked (R206).
-Memory clearing and crash reporting remain visible with their availability until L11
-and L29 provide their respective commands.
+Memory clearing remains visible with its availability until L11 provides its command.
 
 - Koda collects no usage data. Crash reports are uploaded only when the user turns on **Send
   crash reports** (`diagnostics.crashUpload.enabled`, off by default, R65) to the endpoint in
   `diagnostics.crashUpload.endpoint`; the row shows what is sent, an example envelope
   (`app.previewCrashEnvelope`) and the last send status (`app.crashUploadStatus`); envelopes hold
-  no content (L29 §5.9.2). Crash dumps and logs stay in the data and logs folders (L29 §5.9.1).
+  no content (L29 §5.9.2). The switch goes on in the dialog that shows both, and off at once
+  (R5376). Crash dumps and logs stay in the data and logs folders (L29 §5.9.1).
   The Privacy section states this in one row ("Koda sends no usage data. Crash reports only if
   you turn them on") and offers **Export diagnostics…** (L29
-  `app.exportDiagnostics`), which writes a zip the user can attach to a bug report; its dialog lists
-  the files and warns that crash dumps can contain fragments of conversations (crash dumps
-  unchecked by default).
+  `app.exportDiagnostics`), which writes a zip the user can attach to a bug report; its dialog says
+  what the zip gets, warns that crash dumps can contain fragments of conversations (crash dumps
+  unchecked by default) and lists the files once it is written.
+- "Remove Koda from this computer" in the danger zone calls `app.prepareRemoval` (L29 §5.11, R5377).
 - The desktop requests `destination: { pick: true }` for interactive exports (R205). The
   selected path remains between main and the Core. Cancellation queues nothing. The UI
   waits for a `done` snapshot from `jobs.watch` before reporting a successful export.
@@ -565,8 +566,8 @@ at start-up, except in safe mode (L01 §5.3), where it waits for the next normal
 - Changelog, Source code and Licenses links use the repository URL from the build config (one
   constant, not hard-coded in the component). Licenses opens the bundled third-party notices file
   (L29) in the artifact viewer.
-- New rows: "Open logs folder", "Open crash reports folder" (`app.revealPath`), "Export
-  diagnostics…" (§5.6).
+- New row: "Open logs folder" (`app.revealPath`). The folder of the crash reports and "Export
+  diagnostics…" are in Privacy & data (§5.6), next to what they are about.
 
 ## 6. Failure and recovery
 

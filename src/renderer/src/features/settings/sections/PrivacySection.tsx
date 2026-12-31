@@ -12,6 +12,8 @@ import { AgentMemoryClear } from './AgentMemoryClear';
 import { DeleteAllData } from './DeleteAllData';
 import { StorageMaintenance } from './StorageMaintenance';
 import { BackupSettings, useStorageJob } from './BackupSettings';
+import { Diagnostics } from './privacy/Diagnostics';
+import { RemoveKoda } from './privacy/RemoveKoda';
 
 function ImageHosts() {
   const { t } = useTranslation('settings');
@@ -69,12 +71,9 @@ export function PrivacySection() {
     const result = await exportData.run({ destination: { pick: true }, includeWorkspaceFiles });
     if (result) await job.follow(result.jobId);
   };
-  const upcoming = <span className="text-xs text-fg-muted">{t('privacyData.comingSoon')}</span>;
   return (
     <>
-      <SettingGroup id="telemetry">
-        <SettingRow id="telemetry">{upcoming}</SettingRow>
-      </SettingGroup>
+      <Diagnostics />
       <SettingGroup id="storage">
         <SettingRow
           id="dataFolder"
@@ -126,6 +125,7 @@ export function PrivacySection() {
         <SettingRow id="deleteAll">
           <DeleteAllData />
         </SettingRow>
+        <RemoveKoda />
       </SettingGroup>
     </>
   );

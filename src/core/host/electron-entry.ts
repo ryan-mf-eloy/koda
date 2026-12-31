@@ -57,6 +57,8 @@ async function start() {
       host: channel.host,
       bootProgress: (progress) => channel.bootProgress(progress),
     });
+    // It only looks on: the process still ends as it would, and main starts another one.
+    process.on('uncaughtExceptionMonitor', (error) => core.crashed(error));
     channel.ready(core, createPortServer(core), realClock.now() - started);
     process.on('SIGTERM', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
     process.on('SIGINT', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));

@@ -21,6 +21,9 @@ None persisted. Two in-memory structures in the Core:
 | `perf.ring` | last 600 samples (1 per second, 10 min) of `{ at, eventLoopP99Ms, eventLoopMaxMs, cpuPct, rssBytes, heapUsedBytes, dbWriteMaxMs, dbStatementsSlow }` | ~60 KB |
 | `perf.slow` | last 200 slow operations `{ at, kind: 'sql' \| 'rpc' \| 'task', name, ms }` with the SQL text truncated to 200 chars and parameters dropped          | ~60 KB |
 
+`task` is a stall of the event loop over 100 ms, and `rpc` a call over 100 ms that waited for no
+person. A second in which the computer slept is no sample (R5361, R5362).
+
 In the repository:
 
 | Path                                         | Contents                                                                                                |
@@ -137,7 +140,7 @@ screen. These have no fixed number; their budget is the committed baseline.
 | Streaming              | the Core coalesces token deltas per session into one stream frame per 16 ms (max 60/s) and per remote stream at ≤ 20/s; the renderer applies frames in `requestAnimationFrame`; only the streaming message re-renders                                                                                                                                                                                                                                                         | L01, L06, L30                |
 | Persistence of streams | deltas are never written per token; block snapshots every 500 ms or on block close (L06) in one short transaction                                                                                                                                                                                                                                                                                                                                                             | L06                          |
 | SQLite                 | one writer on the Core thread, WAL, `synchronous=NORMAL` (FULL only inside `writeDurable`, L02), prepared statements cached, every list query backed by an index named in its owning document; reports, search, RAG, FTS and vector KNN, projection rebuilds and `quick_check` run on read-only connections in a worker pool (2 workers, `worker_threads`); ingestion and mirroring write in batches ≤ 500 rows per transaction and yield with `setImmediate` between batches | L02, L13, L21, L25           |
-| Statement guard        | the driver wraps each Core-thread statement with a high-resolution timer; a statement over 16 ms (a `writeDurable` transaction over 60 ms) is written to `perf.slow` and emits `perf.budget_exceeded`; it throws only when `KODA_PERF_STRICT=1`, which CI does not set (an fsync stall on a shared runner is not a code defect)                                                                                                                                               | L02                          |
+| Statement guard        | the driver wraps each Core-thread statement with a high-resolution timer; a statement over 16 ms (a `writeDurable` transaction over 60 ms) is written to `perf.slow` and emits `perf.budget_exceeded`; it throws only when `KODA_PERF_STRICT=1`, which CI does not set (an fsync stall on a shared runner is not a code defect). It costs about 0.3 µs a statement (R5360)                                                                                                    | L02                          |
 | CPU-heavy work         | document parsing, embeddings (`@huggingface/transformers`), image resize and encoding (L14, L23), diff computation over 1 MB, JSON parse of payloads over 1 MB → worker threads or utility processes, never the Core thread; PTYs and their headless terminal parsers run in the PTY host process with a 5 MiB/s intake cap per terminal (L20)                                                                                                                                | L13, L14, L20, L23           |
 | Idle                   | no polling timers while the window is hidden; status sampling at the cadence L22 sets, never while hidden; scheduler uses one timer to the next due time (L18 §5.1, R4107), not a tick; MCP health checks back off to 5 min when healthy (L15 aligns to this); mascot animation uses CSS animations paused when hidden or `reduceMotion`                                                                                                                                      | L18, L22, L15, design system |
 | Lists                  | every growing list is cursor-paged (L00 §4.3); default page 50, max 200                                                                                                                                                                                                                                                                                                                                                                                                       | all                          |
@@ -167,7 +170,7 @@ screen. These have no fixed number; their budget is the committed baseline.
 - **Soak** (`W-soak`, B27): weekly scheduled job on `ci-linux` (≤ 2 h), report-only with the trend
   alarm.
 - **Runtime guards in every build**: event-loop delay monitor (p99 over 10 s > 50 ms →
-  `perf.budget_exceeded`), statement guard (§5.3), long-task observer in the renderer (> 200 ms →
+  `perf.budget_exceeded` with the metric `event-loop.p99`, R5361), statement guard (§5.3), long-task observer in the renderer (> 200 ms →
   log with the route).
 - **Dev overlay**: `KODA_PERF=1` shows fps, event-loop p99, RSS and the last slow operations in a
   corner overlay (renderer + `diagnostics.perfLive`).
@@ -187,8 +190,8 @@ screen. These have no fixed number; their budget is the committed baseline.
 
 ## 7. Security
 
-Diagnostics never include message content, SQL parameters, file paths beyond `~`-relative, or
-secrets; `diagnostics.*` is `local-only`. Perf fixtures contain synthetic data only.
+Diagnostics never include message content, SQL parameters, anything between the quotes of a statement
+(R5362), file paths beyond `~`-relative, or secrets; `diagnostics.*` is `local-only`. Perf fixtures contain synthetic data only.
 
 ## 8. Performance
 

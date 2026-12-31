@@ -3,7 +3,8 @@ import Database from 'better-sqlite3';
 import { KodaError, type Clock, type Logger } from '../kernel';
 import { WRITER_PRAGMAS } from './pragmas.ts';
 import { enableVectors } from './vectors';
-import type { Db, WriteBatchesOptions, WriteTx } from './ports';
+import type { Db, DbObserver, WriteBatchesOptions, WriteTx } from './ports';
+import { timeStatements } from './statement-timer';
 
 const MIN_SQLITE = [3, 45, 0] as const;
 const SLOW_TX_MS = 25;
@@ -53,6 +54,10 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     throw new KodaError('db.sqlite_too_old', { detail: `sqlite ${version}` });
   }
   for (const pragma of WRITER_PRAGMAS) conn.pragma(pragma);
+  let observer: DbObserver | undefined;
+  // A durable transaction waits for the disk, so it is judged as a whole (L27 §5.3).
+  let inDurable = false;
+  timeStatements(conn, () => (inDurable ? undefined : observer));
 
   let inWrite = false;
   // After-commit hooks still running: a hook that writes must not run the idle hooks of the outer
@@ -70,19 +75,21 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       }
     }
   }
-  function write<T>(fn: (tx: WriteTx) => T): T {
+  function write<T>(fn: (tx: WriteTx) => T, durable = false): T {
     if (inWrite) throw new KodaError('core.internal', { detail: 'nested db.write' });
     try {
-      return writeOnce(fn);
+      return writeOnce(fn, durable);
     } finally {
       runIdle();
     }
   }
-  function writeOnce<T>(fn: (tx: WriteTx) => T): T {
+  function writeOnce<T>(fn: (tx: WriteTx) => T, durable: boolean): T {
     const hooks: (() => void)[] = [];
     const tx: WriteTx = { conn, afterCommit: (hook) => hooks.push(hook) };
-    const started = clock.now();
+    const started = clock.monotonic();
+    const from = observer?.elapsed();
     inWrite = true;
+    inDurable = durable;
     let result: T;
     try {
       try {
@@ -103,8 +110,10 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       }
     } finally {
       inWrite = false;
+      inDurable = false;
     }
-    const ms = clock.now() - started;
+    const took = observer && from !== undefined ? observer.elapsed() - from : undefined;
+    const ms = clock.monotonic() - started;
     if (ms > SLOW_TX_MS) logger.warn('slow write transaction', { ms });
     inHooks++;
     try {
@@ -112,13 +121,15 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     } finally {
       inHooks--;
     }
+    // Last, because a strict observer throws and the transaction is committed.
+    if (took !== undefined) observer?.transaction(took, durable);
     return result;
   }
 
   return {
     conn,
     vector: enableVectors(conn),
-    write,
+    write: (fn) => write(fn),
     setBeforeCommit(hook) {
       beforeCommit = hook;
     },
@@ -126,10 +137,13 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       idle.push(fn);
       runIdle();
     },
+    observe(next) {
+      observer = next;
+    },
     writeDurable<T>(fn: (tx: WriteTx) => T): T {
       conn.pragma('synchronous = FULL');
       try {
-        return write(fn);
+        return write(fn, true);
       } finally {
         conn.pragma('synchronous = NORMAL');
       }

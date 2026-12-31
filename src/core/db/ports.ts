@@ -11,6 +11,19 @@ export interface WriteTx {
   afterCommit(fn: () => void): void;
 }
 
+/**
+ * Sees how long this connection holds the Core thread (L27 §5.3). `sql` is the text of a statement
+ * and never a value: values are parameters.
+ */
+export interface DbObserver {
+  /** Milliseconds with their fraction, since a start that means nothing. */
+  elapsed(): number;
+  /** One statement, `ok` when it did not throw. The statements of `writeDurable` are left out. */
+  statement(sql: string, ms: number, ok: boolean): void;
+  /** One write transaction from BEGIN to COMMIT, without its `afterCommit` hooks. */
+  transaction(ms: number, durable: boolean): void;
+}
+
 export interface Db {
   /** Availability on this connection. Restores and read workers must probe separately. */
   readonly vector: boolean;
@@ -31,6 +44,8 @@ export interface Db {
    * A throw from `fn` is logged, never propagated.
    */
   whenIdle(fn: () => void): void;
+  /** From now on `observer` sees every statement; before, nothing is measured. */
+  observe(observer: DbObserver | undefined): void;
   /**
    * `write` with `synchronous=FULL` for this one transaction (L02 §5.3 durability): its commit is
    * on disk when it returns. Only for the unknown-outcome tool calls of L08 §4.1.

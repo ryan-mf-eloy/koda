@@ -86,6 +86,8 @@ import {
   switchModelAccessRow,
 } from './compose/m3-wiring';
 import { buildIdentity, buildKernel } from './compose/kernel';
+import { buildDiagnostics } from './compose/m11-diagnostics';
+import { buildPerf } from './compose/m11-perf';
 import { buildProviderNet } from './compose/provider-net';
 import { buildProviders } from './compose/providers';
 import { bootRestore } from './compose/restore';
@@ -296,6 +298,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const redactor = ports.redactor ?? createRedactor();
   const logger = ports.redactor ? ports.logger : redactingLogger(ports.logger, redactor);
   const k = buildKernel(config, { ...ports, logger, redactor }, overrides, opened);
+  // M11 (D1): before the first module, so that the statements of each of them are seen.
+  const perf = buildPerf(k);
   // Step 8 of L01 §5.2: a test's recording stand-in for L06 recovery; the real one runs at the
   // M3 step 11 below, once every module it drives is wired. Jobs recovery is storage's.
   overrides.recovery?.recover({
@@ -1094,12 +1098,17 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // A host asks no provider for its models: they come with each run.
     providers.start({ safeMode: k.config.safeMode || served !== undefined });
     notifications.start();
+    perf.start();
     return core;
   }
 
   const lifecycle = createLifecycle();
   const f = overrides.facades ?? {};
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
+  const diagnostics = buildDiagnostics(k, {
+    ...{ perf, redactor, secrets, settings, storage },
+    activeRuns: () => runActivity().runningRuns,
+  });
   const api = buildApi(k, {
     facades: {
       automations:
@@ -1175,6 +1184,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         },
       },
       media: f.media ?? mediaFacade(k, runner.media, redactor),
+      release: f.release ?? diagnostics.services,
     },
     activity: runActivity,
     settings,
@@ -1207,6 +1217,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         },
       }),
       disk: storage.diskGuard,
+      ...(perf.timed ? { timed: perf.timed } : {}),
     },
     lifecycle,
     ...identity,
@@ -1243,7 +1254,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     lifecycle,
     info: identity.info,
     hello: identity.hello,
-    hostMessage: (message) => m3.hostMessage(message) || notifications.handle(message),
+    crashed: diagnostics.crashed,
+    hostMessage: (message) =>
+      m3.hostMessage(message) || notifications.handle(message) || diagnostics.hostMessage(message),
     clientChanged(change, client) {
       content.host.recordClient(change, client);
       if (change === 'disconnected') notifications.release(client.clientId);
@@ -1289,6 +1302,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
+      perf.stop();
       hostSide?.stop();
       runsOfDesktop?.stop();
       alone?.stop();
@@ -1341,6 +1355,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      perf.stop();
       hostSide?.stop();
       hosts?.stop();
       mirrored?.stop();

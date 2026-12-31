@@ -167,7 +167,12 @@ export const settingsIndex: SettingEntry[] = [
     'idleProcessMinutes',
     'turnCapMinutes',
   ]),
-  ...rows('privacy', 'telemetry', ['telemetry']),
+  ...rows('privacy', 'diagnostics', [
+    'crashReports',
+    'crashAddress',
+    'exportDiagnostics',
+    'crashFolder',
+  ]),
   ...rows('privacy', 'storage', ['dataFolder', 'exportData', 'recountStorage', 'clearCache']),
   ...rows('privacy', 'vault', ['vaultProtection', 'vaultRecovery', 'vaultRekey']),
   ...rows('privacy', 'imageHosts', ['remoteImages']),
@@ -179,7 +184,7 @@ export const settingsIndex: SettingEntry[] = [
     'addAgents',
     'importReport',
   ]),
-  ...rows('privacy', 'danger', ['clearMemory', 'deleteAll']),
+  ...rows('privacy', 'danger', ['clearMemory', 'deleteAll', 'removeKoda']),
   ...rows('about', 'updates', ['checkUpdates', 'changelog', 'licenses', 'github']),
 ];
 

@@ -161,6 +161,14 @@ describe('main bridge handlers', () => {
     expect(await call('legacy.readUiSettings', {})).toEqual(data);
   });
 
+  it('takes each answer of the updater and the crash reports that somebody has', async () => {
+    const { host, clock } = fakeHost();
+    const release = { 'crash.uploadStatus': () => Promise.resolve({ queued: 3 }) };
+    const call = createBridgeHandlers({ host, clock, strings: mainStrings('en'), release });
+    expect(await call('crash.uploadStatus', {})).toEqual({ queued: 3 });
+    await expect(call('update.goBack', {})).rejects.toMatchObject({ code: 'core.internal' });
+  });
+
   it('answers os.environment, legacy.readUiSettings (absent) and power.cancelAllWakes', async () => {
     const { call } = fakeHost();
     expect(await call('os.environment', {})).toEqual({

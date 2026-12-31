@@ -60,6 +60,7 @@ import type {
   StreamRegistry,
 } from '../ports';
 import type { KodaRouter, ModuleFacades } from '../router';
+import type { PerfProbe } from '../../diagnostics';
 import type { HostsOwner } from './m7-hosts';
 
 /** L01 §5.2 step 12: a boot that ran this long without a crash is stable. */
@@ -103,6 +104,8 @@ export interface CorePorts {
   bootProgress?: (progress: BootProgress) => void;
   /** Event-loop delay of the Core thread (`system.health`, `system.v1.metrics`, `pong`). */
   eventLoop?: EventLoopMonitor;
+  /** What the process measures of itself (L27 §2). Absent: no sample is taken and nothing is timed. */
+  perf?: PerfProbe;
   /** Defaults to this process's memory and CPU use. */
   processStats?: ProcessStats;
   /**
@@ -244,6 +247,8 @@ export interface Core {
    * owns them (the kill switch). Returns false when no module took the message.
    */
   hostMessage(message: MainToCoreMessage): boolean;
+  /** An error that ends this process (L29 §5.9.2): its report, and a line in the log. */
+  crashed(error: unknown): void;
   /**
    * Main → Core calls other than `ping` (L01 §3.6): `media.fetchImage` for `koda-img` (L03
    * §5.8). Resolves to the call's result; rejects with a `KodaError`.

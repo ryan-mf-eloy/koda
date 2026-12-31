@@ -42,7 +42,96 @@
     "notReplaced": "Nothing was replaced: the archive couldn't be imported."
   },
   "privacy": {
-    "export_warning": "This export is not encrypted. Conversations, memories and tool output can include private information or secrets you pasted."
+    "export_warning": "This export is not encrypted. Conversations, memories and tool output can include private information or secrets you pasted.",
+    "export_folder_title": "Choose a folder for the diagnostics",
+    "export_dumps_title": "Include the crash dumps?",
+    "export_dumps_risk": "Crash dumps can contain passwords, API keys and conversation text and are not redacted. Give this file only to people you trust.",
+    "remove_title": "Prepare the removal of Koda?",
+    "remove_and_wipe": "Koda cancels its wake-ups, leaves the login items, ends its access to your services and deletes all of its data on this computer. You cannot undo this.",
+    "remove_keep_data": "Koda cancels its wake-ups and leaves the login items. Your data stays on this computer."
+  },
+  "crash": {
+    "nothingElse": "Koda sends no usage data. It sends crash reports only if you turn them on.",
+    "what": "What is sent",
+    "whatTitle": "What a crash report has",
+    "turnOnTitle": "Send crash reports?",
+    "whatText": "One report for each crash. It has this and nothing else.",
+    "turnOn": "Send crash reports",
+    "parts": {
+      "error": "The type and the code of the error, and the places in Koda’s own code that led to it",
+      "native": "For a crash of the app itself, names of program files and positions in them",
+      "process": "Which part of Koda crashed, whether it was in safe mode, and about how long it had run",
+      "version": "The version of Koda, of its data format and of what it is built on",
+      "system": "The name and main version of your system, and the type of processor",
+      "when": "The time of the crash, and an identifier of the report"
+    },
+    "never": "Koda never sends conversations, files, keys, names or folders of this computer, or the text of an error.",
+    "ip": "The server that gets the report sees the internet address of this computer, as in any connection.",
+    "example": "Example",
+    "exampleText": "A whole report, for an error that did not happen.",
+    "addressInvalid": "This is not the address of a project. It looks like https://key@server/number.",
+    "addressOfVersion": "Empty means {{host}}, the address of this version of Koda.",
+    "goesTo": "Reports go to {{host}}.",
+    "noAddress": "There is no address yet. Reports wait on this computer for 30 days at most.",
+    "waiting_one": "{{count}} report waits to be sent.",
+    "waiting_other": "{{count}} reports wait to be sent.",
+    "refused": "Last send failed: the server answered {{status}}.",
+    "nobodyAnswered": "Last send failed: nobody answered.",
+    "lastSent": "Last report sent",
+    "neverSent": "No report was sent yet."
+  },
+  "diagnostics": {
+    "open": "Export…",
+    "title": "Export diagnostics",
+    "saved": "Diagnostics saved",
+    "text": "Koda saves a zip in a folder that you choose. You decide who gets it.",
+    "parts": {
+      "about": "Versions of Koda and of your system",
+      "speed": "Slow operations and the load of the last ten minutes",
+      "logs": "Logs of the last three days, without saved keys and without the name of your home folder"
+    },
+    "dumps": "Include crash dumps of the last seven days",
+    "dumpsRisk": "They can contain passwords, API keys and conversation text and are not redacted.",
+    "choose": "Choose folder"
+  },
+  "removal": {
+    "open": "Remove Koda",
+    "title": "Remove Koda from this computer",
+    "start": "Continue",
+    "again": "Try again",
+    "text": "Koda cancels the times at which it wakes this computer and no longer opens when you sign in. Then you delete the app.",
+    "hosts": "Koda on your hosts",
+    "hostsText": "Koda is also on {{hosts}}. It stays there, and automations that run there on their own go on until their time ends.",
+    "forget": "Remove Koda from these hosts first",
+    "forgetText": "A host that does not answer now is cleaned the next time it does, while your data is here.",
+    "wipe": "Also delete my Koda data",
+    "wipeText": "Agents, conversations, settings and saved keys. You cannot undo this.",
+    "done": "Koda is ready to be removed",
+    "partly": "Some of it did not work",
+    "next": "Now quit Koda and delete the app.",
+    "nextNew": "Koda starts again without your data. Then quit it and delete the app.",
+    "steps": {
+      "wake-timers": {
+        "done": "Koda no longer wakes this computer.",
+        "failed": "Koda could not cancel the times at which it wakes this computer."
+      },
+      "login-item": {
+        "done": "Koda no longer opens when you sign in.",
+        "failed": "Koda could not leave the login items. Remove it in the settings of your system."
+      },
+      "hosts": {
+        "done": "Koda is gone from your hosts.",
+        "failed": "Some hosts did not answer. Settings, Hosts has what is still there."
+      },
+      "secrets": {
+        "done": "Access to your services and devices has ended.",
+        "failed": "Some access could not be ended, so your data was kept. Try again, or use Delete all data."
+      },
+      "data": {
+        "done": "Your data was deleted.",
+        "failed": "Your data was not deleted, or not all of it."
+      }
+    }
   },
   "clear": {
     "all": "All agents",
@@ -201,7 +290,7 @@
     "branches": "Branches",
     "commits": "Commits",
     "pullRequests": "Pull requests",
-    "telemetry": "Diagnostics",
+    "diagnostics": "Diagnostics",
     "storage": "Storage",
     "danger": "Danger zone",
     "updates": "Updates",
@@ -425,9 +514,21 @@
       "label": "Open pull requests as draft",
       "description": "Agents open drafts until you mark them ready."
     },
-    "telemetry": {
-      "label": "Crash reports",
-      "description": "Koda sends no usage data. Sending crash reports will be optional."
+    "crashReports": {
+      "label": "Send crash reports",
+      "description": "When Koda crashes, it sends a short report to the address below. Turning this off deletes the reports that wait."
+    },
+    "crashAddress": {
+      "label": "Address for crash reports",
+      "description": "A Sentry project, or one of a server that works like Sentry."
+    },
+    "exportDiagnostics": {
+      "label": "Export diagnostics",
+      "description": "A zip for a bug report. Koda saves it and sends it nowhere."
+    },
+    "crashFolder": {
+      "label": "Crash reports folder",
+      "description": "What Koda keeps on this computer about its crashes."
     },
     "exportData": {
       "label": "Export all data",
@@ -440,6 +541,10 @@
     "deleteAll": {
       "label": "Delete all data",
       "description": "Removes everything Koda stored on this computer."
+    },
+    "removeKoda": {
+      "label": "Remove Koda from this computer",
+      "description": "Do this before you delete the app: it ends what Koda set up in your system."
     },
     "checkUpdates": {
       "label": "Check for updates",
@@ -1143,7 +1248,6 @@
     "login_item": "Your computer didn't let Koda change this. Check the login items in your system settings."
   },
   "privacyData": {
-    "comingSoon": "Coming soon",
     "unknown": "Unknown",
     "empty": "No hosts allowed",
     "noBackups": "No backups yet",

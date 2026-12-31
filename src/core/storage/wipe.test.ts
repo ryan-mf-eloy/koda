@@ -63,12 +63,16 @@ const participants = (): WipeParticipants => ({
   },
 });
 
-function boot(options: { fault?: FaultPoint; participants?: WipeParticipants } = {}) {
+type Handlers = Parameters<typeof fakeHostBridge>[0];
+function boot(
+  options: { fault?: FaultPoint; participants?: WipeParticipants; handlers?: Handlers } = {},
+) {
   const restarts: string[] = [];
   const bridge = fakeHostBridge({
     'os.confirm': () => ({ confirmed: true }),
     'loginItem.remove': () => ({ ok: true, method: 'test' }),
     'power.cancelAllWakes': () => ({ ok: true, removed: 2 }),
+    ...options.handlers,
   });
   const t = openTestCore({}, data.path, {
     ports: { clock: kernel.clock, ids: kernel.ids, hostBridge: bridge },
@@ -214,6 +218,35 @@ describe('storage.wipe (L02 §5.11)', () => {
     expect(existsSync(join(data.path, 'runtimes'))).toBe(false);
     expect(calls.indexOf('removeVendorHooks')).toBeLessThan(calls.indexOf('mcpRevokeAll'));
     expect(calls.indexOf('removeVendorHooks')).toBeLessThan(calls.indexOf('integrationsRevokeAll'));
+    t.close();
+  });
+
+  it.each([
+    ['is deleted', () => ({ ok: true as const }), { ok: true }],
+    [
+      'that stays is told',
+      () => {
+        throw new KodaError('rpc.timeout');
+      },
+      { ok: false, errorKey: 'rpc.timeout' },
+    ],
+    ['of another system is in the database', () => ({ unsupported: true as const }), undefined],
+  ])('L02 §5.11 step 7: the anchor in the Keychain %s', async (_, answer, outcome) => {
+    const asked: string[] = [];
+    const { t, client } = boot({
+      handlers: {
+        'vault.anchorDelete': ({ instanceId }) => {
+          asked.push(instanceId);
+          return answer();
+        },
+      },
+    });
+    const id = meta('instance.id');
+    const { value } = await client.storage.wipe({ confirm: 'delete-all' });
+    expect(asked).toEqual([id]);
+    expect(value.results.find(({ target }) => target === 'vault.anchorDelete')).toEqual(
+      outcome && { step: 'os', target: 'vault.anchorDelete', ...outcome },
+    );
     t.close();
   });
 

@@ -358,6 +358,13 @@ export const MOCK_IMPLEMENTED = {
   'remote.devices.allowWebauthnRegistration': '0.11',
   'remote.devices.clearWebauthn': '0.11',
   'remote.push.test': '0.11',
+  'app.exportDiagnostics': '0.12',
+  'app.crashUploadStatus': '0.12',
+  'app.previewCrashEnvelope': '0.12',
+  'app.prepareRemoval': '0.12',
+  'diagnostics.perf': '0.12',
+  'diagnostics.perfLive': '0.12',
+  'diagnostics.mark': '0.12',
   ...(__KODA_TEST_HOOKS__
     ? ({
         'test.fakeModel.load': '0.4',
