@@ -133,7 +133,8 @@ describe.each([
       await new Promise<void>((done) => realClock.setTimer(5_000, done));
       const next = await host.again({ open: [id(1)] });
       Object.assign(host, next);
-      expect(next.driver.found).toEqual([
+      // The other tier has worked in the same folder before.
+      expect(next.driver.found.filter((job) => job.id === id(1))).toEqual([
         { id: id(1), state: 'alive', identity: started.identity },
       ]);
       const follow = await next.driver.follow(id(1), { out: 0, err: 0 });

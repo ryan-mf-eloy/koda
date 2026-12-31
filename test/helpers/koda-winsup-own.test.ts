@@ -128,5 +128,6 @@ describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout:
     const child = await spawn(process.execPath, ['-e', STAYS]);
     expect(jobOf(child.processId)).toBeNull();
     await child.stop();
+    await child.exited;
   });
 });

@@ -139,7 +139,10 @@ describe.runIf(hasWindowsBundle)('the Core of a release on a Windows host', () =
       const files = ['run\\serve.out', 'run\\serve.err', 'run\\serve.status', 'core-version'];
       const facts = files.map(async (name) => `${name}: ${await read(name).catch(() => '(none)')}`);
       const row = t.db.prepare('select core_state, core_version, last_error from hosts').all();
-      console.error([...(await Promise.all(facts)), JSON.stringify([link(), row])].join('\n'));
+      const told = t.sink.records.filter(({ level }) => level !== 'debug').slice(-20);
+      console.error(
+        [...(await Promise.all(facts)), JSON.stringify([link(), row, told])].join('\n'),
+      );
       throw error;
     }
   }
