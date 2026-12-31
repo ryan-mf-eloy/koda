@@ -28,6 +28,14 @@ function automationHref({ sources }: Deps, id: string): string {
   return agentId === undefined ? `/automations/${id}` : `/agents/${agentId}`;
 }
 
+/** The account, where its hosts are authorized again (L16 §5.11). */
+function accountHref({ sources }: Deps, account: string): string {
+  const integration = sources.accountIntegration(account);
+  return integration === undefined
+    ? '/integrations'
+    : `/integrations?${new URLSearchParams({ integration, account }).toString()}`;
+}
+
 type HostItem = Pick<NewInboxItem, 'kind' | 'titleKey' | 'coalesceKey' | 'href'> &
   Pick<Partial<NewInboxItem>, 'titleParams' | 'conversationId'>;
 
@@ -52,13 +60,13 @@ function itemOf(
       // The other reasons follow from what the user or Koda did.
       return event.payload.reason === 'lost' && !host.archived
         ? {
-            ...{ kind: 'failed', titleKey: 'inbox.host_offline', href: '/code' },
+            ...{ kind: 'failed', titleKey: 'inbox.host_offline', href: settings },
             coalesceKey: stateKey(event.payload.hostId),
           }
         : undefined;
     case 'host.key_mismatch':
       return {
-        ...{ kind: 'failed', titleKey: 'inbox.host_key_mismatch', href: '/code' },
+        ...{ kind: 'failed', titleKey: 'inbox.host_key_mismatch', href: settings },
         coalesceKey: stateKey(event.payload.hostId),
       };
     case 'host.archived':
@@ -113,7 +121,8 @@ function itemOf(
     case 'integration.host_grant_changed':
       return event.payload.status === 'needs_reauthorize'
         ? {
-            ...{ kind: 'failed', titleKey: 'inbox.host_grant_reauthorize', href: settings },
+            ...{ kind: 'failed', titleKey: 'inbox.host_grant_reauthorize' },
+            href: accountHref(deps, event.payload.accountId),
             coalesceKey: grantKey(event.payload.grantId),
           }
         : undefined;
