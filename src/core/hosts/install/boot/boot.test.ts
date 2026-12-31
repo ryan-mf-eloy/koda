@@ -250,35 +250,17 @@ describe('the texts of the boot service', () => {
   });
 });
 
-/** The scheduler is one of Windows, so here it is a folder. */
-const FAKE_SCHEDULER = `$tasks=Join-Path $env:USERPROFILE 'tasks'
-function Add-Task([string]$name,[string]$line,[string]$who,[bool]$atStart){
-  if($atStart -and (Test-Path (Join-Path $env:USERPROFILE 'no-s4u'))){ throw 'Access is denied.' }
-  $null=New-Item -ItemType Directory -Force $tasks
-  [IO.File]::WriteAllText((Join-Path $tasks $name),"$atStart|$who|$line")
-}
-function Find-Task([string]$name){ Get-Item -LiteralPath (Join-Path $tasks $name) -ErrorAction SilentlyContinue }
-function Starts-At-Boot([string]$name){ [IO.File]::ReadAllText((Join-Path $tasks $name)).StartsWith('True|') }
-function Drop-Task([string]$name){ [IO.File]::Delete((Join-Path $tasks $name)) }
-function Who-Am-I { 'PC\\ana' }
-`;
-
 describe.runIf(hasPowerShell)('the scheduled task of a Windows host', { timeout: 120_000 }, () => {
   it('starts with the host when it may, else at the login, and goes away again', async () => {
     const there = await fakeWindows('powershell');
     try {
       const { namespace } = there.driver;
-      const host: InstallHost = {
-        ...{ ...there.driver, target: 'win32-x64' },
-        script: (text, options) =>
-          there.driver.script(
-            text.replace(SCHEDULER, () => FAKE_SCHEDULER),
-            options,
-          ),
-      };
+      const host: InstallHost = { ...there.driver, target: 'win32-x64' };
       const windows = place('C:\\Users\\ana', { os: 'windows', namespace, path: null });
       const task = join(there.home, 'tasks', `core-${namespace}`);
       const script = join(there.home, '.koda/n', namespace, 'boot.ps1');
+      // Its driver made the folder. Without one there is no Koda to start.
+      rmSync(dirname(script), { recursive: true });
       await expect(installer.installBoot(host, windows, signal)).rejects.toMatchObject(
         refused('windows', 'missing'),
       );
@@ -288,7 +270,9 @@ describe.runIf(hasPowerShell)('the scheduled task of a Windows host', { timeout:
         ...{ startsAt: 'login', user: 'PC\\ana' },
       });
       const plan = bootPlan(windows);
-      expect(readFileSync(script, 'utf8')).toBe(plan?.files[0]?.text);
+      // The stand-in asks for the start of a process in its own words, in every text that it gets.
+      const text = plan?.files[0]?.text.replace('Micros $child.StartTime', 'Started $child.Id');
+      expect(readFileSync(script, 'utf8')).toBe(text);
       expect(readFileSync(task, 'utf8')).toBe(
         `False|PC\\ana|${taskArguments(plan?.files[0]?.path ?? '')}`,
       );
