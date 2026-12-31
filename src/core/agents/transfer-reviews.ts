@@ -24,6 +24,7 @@ function closeReview(
 
 /** The data directory's tmp tree has already been swept. No path from an old row is trusted. */
 function expirePreviousBoot(t: TransferContext) {
+  t.history.discardUnpublished();
   t.agents.db.write((tx) => {
     const stale = tx.conn
       .prepare("select id from agent_imports where state='staged'")

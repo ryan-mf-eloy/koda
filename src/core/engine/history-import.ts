@@ -1,15 +1,21 @@
-import { isId, type Id } from '@koda/contracts/ids';
+import { isId } from '@koda/contracts/ids';
 import type { WriteTx } from '../db';
-import type { TaintStore } from '../guardrails';
 import type { EngineCtx } from './runs/context';
 import type { HistoryImport, HistoryTransfer } from './history-ports';
 import { prepareHistory, invalidHistory, type PreparedHistory } from './history-data';
-import { appendMessage } from './messages/append';
-
 import { createHistoryIndex } from './history-index';
-
-type Remap = Pick<Map<string, string>, 'get'>;
-type Row = PreparedHistory['messages'][number];
+import {
+  closeSession,
+  insertConversation,
+  mapped,
+  openSession,
+  parentOf,
+  writeMessage,
+  type Remap,
+  type Row,
+  type Taint,
+} from './history-rows';
+import { discardUnpublished, stagedImport } from './history-staged';
 
 function allocate(
   ctx: EngineCtx,
@@ -33,67 +39,6 @@ function allocate(
   return map;
 }
 
-function mapped<P extends 'cnv' | 'ses' | 'msg'>(ids: Remap, prefix: P, id: string): Id<P> {
-  const value = ids.get(id);
-  if (!isId(prefix, value)) invalidHistory();
-  return value;
-}
-
-function insertConversation(
-  ctx: EngineCtx,
-  tx: WriteTx,
-  ids: Remap,
-  agentId: string,
-  source: PreparedHistory['conversation'],
-) {
-  const conversationId = mapped(ids, 'cnv', source.id),
-    now = ctx.clock.now();
-  const fork = source.forkedFromMessageId ? ids.get(source.forkedFromMessageId) : undefined;
-  tx.conn
-    .prepare(
-      `insert into conversations(id,kind,title,lead_agent_id,origin,status,permission_mode,
-    forked_from_message_id,archived_at,created_at,updated_at)
-    values(?,'session',?,?,'import','archived','ask',?,?,?,?)`,
-    )
-    .run(conversationId, source.title, agentId, fork ?? null, now, now, now);
-  ctx.record(tx, 'conversation.created', { conversationId, kind: 'session' }, 'system', {
-    kind: 'conversation',
-    id: conversationId,
-  });
-  return conversationId;
-}
-
-function writeMessage(ctx: EngineCtx, tx: WriteTx, ids: Remap, agentId: Id<'agt'>, message: Row) {
-  const messageId = mapped(ids, 'msg', message.id),
-    sessionId = mapped(ids, 'ses', message.sessionId);
-  const replyToId = message.replyToId ? ids.get(message.replyToId) : undefined;
-  if (message.ord === undefined) invalidHistory();
-  appendMessage(
-    ctx.log,
-    tx,
-    sessionId,
-    {
-      messageId,
-      ord: message.ord,
-      copiedFromId: message.id,
-      imported: true,
-      author: message.author.kind === 'agent' ? { kind: 'agent', agentId } : message.author,
-      blocks: message.blocks,
-      ...(replyToId ? { replyToId } : {}),
-    },
-    'system',
-  );
-  if (
-    message.attachments?.length ||
-    message.blocks.some(
-      (b) => ('blobId' in b && b.blobId) || ['cards', 'link', 'links', 'images'].includes(b.type),
-    )
-  ) {
-    if (!ctx.attachments) invalidHistory();
-    ctx.attachments.import(tx, messageId, message.attachments ?? []);
-  }
-}
-
 function bySession(messages: Row[]) {
   const rows = new Map<string, Row[]>();
   for (const message of messages) {
@@ -104,56 +49,26 @@ function bySession(messages: Row[]) {
   return rows;
 }
 
-type Taint = Pick<TaintStore, 'raise'>;
-
 function replay(
   ctx: EngineCtx,
   tx: WriteTx,
   ids: Remap,
   taint: Taint,
   agentId: string,
-  h: {
-    conversation: PreparedHistory['conversation'];
-    sessions: Iterable<PreparedHistory['sessions'][number]>;
-    messages(id: string): Iterable<Row>;
-  },
+  h: PreparedHistory,
 ) {
   if (!isId('agt', agentId)) invalidHistory();
   const conversationId = mapped(ids, 'cnv', h.conversation.id);
-  const parent = h.conversation.parentConversationId
-    ? ids.get(h.conversation.parentConversationId)
-    : undefined;
-  if (parent) {
-    if (parent === conversationId) invalidHistory();
+  const parent = parentOf(ids, h.conversation, conversationId);
+  if (parent)
     tx.conn
       .prepare('update conversations set parent_conversation_id=? where id=?')
       .run(parent, conversationId);
-  }
-  const written = tx.conn.prepare('select 1 from sessions where id=? and conversation_id=?');
+  const rows = bySession(h.messages);
   for (const session of h.sessions) {
-    const id = mapped(ids, 'ses', session.id),
-      now = ctx.clock.now();
-    const prior = session.parentSessionId && ids.get(session.parentSessionId);
-    const parentSessionId = prior && written.get(prior, conversationId) ? prior : null;
-    const seed = parentSessionId ? 'inherit' : 'empty';
-    tx.conn
-      .prepare(
-        `insert into sessions(id,conversation_id,status,seed,parent_session_id,opened_reason,created_at,closed_at)
-     values(?,?,'closed',?,?,'import',?,?)`,
-      )
-      .run(id, conversationId, seed, parentSessionId, now, now);
-    ctx.log.append(tx, id, {
-      type: 'session.opened',
-      principal: 'system',
-      payload: { reason: 'import', seed, ...(parentSessionId ? { parentSessionId } : {}) },
-    });
-    for (const message of h.messages(session.id)) writeMessage(ctx, tx, ids, agentId, message);
-    ctx.log.append(tx, id, {
-      type: 'session.closed',
-      principal: 'system',
-      payload: { reason: 'import' },
-    });
-    taint.raise(id, 'tainted', 'import', tx);
+    openSession(ctx, tx, ids, conversationId, session);
+    for (const message of rows.get(session.id) ?? []) writeMessage(ctx, tx, ids, agentId, message);
+    closeSession(ctx, tx, ids, taint, session);
   }
   ctx.touch(tx, conversationId, agentId);
   return { conversationId };
@@ -176,27 +91,14 @@ export function createHistoryImporter(ctx: EngineCtx, taint: Taint): HistoryTran
     const ids = allocate(ctx, histories, preallocated);
     for (const history of histories)
       insertConversation(ctx, tx, ids, agentId, history.conversation);
-    return histories.map((h) => {
-      const rows = bySession(h.messages);
-      return replay(ctx, tx, ids, taint, agentId, { ...h, messages: (id) => rows.get(id) ?? [] });
-    });
+    return histories.map((h) => replay(ctx, tx, ids, taint, agentId, h));
   }
   return {
     prepareHistory,
     index: () => createHistoryIndex(ctx.ids),
-    importStaged(tx, agentId, index, files, copied) {
-      for (const conversation of index.conversations)
-        insertConversation(ctx, tx, index, agentId, conversation);
-      for (const [i, conversation] of index.conversations.entries()) {
-        files(i, (read) =>
-          replay(ctx, tx, index, taint, agentId, {
-            conversation,
-            sessions: index.sessions(conversation),
-            messages: (id) => index.messages(conversation, id, read, copied),
-          }),
-        );
-      }
-    },
+    importStaged: (agentId, index, files, copied) =>
+      stagedImport(ctx, taint, agentId, index, files, copied),
+    discardUnpublished: () => discardUnpublished(ctx),
     importHistory(tx, input) {
       return batch(tx, input.agentId, [input], input.copiedBlobs, input.ids)[0] ?? invalidHistory();
     },

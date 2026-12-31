@@ -391,3 +391,68 @@ it('rejects an oversized title even when its prefix trims to a valid title', asy
   expect(reviews).toHaveLength(0);
   expect(readdirSync(join(h.dataDir, 'tmp', 'imports'))).toEqual([]);
 });
+
+it('R5503: a slow computer writes a long history in short pieces, and nobody sees it before its agent', async () => {
+  const id = await owner('Prior');
+  const { session, id: from } = conversation(id, 'Long');
+  h.db.write(({ conn }) => {
+    const insert = conn.prepare(
+      `insert into messages(id,session_id,conversation_id,ord,author_kind,blocks,status,first_seq,last_seq,created_at,updated_at)
+ values(?,?,?,?,'user',?,'complete',1,1,0,0)`,
+    );
+    for (let ord = 2; ord <= 20; ord += 1)
+      insert.run(
+        h.ids.next('msg'),
+        session,
+        from,
+        ord,
+        JSON.stringify([{ type: 'text', markdown: 'Line ' + ord }]),
+      );
+  });
+  const { reviews } = await add([id], await snapshot());
+  const choice = accept(reviews[0]!.importId, 'Second');
+  const { conn } = h.db;
+  const seen = conn
+    .prepare("select count(*) from conversations where origin='import' and deleted_at is null")
+    .pluck();
+  const written = conn
+    .prepare('select count(*) from messages where copied_from_id is not null')
+    .pluck();
+  let pieces: number[] = [];
+  let rows = 0;
+  let failAt = 12;
+  // Each message takes two milliseconds on this computer.
+  h.db.observe({
+    elapsed: () => 0,
+    statement: (sql) => {
+      if (!/insert into messages/i.test(sql)) return;
+      rows += 1;
+      h.clock.advance(2);
+      if (rows === failAt) throw new Error('the disk is gone');
+    },
+    transaction: () => {
+      if (rows) pieces.push(rows);
+      rows = 0;
+      failAt -= pieces.at(-1) ?? 0;
+      if (written.get() !== 20 || !seen.get()) expect(seen.get()).toBe(0);
+    },
+  });
+  await expect(h.api.importCommit(choice, LOCAL)).rejects.toThrow('the disk is gone');
+  expect(pieces.length).toBeGreaterThan(2);
+  expect(written.get()).toBe(0);
+  expect(conn.prepare('select count(*) from agents').pluck().get()).toBe(1);
+
+  failAt = -1;
+  pieces = [];
+  rows = 0;
+  const both = await Promise.allSettled([
+    h.api.importCommit(choice, LOCAL),
+    h.api.importCommit(choice, LOCAL),
+  ]);
+  h.db.observe(undefined);
+  expect(both.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+  expect(Math.max(...pieces)).toBe(2);
+  expect(written.get()).toBe(20);
+  expect(seen.get()).toBe(1);
+  expect(conn.prepare('select count(*) from agents').pluck().get()).toBe(2);
+});

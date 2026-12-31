@@ -22,16 +22,30 @@ export interface HistoryImporter {
   importHistory(tx: WriteTx, input: HistoryImport): { conversationId: string };
 }
 
+/**
+ * The history of one agent, written in several transactions (R5503). Its conversations have a time
+ * of deletion and no agent until `publish`, so nothing shows or finds them.
+ */
+export interface StagedHistory {
+  /** Writes until `over` says so; false when nothing is left. */
+  write(tx: WriteTx, over: () => boolean): boolean;
+  /** Shows all conversations, in the transaction that creates the agent. */
+  publish(tx: WriteTx): void;
+  /** Removes what this import wrote, after an error. */
+  discard(): void;
+}
+
 export interface HistoryTransfer extends HistoryImporter {
   prepareHistory(raw: unknown, owns?: OwnerCheck): PreparedHistory;
   index(): HistoryIndex;
   importStaged(
-    tx: WriteTx,
     agentId: string,
     index: HistoryIndex,
     files: HistoryFile,
     copiedBlobs: ReadonlySet<string>,
-  ): void;
+  ): StagedHistory;
+  /** At the start: removes what an earlier import never published. Returns how many conversations. */
+  discardUnpublished(): number;
   importBatch(
     tx: WriteTx,
     agentId: string,

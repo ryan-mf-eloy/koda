@@ -1,8 +1,10 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { isId } from '@koda/contracts/ids';
+import { isId, type Id } from '@koda/contracts/ids';
 import { AgentNameSchema } from '@koda/contracts/entities/agent';
 import type { WriteTx } from '../db';
-import { KodaError } from '../kernel';
+import type { StagedHistory } from '../engine';
+import { KodaError, slice } from '../kernel';
 import { assertRoomForAgents, ensureOutputDir, otherAgentDirs, requireAgent } from './context';
 import { agentsRoot, pickOutputDir } from './folders';
 import { defaultPermissions, insertAgent } from './insert';
@@ -37,7 +39,14 @@ function decisions(s: Stage, input: Commit) {
   return { skills, trust, memory: { accept: [...accept].map(Number), pin: [...pin].map(Number) } };
 }
 
-function insert(t: TransferContext, tx: WriteTx, s: Stage, name: string, root: string) {
+function insert(
+  t: TransferContext,
+  tx: WriteTx,
+  s: Stage,
+  agent: { id: Id<'agt'>; name: string },
+  root: string,
+) {
+  const { name } = agent;
   const { agents: ctx } = t;
   const { identity, mascot, brain, instructions, limits } = s.agent;
   if (!isDeepStrictEqual(s.models, models(t, s.agent))) invalid();
@@ -73,6 +82,7 @@ function insert(t: TransferContext, tx: WriteTx, s: Stage, name: string, root: s
       },
     },
     'local-desktop',
+    agent.id,
   );
   return { id, outputDir };
 }
@@ -92,6 +102,7 @@ function bind(
   s: Stage,
   id: string,
   choice: ReturnType<typeof decisions>,
+  history: StagedHistory | undefined,
 ) {
   const { agents: ctx } = t;
   if (!isId('agt', id)) invalid();
@@ -109,18 +120,7 @@ function bind(
     if (!result || result.dropped || result.ids.length !== s.shown.memory.length) invalid();
   }
   importKnowledge(t, tx, s, id);
-  if (s.histories)
-    t.history.importStaged(
-      tx,
-      id,
-      s.histories,
-      (i, consume) => {
-        const file = s.checks[i];
-        if (!file || file.name !== 'conversations/' + i + '.json') invalid();
-        s.tree.read(file, consume);
-      },
-      s.refs.copiedBlobs,
-    );
+  history?.publish(tx);
   tx.afterCommit(() => t.domainBus.emit('agent.imported', { agentId: id }));
 }
 
@@ -135,7 +135,31 @@ async function verify(s: Stage, reviews: Reviews, replayed = false) {
   }
 }
 
+function stagedHistory(t: TransferContext, s: Stage, agentId: string) {
+  if (!s.histories) return undefined;
+  const files: Parameters<typeof t.history.importStaged>[2] = (i, consume) => {
+    const file = s.checks[i];
+    if (!file || file.name !== 'conversations/' + i + '.json') invalid();
+    s.tree.read(file, consume);
+  };
+  return t.history.importStaged(agentId, s.histories, files, s.refs.copiedBlobs);
+}
+
+/** The imports that write now. A second commit of the same review waits for the first. */
+const writing = new WeakMap<Stage, Promise<unknown>>();
+
 export async function commit(t: TransferContext, reviews: Reviews, input: Commit, client: string) {
+  const s = reviews.get(input.importId, client);
+  const before = writing.get(s);
+  const next = (async () => {
+    await before?.catch(() => undefined);
+    return commitOne(t, reviews, input, client);
+  })();
+  writing.set(s, next);
+  return next;
+}
+
+async function commitOne(t: TransferContext, reviews: Reviews, input: Commit, client: string) {
   const { agents: ctx } = t;
   const staged = () => reviews.get(input.importId, client);
   const s = staged(),
@@ -144,12 +168,22 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
   if (!name.success) throw new KodaError('rpc.invalid_input');
   const root = await agentsRoot(ctx.folders);
   await verify(s, reviews);
+  const id = ctx.ids.next('agt');
+  const history = stagedHistory(t, s, id);
+  // A long history first, in short transactions that nobody sees (R5503).
+  const replay = async () => {
+    const write = (tx: WriteTx) => {
+      if (staged() !== s) invalid();
+      return history?.write(tx, slice(ctx.clock));
+    };
+    while (history && ctx.db.write(write)) await yieldTurn();
+  };
   const apply = () =>
     ctx.db.write((tx) => {
       // Another window may have committed, discarded or expired the review while hashing.
       if (staged() !== s) invalid();
-      const result = insert(t, tx, s, name.data, root);
-      bind(t, tx, s, result.id, choice);
+      const result = insert(t, tx, s, { id, name: name.data }, root);
+      bind(t, tx, s, result.id, choice, history);
       t.accounting.assertImportQuota(result.id);
       reviews.finish(tx, s, result.id);
       ctx.routines?.adopt(tx);
@@ -160,8 +194,15 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
     });
   let result;
   try {
+    await replay();
     result = apply();
   } catch (error) {
+    // A Core that closes meanwhile leaves this to its next start.
+    try {
+      history?.discard();
+    } catch {
+      ctx.logger.warn('an unfinished import stays hidden until the next start');
+    }
     // An external change during replay must discard the stage after the transaction rolls back.
     if (s.histories) await verify(s, reviews, true);
     throw error;
