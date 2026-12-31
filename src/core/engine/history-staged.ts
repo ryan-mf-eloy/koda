@@ -102,12 +102,17 @@ export function stagedImport(
 
 function remove(ctx: EngineCtx, ids: readonly string[]) {
   const { conn } = ctx.db;
-  const messages = conn.prepare('select id from messages where conversation_id=?').pluck();
+  const messages = conn
+    .prepare(
+      `select id from messages where conversation_id=(select id from conversations where id=? and ${UNPUBLISHED})`,
+    )
+    .pluck();
   const gone = conn.prepare(`delete from conversations where id=? and ${UNPUBLISHED}`);
   for (const id of ids)
     ctx.db.write((tx) => {
-      const held = messages.all(id);
-      if (gone.run(id).changes) for (const it of held) ctx.attachments?.release?.(tx, String(it));
+      // The files go first: they are found by rows that end with the conversation.
+      for (const it of messages.all(id)) ctx.attachments?.release?.(tx, String(it));
+      gone.run(id);
     });
 }
 
