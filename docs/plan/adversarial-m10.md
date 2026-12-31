@@ -155,6 +155,35 @@ the list and added again. The sandbox of this computer keeps those notes in memo
 Core while a command has a link away loses that link. Two saves within the time of one command still
 overwrite each other, because `hosts.update` carries no version.
 
+## Round 3
+
+The last round only looked at what was corrected in the round before, and at the blockers of round 1. One
+reader read the frozen commit `24c8dc84`. The corrections of 10D-2, 10G-3, R2b-1, R5413, R5414 and R5416
+held. Two blockers were found beside them. The coordinator corrected both and ran the proofs of the
+reader, which failed before and pass now.
+
+| ID             | Failure before correction                                                                                                                                               | Correction and case                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R3-1 · blocker | A release of the desktop whose answer was lost, or that was owed to a host that was away, lifted the kill switch that a paired device had engaged on the host after it. | `ad0f0f10` · R5616 · [`m10-kill-own.test.ts`](../../src/core/api/compose/m10-kill-own.test.ts), [`service.test.ts`](../../src/core/host-side/link/service.test.ts) |
+| R3-2 · blocker | On an agentless Linux host a denied file that a person made while a command ran was moved to a name that every later command could read.                                | `ef390192` · R5617 · [`denied.test.ts`](../../src/core/hosts/agentless/denied.test.ts)                                                                             |
+
+Three small points were corrected with them (`f1d5f8a2`): the time of birth of a file that rounds up to
+the next millisecond, a closed `~/.koda/n` that counted as another machine, and an error of a read that
+nobody caught.
+
+What stays as it is:
+
+- After a removal of a host that began and did not end, its place is not asked again while Koda runs.
+  Another account on the same machine, with the same key and namespace, passes that check.
+- An answer about the place that is none of the known ones lets the connection go on. The next step then
+  names the trouble.
+- An account whose hard limit for a file is below 8 MiB ends the output of a command there and reports a
+  full disk. A shell that takes `ulimit -f` without keeping it has no limit.
+- On Linux, a denied path below a folder that is not there yet, and whose name is not hidden, can appear
+  while a command runs. That command can read it, and the next one cannot.
+- The local sandbox, the work a host asks for here and the parts of a host other than its first answer
+  were not read again in this round.
+
 ## The jobs of other systems
 
 The hosted runs with macOS, Ubuntu 26.04 and Windows found seventeen more, corrected with the same
