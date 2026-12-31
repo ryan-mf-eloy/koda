@@ -128,7 +128,7 @@ The Windows row, item by item:
 - `core.autocrlf` of Git for Windows is read from the Git of the computer (R5111), so a diff in Koda is the one that Git shows.
 - R127 stays. Node reaches neither `F_GETPATH` nor `GetFinalPathNameByHandleW`, so on macOS and Windows the check after an open compares the
   device and the number of the file with a fresh look at the path. A native addon for this one call is not worth its place in the package.
-- MCP servers over stdio on a Windows host (R5095) are for package W2.
+- MCP servers over stdio and managed runtimes on a Windows host came with package W2 (R5540 to R5547).
 
 ## 5. Final verification
 
