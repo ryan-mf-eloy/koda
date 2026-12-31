@@ -14,6 +14,7 @@ import type {
 import type { HostJobs } from '../jobs';
 import type { HostConnections, HostLink } from '../ports';
 import { hostChanged, type RecordDeps } from '../registry/records';
+import type { HostRow } from '../registry/rows';
 
 export interface HostRuntimeDeps extends RecordDeps {
   jobs: Pick<HostJobs, 'begin' | 'running'>;
@@ -22,7 +23,11 @@ export interface HostRuntimeDeps extends RecordDeps {
   /** The host as the installer sees it. `host.unsupported_platform` without a build for it. */
   open(link: HostLink, signal: AbortSignal): Promise<InstallHost>;
   /** What this version pins for a platform. Undefined where none runs. */
-  pin(kind: ManagedRuntime, target: BundleTarget, osVersion?: string): RuntimePin | undefined;
+  pin(
+    kind: ManagedRuntime,
+    target: BundleTarget,
+    capabilities: HostRow['capabilities'],
+  ): RuntimePin | undefined;
   download: OpenRuntime;
 }
 
@@ -72,7 +77,7 @@ export function createHostRuntimes(deps: HostRuntimeDeps) {
       const host = await deps.open(link, options.signal);
       const row = rows.get(hostId);
       const known = row.managed_runtimes;
-      const pin = deps.pin(kind, host.target, row.capabilities?.osVersion);
+      const pin = deps.pin(kind, host.target, row.capabilities);
       if (!pin) throw new KodaError('host.unsupported_platform');
       const given = known[kind];
       if (by === 'system') {
@@ -108,7 +113,7 @@ export function createHostRuntimes(deps: HostRuntimeDeps) {
         throw new KodaError('host.not_found');
       const link = await links.need(id, signal);
       const { target } = await deps.open(link, signal ?? new AbortController().signal);
-      if (!deps.pin(kind, target, rows.get(id).capabilities?.osVersion))
+      if (!deps.pin(kind, target, rows.get(id).capabilities))
         throw new KodaError('host.unsupported_platform');
       const job =
         jobs.running(id, kind) ??

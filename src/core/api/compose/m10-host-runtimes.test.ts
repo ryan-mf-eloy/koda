@@ -204,7 +204,6 @@ describe('what a host is offered', () => {
     // Node does not run on a macOS before 13. uv does.
     expect(of('Darwin', 'arm64', { osVersion: '12.7' })).toEqual(['uv']);
     expect(of('FreeBSD', 'amd64')).toEqual([]);
-    expect(of('Windows', 'x64')).toEqual([]);
     expect(offeredRuntimes({ capabilities: null })).toEqual([]);
   });
 });

@@ -35,6 +35,16 @@ describe.skipIf(process.platform === 'win32')('the runtimes a desktop left on a 
     expect(kept('uv')).toEqual({ command: join(uv, 'uv'), version: '0.13.16' });
   });
 
+  it('L24b §5.34: have their program at the top on a Windows host', () => {
+    const node = place('node-26.15.0', 'node.exe');
+    const uv = place('uv-0.13.16', 'uv.exe');
+    names('node-26.15.0\nuv-0.13.16\n');
+    const there = keptRuntimes(join(space, 'data'), 'win32');
+    expect(there('node')).toEqual({ command: join(node, 'node.exe'), version: '26.15.0' });
+    expect(there('uv')).toEqual({ command: join(uv, 'uv.exe'), version: '0.13.16' });
+    expect(kept('node')).toBeUndefined();
+  });
+
   it('are not a half one, a link or a name that leads elsewhere', () => {
     const outside = place('outside', 'bin/node');
     names('node-../outside\nnode-26.15.0/../outside\nnode-26.15.0');
