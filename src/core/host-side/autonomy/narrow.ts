@@ -69,6 +69,18 @@ function narrowRules(a: readonly Rule[], b: readonly Rule[]): Rule[] {
   });
 }
 
+/** A no counts from either side. A yes needs both, for as long as nobody knows which one is newer. */
+function narrowUnsandboxed(
+  { unsandboxed: a }: PolicySnapshotV1,
+  { unsandboxed: b }: PolicySnapshotV1,
+) {
+  const no = [a, b].find((said) => said && !said.allowed);
+  if (no) return { unsandboxed: no };
+  return a && b
+    ? { unsandboxed: { allowed: true, acknowledged: a.acknowledged && b.acknowledged } }
+    : {};
+}
+
 export function narrower(a: PolicySnapshotV1, b: PolicySnapshotV1): PolicySnapshotV1 {
   const agents = new Map(b.agents.map((agent) => [agent.agentId, agent]));
   const limits = Object.fromEntries(
@@ -93,6 +105,7 @@ export function narrower(a: PolicySnapshotV1, b: PolicySnapshotV1): PolicySnapsh
         : [];
     }),
     denylistExtra: [...new Set([...a.denylistExtra, ...b.denylistExtra])],
+    ...narrowUnsandboxed(a, b),
     agents: a.agents.flatMap((agent) => {
       const other = agents.get(agent.agentId);
       return other ? narrowAgent(agent, other) : [];

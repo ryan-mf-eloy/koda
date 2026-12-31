@@ -72,7 +72,8 @@ export function hostSnapshot(
         writeAccounts({ ...deps, clock: k.clock }, tx, bundle);
         writeHomeTools(tx, bundle, k.clock.now());
         // The classes that a person added are written on the rows of the tools.
-        writePolicy(at, tx, bundle, checkout?.repoId ?? null);
+        const { platform } = k.ports.runtime;
+        writePolicy({ clock: k.clock, platform }, tx, bundle, checkout?.repoId ?? null);
         writeComputerRules(tx, k.clock.now(), bundle.computer);
         if (bundle.checkout)
           writeSetting(tx, k.clock.now(), 'git.coAuthor', bundle.checkout.coAuthor);

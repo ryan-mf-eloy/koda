@@ -55,6 +55,17 @@ describe.skipIf(process.platform === 'win32')('what a host is told', TIME, () =>
     expect(await fire(h, id, 1)).toMatchObject([{ status: 'success' }]);
   });
 
+  it('L09 §5.20: a host that runs on its own knows what was said about commands without a sandbox', async () => {
+    const h = await pair();
+    await optIn(h);
+    const { guardrails } = h.t.client;
+    await h.until(() => policyAt(h).unsandboxed).toBeUndefined();
+    await guardrails.setAllowUnsandboxed({ hostId: h.p.id, value: true, acknowledge: true });
+    await h.until(() => policyAt(h).unsandboxed).toEqual({ allowed: true, acknowledged: true });
+    await guardrails.setAllowUnsandboxed({ hostId: h.p.id, value: false });
+    await h.until(() => policyAt(h).unsandboxed).toEqual({ allowed: false, acknowledged: true });
+  });
+
   it('L24b AC 65: a new rule that did not arrive goes again while the link stays', async () => {
     const h = await pair();
     await optIn(h);
