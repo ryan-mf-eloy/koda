@@ -145,6 +145,13 @@ export type AgentColumns = Partial<Omit<AgentRow, 'id' | 'created_at'>>;
 
 export type AgentStore = ReturnType<typeof createAgentStore>;
 
+interface ContentCounts {
+  memory: number;
+  knowledge: number;
+  artifacts: number;
+  routines: number;
+}
+
 export function createAgentStore(db: Db, covered?: AgentCoveredWrites) {
   const c = db.conn;
   const byId = c.prepare("select * from agents where id = ? and state != 'deleting'");
@@ -199,21 +206,19 @@ export function createAgentStore(db: Db, covered?: AgentCoveredWrites) {
     'insert into agent_extra_dirs (agent_id, path, access, added_at) values (?, ?, ?, ?)',
   );
 
-  const counts = c.prepare(`select
-    (select count(*) from memories where agent_id=@id and status='active') memory,
-    (select count(*) from knowledge_items where agent_id=@id and status<>'deleting') knowledge,
+  const counts = c.prepare(`select a.value id,
+    (select count(*) from memories where agent_id=a.value and status='active') memory,
+    (select count(*) from knowledge_items where agent_id=a.value and status<>'deleting') knowledge,
     (select coalesce(sum(json_array_length(manifest,'$.routines')),0)
-       from agent_imports where state='committed' and json_extract(manifest,'$.agentId')=@id)
-     + (select count(*) from automations where agent_id=@id and owner_kind='agent') routines,
-    (select count(*) from artifacts where agent_id=@id and state='present') artifacts`);
+       from agent_imports where state='committed' and json_extract(manifest,'$.agentId')=a.value)
+     + (select count(*) from automations where agent_id=a.value and owner_kind='agent') routines,
+    (select count(*) from artifacts where agent_id=a.value and state='present') artifacts
+    from json_each(?) a`);
   return {
-    contentCounts: (id: string) =>
-      counts.get({ id }) as {
-        memory: number;
-        knowledge: number;
-        artifacts: number;
-        routines: number;
-      },
+    contentCountsOf(ids: readonly string[]) {
+      const rows = counts.all(JSON.stringify(ids)) as ({ id: string } & ContentCounts)[];
+      return new Map(rows.map(({ id, ...count }) => [id, count as ContentCounts]));
+    },
     get: (id: string) => byId.get(id) as AgentRow | undefined,
     getAny: (id: string) => anyById.get(id) as AgentRow | undefined,
     insert(row: AgentInsert): void {

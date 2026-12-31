@@ -104,6 +104,57 @@ describe('package L on a composed Core', () => {
     });
   });
 
+  it('L10 §3.1, R5686: a page of agents says what each agent says, with one statement per kind of row', async () => {
+    const client = await open();
+    const starters = await client.onboarding.starterTeam({});
+    await client.onboarding.createTeam({
+      starters: starters.slice(2).map(({ id, name, role }) => ({ id, name, role })),
+      idempotencyKey: '01JM0CK0000000000000SEED02',
+    });
+    const { items } = await client.agents.list({});
+    expect(items.length).toBeGreaterThan(3);
+    const [first, second, third] = items;
+    if (!first || !second || !third) throw new Error('no agents');
+    insertRun(first.id, 'running', 1);
+    insertRun(first.id, 'queued', 2);
+    insertRun(second.id, 'completed', 3);
+    insertRun(third.id, 'failed', 4);
+    db().write((tx) => {
+      tx.conn.prepare("update runs set ended_at = 5 where status in ('completed', 'failed')").run();
+      tx.conn
+        .prepare(
+          `insert into agent_disabled_skills (agent_id, skill_id)
+           select ?, id from skills where scope = 'global' limit 2`,
+        )
+        .run(first.id);
+    });
+
+    const shown = (await client.agents.list({})).items;
+    expect(shown.map(({ workingCount }) => workingCount)[0]).toBe(1);
+    for (const item of shown) {
+      expect(await client.agents.get({ id: item.id })).toMatchObject(item);
+    }
+
+    const statementsOf = async (limit: number) => {
+      let seen = 0;
+      db().observe({
+        elapsed: () => 0,
+        statement: () => void (seen += 1),
+        transaction: () => undefined,
+      });
+      try {
+        await client.agents.list({ limit });
+      } finally {
+        db().observe(undefined);
+      }
+      return seen;
+    };
+    // The two that stay per agent are the signed row and what narrows it (L03 §5.14).
+    const idle = shown.length - 1;
+    const more = (await statementsOf(shown.length)) - (await statementsOf(idle));
+    expect(more).toBeLessThanOrEqual(3);
+  });
+
   it('L22 AC 1 and 2: running agents and runs come from the run table; two runs of an agent count once', async () => {
     const client = await open();
     const [agent] = (await client.agents.list({})).items;

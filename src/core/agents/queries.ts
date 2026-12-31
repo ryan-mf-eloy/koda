@@ -4,7 +4,7 @@ import type { AgentActivity } from '@koda/contracts/entities/agent';
 import type { ActivityInputSchema, ListInputSchema } from '@koda/contracts/rpc/agents';
 import { KodaError, toIso } from '../kernel';
 import { requireAgent, type AgentsContext } from './context';
-import { summaryOf } from './view';
+import { summariesOf } from './view';
 
 /** Read procedures: `agents.list`, `agents.activity`, `agents.instructionVersions` (L10 §3.1). */
 
@@ -26,7 +26,7 @@ export function list(ctx: AgentsContext, input: z.output<typeof ListInputSchema>
   const page = rows.slice(0, input.limit);
   const last = page[page.length - 1];
   return {
-    items: page.map((row) => summaryOf(row, ctx.views)),
+    items: summariesOf(page, ctx.views),
     nextCursor: rows.length > input.limit && last ? `${last.sort_key}:${last.id}` : null,
   };
 }

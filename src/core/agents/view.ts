@@ -19,6 +19,7 @@ import type {
   ModelStatus,
   SkillsPort,
 } from './ports';
+import { pageFacts, type PageFacts } from './page-facts';
 import type { AgentRow, AgentStore } from './store';
 
 /** Builds the `AgentSummary` and `Agent` views of a row (L10 §3.1, §5.6), M1 subset. */
@@ -75,10 +76,22 @@ export function permissionsOf(row: AgentRow): AgentSummary['permissions'] {
   };
 }
 
-export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
+const liveKey = (row: AgentRow) => ({ id: row.id, paused: row.state === 'paused' });
+
+/** A page of agents, with one statement per kind of fact (R5686). */
+export function summariesOf(rows: readonly AgentRow[], deps: ViewDeps): AgentSummary[] {
+  const facts = pageFacts(rows.map(liveKey), deps);
+  return rows.map((row) => summaryOf(row, deps, facts));
+}
+
+export function summaryOf(
+  row: AgentRow,
+  deps: ViewDeps,
+  facts: PageFacts = pageFacts([liveKey(row)], deps),
+): AgentSummary {
   if (row.state === 'deleting') throw new KodaError('agent.not_found');
   // §5.6: the agent's live facts, as `agents.live` streams them (adv-m3 renderer #1).
-  const live = deps.live.forAgent({ id: row.id, paused: row.state === 'paused' });
+  const live = facts.live(liveKey(row));
   const summary = {
     id: row.id,
     rev: row.rev,
@@ -103,8 +116,8 @@ export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
     autoCompact: row.compact_policy,
     memoryEnabled: row.memory_enabled === 1,
     knowledgeAutoInject: row.knowledge_auto_inject === 1,
-    tools: deps.grants.list(row.id),
-    disabledSkills: deps.skills.disabledSkills(row.id),
+    tools: facts.grants(row.id),
+    disabledSkills: facts.disabledSkills(row.id),
     permissions: permissionsOf(row),
     storage: {
       limitBytes: row.storage_limit_bytes,
@@ -113,7 +126,7 @@ export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
         restrictToOutputDir: row.restrict_to_output_dir === 1,
         extraDirs: deps.store.extraDirs(row.id),
       }),
-      ...(deps.accounting?.summary(row.id) ?? { usedBytes: null, status: null }),
+      ...facts.usage(row.id),
     },
     limits: {
       taskLimit: row.task_limit,
@@ -123,8 +136,8 @@ export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
     workingCount: live.workingCount,
     contextUsage: live.contextUsage,
     counts: {
-      ...deps.store.contentCounts(row.id),
-      skills: deps.skills.count(row.id),
+      ...facts.counts(row.id),
+      skills: facts.skills(row.id),
     },
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),

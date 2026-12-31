@@ -22,7 +22,7 @@ import { requiredIntegrations } from './compose/m5-grants';
 import { mcpStoragePaths } from './compose/m5-storage-paths';
 import { applyPendingReplacement, readRequest, settleGoBack, storageLayout } from '../storage';
 import {
-  contextShareOf,
+  agentViewFacts,
   modelRefsOverDb,
   noLiveFacts,
   type AgentLive,
@@ -634,12 +634,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     live: {
       forAgent: (agent) => {
         if (!agentLiveLate.isSet()) return noLiveFacts.forAgent(agent);
-        const facts = agentLiveLate.get().factsOf(agent);
-        return {
-          mood: facts.mood,
-          workingCount: facts.workingCount,
-          contextUsage: contextShareOf(facts.contextUsage),
-        };
+        return agentViewFacts(agentLiveLate.get().factsOf(agent));
+      },
+      forAgents: (list) => {
+        if (!agentLiveLate.isSet()) return new Map();
+        const all = agentLiveLate.get().factsOfAll(list);
+        return new Map([...all].map(([id, facts]) => [id, agentViewFacts(facts)]));
       },
     },
   });

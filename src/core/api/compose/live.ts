@@ -62,18 +62,32 @@ export function buildLive(
   const titles = { title: (id: string) => (titleRow.get(id) as string | undefined) ?? '' };
   const facts = {
     forAgent: (agentId: string) => deps.engineRuns.get().liveFacts.forAgent(agentId),
+    forAgents: (agentIds: readonly string[]) => deps.engineRuns.get().liveFacts.forAgents(agentIds),
   };
   const noticeRow = conn.prepare(
     'select read_at from inbox_items where run_id = ? order by at desc limit 1',
   );
-  const sessionOf = conn.prepare(
-    `select session_id from runs where agent_id = ?
-      order by (status in ${ACTIVE}) desc, coalesce(started_at, queued_at) desc limit 1`,
+  // The session of its latest run, else the latest one that it leads.
+  const sessionsOf = conn.prepare(
+    `select a.value agentId, coalesce(
+      (select session_id from runs where agent_id = a.value
+        order by (status in ${ACTIVE}) desc, coalesce(started_at, queued_at) desc limit 1),
+      (select s.id from sessions s join conversations c on c.id = s.conversation_id
+        where c.lead_agent_id = a.value order by s.created_at desc limit 1)) sessionId
+      from json_each(?) a`,
   );
-  const leadSession = conn.prepare(
-    `select s.id from sessions s join conversations c on c.id = s.conversation_id
-      where c.lead_agent_id = ? order by s.created_at desc limit 1`,
-  );
+  const usageOf = (agentIds: readonly string[]) => {
+    const rows = sessionsOf.all(JSON.stringify(agentIds)) as {
+      agentId: string;
+      sessionId: string | null;
+    }[];
+    return new Map(
+      rows.map(({ agentId, sessionId }) => [
+        agentId,
+        sessionId ? deps.context.accounting.contextUsage(sessionId) : null,
+      ]),
+    );
+  };
   const agentLive = createAgentLive({
     clock: k.clock,
     feed: k.feed,
@@ -96,12 +110,8 @@ export function buildLive(
       },
     },
     context: {
-      forAgent(agentId) {
-        const run = sessionOf.get(agentId) as { session_id: string } | undefined;
-        const session =
-          run?.session_id ?? (leadSession.get(agentId) as { id: string } | undefined)?.id;
-        return session ? deps.context.accounting.contextUsage(session) : null;
-      },
+      forAgent: (agentId) => usageOf([agentId]).get(agentId) ?? null,
+      forAgents: usageOf,
     },
   });
   const runningRows = conn.prepare(

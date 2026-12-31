@@ -60,16 +60,31 @@ export function liveFactsOf(ctx: EngineCtx, row: RunRow): RunLiveFacts {
 
 /** Non-terminal runs of the agent, plus its latest ended run (L10's `error`/`success`). */
 export function liveFactsForAgent(ctx: EngineCtx, agentId: string): RunLiveFacts[] {
+  return liveFactsForAgents(ctx, [agentId]).get(agentId) ?? [];
+}
+
+const RUNS_PER_AGENT = 200;
+
+export function liveFactsForAgents(ctx: EngineCtx, agentIds: readonly string[]) {
+  const wanted = JSON.stringify(agentIds);
   const rows = ctx.db.conn
     .prepare(
-      `select * from runs where agent_id = ? and status in ${NON_TERMINAL_SQL}
+      `select r.* from json_each(?) a join runs r on r.agent_id = a.value
+        where r.status in ${NON_TERMINAL_SQL}
        union all
-       select * from (select * from runs where agent_id = ? and status in ('completed', 'failed')
-                       order by ended_at desc limit 1)
-       order by queued_at limit 200`,
+       select r.* from json_each(?) a join runs r on r.id = (
+         select id from runs where agent_id = a.value and status in ('completed', 'failed')
+          order by ended_at desc limit 1)
+       order by queued_at`,
     )
-    .all(agentId, agentId) as RunRow[];
-  return rows.map((row) => liveFactsOf(ctx, row));
+    .all(wanted, wanted) as RunRow[];
+  const facts = new Map<string, RunLiveFacts[]>();
+  for (const row of rows) {
+    const list = facts.get(row.agent_id) ?? [];
+    facts.set(row.agent_id, list);
+    if (list.length < RUNS_PER_AGENT) list.push(liveFactsOf(ctx, row));
+  }
+  return facts;
 }
 
 export function createToolFinishedRead(ctx: EngineCtx): SessionEventsRead {

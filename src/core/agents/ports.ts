@@ -184,11 +184,17 @@ export interface AgentBudgets {
  * streams, read once. `contextUsage` is the 0–1 share, null when there is no snapshot.
  */
 export interface AgentLiveFactsPort {
-  forAgent(agent: { id: string; paused: boolean }): {
-    mood: AgentSummary['mood'];
-    workingCount: number;
-    contextUsage: number | null;
-  };
+  forAgent(agent: { id: string; paused: boolean }): AgentViewFacts;
+  /** The same for a page of agents, with one statement per kind of row (R5686). */
+  forAgents?(
+    agents: readonly { id: string; paused: boolean }[],
+  ): ReadonlyMap<string, AgentViewFacts>;
+}
+
+export interface AgentViewFacts {
+  mood: AgentSummary['mood'];
+  workingCount: number;
+  contextUsage: number | null;
 }
 
 export type ModelStatus = z.infer<typeof ModelStatusSchema>;
@@ -288,7 +294,8 @@ export interface AgentContent {
   routines?: AgentRoutines;
   knowledge?: AgentKnowledge;
   memory?: Pick<MemoryModule, 'importNotes' | 'deleteForAgent'>;
-  accounting?: Pick<AgentAccounting, 'summary' | 'invalidate' | 'onLimitChanged'>;
+  accounting?: Pick<AgentAccounting, 'summary' | 'invalidate' | 'onLimitChanged'> &
+    Partial<Pick<AgentAccounting, 'summaries'>>;
   artifacts?: {
     outputChanged?(agentId: string): void;
     trashAgent(agentId: string): Promise<void>;
@@ -318,6 +325,8 @@ export interface SkillsPort {
   disabledSkills(agentId: string): string[];
   setDisabled(tx: WriteTx, agentId: string, names: readonly string[]): void;
   count(agentId: string): number;
+  /** Both of a page of agents in one read each (R5686); an agent without any is absent. */
+  factsOf?(agentIds: readonly string[]): ReadonlyMap<string, { disabled: string[]; count: number }>;
   /** Enabled non-built-in library skill names, for a template (§5.8). */
   enabledLibrarySkills(agentId: string): string[];
   deleteForAgent(agentId: string): MaybePromise<void>;
@@ -338,6 +347,8 @@ export interface IntegrationGrants {
     copyFrom?: string,
   ): AgentGrantBatch;
   list(agentId: string): ToolGrant[];
+  /** The grants of a page of agents (R5686); an agent without any is absent. */
+  listOf?(agentIds: readonly string[]): ReadonlyMap<string, ToolGrant[]>;
   /** Absent = no catalogue yet (the `toolUnknown` catalogue check is skipped). */
   isKnownIntegration?: (integrationId: string) => boolean;
 }
