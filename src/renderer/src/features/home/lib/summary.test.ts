@@ -11,7 +11,6 @@ import {
   checksState,
   recentPipelines,
   activeTasks,
-  tasksByAgent,
   taskState,
   capRows,
   summarizeAgents,
@@ -86,8 +85,6 @@ describe('summarizeAgents', () => {
     ];
     const summary = summarizeAgents(team, (item) => ({ mood: item.mood, activity: item.activity }));
     expect(summary.team.map((entry) => entry.agent.id)).toEqual(['d', 'c', 'a', 'b', 'e', 'f']);
-    expect(summary.active.map((entry) => entry.agent.id)).toEqual(['d', 'c', 'b', 'e']);
-    expect(summary).toMatchObject({ working: 2, needsYou: 1, failed: 1 });
   });
 
   it('follows the live mood over the record', () => {
@@ -95,8 +92,7 @@ describe('summarizeAgents', () => {
       mood: 'thinking',
       activity: 'Planning',
     }));
-    expect(summary.working).toBe(1);
-    expect(summary.active[0]?.activity).toBe('Planning');
+    expect(summary.team[0]).toMatchObject({ state: 'working', activity: 'Planning' });
   });
 
   it('maps moods to states', () => {
@@ -212,13 +208,6 @@ describe('active tasks', () => {
 
   it('keeps what needs you, is in review or in progress, in that order, most urgent first', () => {
     expect(activeTasks(board).map((item) => item.id)).toEqual(['3', '5', '4', '1']);
-  });
-
-  it('groups active tasks by assignee and leaves unassigned ones out', () => {
-    const byAgent = tasksByAgent(board);
-    expect(byAgent.get('rune')?.map((item) => item.id)).toEqual(['3', '1']);
-    expect(byAgent.get('juno')?.map((item) => item.id)).toEqual(['4']);
-    expect(byAgent.size).toBe(2);
   });
 
   it("resolves a task's workflow state, falling back to the first of its kind", () => {

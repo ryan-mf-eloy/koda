@@ -30,11 +30,11 @@ function show(sourceControl: GitSectionProps['sourceControl']) {
 
 it('R4097: a truncated change list shows a lower bound and never a clean checkout', () => {
   const page = show({ branch: 'main', changes: [file], truncated: true });
-  expect(screen.getByText('1+ uncommitted files')).toBeVisible();
+  expect(screen.getByText('1+ files')).toBeVisible();
   expect(screen.queryByText('+2')).toBeNull();
   page.unmount();
   const empty = show({ branch: 'main', changes: [], truncated: true });
-  expect(screen.getByText('0+ uncommitted files')).toBeVisible();
+  expect(screen.getByText('0+ files')).toBeVisible();
   expect(screen.queryByText('Working tree clean')).toBeNull();
   empty.unmount();
   show({ branch: 'main', changes: [], truncated: false });

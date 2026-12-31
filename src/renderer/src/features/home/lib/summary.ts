@@ -74,18 +74,6 @@ export function activeTasks(tasks: Task[]): Task[] {
     );
 }
 
-/** Active tasks by assignee, each list in `activeTasks` order. Unassigned tasks are left out. */
-export function tasksByAgent(tasks: Task[]): Map<string, Task[]> {
-  const byAgent = new Map<string, Task[]>();
-  for (const task of activeTasks(tasks)) {
-    if (!task.assigneeAgentId) continue;
-    const list = byAgent.get(task.assigneeAgentId) ?? [];
-    list.push(task);
-    byAgent.set(task.assigneeAgentId, list);
-  }
-  return byAgent;
-}
-
 /** The workflow state a task is in: its own, else the first state of its kind, else neutral. */
 export function taskState(
   task: Pick<Task, 'status' | 'stateId'>,
@@ -129,11 +117,6 @@ export interface AgentsSummary {
    * resting agents keep their place, so rows do not jump as live moods change.
    */
   team: AgentNow[];
-  /** Agents with something to say: needs you, failed, working — in that order. */
-  active: AgentNow[];
-  working: number;
-  needsYou: number;
-  failed: number;
 }
 
 const stateRank: Record<AgentState, number> = { 'needs-you': 0, failed: 1, working: 2, resting: 2 };
@@ -153,14 +136,7 @@ export function summarizeAgents(
     })
     .sort((a, b) => stateRank[a.entry.state] - stateRank[b.entry.state] || a.index - b.index)
     .map(({ entry }) => entry);
-  const count = (state: AgentState) => team.filter((entry) => entry.state === state).length;
-  return {
-    team,
-    active: team.filter((entry) => entry.state !== 'resting'),
-    working: count('working'),
-    needsYou: count('needs-you'),
-    failed: count('failed'),
-  };
+  return { team };
 }
 
 export interface TightestLimit {

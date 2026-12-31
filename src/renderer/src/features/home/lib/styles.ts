@@ -8,3 +8,9 @@ export const rowLink =
 export const quietLink =
   'rounded-sm outline-none transition-colors duration-(--duration-fast) ease-out ' +
   'hover:text-fg focus-visible:ring-2 focus-visible:ring-ring';
+
+/** A fact of the day in the header: a mark and a figure that open the screen behind it. */
+export const factLink =
+  'inline-flex h-control-md items-center gap-2 rounded-md px-2 text-sm whitespace-nowrap ' +
+  'text-fg-secondary tabular outline-none transition-colors duration-(--duration-fast) ease-out ' +
+  'hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-ring';

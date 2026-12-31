@@ -10,13 +10,12 @@ import {
   openPullRequests,
   recentPipelines,
   summarizeAgents,
-  tasksByAgent,
   tightestLimit,
 } from '../lib/summary';
 import { GitSection } from './GitSection';
 import { HomeHeader } from './HomeHeader';
 import { TasksSection } from './TasksSection';
-import { TeamColumn } from './TeamColumn';
+import { TeamStage } from './TeamStage';
 
 export interface HomeSummaryProps {
   data: HomeData;
@@ -25,8 +24,8 @@ export interface HomeSummaryProps {
 }
 
 /**
- * The header line and two columns from one load: the team on the left (who is doing what), the
- * work on the right (tasks, then git). No surfaces — a hairline between the columns and headings.
+ * The day from one load: the header line, the team side by side, then the work in two columns
+ * (tasks and code). No surfaces: a hairline between the columns, and space for the rest.
  */
 export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
   const { i18n } = useTranslation('home');
@@ -35,7 +34,6 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
   const short = useShortWindow();
 
   const active = useMemo(() => activeTasks(data.tasks), [data.tasks]);
-  const byAgent = useMemo(() => tasksByAgent(data.tasks), [data.tasks]);
   const agents = useMemo(
     () =>
       summarizeAgents(data.agents, (agent) =>
@@ -56,8 +54,6 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
       <HomeHeader
         name={data.user.name}
         now={now}
-        needsYou={data.counts['needs-you']}
-        working={agents.working}
         cost={formatMoney(
           data.status.todayCostUsd,
           { partial: data.status.today.unpricedRequests > 0 },
@@ -65,28 +61,24 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
         )}
         limit={limit}
       />
-      <div className="grid gap-y-8 @3xl/home:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <Reveal index={1} delay={0.04} className="min-w-0 @3xl/home:pr-8">
-          <TeamColumn
-            summary={agents}
-            tasksByAgent={byAgent}
-            workflow={data.workflow}
-            short={short}
-            still={stillAgents}
-          />
-        </Reveal>
-        <Reveal
-          index={2}
-          delay={0.04}
-          className="@container/work flex min-w-0 flex-col gap-5 @3xl/home:border-l @3xl/home:border-line @3xl/home:pl-8 [@media(min-height:860px)]:gap-7"
-        >
+      <Reveal index={1} delay={0.04} className="min-w-0">
+        <TeamStage summary={agents} max={short ? 8 : 16} still={stillAgents} />
+      </Reveal>
+      <div className="grid gap-y-8 @3xl/home:grid-cols-2">
+        <Reveal index={2} delay={0.04} className="min-w-0 @3xl/home:pr-8">
           <TasksSection
             counts={data.counts}
             active={active}
             agents={data.agents}
             workflow={data.workflow}
-            max={short ? 5 : 7}
+            max={short ? 6 : 9}
           />
+        </Reveal>
+        <Reveal
+          index={3}
+          delay={0.04}
+          className="@container/work min-w-0 @3xl/home:border-l @3xl/home:border-line @3xl/home:pl-8"
+        >
           <GitSection
             current={data.current}
             sourceControl={data.sourceControl}

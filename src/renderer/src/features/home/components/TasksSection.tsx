@@ -5,6 +5,7 @@ import { Button } from '@/design-system/primitives';
 import { capRows, type TaskKindCounts } from '../lib/summary';
 import { MoreLink } from './MoreLink';
 import { SectionHeading } from './SectionHeading';
+import { TaskBalance } from './TaskBalance';
 import { TaskRow } from './TaskRow';
 
 export interface TasksSectionProps {
@@ -21,21 +22,11 @@ export function TasksSection({ counts, active, agents, workflow, max }: TasksSec
   const { t } = useTranslation('home');
   const { shown, more } = capRows(active, max);
   const fresh = Object.values(counts).every((count) => count === 0);
-  const detail = [
-    counts['needs-you'] ? t('tasks.count.needsYou', { count: counts['needs-you'] }) : null,
-    counts['in-review'] ? t('tasks.count.inReview', { count: counts['in-review'] }) : null,
-    counts['in-progress'] ? t('tasks.count.inProgress', { count: counts['in-progress'] }) : null,
-  ].filter((item): item is string => Boolean(item));
 
   return (
     <section aria-labelledby="home-tasks" className="flex min-w-0 flex-col gap-1">
-      <SectionHeading
-        id="home-tasks"
-        title={t('tasks.title')}
-        detail={detail}
-        to="/tasks"
-        linkLabel={t('tasks.open')}
-      />
+      <SectionHeading id="home-tasks" title={t('tasks.title')} to="/tasks" />
+      <TaskBalance counts={counts} workflow={workflow} />
       {fresh ? (
         <div className="flex flex-col items-start gap-3 py-2">
           <p className="max-w-96 text-sm text-fg-secondary">{t('tasks.empty')}</p>

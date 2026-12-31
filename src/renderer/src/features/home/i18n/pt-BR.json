@@ -10,12 +10,6 @@
     "night": "Trabalhando até tarde, {{name}}"
   },
   "summary": {
-    "needsYou_one": "{{count}} tarefa precisa de você",
-    "needsYou_other": "{{count}} tarefas precisam de você",
-    "nothingNeedsYou": "Nada precisa de você",
-    "working_one": "{{count}} agente trabalhando",
-    "working_other": "{{count}} agentes trabalhando",
-    "noneWorking": "A equipe está descansando",
     "spent": "{{cost}} hoje"
   },
   "actions": {
@@ -25,12 +19,11 @@
   "more_other": "mais {{count}}",
   "tasks": {
     "title": "Tarefas",
-    "open": "Abrir tarefas",
     "count": {
-      "needsYou_one": "{{count}} precisa de você",
-      "needsYou_other": "{{count}} precisam de você",
-      "inReview": "{{count}} em revisão",
-      "inProgress": "{{count}} em andamento"
+      "needs-you_one": "{{count}} precisa de você",
+      "needs-you_other": "{{count}} precisam de você",
+      "in-review": "{{count}} em revisão",
+      "in-progress": "{{count}} em andamento"
     },
     "status": {
       "backlog": "Backlog",
@@ -42,7 +35,7 @@
       "cancelled": "Cancelada"
     },
     "assignee": "Atribuída a {{name}}",
-    "clear": "Nada em movimento. O trabalho planejado está no quadro.",
+    "clear": "Tudo tranquilo.",
     "empty": "Nenhuma tarefa ainda. Anote a primeira coisa que a equipe deve fazer.",
     "create": "Criar tarefa"
   },
@@ -53,15 +46,6 @@
   },
   "agents": {
     "title": "Agentes",
-    "open": "Abrir agentes",
-    "count": {
-      "needsYou_one": "{{count}} precisa de você",
-      "needsYou_other": "{{count}} precisam de você",
-      "failed_one": "{{count}} falhou",
-      "failed_other": "{{count}} falharam",
-      "working_one": "{{count}} ativo",
-      "working_other": "{{count}} ativos"
-    },
     "mood": {
       "waiting": "Precisa de você",
       "error": "Falhou",
@@ -72,22 +56,19 @@
       "idle": "Ocioso",
       "sleeping": "Dormindo"
     },
-    "tasksOf": "Tarefas de {{name}}",
-    "empty": "Nenhum agente ainda.",
     "create": "Criar agente",
-    "more_one": "+{{count}} agente",
-    "more_other": "+{{count}} agentes"
+    "more_one": "+{{count}}",
+    "more_other": "+{{count}}"
   },
   "git": {
-    "title": "Git",
-    "open": "Abrir código",
+    "title": "Código",
     "clean": "Nada para commitar",
     "changes": "Revisar alterações",
-    "files_one": "{{count}} arquivo não commitado",
-    "files_other": "{{count}} arquivos não commitados",
-    "filesAtLeast": "{{count}}+ arquivos não commitados",
+    "files_one": "{{count}} arquivo",
+    "files_other": "{{count}} arquivos",
+    "filesAtLeast": "{{count}}+ arquivos",
     "pulls": "Pull requests",
-    "noPulls": "Nenhum pull request aberto",
+    "noPulls": "Nenhum aberto",
     "pull": {
       "draft": "Rascunho",
       "changes-requested": "Mudanças pedidas",
@@ -108,8 +89,8 @@
       "skipped": "Ignorada",
       "cancelled": "Cancelada"
     },
-    "noCi": "Nenhuma execução de pipeline ainda",
-    "empty": "Nenhum repositório ainda. Conecte seu host de código ou adicione um projeto pela barra lateral.",
+    "noCi": "Nenhuma execução ainda",
+    "empty": "Suas branches, pull requests e pipelines aparecem aqui.",
     "connect": "Conectar host de código",
     "partial": "Parte da atividade está indisponível aqui. Abra o projeto para ver os detalhes."
   },
