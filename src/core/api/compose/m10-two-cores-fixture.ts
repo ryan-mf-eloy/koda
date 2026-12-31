@@ -230,11 +230,13 @@ export const twoCores =
       over = true;
       appendFileSync(join(home, 'over'), '');
       await watching;
-      // The Core of the host has a ledger of its own (L28 §5.7, I1).
+      // The Core of the host has a ledger of its own (L28 §5.7, I1). A test with a browser has
+      // asked for it and ended that Core already (`browserWorld`).
       const ledgers = await Promise.allSettled(
-        [...running.values()].map(({ core: { core: one } }) =>
-          assertLedger(createInProcessClient(one), one.db.conn),
-        ),
+        [...running.values()]
+          .map(({ core: { core: one } }) => one)
+          .filter((one) => one.db.conn.open)
+          .map((one) => assertLedger(createInProcessClient(one), one.db.conn)),
       );
       for (const at of running.keys()) end('close', at);
       for (const ledger of ledgers) if (ledger.status === 'rejected') throw ledger.reason;

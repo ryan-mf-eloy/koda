@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path';
 import WebSocket from 'ws';
 import { onTestFinished, vi } from 'vitest';
 import { siteProcess } from '../../../../test/fixtures/local-sites';
+import { assertLedger } from '../../../../test/invariants';
+import { createInProcessClient } from '../testing';
 import { calls, newId, homeOf, type Pair } from './m10-home-fixture';
 import { replaced, said } from './m10-mirror-fixture';
 import { CHROMIUM } from '../../../../test/fixtures/chromium';
@@ -115,7 +117,15 @@ export async function browserWorld(h: Pair, pages: Parameters<typeof siteProcess
   const program = `#!/bin/sh\nexec '${CHROMIUM}' --no-sandbox "$@"\n`;
   placeBrowser({ dataDir: join(h.p.space, 'data') }, program);
   // The browser writes into its profile until it has ended, and the folder goes after that.
-  onTestFinished(() => h.p.host.core.drain('quit', 15_000));
+  // This end closes the database, so the ledger of the host is asked before it (L28 §5.7, I1).
+  onTestFinished(async () => {
+    const { core } = h.p.host;
+    try {
+      await assertLedger(createInProcessClient(core), core.db.conn);
+    } finally {
+      await core.drain('quit', 15_000);
+    }
+  });
   const shop = await siteProcess(pages);
   await h.t.client.guardrails.createRule({
     rule: { effect: 'allow', matcher: { kind: 'host', host: '127.0.0.1' } },

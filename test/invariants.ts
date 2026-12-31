@@ -153,12 +153,15 @@ const ENDS_MS = 10_000;
 
 /**
  * I8 as the Core knows it: after its end no program is listed as running. It is the only sign on
- * Windows, where asking the system for every program of a test would take longer than the test.
+ * Windows, where asking the system for every program of a test would take longer than the test. A
+ * program of an SSH host stays listed on purpose: the next link ends it or takes it back (L24b §4.2).
  */
 export function assertNoneListed(file: string): void {
   const db = new Database(file, { readonly: true, fileMustExist: true });
   try {
-    const listed = db.prepare('select owner, pid from processes where ended_at is null').all();
+    const listed = db
+      .prepare('select owner, pid from processes where ended_at is null and host_id is null')
+      .all();
     if (listed.length > 0) throw new Error(`L28 I8: still listed: ${JSON.stringify(listed)}`);
   } finally {
     db.close();
