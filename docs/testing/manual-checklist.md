@@ -173,6 +173,20 @@ nothing of this section was seen before the first run. Note what was seen, never
 - **M24, end.** On both: forget the host. `~/.koda` is gone, `launchctl list` and Task Scheduler name
   nothing of Koda. The entry "Koda Desk" in the settings of macOS stays until the person removes it.
 
+## A host that Koda has no build for
+
+The tests play such a host with a fake `uname` on Linux, and the `portable` bundle has run on Linux with
+its own Node only. Use a FreeBSD with an account of its own, over SSH.
+
+- **Before the install.** Without Node the card names Node 24 and "Install Koda" ends with the same
+  reason. Install an older Node 24 without `serialize`: the answer is the same. Install the newest one.
+- **The question.** "Install Koda" asks with the risk. Cancel installs nothing, and neither does a
+  message there. After the yes a message runs, a terminal opens, takes Ctrl+C and another size, and a
+  search finds a word.
+- **Stop and update.** Close the connection and come back: the same Core answers. Install the next
+  version: it asks no more, the old Core stops and only one runs (`ps`).
+- **A new machine.** Delete `~/.koda` on the host. "Set up again" asks again.
+
 ## Context checks on reference devices
 
 These checks extend M17 and M18 above. Record the exact build, OS, device and
