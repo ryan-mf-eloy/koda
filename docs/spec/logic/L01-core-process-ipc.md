@@ -441,7 +441,7 @@ race. `koda.lock.json` is informational only. The lock is on `koda.lock`, not on
 
 ### 5.1 Single instance
 
-- Desktop: `app.requestSingleInstanceLock()` before `app.whenReady()`. A second launch exits; the
+- Desktop: `app.requestSingleInstanceLock()` before `app.whenReady()`. A second launch exits at once (R5745); the
   first focuses its last-focused window and handles `second-instance` argv (deep links).
   Main accepts a single standalone `koda://` argument on first and later launches, and listens for
   macOS `open-url` before ready. The last valid early target becomes the initial application

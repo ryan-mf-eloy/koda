@@ -90,7 +90,8 @@ if (bare) {
   const print = (line: string) => void process.stdout.write(`${line}\n`);
   void runRemoval(dataDirOf(), removal, print).then((code) => app.exit(code));
 } else if (!startDesktop) {
-  app.quit();
+  // `quit` would first open the cache of the Koda that runs, and fail at it on Windows.
+  app.exit(0);
 } else {
   const dataDir = dataDirOf();
   // Blink may issue a DNS hint before a document's mutation observer can remove it.
