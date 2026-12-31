@@ -59,9 +59,14 @@ export function acquireDataDirLock(layout: DataDirLayout, info: LockInfo): DataD
     release() {
       if (released) return;
       released = true;
-      rmSync(layout.lockInfo, { force: true });
-      if (conn.inTransaction) conn.exec('ROLLBACK');
-      conn.close();
+      try {
+        rmSync(layout.lockInfo, { force: true });
+      } catch {
+        // The note only informs, and the next owner writes it again (R5780).
+      } finally {
+        if (conn.inTransaction) conn.exec('ROLLBACK');
+        conn.close();
+      }
     },
   };
 }

@@ -426,13 +426,14 @@ boot and is not a `ready` condition (§5.2 step 7).
 
 ### 4.3 Data-dir lock
 
-| State | Event                                                                   | Next                                                           |
-| ----- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
-| free  | Core opens `koda.lock` and runs `BEGIN EXCLUSIVE` with `busy_timeout=0` | held                                                           |
-| free  | the exclusive lock fails (`SQLITE_BUSY`)                                | contended → read `koda.lock.json` → fail `core.datadir_locked` |
-| held  | process exits or crashes                                                | free (released by the OS)                                      |
-| held  | `koda.lock.json` cannot be written                                      | free, and the start fails with that error (R5778)              |
-| held  | clean shutdown                                                          | free (explicit `ROLLBACK`, close, delete `koda.lock.json`)     |
+| State | Event                                                                   | Next                                                                    |
+| ----- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| free  | Core opens `koda.lock` and runs `BEGIN EXCLUSIVE` with `busy_timeout=0` | held                                                                    |
+| free  | the exclusive lock fails (`SQLITE_BUSY`)                                | contended → read `koda.lock.json` → fail `core.datadir_locked`          |
+| held  | process exits or crashes                                                | free (released by the OS)                                               |
+| held  | `koda.lock.json` cannot be written                                      | free, and the start fails with that error (R5778)                       |
+| held  | the process ends or gives it back, and the note cannot be removed       | free. The note only informs, and the next owner writes it again (R5780) |
+| held  | clean shutdown                                                          | free (explicit `ROLLBACK`, close, delete `koda.lock.json`)              |
 
 The OS releases the lock on process death, so there is no stale-lock detection and no pid reuse
 race. `koda.lock.json` is informational only. The lock is on `koda.lock`, not on `koda.db`, so the
