@@ -58,7 +58,8 @@ const LEADS = `leads() {
  * takes as many pieces as there is room for blocks: a pipe of macOS gives 8 KiB at a time (R5439).
  * At the limit `keep` goes on reading: a command is not stopped because it says too much. `notrunc`:
  * the `dd` of Ubuntu 26.04 cuts its output to where it stopped, and at the end of the pipe that was
- * all of the file.
+ * all of the file. That `dd` (uutils) also collects pieces until a block is full, so a command that
+ * went on would say nothing (R5413). There `head` writes each piece at once, which other ones do not.
  */
 export const WRAPPER = `k_base=$1
 k_mask=$2
@@ -67,11 +68,14 @@ shift 3
 umask 077
 ${STARTED}${LEADS}
 leads || exit 125
+case $(dd --version 2> /dev/null < /dev/null) in
+  *uutils*) some() { head -c "$1" 2> /dev/null; } ;;
+  *) some() { dd bs=65536 count="$((($1 + 65535) / 65536))" conv=notrunc 2> /dev/null; } ;;
+esac
 keep() {
   k_size=0
   while [ "$k_size" -lt ${OUTPUT_BYTES} ]; do
-    k_most=$(((${OUTPUT_BYTES} - k_size + 65535) / 65536))
-    dd bs=65536 count="$k_most" conv=notrunc >> "$1" 2> /dev/null || { : > "$k_base.full"; break; }
+    some "$((${OUTPUT_BYTES} - k_size))" >> "$1" || { : > "$k_base.full"; break; }
     k_now=$(($(wc -c < "$1")))
     [ "$k_now" -gt "$k_size" ] || return
     k_size=$k_now

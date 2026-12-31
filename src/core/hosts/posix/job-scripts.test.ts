@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
@@ -16,6 +16,19 @@ const block = Buffer.alloc(65536);
 const read = fs.readSync(0, block);
 if (read > 0) fs.writeSync(1, block, 0, read);
 else if (!process.argv.includes('conv=notrunc')) fs.ftruncateSync(1, 0);
+`;
+/** uutils 0.10: `dd` collects what it reads until a block is full, and `head` writes each piece. */
+const COLLECTING_DD = `#!/bin/sh
+[ "$1" != --version ] || { echo 'dd (uutils coreutils) 0.10.0'; exit; }
+[ ! -t 0 ] && all=$(cat; echo .) && printf %s "\${all%.}"
+`;
+const HEAD = `${NODE}const fs = require('node:fs');
+const block = Buffer.alloc(65536);
+for (let left = Number(process.argv[3]), read; left > 0; left -= read) {
+  read = fs.readSync(0, block, 0, Math.min(left, block.length));
+  if (read === 0) break;
+  fs.writeSync(1, block, 0, read);
+}
 `;
 const place = { os: 'darwin', path: null, run: '/tmp/run' };
 let folder: string;
@@ -53,6 +66,20 @@ describe.skipIf(process.platform === 'win32')('the scripts of a job', () => {
     expect(code).toBe(3);
     expect(readFileSync(`${base}.out`, 'utf8')).toBe('one\n');
     expect(readFileSync(`${base}.err`, 'utf8')).toBe('two\n');
+  });
+
+  it('R5413: keeps what a command says while it goes on, also with a `dd` that collects it', async () => {
+    program('dd', COLLECTING_DD);
+    program('head', HEAD);
+    const base = join(folder, 'job');
+    const waits = 'echo one; while [ ! -f "$0" ]; do sleep 0.02; done; echo two';
+    const command = ['/bin/sh', '-c', waits, join(folder, 'go')];
+    const job = shell(['-c', WRAPPER, 'koda', base, '022', '/usr/bin:/bin', ...command]);
+    const said = () => (existsSync(`${base}.out`) ? readFileSync(`${base}.out`, 'utf8') : '');
+    await expect.poll(said, { timeout: 10_000 }).toBe('one\n');
+    writeFileSync(join(folder, 'go'), '');
+    expect((await job).code).toBe(0);
+    expect(said()).toBe('one\ntwo\n');
   });
 
   // A pipe of macOS holds 8 KiB, so no read gives more. Linux can make one as small.
