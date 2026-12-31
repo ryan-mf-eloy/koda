@@ -2838,7 +2838,10 @@ administrator reach WMI from there. Any other user waits 5 to 10 seconds and hea
 from `Get-CimInstance` and from every command of PowerShell that asks WMI itself: those for tasks,
 for ports and for the drives. `taskkill` is refused too. So no script of Koda depends on them
 (R5576, R5578). A process tree is found with `NtQueryInformationProcess`, a child being one that
-started after its parent. The other facts come from the functions of Windows named above, called
+started after its parent. A stop looks at the start time of the command again after the time that
+the command had to end. When it is not the recorded one any more, the number can be another
+program's, so nothing ends, no `.killed` file is written, and the answer is `killed: false` (R5441).
+The other facts come from the functions of Windows named above, called
 through a type that is built in memory, and tasks go through the object of the scheduler
 (`Schedule.Service`). WMI stays as the last of the three ways out of a connection, for a user who may.
 

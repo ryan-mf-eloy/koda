@@ -227,7 +227,10 @@ export const DETACH = LEAVE + START + FOLLOW;
 export const FOLLOW_ONLY = `$r=ConvertFrom-Json (Read-Text $kodaIn)
 ${FOLLOW}`;
 
-/** The tree of a process that is still the one that was recorded. */
+/**
+ * The tree of a process that is still the one that was recorded. When it ended in the time that it
+ * had, its number can be another's: then nothing ends, and its files say how it ended (R5441).
+ */
 export const KILL = `$r=ConvertFrom-Json (Read-Text $kodaIn)
 $killed=$false
 if($r.pid -gt 4 -and (Started $r.pid) -eq "$($r.created)"){
@@ -236,11 +239,13 @@ if($r.pid -gt 4 -and (Started $r.pid) -eq "$($r.created)"){
     $asked=[Diagnostics.Stopwatch]::StartNew()
     while($asked.ElapsedMilliseconds -lt $r.grace -and (Started $r.pid) -eq "$($r.created)"){ Start-Sleep -Milliseconds 100 }
   }
-  if($r.dir -and $r.id){ try{ [IO.File]::WriteAllText((Join-Path (Native $r.dir) ($r.id+'.killed')),'') }catch{} }
-  End-Tree $r.pid
-  $asked=[Diagnostics.Stopwatch]::StartNew()
-  while(($left=(Started $r.pid) -eq "$($r.created)") -and $asked.ElapsedMilliseconds -lt 5000){ Start-Sleep -Milliseconds 100 }
-  $killed=-not $left
+  if((Started $r.pid) -eq "$($r.created)"){
+    if($r.dir -and $r.id){ try{ [IO.File]::WriteAllText((Join-Path (Native $r.dir) ($r.id+'.killed')),'') }catch{} }
+    End-Tree $r.pid "$($r.created)"
+    $asked=[Diagnostics.Stopwatch]::StartNew()
+    while(($left=(Started $r.pid) -eq "$($r.created)") -and $asked.ElapsedMilliseconds -lt 5000){ Start-Sleep -Milliseconds 100 }
+    $killed=-not $left
+  }
 }
 Answer @{killed=$killed}
 `;
