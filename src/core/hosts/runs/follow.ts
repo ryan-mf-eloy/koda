@@ -1,4 +1,4 @@
-import type { TaintState } from '@koda/contracts/entities/guardrails';
+import { writeInSlices } from '../../db';
 import { KodaError } from '../../kernel';
 import type { HostKillSwitch } from './kill-switch';
 import type { LedgerPull } from '../ledger';
@@ -44,11 +44,6 @@ export function createFollow(
 ) {
   const { db, sync } = deps;
 
-  function raise(sessionId: string, state: TaintState): void {
-    if (state === 'clean') return;
-    db.write((tx) => deps.raiseTaint(tx, sessionId, state));
-  }
-
   async function take(session: CoreSession, item: WatchItem, first: boolean): Promise<void> {
     const { hostId } = session;
     // It stops what is sent there, so nothing is read before it.
@@ -56,13 +51,24 @@ export function createFollow(
     if (item.runsHead > sync.get(hostId).runs_cursor) await feed.read(session);
     // The amounts before the logs: what a run used is here when its end arrives.
     await ledger.follow(session, item.usageHead);
-    for (const { hostSessionId, lastSeq, taint } of item.sessions) {
+    const mirrors = item.sessions.flatMap(({ hostSessionId, lastSeq, taint }) => {
       const mirror = mirrorOfSession(db, hostId, hostSessionId);
-      if (!mirror || mirror.sync_state === 'detached') continue;
-      raise(mirror.id, taint);
-      if (lastSeq !== mirror.last_seq || mirror.sync_state === 'behind')
-        await pull.toHead(session, mirror.id);
-    }
+      if (!mirror || mirror.sync_state === 'detached') return [];
+      const news = lastSeq !== mirror.last_seq || mirror.sync_state === 'behind';
+      return [{ id: mirror.id, taint, news }];
+    });
+    // What a session read there is known here before anything that it wrote.
+    await writeInSlices(
+      deps,
+      mirrors.filter(({ taint }) => taint !== 'clean'),
+      (tx, { id, taint }) => {
+        if (taint !== 'clean') deps.raiseTaint(tx, id, taint);
+      },
+    );
+    await pull.toHeads(
+      session,
+      mirrors.flatMap(({ id, news }) => (news ? [id] : [])),
+    );
     // The first item leaves some logs out. They are read before anything is made of them.
     if (!first) await rewinds.settle(session);
     if (session.signal.aborted) return;
@@ -73,8 +79,13 @@ export function createFollow(
 
   /** The host names every session that is open there. One that it does not name is asked for. */
   async function rest(session: CoreSession): Promise<void> {
-    for (const { id, mirror_of, sync_state } of mirrorsOf(db, session.hostId))
-      if (mirror_of && sync_state === 'behind') await pull.toHead(session, id);
+    const behind = mirrorsOf(db, session.hostId).filter(
+      ({ mirror_of, sync_state }) => mirror_of && sync_state === 'behind',
+    );
+    await pull.toHeads(
+      session,
+      behind.map(({ id }) => id),
+    );
   }
 
   async function run(session: CoreSession, caughtUp: () => void): Promise<void> {

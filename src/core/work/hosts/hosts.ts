@@ -61,7 +61,9 @@ export function createHostWork(deps: HostWorkDeps) {
     start(): void {
       moves.followAll();
       for (const hostId of new Set(seam.installs.wanted().map((install) => install.hostId)))
-        sync.done(hostId);
+        sync.done(hostId).catch((error: unknown) => {
+          deps.logger.warn('results of a host wait for the next start', { hostId, error });
+        });
     },
     /** Agents, memory or skills changed. */
     refresh: moves.followAll,

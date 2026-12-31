@@ -179,6 +179,8 @@ export interface MessageWriter {
 /** L06 §5.14: run facts behind L10's mood. */
 export interface LiveFacts {
   forAgent(agentId: string): RunLiveFacts[];
+  /** The runs of many agents in one statement; an agent without any is absent. */
+  forAgents(agentIds: readonly string[]): ReadonlyMap<string, RunLiveFacts[]>;
 }
 
 /** L10 §4.1: archive and deletion include queued, held and resumable runs. */

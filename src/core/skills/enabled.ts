@@ -47,6 +47,32 @@ export function disabledSkills(ctx: Context, id: string) {
     .all(id) as string[];
 }
 
+/** What a page of agents shows of its skills (L10 R5686), in two statements. */
+export function skillFacts(ctx: Context, ids: readonly string[]) {
+  const facts = new Map<string, { disabled: string[]; count: number }>();
+  const of = (id: string) => {
+    const known = facts.get(id) ?? { disabled: [], count: 0 };
+    facts.set(id, known);
+    return known;
+  };
+  const wanted = JSON.stringify(ids);
+  const off = ctx.db.conn
+    .prepare(
+      `select d.agent_id agentId, s.name from agent_disabled_skills d join skills s on s.id=d.skill_id
+   where d.agent_id in (select value from json_each(?)) and s.state='active' order by s.name`,
+    )
+    .all(wanted) as { agentId: string; name: string }[];
+  for (const { agentId, name } of off) of(agentId).disabled.push(name);
+  const own = ctx.db.conn
+    .prepare(
+      `select agent_id agentId, count(*) n from skills
+   where agent_id in (select value from json_each(?)) and state='active' group by agent_id`,
+    )
+    .all(wanted) as { agentId: string; n: number }[];
+  for (const { agentId, n } of own) of(agentId).count = n;
+  return facts;
+}
+
 export function librarySkills(ctx: Context) {
   return ctx.db.conn
     .prepare(`select id,name from skills where state='active' and scope<>'agent'`)

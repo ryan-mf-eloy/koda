@@ -9,6 +9,8 @@ import type { RunLiveFacts } from '@koda/contracts/entities/session';
 /** S's `LiveFacts` (L06 §5.14): the non-terminal runs of an agent and its latest ended run. */
 export interface RunFactsSource {
   forAgent(agentId: string): RunLiveFacts[];
+  /** The same for many agents in one statement (R5686); an agent without runs is absent. */
+  forAgents?(agentIds: readonly string[]): ReadonlyMap<string, RunLiveFacts[]>;
 }
 
 /** The agents that can have a mood: every non-archived agent and whether it is paused. */
@@ -32,6 +34,7 @@ export interface FailureNotices {
 /** X's `contextUsage` of the session the agent's context bar shows (§5.6, `contextUsage`). */
 export interface AgentContextUsage {
   forAgent(agentId: string): ContextUsageEntity | null;
+  forAgents?(agentIds: readonly string[]): ReadonlyMap<string, ContextUsageEntity | null>;
 }
 
 /** L17: who has a task, its key, and the name that the team gave to a state (`null`: a built-in one). */

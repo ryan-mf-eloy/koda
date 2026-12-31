@@ -69,9 +69,20 @@ function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.Da
   return known;
 }
 
-/** Asked each time: a computer that travels gets another zone while Koda is open. */
-export const zoneOfThisComputer = (): string =>
-  new Intl.DateTimeFormat().resolvedOptions().timeZone;
+const ZONE_FRESH_MS = 1_000;
+let zone: { name: string; at: number } | undefined;
+
+/**
+ * Asked again after a second: a computer that travels gets another zone while Koda is open, and a
+ * board asks for it once per card.
+ */
+export function zoneOfThisComputer(): string {
+  const now = performance.now();
+  // A clock that went back is one of a test.
+  if (!zone || now < zone.at || now - zone.at > ZONE_FRESH_MS)
+    zone = { name: new Intl.DateTimeFormat().resolvedOptions().timeZone, at: now };
+  return zone.name;
+}
 
 function isZone(zone: string | undefined): zone is string {
   if (!zone || zone === 'auto') return false;

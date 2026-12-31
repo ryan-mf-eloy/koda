@@ -16,7 +16,12 @@ import { createMirrors } from '../mirror';
 import { createLiveHub } from '../streams/hub';
 import { createRunCommands } from './commands';
 import { createEngineCtx, type EngineCtx, type EngineRunsDeps } from './context';
-import { createRunRegistry, createToolFinishedRead, liveFactsForAgent } from './live';
+import {
+  createRunRegistry,
+  createToolFinishedRead,
+  liveFactsForAgent,
+  liveFactsForAgents,
+} from './live';
 import type {
   EngineRunControl,
   HoldProbe,
@@ -110,7 +115,10 @@ export function createEngineCore(deps: EngineRunsDeps) {
     },
   };
 
-  const liveFacts: LiveFacts = { forAgent: (agentId) => liveFactsForAgent(ctx, agentId) };
+  const liveFacts: LiveFacts = {
+    forAgent: (agentId) => liveFactsForAgent(ctx, agentId),
+    forAgents: (agentIds) => liveFactsForAgents(ctx, agentIds),
+  };
 
   const runControl: EngineRunControl = {
     activeRuns(agentId) {

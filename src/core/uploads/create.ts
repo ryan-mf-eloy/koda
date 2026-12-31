@@ -42,9 +42,9 @@ export function createUploads(deps: UploadsDeps): UploadsModule {
       await intake.recover();
       await access.expire();
     },
-    async reconcile() {
+    async reconcile(stopped) {
       await expire();
-      await access.reconcile();
+      await access.reconcile(stopped);
     },
     async close() {
       await deps.media.close();

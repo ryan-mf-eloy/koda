@@ -8,22 +8,28 @@ import { accessRows, changed, off } from './store';
 export function agentGrants(deps: GrantDeps): IntegrationGrants {
   const rows = accessRows(deps);
   const known = new Set(deps.catalogue.entries().map((e) => e.id));
-  function list(agentId: string): ToolGrant[] {
-    const ids = deps.db.conn
+  function listOf(agentIds: readonly string[]) {
+    const stored = deps.db.conn
       .prepare(
-        'select integration_id from integration_grants where agent_id=? order by integration_id',
+        `select agent_id agentId, integration_id integrationId from integration_grants
+          where agent_id in (select value from json_each(?)) order by integration_id`,
       )
-      .pluck()
-      .all(agentId) as string[];
-    return ids
-      .filter((id) => known.has(id))
-      .map((integrationId) => {
-        const current = rows.grant(integrationId, agentId) ?? off(agentId);
-        return { integrationId, access: current.access, requiresApproval: current.askFirst };
-      });
+      .all(JSON.stringify(agentIds)) as { agentId: string; integrationId: string }[];
+    const lists = new Map<string, ToolGrant[]>();
+    for (const { agentId, integrationId } of stored) {
+      if (!known.has(integrationId)) continue;
+      // Each grant is read through its signature.
+      const current = rows.grant(integrationId, agentId) ?? off(agentId);
+      const list = lists.get(agentId) ?? [];
+      lists.set(agentId, list);
+      list.push({ integrationId, access: current.access, requiresApproval: current.askFirst });
+    }
+    return lists;
   }
+  const list = (agentId: string) => listOf([agentId]).get(agentId) ?? [];
   return {
     list,
+    listOf,
     isKnownIntegration: (id) => known.has(id),
     plan(agentId, tools, actor, copyFrom) {
       const source = () =>

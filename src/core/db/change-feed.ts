@@ -43,6 +43,8 @@ export function createChangeFeed({ db, clock, bus, drops }: ChangeFeedOptions): 
   );
 
   const head = (): number => (headStmt.get() as number | undefined) ?? 0;
+  /** Everybody who follows the feed reads from its own position, so one call for a commit is enough. */
+  const tell = () => bus.emit('feed.appended', { head: head() });
 
   return {
     head,
@@ -59,7 +61,7 @@ export function createChangeFeed({ db, clock, bus, drops }: ChangeFeedOptions): 
         if (__KODA_TEST_HOOKS__ && drops?.(entry.topic)) continue;
         last = Number(insert.run(entry.topic, entry.entityId, entry.op, at).lastInsertRowid);
       }
-      tx.afterCommit(() => bus.emit('feed.appended', { head: head() }));
+      tx.afterCommit(tell, true);
       return last;
     },
     read(after, limit = MAX_FRAME_ITEMS): FeedRead {

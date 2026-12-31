@@ -1056,14 +1056,14 @@ snapshot they started with.
 
 ## 8. Performance
 
-| Operation             | Budget (p95, 200 agents)  | Technique                                            |
-| --------------------- | ------------------------- | ---------------------------------------------------- |
-| `agents.list`         | 30 ms                     | one query + grouped counts; no collections           |
-| `agents.get`          | 60 ms                     | parallel port reads; previews capped                 |
-| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events                  |
-| `stats`               | 50 ms                     | two indexed reads on the writer connection           |
-| Recount               | off the Core thread       | worker with `fs.stat` walk, yields every 500 entries |
-| Delete cascade        | ≤ 5 s for 10 000 rows     | batched deletes of 500 rows per transaction          |
+| Operation             | Budget (p95, 200 agents)  | Technique                                                          |
+| --------------------- | ------------------------- | ------------------------------------------------------------------ |
+| `agents.list`         | 30 ms                     | one query + one statement per kind of fact (R5686); no collections |
+| `agents.get`          | 60 ms                     | parallel port reads; previews capped                               |
+| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events                                |
+| `stats`               | 50 ms                     | two indexed reads on the writer connection                         |
+| Recount               | off the Core thread       | worker with `fs.stat` walk, yields every 500 entries               |
+| Delete cascade        | ≤ 5 s for 10 000 rows     | batched deletes of 500 rows per transaction                        |
 
 ## 9. UI mapping
 

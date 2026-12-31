@@ -912,7 +912,8 @@ Rules (edge3#2, R50 a):
    `grants_run_id` per §2.4 from the header's `parentRunId` chain, `run_cap_micro_usd = 0`,
    autonomous rows only for an `installId` of a `host_installs` row of this host in any state,
    including removed rows not yet deleted, §2.8) and a local `runs` row in `accepted`, or `ended`
-   when the header is terminal, in one transaction per page; their mirrors are created `behind`
+   when the header is terminal. Several headers share a transaction, and `runs_cursor` moves with each
+   of them in it, so a cut lies between two headers (R5683). Their mirrors are created `behind`
    (§4.5). A header that fails these checks is skipped and audited (`host.home_denied` with reason
    `unknown_run`); nothing else of that run is accepted later (§5.27). **A root run that is unknown
    here goes on (R5320)**: this desktop may be an older copy of the one that started it (§5.22). Only
@@ -1933,7 +1934,12 @@ is mirrored (R4889).
   `last_seq`, it pulls
   `hostlink.sessions.events({ after: last_seq, limit: 500 })`, validates each event with the L06
   schema of its type and version **and** the namespace check of §5.27, appends the page in one
-  transaction (projections updated as for local events, L06), then `hostlink.sessions.ack`. A gap,
+  transaction (projections updated as for local events, L06), then `hostlink.sessions.ack`. The logs
+  of up to 16 mirrors are read side by side. Their pages are written in the order of the item, and
+  several share a transaction until 3 ms or 500 events are over (L02 §5.3). A page is a part of it
+  that fails alone, and the last page of a log marks its mirror `live` in the same transaction. A
+  Core that ends between two pages goes on from `last_seq`; an ack that was lost comes with the next
+  page (R5683). A gap,
   a duplicate `seq`, an invalid event or a foreign id rejects the whole page — nothing from it is
   applied — and moves the mirror to `detached` (`host.mirror_invalid`, §4.5). Then, when the item's
   `usageHead` is past `usage_cursor`, it pulls the ledger (§5.17).
@@ -1980,7 +1986,8 @@ L09 §5.13 owns the budget policy (edge3#8); this section is its transport.
   hands each page to L21's `mirror(hostId, rows)` port, which inserts each row with the **same
   `id`**, the host's `idempotency_key` stored as `host:<hst_id>:<key>` (L21 §5.12 rule 3, so a host
   can never collide with a local run's key), `host_id = <hst_id>`, ignoring a conflict on either
-  unique column, and accepts a row only for a run of a mirror of that host (L21 §5.12). Each row carries L21's `MirroredUsageRow`
+  unique column, and accepts a row only for a run of a mirror of that host (L21 §5.12). The rows of a page are
+  written in transactions of a few ms, and `usage_cursor` moves after the last one (R5683). Each row carries L21's `MirroredUsageRow`
   fields, including `cost_source`, `cost_micro`, `image_count`, `tool_fees_json`, `price_rule_id`
   and `price_rule_version` (L21 §5.12 rule 3, work4#19). Replays and re-pulls change no sum.
 - **Order and model check (L21 §5.12 rules 2 and 2a).** The `host_runs` rows and mirrors of every

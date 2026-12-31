@@ -217,6 +217,29 @@ describe('streams (L30 §5.7)', () => {
     expect(vi.getTimerCount()).toBe(0);
     hidden.mockRestore();
   });
+
+  it('L27 AC 4, R5680: a hidden window answers a heartbeat only when something waits for an ack', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { registry, acks, last } = setup();
+    registry.subscribe('feed.changes', {}, () => {}, 0);
+    await vi.advanceTimersByTimeAsync(0);
+    const heartbeat = async () => {
+      last().stream.push({ type: 'heartbeat', at: new Date(0).toISOString() });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    // Each ack is a call, and a call has a timer for the time that it may take.
+    await heartbeat();
+    expect(acks).toHaveLength(0);
+    last().stream.push(items(1));
+    await heartbeat();
+    expect(acks.map((ack) => ack.cursor)).toEqual([1]);
+    await heartbeat();
+    expect(acks).toHaveLength(1);
+    // Visible again, the next one repairs an ack that was lost.
+    hidden.mockRestore();
+    await heartbeat();
+    expect(acks.map((ack) => ack.cursor)).toEqual([1, 1]);
+  });
 });
 
 describe('mock feed credit (L01 §5.7, L30 §5.2)', () => {

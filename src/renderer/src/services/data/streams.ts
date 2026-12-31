@@ -333,7 +333,9 @@ export class StreamRegistry {
         this.applied(stream, frame.cursor);
         return true;
       case 'heartbeat':
-        this.flushAck(stream);
+        // It repairs an ack that was lost. In a window that nobody sees the next frame does, or the
+        // first heartbeat after it: each ack is a call with a timer (L27 B12, R5680).
+        if (!document.hidden || stream.pendingAck !== undefined) this.flushAck(stream);
         return true;
       case 'lagged':
         stream.cursor = frame.resumeAfter;

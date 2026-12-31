@@ -1,18 +1,18 @@
 import { useMemo } from 'react';
 import { activityLine, legacyEntityId, useAgentViews, type StatusSnapshotEntity } from '@/services';
 import type { Agent } from '@/domain';
-import { isBusyMood, resolveAgentLive, useAgentLiveStore } from '@/shared/agents';
+import { isBusyMood, resolveAgentLive } from '@/shared/agents';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import type { RunningAgent } from '../components/AgentsItem';
 import { chipsAt } from '../lib/usage';
-import { useStatusWatch } from './use-status-watch';
+import { useStatusWatch, type StatusWatch } from './use-status-watch';
 
 const none: never[] = [];
 
 function runningAgents(
   rows: StatusSnapshotEntity['running'],
   agents: readonly Agent[],
-  moods: ReturnType<typeof useAgentLiveStore.getState>['live'],
+  moods: StatusWatch['moods'],
 ): RunningAgent[] {
   const list: RunningAgent[] = [];
   for (const row of rows) {
@@ -39,9 +39,8 @@ function runningAgents(
  */
 export function useStatusModel() {
   const watch = useStatusWatch();
-  const { status, now } = watch;
+  const { status, moods, now } = watch;
   const agents = useAgentViews().data ?? none;
-  const moods = useAgentLiveStore((state) => state.live);
   // The bar prints minutes, so it needs a new list when a minute passes or a window resets.
   const usage = useMemo(() => chipsAt(status?.usage ?? none, now), [status?.usage, now]);
   const running = useMemo(

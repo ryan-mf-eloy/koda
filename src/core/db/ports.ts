@@ -7,8 +7,12 @@ import type Database from 'better-sqlite3';
 /** A write transaction in progress on the single writer connection (L02 §5.3). */
 export interface WriteTx {
   readonly conn: Database.Database;
-  /** Runs after COMMIT (never after a rollback). */
-  afterCommit(fn: () => void): void;
+  /**
+   * Runs after COMMIT (never after a rollback). `once`: a function that was given several times runs
+   * one time, where it was given last. Only for a wake-up of who reads from a position of its own,
+   * because a job of many transactions runs it once for several of them (R5681).
+   */
+  afterCommit(fn: () => void, once?: boolean): void;
 }
 
 /**
@@ -29,8 +33,11 @@ export interface Db {
   readonly vector: boolean;
   /** The writer connection; use for point reads. Writes go through `write`. */
   readonly conn: Database.Database;
-  /** Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. */
-  write<T>(fn: (tx: WriteTx) => T): T;
+  /**
+   * Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. With `later`
+   * the hooks that are `once` land there after the commit, and the caller has to run them.
+   */
+  write<T>(fn: (tx: WriteTx) => T, later?: Set<() => void>): T;
   /**
    * One hook run inside every write transaction after `fn` returns, just before COMMIT; a throw
    * rolls the transaction back. The API layer uses it to write the idempotency row in the

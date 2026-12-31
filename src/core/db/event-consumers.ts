@@ -1,8 +1,9 @@
 import { parseEventPayload, type EventName, type EventPayload } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
-import type { Clock } from '../kernel';
+import { slice, type Clock } from '../kernel';
 import type { Db, EventCursors, WriteTx } from './ports';
+import { attempt } from './sqlite';
 
 const PAGE = 200;
 /** A handler that throws is tried this many times in all before its event is passed over. */
@@ -138,35 +139,69 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
       }
     }
 
-    /** False: the event is tried again later. */
-    function handled(event: StoredEvent): boolean {
-      try {
-        db.write((tx) => {
-          consumer.handle(event, tx);
-          cursors.set(tx, name, event.seq);
-        });
-        attempts = 0;
-        return true;
-      } catch (error) {
-        attempts += 1;
-        const fields = {
-          consumer: name,
-          event: event.name,
-          seq: event.seq,
-          attempt: attempts,
-          error: error instanceof Error ? error.message : 'unknown',
-        };
-        if (attempts < MAX_EVENT_ATTEMPTS) {
-          deps.warn('event consumer will retry an event', fields);
-          retryLater();
-          return false;
-        }
-        attempts = 0;
-        deps.warn('event consumer passed over an event', fields);
-        stale = consumer.rebuild !== undefined && !init();
-        if (stale || !consumer.rebuild) db.write((tx) => cursors.set(tx, name, event.seq));
-        return true;
+    /** The event at the head of the page failed. False: it is tried again later. */
+    function failed(event: StoredEvent, error: unknown): boolean {
+      attempts += 1;
+      const fields = {
+        consumer: name,
+        event: event.name,
+        seq: event.seq,
+        attempt: attempts,
+        error: error instanceof Error ? error.message : 'unknown',
+      };
+      if (attempts < MAX_EVENT_ATTEMPTS) {
+        deps.warn('event consumer will retry an event', fields);
+        retryLater();
+        return false;
       }
+      attempts = 0;
+      deps.warn('event consumer passed over an event', fields);
+      stale = consumer.rebuild !== undefined && !init();
+      if (stale || !consumer.rebuild) db.write((tx) => cursors.set(tx, name, event.seq));
+      return true;
+    }
+
+    /**
+     * Handles the events in their order, as many in a transaction as fit in a slice of time. Each
+     * one is a part of it that fails alone, and the cursor moves to the last one that did not, so a
+     * cut lies between two events (R5682). False: one is tried again later.
+     */
+    function handled(events: readonly StoredEvent[]): boolean {
+      for (let at = 0; at < events.length;) {
+        const from = at;
+        let broken: { event: StoredEvent; error: unknown } | undefined;
+        try {
+          db.write((tx) => {
+            const over = slice(deps.clock);
+            let done: number | undefined;
+            for (let event = events[at]; event; event = events[at]) {
+              const current = event;
+              try {
+                attempt(tx, () => consumer.handle(current, tx));
+              } catch (error) {
+                if (!tx.conn.inTransaction) throw error;
+                broken = { event, error };
+                break;
+              }
+              done = event.seq;
+              at += 1;
+              if (over()) break;
+            }
+            if (done !== undefined) {
+              cursors.set(tx, name, done);
+              attempts = 0;
+            }
+          });
+        } catch (error) {
+          // The transaction failed as a whole, so nothing of the slice is there.
+          at = from;
+          broken = { event: events[at] as StoredEvent, error };
+        }
+        if (!broken) continue;
+        if (!failed(broken.event, broken.error)) return false;
+        at += 1;
+      }
+      return true;
     }
 
     return {
@@ -184,10 +219,8 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
         const end = head();
         if (end <= from) return false;
         const rows = page.all(from, ...consumer.events) as EventRow[];
-        for (const row of rows) {
-          const event = decode(row);
-          if (event && !handled(event)) return false;
-        }
+        const events = rows.flatMap((row) => decode(row) ?? []);
+        if (!handled(events)) return false;
         scanned = rows.length < PAGE ? end : (rows.at(-1)?.seq ?? end);
         return rows.length > 0;
       },

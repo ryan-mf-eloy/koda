@@ -151,7 +151,7 @@ export function createMirror(deps: MirrorDeps): UsageLedger['mirror'] {
     return inserted;
   }
 
-  return (hostId, rows, tx, { last = false } = {}) => {
+  return (hostId, rows, tx, { last = false, quiet = false } = {}) => {
     const outcome = { recorded: 0, refused: 0, unknown: 0 };
     for (const raw of rows) {
       const parsed = MirroredUsageRowSchema.safeParse(raw);
@@ -165,7 +165,7 @@ export function createMirror(deps: MirrorDeps): UsageLedger['mirror'] {
       else outcome.unknown += 1;
     }
     // One line for a page. A host decides how many rows are wrong.
-    if (outcome.refused > 0)
+    if (outcome.refused > 0 && !quiet)
       logger.warn('usage of a host refused', {
         ...{ code: 'usage.mirror_invalid', hostId, rows: outcome.refused },
       });

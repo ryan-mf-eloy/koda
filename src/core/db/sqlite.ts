@@ -35,6 +35,33 @@ function mapDriverError(error: unknown): unknown {
   return error;
 }
 
+interface Hook {
+  run: () => void;
+  once: boolean;
+}
+/** The hooks of each open transaction, for `attempt`. */
+const hooksOf = new WeakMap<WriteTx, Hook[]>();
+
+/**
+ * A part of a transaction that fails alone: when `work` throws, what it wrote and what it wanted
+ * after the commit is gone, and the transaction goes on without it. The error is thrown here too.
+ * An error that ended the whole transaction leaves `conn.inTransaction` false.
+ */
+export function attempt<T>(tx: WriteTx, work: () => T): T {
+  const hooks = hooksOf.get(tx);
+  const before = hooks?.length ?? 0;
+  tx.conn.prepare('savepoint attempt').run();
+  try {
+    const result = work();
+    tx.conn.prepare('release attempt').run();
+    return result;
+  } catch (error) {
+    if (tx.conn.inTransaction) tx.conn.exec('rollback to attempt; release attempt');
+    if (hooks) hooks.length = before;
+    throw error;
+  }
+}
+
 export interface OpenDbOptions {
   clock: Clock;
   logger: Logger;
@@ -78,17 +105,28 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       }
     }
   }
-  function write<T>(fn: (tx: WriteTx) => T, durable = false): T {
+  function write<T>(
+    fn: (tx: WriteTx) => T,
+    { durable = false, later }: { durable?: boolean; later?: Set<() => void> | undefined } = {},
+  ): T {
     if (inWrite) throw new KodaError('core.internal', { detail: 'nested db.write' });
     try {
-      return writeOnce(fn, durable);
+      return writeOnce(fn, durable, later);
     } finally {
       runIdle();
     }
   }
-  function writeOnce<T>(fn: (tx: WriteTx) => T, durable: boolean): T {
-    const hooks: (() => void)[] = [];
-    const tx: WriteTx = { conn, afterCommit: (hook) => hooks.push(hook) };
+  function writeOnce<T>(
+    fn: (tx: WriteTx) => T,
+    durable: boolean,
+    later: Set<() => void> | undefined,
+  ): T {
+    const hooks: Hook[] = [];
+    const tx: WriteTx = {
+      conn,
+      afterCommit: (run, once = false) => hooks.push({ run, once }),
+    };
+    hooksOf.set(tx, hooks);
     const started = clock.monotonic();
     const from = observer?.elapsed();
     inWrite = true;
@@ -120,7 +158,10 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     if (ms > SLOW_TX_MS) logger.warn('slow write transaction', { ms });
     inHooks++;
     try {
-      for (const hook of hooks) hook();
+      const lastAt = new Map(hooks.map(({ run }, at) => [run, at]));
+      for (const [at, { run, once }] of hooks.entries())
+        if (once && later) later.add(run);
+        else if (!once || lastAt.get(run) === at) run();
     } finally {
       inHooks--;
     }
@@ -133,7 +174,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
   return {
     conn,
     vector: enableVectors(conn),
-    write: (fn) => write(fn),
+    write: (fn, later) => write(fn, { later }),
     setBeforeCommit(hook) {
       beforeCommit = hook;
     },
@@ -148,7 +189,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     writeDurable<T>(fn: (tx: WriteTx) => T): T {
       conn.pragma('synchronous = FULL');
       try {
-        return write(fn, true);
+        return write(fn, { durable: true });
       } finally {
         conn.pragma('synchronous = NORMAL');
       }

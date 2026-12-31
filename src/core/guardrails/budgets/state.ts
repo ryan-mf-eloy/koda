@@ -114,18 +114,23 @@ export function onUsageRecorded(ctx: BudgetsContext, event: UsageRecorded): void
   const now = ctx.clock.now();
   const zone = ctx.zone.zone();
   const subject = { rootRunId: event.rootRunId ?? '', agentId: event.agentId ?? '' };
+  // Nearly every call changes no level, and then nothing is written.
+  const raised = rows.flatMap((row) => {
+    const totals = ctx.totals(row, {
+      ...(event.rootRunId === undefined ? {} : { rootRunId: event.rootRunId }),
+      ...(event.agentId === undefined ? {} : { agentId: event.agentId }),
+    });
+    if (!totals) return [];
+    const extension = event.rootRunId
+      ? ctx.extension(event.rootRunId)
+      : { extraMicroUsd: 0, extraTokens: 0 };
+    const level = levelOf(row, totals, extension);
+    const key = periodKey(row, subject, now, zone);
+    return RANK[level] > RANK[storedLevel(ctx, row.id, key)] ? [{ row, key, level, totals }] : [];
+  });
+  if (raised.length === 0) return;
   ctx.db.write((tx) => {
-    for (const row of rows) {
-      const totals = ctx.totals(row, {
-        ...(event.rootRunId === undefined ? {} : { rootRunId: event.rootRunId }),
-        ...(event.agentId === undefined ? {} : { agentId: event.agentId }),
-      });
-      if (!totals) continue;
-      const extension = event.rootRunId
-        ? ctx.extension(event.rootRunId)
-        : { extraMicroUsd: 0, extraTokens: 0 };
-      const level = levelOf(row, totals, extension);
-      record(ctx, tx, row, periodKey(row, subject, now, zone), level, totals, event);
-    }
+    for (const { row, key, level, totals } of raised)
+      record(ctx, tx, row, key, level, totals, event);
   });
 }

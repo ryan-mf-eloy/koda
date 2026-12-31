@@ -56,6 +56,8 @@ export function createMirroredFiles(deps: UploadResources, claims: UploadClaims)
     )
     .pluck();
   const images = db.conn.prepare(imageQuery(true));
+  // The query opens every block seven times, and most messages have no picture.
+  const mayShow = db.conn.prepare("select 1 from messages where id = ? and instr(blocks, 'blb_')");
   const ownerIn = (column: 'session_id' | 'conversation_id') =>
     db.conn.prepare(
       `select 1 from blob_refs b
@@ -110,6 +112,7 @@ export function createMirroredFiles(deps: UploadResources, claims: UploadClaims)
 
   /** The pictures inside the message, by the same rule as for a message of this Core. */
   function bindImages(tx: WriteTx, messageId: string, mine: (blobId: string) => boolean) {
+    if (!mayShow.get(messageId)) return;
     const rows = images.all({ message: messageId }) as { owner_id: string; blob_id: string }[];
     for (const { owner_id, blob_id } of rows) {
       if (pictured.get(blob_id, owner_id)) continue;

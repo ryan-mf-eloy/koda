@@ -16,6 +16,8 @@ export interface AutomationsCtx extends AutomationsDeps {
   ): void;
   /** Tells clients that the automation or one of its runs changed. */
   touch(tx: WriteTx, automationId: string, op?: 'upsert' | 'delete'): void;
+  /** The same for what is only in a run, so a host that has the automation has nothing to learn. */
+  touchRuns(tx: WriteTx, automationId: string): void;
   runEvent(
     tx: WriteTx,
     automation: AutomationRow,
@@ -70,6 +72,8 @@ export function createContext(deps: AutomationsDeps, hooks: Hooks): AutomationsC
     ...hooks,
     emit,
     touch,
+    touchRuns: (tx, automationId) =>
+      deps.feed.append(tx, [{ topic: 'automations', entityId: automationId, op: 'upsert' }]),
     runEvent(tx, automation, runId, outcome) {
       const payload = {
         ...baseOf(automation),

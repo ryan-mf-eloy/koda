@@ -94,15 +94,20 @@ export function createAgentQuota(deps: QuotaDeps) {
   const revision = (id: string) => revisions.get(id) ?? 0;
   const touch = (id: string) => revisions.set(id, revision(id) + 1);
 
-  function read(agentId: string): Usage {
-    const row = db.conn
+  function readAll(agentIds: readonly string[]) {
+    return db.conn
       .prepare(
-        `select a.storage_limit_bytes limitBytes,a.cache_cleared_at lastCleanedAt,
+        `select a.id, a.storage_limit_bytes limitBytes,a.cache_cleared_at lastCleanedAt,
        u.recounted_at recountedAt, coalesce(u.status,'ok') status,coalesce(u.artifacts_bytes,0) artifacts,
        coalesce(u.memory_bytes,0) memory, coalesce(u.knowledge_bytes,0) knowledge,coalesce(u.cache_bytes,0) cache
-       from agents a left join agent_storage_usage u on u.agent_id=a.id where a.id=?`,
+       from agents a left join agent_storage_usage u on u.agent_id=a.id
+       where a.id in (select value from json_each(?))`,
       )
-      .get(agentId) as Usage | undefined;
+      .all(JSON.stringify(agentIds)) as (Usage & { id: string })[];
+  }
+
+  function read(agentId: string): Usage {
+    const [row] = readAll([agentId]);
     if (!row) throw new KodaError('agent.not_found');
     return row;
   }
@@ -178,6 +183,11 @@ export function createAgentQuota(deps: QuotaDeps) {
     },
   };
 
+  function summaryOf(id: string, usage: Usage) {
+    if (usage.recountedAt === null || !measuredHere(id)) return { usedBytes: null, status: null };
+    return { usedBytes: total(usage), status: statusOf(usage) };
+  }
+
   return {
     ...quota,
     assertImportQuota(agentId: string) {
@@ -188,12 +198,9 @@ export function createAgentQuota(deps: QuotaDeps) {
     revision,
     measuredHere,
     pending: (id: string) => held.has(id),
-    summary(id: string) {
-      const current = read(id);
-      if (current.recountedAt === null || !measuredHere(id))
-        return { usedBytes: null, status: null };
-      return { usedBytes: total(current), status: statusOf(current) };
-    },
+    summary: (id: string) => summaryOf(id, read(id)),
+    summaries: (ids: readonly string[]) =>
+      new Map(readAll(ids).map((row) => [row.id, summaryOf(row.id, row)])),
     measured(tx: WriteTx, id: string, usage: Breakdown, folder?: string) {
       if (folder !== undefined) tx.afterCommit(() => measuredFolders.set(id, folder));
       save(tx, id, { ...read(id), ...usage, recountedAt: clock.now() });

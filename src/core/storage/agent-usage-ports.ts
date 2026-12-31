@@ -22,6 +22,10 @@ export interface AgentAccounting extends AgentQuota {
   /** Await once before reserving growth for an unmeasured agent. */
   ensureMeasured(agentId: string): Promise<void>;
   summary(agentId: string): Pick<AgentStorage, 'usedBytes' | 'status'>;
+  /** The same for a page of agents, in one statement (L10 R5686). */
+  summaries(
+    agentIds: readonly string[],
+  ): ReadonlyMap<string, Pick<AgentStorage, 'usedBytes' | 'status'>>;
   /** Call inside the transaction that changes the effective output folder. */
   invalidate(tx: WriteTx, agentId: string): void;
   recount(agentId?: string): { jobId: string };

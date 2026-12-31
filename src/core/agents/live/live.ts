@@ -39,6 +39,15 @@ export function contextShareOf(usage: AgentLiveItem['contextUsage']): number | n
   return Math.round(Math.min(1, used / usage.limitTokens) * 1000) / 1000;
 }
 
+/** What a view of an agent shows of its live facts. */
+export function agentViewFacts(facts: Omit<AgentLiveItem, 'seq'>) {
+  return {
+    mood: facts.mood,
+    workingCount: facts.workingCount,
+    contextUsage: contextShareOf(facts.contextUsage),
+  };
+}
+
 /** At most one item per agent in this window (L10 §3.3). */
 export const AGENT_COALESCE_MS = 250;
 const FEED_PAGE = 500;
@@ -62,7 +71,9 @@ export interface AgentLive {
   /** The current facts of every non-archived agent (no stream, no timers). */
   snapshot(): AgentLiveItem[];
   /** One agent's current facts (no stream, no timers): what the agent views show. */
-  factsOf(agent: { id: string; paused: boolean }): Omit<AgentLiveItem, 'seq'>;
+  factsOf(agent: { id: string; paused: boolean }): Facts;
+  /** The same for a page of agents, with one statement per kind of row (R5686). */
+  factsOfAll(agents: readonly { id: string; paused: boolean }[]): Map<string, Facts>;
   /**
    * All agents first, then changes; ends when `signal` aborts. A remote principal gets activity
    * lines without params (conversation titles, tool targets stay on the desktop, as on
@@ -104,8 +115,12 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
   let allDirty = false;
   let offHandlers: (() => void)[] = [];
 
-  function evaluate(agent: { id: string; paused: boolean }, timers = true): Facts {
-    const facts = deps.facts.forAgent(agent.id);
+  function evaluate(
+    agent: { id: string; paused: boolean },
+    timers = true,
+    facts = deps.facts.forAgent(agent.id),
+    contextUsage = deps.context.forAgent(agent.id),
+  ): Facts {
     const result = moodOf({
       paused: agent.paused,
       facts,
@@ -129,7 +144,7 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
       mood: result.mood,
       activity: activityOf(result.mood, result.run, (id) => deps.titles.title(id)),
       workingCount: workingCount(facts),
-      contextUsage: deps.context.forAgent(agent.id),
+      contextUsage,
     });
     return {
       agentId: parsed.agentId,
@@ -138,6 +153,23 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
       workingCount: parsed.workingCount,
       contextUsage: parsed.contextUsage,
     };
+  }
+
+  function evaluateAll(agents: readonly { id: string; paused: boolean }[]) {
+    const ids = agents.map((agent) => agent.id);
+    const facts = deps.facts.forAgents?.(ids);
+    const usage = deps.context.forAgents?.(ids);
+    return new Map(
+      agents.map((agent) => [
+        agent.id,
+        evaluate(
+          agent,
+          false,
+          facts ? (facts.get(agent.id) ?? []) : undefined,
+          usage ? (usage.get(agent.id) ?? null) : undefined,
+        ),
+      ]),
+    );
   }
 
   function emit(value: Facts): void {
@@ -246,9 +278,10 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
 
   return {
     snapshot() {
-      return deps.agents.list().map((agent) => ({ seq, ...evaluate(agent, false) }));
+      return [...evaluateAll(deps.agents.list()).values()].map((facts) => ({ seq, ...facts }));
     },
     factsOf: (agent) => evaluate(agent, false),
+    factsOfAll: evaluateAll,
     streams: () => subs.size,
     async *watch(signal, principal = 'local-desktop') {
       if (signal.aborted) return;

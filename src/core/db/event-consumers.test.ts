@@ -290,3 +290,61 @@ it('L18 §2.4: an event whose actor is described, not a principal, reaches its c
     ['local-desktop', { kind: 'agent', agentId: AGENT }],
   ]);
 });
+
+it('R5682: many events share a transaction, and the one that fails takes nothing of the others', () => {
+  const events = hub();
+  const base = recorder('triggers');
+  const told: number[] = [];
+  let failing = 0;
+  events.consume({
+    ...base,
+    handle(event, tx) {
+      base.handle(event, tx);
+      tx.afterCommit(() => told.push(event.seq));
+      if (event.seq === failing) throw new Error('locked');
+    },
+  });
+  events.start();
+  const seqs = Array.from({ length: 6 }, () => store('agent.created', undefined, false));
+  failing = seqs[3] as number;
+  const write = vi.spyOn(t.db, 'write');
+  events.drain();
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(handled('triggers')).toEqual(seqs.slice(0, 3));
+  expect(told).toEqual(seqs.slice(0, 3));
+  expect(cursors().get('triggers')).toBe(seqs[2]);
+  failing = 0;
+  t.clock.advance(RETRY_MS);
+  expect(handled('triggers')).toEqual(seqs);
+  expect(told).toEqual(seqs);
+});
+
+it('R5682: a transaction of events ends with its slice of time, and with a cut nothing is lost', () => {
+  const base = recorder('triggers');
+  const slow = {
+    ...base,
+    handle: (event: Parameters<typeof base.handle>[0], tx: Parameters<typeof base.handle>[1]) => {
+      base.handle(event, tx);
+      t.clock.advance(1);
+    },
+  };
+  const events = hub();
+  events.consume(slow);
+  events.start();
+  const seqs = Array.from({ length: 7 }, () => store('agent.created', undefined, false));
+  const write = t.db.write.bind(t.db);
+  let left = 2;
+  // The Core ends when two slices are written.
+  const spy = vi.spyOn(t.db, 'write').mockImplementation((fn) => {
+    if (left-- === 0) throw new Error('gone');
+    return write(fn);
+  });
+  events.drain();
+  expect(handled('triggers')).toEqual(seqs.slice(0, 6));
+  events.stop();
+  spy.mockRestore();
+  const again = hub();
+  again.consume(base);
+  again.start();
+  expect(handled('triggers')).toEqual(seqs);
+});

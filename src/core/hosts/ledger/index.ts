@@ -1,4 +1,5 @@
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
+import { writeInSlices } from '../../db';
 import { KodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
 import type { CoreSession } from '../link/ports';
@@ -10,11 +11,11 @@ export { createEnvelopeBook, createEnvelopeSpend, shareOf, type EnvelopeBook } f
 export type * from './ports';
 
 /**
- * Brings what a host spent into the ledger of this desktop (L21 §5.12, L24b §5.16). A page and the
- * cursor behind it are one transaction. A page that comes twice changes no sum.
+ * Brings what a host spent into the ledger of this desktop (L21 §5.12, L24b §5.16). The cursor
+ * moves after the whole page is here, and a page that comes twice changes no sum (R5683).
  */
 export function createLedgerPull(
-  { db, sync, mirrorUsage }: LedgerDeps,
+  { db, clock, logger, sync, mirrorUsage }: LedgerDeps,
   /** The runs of the host first: an amount belongs to one of them. */
   readRuns: (session: CoreSession) => Promise<void>,
 ) {
@@ -23,14 +24,34 @@ export function createLedgerPull(
   const seen = new WeakMap<CoreSession, number>();
   const known = db.conn.prepare('select 1 from usage_events where id = ?');
 
-  function store(hostId: string, rows: readonly unknown[], cursor: string | null, last: boolean) {
-    return db.write((tx) => {
-      const { unknown } = mirrorUsage(tx, hostId, rows, { last });
-      // The rows that found their run stay. The cursor waits for the others.
-      if (unknown > 0) return false;
-      if (cursor !== null) sync.set(tx, hostId, { usage_cursor: cursor });
-      return true;
-    });
+  /** False: some rows did not find their run. The others stay, and the cursor waits for these. */
+  async function store(
+    { hostId, signal }: CoreSession,
+    { rows, cursor }: { rows: readonly unknown[]; cursor: string | null },
+    last: boolean,
+  ): Promise<boolean> {
+    const sum = { unknown: 0, refused: 0 };
+    const before = () => {
+      if (signal.aborted) throw new KodaError('host.offline');
+    };
+    await writeInSlices(
+      { db, clock },
+      rows,
+      (tx, row) => {
+        const { unknown, refused } = mirrorUsage(tx, hostId, [row], { last, quiet: true });
+        sum.unknown += unknown;
+        sum.refused += refused;
+      },
+      { before },
+    );
+    // One line for a page. A host decides how many rows are wrong.
+    if (sum.refused > 0)
+      logger.warn('usage of a host refused', {
+        ...{ code: 'usage.mirror_invalid', hostId, rows: sum.refused },
+      });
+    if (sum.unknown > 0) return false;
+    if (cursor !== null) db.write((tx) => sync.set(tx, hostId, { usage_cursor: cursor }));
+    return true;
   }
 
   async function read(session: CoreSession): Promise<void> {
@@ -42,9 +63,9 @@ export function createLedgerPull(
         call.hostlink.usage.after({ ...(cursor === undefined ? {} : { cursor }), limit }),
       );
       if (signal.aborted) throw new KodaError('host.offline');
-      if (!store(hostId, page.rows, page.cursor, false)) {
+      if (!(await store(session, page, false))) {
         await readRuns(session);
-        store(hostId, page.rows, page.cursor, true);
+        await store(session, page, true);
       }
       if (page.rows.length < limit || page.cursor === null || page.cursor === cursor) return;
     }

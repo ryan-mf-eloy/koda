@@ -19,7 +19,7 @@ type Integers = 'default' | 'safe' | 'numbers';
 /** What changes the tables. A kept statement would prepare although its table is gone. */
 const DDL = /^\s*(?:--[^\n]*\n\s*)*(?:create|drop|alter|attach|detach|vacuum|reindex)\b/i;
 const DDL_WITHIN = /\b(?:create|drop|alter|attach|detach)\b/i;
-const KEPT = /^\s*(?:select|insert|update|delete|replace|with)\b/i;
+const KEPT = /^\s*(?:select|insert|update|delete|replace|with|savepoint|release)\b/i;
 
 export function keepStatements(conn: Database.Database, limit = STATEMENTS_KEPT): void {
   const kept = new Map<string, Driver>();

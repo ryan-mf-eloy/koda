@@ -19,6 +19,7 @@ import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/test
 import { createEventCursors, createEventStore } from '../db';
 import { migratedTestDb } from '../db/testing';
 import { tempDir, testKernel } from '../kernel/testing';
+import { WHOLE_FILE_AFTER_START_MS } from './handlers';
 import { blobPath, storageLayout } from './layout';
 import { pruneKernelTables, RETENTION } from './maintenance';
 
@@ -252,7 +253,7 @@ describe('the weekly check (L02 §5.9, R5653)', () => {
       async pass() {
         const started = kernel.clock.now();
         conn.prepare("update jobs set run_at = 0 where kind = 'storage.weeklyCheck'").run();
-        kernel.clock.advance(60_000);
+        kernel.clock.advance(WHOLE_FILE_AFTER_START_MS);
         await expect.poll(() => due.get(), { timeout: 20_000 }).toBeGreaterThan(started + 6 * DAY);
       },
     };

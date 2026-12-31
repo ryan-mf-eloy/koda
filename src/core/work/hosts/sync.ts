@@ -1,5 +1,5 @@
 import type { WriteTx } from '../../db';
-import { publishEvent } from '../../db';
+import { publishEvent, writeInSlices } from '../../db';
 import { asKodaError, KodaError } from '../../kernel';
 import type { ForeignRun } from '../automations';
 import { occurrence } from './intake';
@@ -102,30 +102,32 @@ export function createSync(deps: HostWorkDeps & { notes: Notes; moves: Moves }) 
     },
 
     /** The sync is complete: every new result goes where it belongs, and one event says so. */
-    done(hostId: string): void {
+    async done(hostId: string): Promise<void> {
       const host = seam.host(hostId);
-      for (const id of automations.unsettled(hostId)) {
-        try {
-          db.write((tx) => {
-            const posted = automations.settle(tx, id);
-            if (posted)
-              deps.note(tx, {
-                conversationId: posted.conversationId,
-                host: host?.name ?? hostId,
-                at: posted.at,
-              });
-          });
-        } catch (error) {
+      await writeInSlices(
+        deps,
+        automations.unsettled(hostId),
+        (tx, id) => {
+          const posted = automations.settle(tx, id);
+          if (posted)
+            deps.note(tx, {
+              conversationId: posted.conversationId,
+              host: host?.name ?? hostId,
+              at: posted.at,
+            });
+        },
+        {
           // One conversation that takes nothing must not keep the others from theirs.
-          deps.logger.warn('a result of a host was not delivered', {
-            run: id,
-            code: asKodaError(error).code,
-          });
-        }
-      }
-      const sum = notes.sync(hostId);
-      if (sum.runs === 0) return;
+          failed: (id, error) =>
+            deps.logger.warn('a result of a host was not delivered', {
+              run: id,
+              code: asKodaError(error).code,
+            }),
+        },
+      );
       db.write((tx) => {
+        const sum = notes.sync(hostId);
+        if (sum.runs === 0) return;
         publishEvent(deps, tx, 'automation.host_runs_synced', 'system', {
           hostId: hostId as `hst_${string}`,
           automationIds: sum.automationIds.slice(0, 500) as `aut_${string}`[],

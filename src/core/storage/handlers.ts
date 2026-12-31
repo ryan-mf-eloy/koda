@@ -44,7 +44,8 @@ const REBUILD_ORDER: readonly Projection[] = [
 
 export interface ContentMaintenance {
   retain(): Promise<void>;
-  reconcile(): Promise<void>;
+  /** Ends early when `stopped` says so. */
+  reconcile(stopped: AbortSignal): Promise<void>;
 }
 
 export interface HandlerDeps {
@@ -73,11 +74,13 @@ export interface HandlerDeps {
    */
   exportGrants: Set<string>;
   wholeFile: WholeFile;
+  /** The storage stops. */
+  stopped: AbortSignal;
   random: RandomSource;
 }
 
-/** A copy of the whole file would slow the start down, so a due one waits this long (R5517). */
-export const BACKUP_AFTER_START_MS = 2 * 60_000;
+/** Work that reads the whole file would slow the start down, so it waits this long (R5517, R5687). */
+export const WHOLE_FILE_AFTER_START_MS = 2 * 60_000;
 
 const str = (job: JobRow, key: string) => {
   const value = job.payload[key];
@@ -102,7 +105,7 @@ export function registerHandlers(deps: HandlerDeps): void {
       ready,
     );
   const opened = clock.monotonic();
-  const settled = () => clock.monotonic() - opened >= BACKUP_AFTER_START_MS;
+  const settled = () => clock.monotonic() - opened >= WHOLE_FILE_AFTER_START_MS;
 
   const backupFailed = (error: unknown) => {
     const koda = asKodaError(error);
@@ -145,10 +148,14 @@ export function registerHandlers(deps: HandlerDeps): void {
     return deps.runTemp.sweep((id) => needed.get({ id, before }) !== undefined);
   });
   for (const operation of ['gc', 'reconcile'] as const) {
-    recurring(`blobs.${operation}`, async () => {
-      await deps.content?.reconcile();
-      await deps.maint[operation]();
-    });
+    recurring(
+      `blobs.${operation}`,
+      async () => {
+        await deps.content?.reconcile(deps.stopped);
+        await deps.maint[operation]();
+      },
+      settled,
+    );
   }
   const tell = (check: IntegrityCheck) => {
     const payload = { check, detailKey: 'storage.integrity_failed' };
@@ -177,11 +184,15 @@ export function registerHandlers(deps: HandlerDeps): void {
     if (again.failed) return tell(again.failed);
     return again.indexes.length > 0 ? tell(full ? 'integrity_check' : 'quick_check') : null;
   }
-  recurring('storage.weeklyCheck', async () => {
-    await checkFile(true);
-    const lost = await deps.maint.sample(deps.random());
-    if (lost > 0) deps.logger.warn('storage.blobs_lost', { count: lost });
-  });
+  recurring(
+    'storage.weeklyCheck',
+    async () => {
+      await checkFile(true);
+      const lost = await deps.maint.sample(deps.random());
+      if (lost > 0) deps.logger.warn('storage.blobs_lost', { count: lost });
+    },
+    settled,
+  );
   recurring(
     'storage.dailyBackup',
     async () => {

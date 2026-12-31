@@ -693,6 +693,11 @@ writer connection opens, an older library fails with `db.sqlite_too_old` (§3.1)
   own: L27 B28.
 - Bulk writes (ingestion, import, rebuilds, mirroring) use `db.writeBatches(rows, { size: 500,
 budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between batches.
+- A job whose items each say themselves that they are done uses `writeInSlices` (R5682): one
+  transaction takes items until 3 ms or 500 rows are over, then other work comes in. An item is a
+  savepoint, so one that throws leaves nothing and the ones before it stay. `afterCommit(fn, once)` is
+  for a wake-up: a transaction runs it once, and such a job once for 8 transactions and at its end.
+  `feed.appended` is one, so everybody who follows the change feed reads once for a commit (R5681).
 - The writer connection may also serve point reads by primary key or a covering index that finish
   in ≤ 2 ms (most queries and every command's own reads).
 - **Reader pool**: 2 worker threads by default (1 on a single-core machine), each with one read-only
@@ -972,7 +977,9 @@ profile path at boot without trusting a path from a marker (R1312).
   every hour and writes the daily backup when there is none of this UTC date, because the Core
   has no local time-zone source to find 03:00. The name is the full time, `<YYYYMMDDTHHmmssSSSZ>.db`;
   an older name with a date alone counts as the time of the file (R5721). A backup that is due at a start waits 2 min, so the copy
-  does not slow the start down (R5517). Every recurring maintenance job (feed prune,
+  does not slow the start down (R5517). Blob GC, blob reconcile and the weekly check read as much, so
+  they wait the same time, and the comparison of the references ends between two of its queries when
+  the Core stops (R5687). Every recurring maintenance job (feed prune,
   retention, blob GC and reconcile, daily backup and agent recount) enqueues its next run when it succeeds and also
   when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular

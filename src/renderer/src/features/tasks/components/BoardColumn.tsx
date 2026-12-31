@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Task, WorkflowState } from '@/domain';
 import { Button, IconButton } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
+import { useFirstRows } from '@/shared/hooks/use-first-rows';
 import { cn } from '@/shared/lib/cn';
 import { useStateName } from '../lib/use-state-name';
 import type { StateList } from '../store/use-board-tasks';
@@ -38,6 +39,9 @@ export interface BoardColumnProps {
   keyboardHintId: string;
 }
 
+/** More than the highest window shows of a column. */
+const FIRST_CARDS = 12;
+
 /** Above this many cards a move no longer animates the others: measuring them all is slow. */
 const ANIMATED_CARDS = 60;
 
@@ -62,6 +66,7 @@ export function BoardColumn({
 }: BoardColumnProps) {
   const { t } = useTranslation('tasks');
   const name = useStateName()(state);
+  const drawn = useFirstRows(tasks.length, FIRST_CARDS);
   const visible = drag ? tasks.filter((task) => task.id !== drag.taskId) : tasks;
   const over = drag?.overStatus === state.id;
   const placeholderBefore = over ? drag.beforeId : undefined;
@@ -69,7 +74,8 @@ export function BoardColumn({
   // What is loaded is the count unless more is waiting; then it is the total, or a minimum.
   const partial = !list || list.hasMore;
   const count = !partial ? `${loaded}` : (total ?? (list ? `${loaded}+` : null));
-  const animated = visible.length <= ANIMATED_CARDS;
+  // Cards that only join do not move the others, so nothing has to be measured until all are there.
+  const animated = visible.length <= ANIMATED_CARDS && drawn >= tasks.length;
   const layout = reduced ? { duration: 0 } : { duration: duration.slow, ease: ease.out };
 
   const placeholder = drag ? (
@@ -86,16 +92,16 @@ export function BoardColumn({
   ) : null;
 
   const items: ReactNode[] = [];
-  for (const task of visible) {
+  for (const task of visible.slice(0, drawn)) {
     if (placeholderBefore === task.id) items.push(placeholder);
     items.push(
       <motion.div
         key={task.id}
         layout={animated ? 'position' : false}
         transition={layout}
-        className={
-          animated ? undefined : '[contain-intrinsic-size:auto_120px] [content-visibility:auto]'
-        }
+        // A card out of view is not painted and its glyphs stand still. The margin keeps the outline
+        // of a focused card.
+        className="[contain-intrinsic-size:auto_120px] [content-visibility:auto] [overflow-clip-margin:4px]"
       >
         <BoardCard
           task={task}
@@ -189,7 +195,7 @@ export function BoardColumn({
             {t('column.empty')}
           </div>
         ) : null}
-        {list ? <ListEnd lists={[list]} /> : null}
+        {list && drawn >= tasks.length ? <ListEnd lists={[list]} /> : null}
       </div>
     </section>
   );

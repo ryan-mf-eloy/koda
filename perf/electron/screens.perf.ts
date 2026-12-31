@@ -42,16 +42,33 @@ async function visit(page: Page, route: string): Promise<{ first: number; conten
 
 test('B5: a screen with and without its data', async ({ desk }) => {
   const { page } = await desk.launch(desk.place());
-  const empty: { first: number; content: number }[] = [];
-  const cached: number[] = [];
+  const empty: { route: string; first: number; content: number }[] = [];
+  const cached: { route: string; content: number }[] = [];
   for (let round = 0; round < 3; round++) {
     await page.reload();
     await page.waitForFunction(() => performance.getEntriesByName('interactive').length > 0);
     await settle(1_000);
-    for (const route of ROUTES) empty.push(await visit(page, route));
-    for (const route of ROUTES) cached.push((await visit(page, route)).content);
+    for (const route of ROUTES) empty.push({ route, ...(await visit(page, route)) });
+    for (const route of ROUTES) cached.push({ route, content: (await visit(page, route)).content });
   }
-  record('B5.cached', percentile(cached, 0.95), cached.length, { median: percentile(cached, 0.5) });
+  // The middle of three visits, so that the log names the screens that are slow.
+  const middle = (rows: { route: string; content: number }[]) =>
+    Object.fromEntries(
+      ROUTES.map((route) => [
+        route,
+        Math.round(
+          percentile(
+            rows.filter((row) => row.route === route).map((row) => row.content),
+            0.5,
+          ),
+        ),
+      ]),
+    );
+  const again = cached.map(({ content }) => content);
+  record('B5.cached', percentile(again, 0.95), again.length, {
+    median: percentile(again, 0.5),
+    ...middle(cached),
+  });
   record(
     'B5.skeleton',
     percentile(
@@ -67,18 +84,26 @@ test('B5: a screen with and without its data', async ({ desk }) => {
       0.95,
     ),
     empty.length,
+    middle(empty),
   );
 });
 
 test('B8, B9, B10: the conversation with 10,000 messages', async ({ desk }) => {
   const { app, page } = await desk.launch(desk.place());
   await settle(5_000);
+  const devtools = await app.context().newCDPSession(page);
+  // What the reloads leave behind goes with the next collection, whenever that is.
+  const collect = async () => {
+    await devtools.send('HeapProfiler.collectGarbage');
+    await settle(1_500);
+  };
   const memory = () =>
     app.evaluate(
       ({ app: electron }) =>
         (electron.getAppMetrics().find(({ type }) => type === 'Tab')?.memory.workingSetSize ?? 0) /
         1_024,
     );
+  await collect();
   const before = await memory();
   const { items } = await rpc<{ items: { ord: number; text?: string; id: string }[] }>(
     app,
@@ -112,7 +137,9 @@ test('B8, B9, B10: the conversation with 10,000 messages', async ({ desk }) => {
   record('B8.pages', pages, paints.length);
   record('B8.paint', percentile(paints, 0.95), paints.length, { median: percentile(paints, 0.5) });
   await settle(3_000);
-  record('B10.memory', Math.max(0, (await memory()) - before), 1);
+  const loose = (await memory()) - before;
+  await collect();
+  record('B10.memory', Math.max(0, (await memory()) - before), 1, { uncollected: loose });
 
   const scroll = await page.evaluate(async () => {
     const log = document.querySelector('main [role="log"]');

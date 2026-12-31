@@ -43,6 +43,16 @@ function resample(raw: Point[], count: number): Point[] {
   return out;
 }
 
+const outlines = new Map<string, Outline>();
+
+/** The same for every character of a shape, so each count is worked out once (L27 B5). */
+function outlineOf(shape: MascotShape, count: number): Outline {
+  const key = `${shape}:${count}`;
+  const known = outlines.get(key) ?? outline(shapeDefs[shape] ?? shapeDefs.circle, count);
+  outlines.set(key, known);
+  return known;
+}
+
 function outline(def: MascotShapeDef, count: number): Outline {
   const points = resample(sampleRaw(def, 720), count);
   const normals = points.map((p, i) => {
@@ -229,8 +239,8 @@ export function furGeometry(shape: MascotShape, seed: string, fine = false): Fur
   if (cached) return cached;
   const def = shapeDefs[shape] ?? shapeDefs.circle;
   const random = seededRandom(`${seed}:fur`);
-  const edge = outline(def, fine ? 240 : 190);
-  const coarse = outline(def, fine ? 190 : 150);
+  const edge = outlineOf(shape, fine ? 240 : 190);
+  const coarse = outlineOf(shape, fine ? 190 : 150);
   const density = fine ? 1.7 : 0.75;
   const fur: FurGeometry = {
     back: fringePath(coarse, random, { length: [1.8, 3.4], inset: 2, offset: 0.4 }),

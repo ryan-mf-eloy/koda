@@ -1,9 +1,24 @@
 import { once } from 'node:events';
-import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
+import {
+  parentPort,
+  receiveMessageOnPort,
+  workerData,
+  type MessagePort,
+} from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import { resolvers } from './owner-queries.ts';
 
 const LIMIT = 500;
+
+function goOn(answer: unknown) {
+  if (answer === 'stop') throw new Error('stopped');
+}
+/** The writer took the last batch. */
+async function taken(port: MessagePort) {
+  const [answer] = (await once(port, 'message')) as unknown[];
+  goOn(answer);
+}
+
 async function scan(port: MessagePort, file: string) {
   const db = new Database(file, { readonly: true, fileMustExist: true, timeout: 2000 });
   try {
@@ -11,6 +26,7 @@ async function scan(port: MessagePort, file: string) {
     db.pragma('query_only = ON');
     db.pragma('temp_store = MEMORY');
     for (const { kind, query } of resolvers) {
+      goOn(receiveMessageOnPort(port)?.message);
       const expected = `SELECT e.blob_id,e.owner_id FROM (${query}) e JOIN blobs b ON e.blob_id=b.id`;
       // Staging, review and approval refs are live independently of a saved version.
       const versions =
@@ -26,13 +42,13 @@ async function scan(port: MessagePort, file: string) {
         rows.push(row);
         if (rows.length === LIMIT) {
           port.postMessage({ kind, rows });
-          await once(port, 'message');
+          await taken(port);
           rows = [];
         }
       }
       if (rows.length) {
         port.postMessage({ kind, rows });
-        await once(port, 'message');
+        await taken(port);
       }
     }
   } finally {
