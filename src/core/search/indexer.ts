@@ -39,7 +39,7 @@ export interface Indexer {
   sync(): void;
   /** Drops every document and reads the sources again, also into fresh FTS tables. */
   rebuild(): void;
-  /** Resolves when the changes that were committed are in the index, or a rebuild too. */
+  /** Resolves when the changes that were committed are in the index, or a rebuild too, which can fail. */
   settled(everything?: boolean): Promise<void>;
   stop(): void;
 }
@@ -97,6 +97,9 @@ export function createIndexer(deps: IndexerDeps): Indexer {
   function* rebuilt(head: number, repair: boolean): Generator<Step, void, void> {
     // Until the end the kinds are not the stored ones, so a cut starts all over.
     yield (tx) => meta.set(tx, KINDS_KEY, '');
+    // First, because the triggers below read what they take out of an index, and a broken one fails
+    // them. This command reads nothing of it (R5718).
+    if (repair) yield rebuildFts;
     let left = true;
     while (left)
       yield (tx) => {
@@ -104,8 +107,6 @@ export function createIndexer(deps: IndexerDeps): Indexer {
       };
     for (const source of deps.sources())
       for (const id of source.entityIds()) yield (tx) => reindex(tx, source, id);
-    // The triggers have filled both tables. Only a person who asks for it pays for a second time.
-    if (repair) yield rebuildFts;
     yield (tx) => {
       meta.set(tx, ARTIFACT_CURSOR, eventHead(tx));
       meta.set(tx, CURSOR_KEY, head);
@@ -115,8 +116,7 @@ export function createIndexer(deps: IndexerDeps): Indexer {
 
   const rebuild = (repair: boolean) => {
     const head = feed.head();
-    queue.clear();
-    queue.add({ steps: rebuilt(head, repair), background: true });
+    queue.clear({ steps: rebuilt(head, repair), background: true });
     cursor = head;
   };
 
