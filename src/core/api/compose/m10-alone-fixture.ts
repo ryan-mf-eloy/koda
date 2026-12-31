@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { AT_WORK, firedBy, type Pair, pass } from './m10-autonomy-fixture';
+import { firedBy, type Pair, pass } from './m10-autonomy-fixture';
 
 /** A host that is alone, and what the desktop knows of it afterwards. */
 
@@ -32,6 +32,9 @@ export async function putBack(h: Pair, older: string): Promise<void> {
   copyFileSync(older, db);
 }
 
+/** A run that waits for a person is not over, and nothing of it takes a turn. */
+const BUSY = `select count(*) from automation_runs a left join runs r on r.id = a.run_id
+   where a.status in ('queued', 'running') and coalesce(r.status, 'queued') in ('queued', 'running')`;
 /** Less than two pings, so an answer is there before the link counts as silent. */
 const STEP = 20_000;
 /**
@@ -40,11 +43,12 @@ const STEP = 20_000;
  */
 export async function linked(h: Pair, ms: number): Promise<void> {
   const session = h.p.cores().current(h.p.id);
-  const working = h.host.prepare(AT_WORK).pluck();
+  const working = h.host.prepare(BUSY).pluck();
   for (let left = ms; left > 0; left -= STEP) {
     h.t.clock.advance(STEP);
     await pass(h, STEP, STEP);
-    for (let i = 0; i < 4; i += 1) await new Promise((done) => setImmediate(done));
+    // Both sides have heard each other after this, however slow the computer is.
+    await session!.call.hostlink.blobs.have({ ids: [] });
     if (working.get() !== 0) await h.until(() => working.get()).toBe(0);
   }
   // It is the one of the beginning, not another one after a jump.
