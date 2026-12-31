@@ -32,10 +32,16 @@ describe.skipIf(process.platform === 'win32')('cuts in a catch-up', () => {
     clock.monotonic = () => own.monotonic() + 2 * looks++;
     let left = 0;
     let parts = 0;
+    const cut = new Set<string>();
     db.write = (work, later) => {
       // The parts of the job alone, so that the rest of this Core stays in one piece.
-      if (!(new Error().stack ?? '').includes('slices.ts')) return own.write(work, later);
-      if (left <= 0) throw new Error('the Core has ended');
+      const { stack = '' } = new Error();
+      if (!stack.includes('slices.ts')) return own.write(work, later);
+      if (left <= 0) {
+        const job = /hosts\/(runs\/feed|runs\/pull|ledger)/.exec(stack)?.[1];
+        if (job) cut.add(job);
+        throw new Error('the Core has ended');
+      }
       const result = own.write(work, later);
       left -= 1;
       parts += 1;
@@ -82,7 +88,8 @@ describe.skipIf(process.platform === 'win32')('cuts in a catch-up', () => {
     await h.back();
     await h.until(done).toBe(over());
     await h.until(() => mirrors().every(({ state }) => state === 'live')).toBe(true);
-    expect(ends).toBeGreaterThan(4);
+    // The headers, the logs and the ledger were each cut. How often depends on what comes together.
+    expect([...cut].sort()).toEqual(['ledger', 'runs/feed', 'runs/pull']);
 
     expect(mirrors()).toHaveLength(over());
     for (const one of mirrors()) expect(log(h.t.db, one.id)).toEqual(log(h.host, one.host));
