@@ -134,7 +134,7 @@ describeSsh('A workspace over OpenSSH (L24b §5.5, §5.6)', () => {
       '--',
       '../one two.txt',
     ];
-    expect(await run('git', status)).toBe('?? "../one two.txt"');
+    expect(await run('git', status)).toBe('?? "one two.txt"');
     expect(await run('sh', ['-c', 'cat "one two.txt" && rm -rf repo "one two.txt"'])).toBe('first');
   });
 
