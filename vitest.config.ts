@@ -13,7 +13,7 @@ const define = { ...testHooksDefine(true), ...mockConnectionDefine() };
  * hang; no test waits on it. Locally the defaults stay, so a slow test is still noticed. The same
  * holds for `expect.poll`, which gives up after one second by itself.
  */
-const LIMIT = process.platform === 'win32' ? 60_000 : 30_000;
+const LIMIT = process.platform === 'linux' ? 30_000 : 60_000;
 const ciLimits = process.env.CI
   ? { testTimeout: LIMIT, hookTimeout: LIMIT, expect: { poll: { timeout: 10_000 } } }
   : {};

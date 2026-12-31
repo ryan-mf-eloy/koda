@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile, symlink, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it, expect, onTestFinished, vi } from 'vitest';
@@ -49,7 +50,8 @@ describe.each(['sha1', 'sha256'] as const)('%s projects', (format) => {
       await approve();
       const trees = join(t.dir, 'trees');
       await mkdir(trees, { recursive: true });
-      for (const name of ['Trees', 'elsewhere']) await symlink(trees, join(t.dir, name));
+      if (!existsSync(join(t.dir, 'Trees'))) await symlink(trees, join(t.dir, 'Trees'));
+      await symlink(trees, join(t.dir, 'elsewhere'));
       const at = (name: string, issue: number) => {
         deps.worktreePath = join(t.dir, name);
         return api.createWorktree({ repoId, from: { issue } }, caller);

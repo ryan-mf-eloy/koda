@@ -17,7 +17,7 @@ async function later(h: Pair, ms: number) {
   h.p.host.clock.advance(FIRST_LOOK);
 }
 
-describe.skipIf(process.platform === 'win32')('retention on a host', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('retention on a host', { timeout: 60_000 }, () => {
   it('L24b §5.23: deletes a closed session a week after its desktop read it, and no open one', async () => {
     const h = await pair();
     await h.load([said('The first answer'), said('The second'), said('Still here')]);

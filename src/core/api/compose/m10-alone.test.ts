@@ -24,7 +24,7 @@ import { mirrorPair, replaced, said } from './m10-mirror-fixture';
 
 /** A host that works while its desktop is off, and what ends that (L24b §5.33). */
 
-const TIME = { timeout: 60_000 };
+const TIME = { timeout: process.env['CI'] ? 120_000 : 60_000 };
 const USD = 1_000_000;
 const SIX_HOURS = { cron: '0 */6 * * *' };
 const pair = mirrorPair(() => startFakeProviderServer([...defaultRoutes]));

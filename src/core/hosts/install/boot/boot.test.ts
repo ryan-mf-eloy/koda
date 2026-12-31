@@ -19,6 +19,7 @@ import { fakeBuilds, folderHost, smallBundle } from '../../../../../test/fixture
 import { createIdGenerator, FakeClock } from '../../../kernel';
 import { fakeWindows, hasPowerShell } from '../../windows/testing';
 import { createHostInstaller } from '../installer';
+import { STARTED } from '../shell';
 import type { InstallHost } from '../ports';
 import {
   adminCommand,
@@ -115,8 +116,9 @@ describe.skipIf(process.platform === 'win32')('the boot service of a POSIX host'
     start();
     expect(ran()[0]).toBe('1.3.0');
     rmSync(at('ran'));
-    const stat = readFileSync(`/proc/${process.pid}/stat`, 'utf8');
-    const began = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    const asked = spawnSync('/bin/sh', ['-c', `${STARTED}started ${process.pid}`]);
+    const began = asked.stdout.toString().trim();
+    expect(began).toMatch(/^\d+$/);
     writeFileSync(own('run/core.pid'), `${process.pid} ${began}\n`);
     expect(start().status).toBe(0);
     expect(existsSync(at('ran'))).toBe(false);
