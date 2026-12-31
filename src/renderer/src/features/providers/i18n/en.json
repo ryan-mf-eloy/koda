@@ -1,6 +1,5 @@
 {
   "title": "Models",
-  "description": "Providers, models and which one does what",
   "addProvider": "Add provider",
   "free": "Free",
   "tabs": {
@@ -457,7 +456,8 @@
     "removeUnknown": "This also deletes any separate login folder for this account. The system login stays on the device.",
     "usedBy": "These agents use this login and will lose their account selection if you continue. {{agents}}",
     "unpin": "Unpin and remove",
-    "loginUnavailable": "This login is unavailable on this computer. Check Labs and sign-in status."
+    "loginUnavailable": "This login is unavailable on this computer. Check Labs and sign-in status.",
+    "more": "More for {{name}}"
   },
   "policy": {
     "saveFirst": "Save the model and account before changing permissions.",

@@ -35,16 +35,23 @@ test('L16 AC 1: search fallback opens a request link without forwarding the sear
   );
 });
 
-for (const [lang, detect, title, accept] of [
-  ['en', 'Check again', 'Enable Grok Build?', 'Accept and enable'],
-  ['pt-BR', 'Verificar novamente', 'Ativar Grok Build?', 'Aceitar e ativar'],
+for (const [lang, more, detect, title, accept] of [
+  ['en', 'More for Grok Build', 'Check again', 'Enable Grok Build?', 'Accept and enable'],
+  [
+    'pt-BR',
+    'Mais opções de Grok Build',
+    'Verificar novamente',
+    'Ativar Grok Build?',
+    'Aceitar e ativar',
+  ],
 ] as const) {
   test(`L05 §5.3 and L26: confirm CLI activation by keyboard in ${lang}`, async ({ page }) => {
     await page.goto(`/?lang=${lang}#/settings/labs`);
     const row = page.getByRole('region', { name: 'Grok Build' });
     const toggle = row.getByRole('switch', { name: 'Grok Build' });
     const dialog = page.getByRole('dialog', { name: title });
-    await row.getByRole('button', { name: detect }).press('Enter');
+    await row.getByRole('button', { name: more }).press('Enter');
+    await page.getByRole('menuitem', { name: detect }).press('Enter');
     await expect(toggle).toBeEnabled();
     await expect(toggle).not.toBeChecked();
     await toggle.press('Space');

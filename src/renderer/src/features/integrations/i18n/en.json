@@ -110,7 +110,6 @@
     "invalid": "Check the connection string, TLS mode, host and port before trying again."
   },
   "title": "Integrations",
-  "description": "Tools your agents can use",
   "search": "Search apps and MCP servers",
   "addMcp": "Add MCP server",
   "risky": "Risky",
@@ -309,7 +308,7 @@
     "registry": "Browse registry",
     "import": "Import servers",
     "scan": "Scan this computer",
-    "hint": "Review configurations from Claude, Codex and Cursor. Imported servers stay disabled until you approve them.",
+    "hint": "From Claude, Codex and Cursor. Imported servers stay off until you approve them.",
     "apply": "Import selected",
     "importSecrets": "Import values into the vault",
     "noItems": "No servers found.",

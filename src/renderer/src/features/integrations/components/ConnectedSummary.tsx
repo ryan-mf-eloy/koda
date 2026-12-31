@@ -30,12 +30,9 @@ export function ConnectedSummary({
         selected && 'bg-selected text-fg',
       )}
     >
-      <span className="flex -space-x-1.5" aria-hidden>
+      <span className="flex" aria-hidden>
         {integrations.slice(0, 4).map((integration) => (
-          // The ring sits outside the tile's light scope so it matches the page in both themes.
-          <span key={integration.id} className="rounded-md ring-2 ring-canvas">
-            <BrandTile brand={integration.brand} size="sm" />
-          </span>
+          <BrandTile key={integration.id} brand={integration.brand} size="sm" />
         ))}
       </span>
       <span className="tabular">{t('summary.connected', { count: integrations.length })}</span>

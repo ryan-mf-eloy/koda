@@ -7,7 +7,7 @@ Connect the tools agents can use. Owner: `features/integrations`.
 One scrolling catalog, no tabs and no side rail.
 
 - **Hero**: large title "Integrations" and, when anything is set up, a summary line "N connected"
-  with a stack of logo tiles and a chevron. It toggles the Connected list and reads as selected
+  with a row of logos and a chevron. It toggles the Connected list and reads as selected
   while that list shows (no extra pill, so the pill row never wraps).
 - **Search**: one wide rounded field ("Search apps and MCP servers") with an "Add MCP server" pill
   beside it (icon only when the page is narrow). Search also matches account names and handles.
@@ -18,7 +18,7 @@ One scrolling catalog, no tabs and no side rail.
   computer" (local stdio MCP servers), one section per category (first 4 rows, quiet "View all"
   switches to that category's pill), "Remote MCP servers". Other filters show one flat section;
   search shows "Results".
-- **Rows** (two columns at wide widths, no borders or cards): rounded-square light logo tile with the
+- **Rows** (two columns at wide widths, no borders or cards): the logo in its colours, without a tile, with the
   real brand colour, name, one-line description, exactly one action:
   - not connected → "Connect" ("Webhooks" opens a new automation with that trigger);
   - connected → "✓ Connected" or "✓ 2 accounts" (opens the detail drawer);
@@ -40,7 +40,7 @@ working. Sample data: GitHub 2 accounts, Slack 2, Gmail 3 (default one expired),
 
 ## Integration detail (drawer)
 
-- Header: large logo tile, name, summary ("2 accounts · used by 4 agents").
+- Header: large logo, name, summary ("2 accounts · used by 4 agents").
 - **Accounts**: one quiet row per account (avatar, name, handle, "Default" or status, connected
   time) with a `⋯` menu: Set as default, Reconnect, Agent access…, Disconnect. "Add account" reopens
   the connect dialog in add mode and appends a new account.
@@ -63,7 +63,7 @@ working. Sample data: GitHub 2 accounts, Slack 2, Gmail 3 (default one expired),
 Modes: new, add account, reconnect account.
 
 1. What Koda will be able to do (scope list) + "Continue with GitHub" (OAuth) or API key field.
-2. Connecting state (logo tile, Koda mascot link animation, "Waiting for GitHub…", Cancel).
+2. Connecting state (logo, Koda mascot link animation, "Waiting for GitHub…", Cancel).
 3. Success: the new account's handle, "Choose which agents can use it" quick picker, Done.
 
 ## MCP servers

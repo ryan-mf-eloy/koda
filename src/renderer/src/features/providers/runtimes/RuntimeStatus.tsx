@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch } from '@/design-system/primitives';
 import {
@@ -16,6 +17,8 @@ interface RuntimeStatusProps {
   showFlag: boolean;
   disabled: boolean;
   onChange: (enabled: boolean) => void;
+  /** The buttons of the row, before its switch. */
+  children?: ReactNode;
 }
 
 export function RuntimeStatus({
@@ -25,6 +28,7 @@ export function RuntimeStatus({
   showFlag,
   disabled,
   onChange,
+  children,
 }: RuntimeStatusProps) {
   const { t } = useTranslation('providers');
   const enabled = active(entry);
@@ -48,16 +52,19 @@ export function RuntimeStatus({
             {entry.version && ' · ' + entry.version}
           </p>
         </div>
-        {showFlag && (
-          <Switch
-            checked={enabled}
-            disabled={disabled || (!enabled && (!detected(entry) || !entry.disclosureVersion))}
-            aria-label={custom ? t('runtime.name.acp') : name}
-            onCheckedChange={onChange}
-          />
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {children}
+          {showFlag && (
+            <Switch
+              checked={enabled}
+              disabled={disabled || (!enabled && (!detected(entry) || !entry.disclosureVersion))}
+              aria-label={custom ? t('runtime.name.acp') : name}
+              onCheckedChange={onChange}
+            />
+          )}
+        </div>
       </div>
-      {labs && entry.oneShot === false && (
+      {labs && enabled && entry.oneShot === false && (
         <p className="text-xs text-fg-muted">{t('runtime.degraded', { name })}</p>
       )}
       {!labs && !enabled && <p className="text-xs text-fg-muted">{t('runtime.labs')}</p>}

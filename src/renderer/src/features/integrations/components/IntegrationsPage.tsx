@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { MascotLoader } from '@/design-system/mascots';
 import { ComingSoon, Page, PageHeader } from '@/design-system/primitives';
-import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { RightPanelContent, usePageTab, useWayBack } from '@/shared/layout';
 import { DEEP_LINK_PARAMS, deepLinkTarget } from '../lib/deep-link';
 import type { CatalogFilter } from '../lib/filter';
 import { useIntegrations } from '../store';
@@ -19,6 +19,7 @@ import { McpLogDialog } from './McpLogDialog';
 /** `/integrations`: the catalog of apps and MCP servers agents can use. */
 export function IntegrationsPage() {
   const { t } = useTranslation('integrations');
+  const back = useWayBack(['/integrations'], '/settings/integrations');
   usePageTab({ title: t('title'), icon: <Blocks strokeWidth={1.75} /> });
 
   const { status, data: integrations, refetch, error } = useIntegrationViews();
@@ -55,11 +56,7 @@ export function IntegrationsPage() {
 
   return (
     <Page>
-      <PageHeader
-        title={t('title')}
-        icon={<Blocks strokeWidth={1.75} />}
-        description={t('description')}
-      />
+      <PageHeader title={t('title')} back={{ label: t('common:actions.back'), onClick: back }} />
       {ready ? (
         <CatalogView
           filter={filter}
@@ -81,7 +78,7 @@ export function IntegrationsPage() {
       <AddMcpServerDialog />
       <McpLogDialog server={logServer ?? null} onClose={() => openLog(null)} />
       {ready ? (
-        <RightPanelContent>
+        <RightPanelContent kind="overview">
           <IntegrationsSidePanel />
         </RightPanelContent>
       ) : null}

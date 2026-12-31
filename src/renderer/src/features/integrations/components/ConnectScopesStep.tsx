@@ -31,7 +31,7 @@ export function ConnectScopesStep({ integration, account }: ConnectScopesStepPro
           {account.name} · {account.handle}
         </p>
       ) : account ? (
-        <div className="flex items-start gap-2.5 rounded-lg border border-warning-line bg-warning-soft p-3">
+        <div className="flex items-start gap-2.5 rounded-lg bg-warning-soft p-3">
           <TriangleAlert strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-warning" />
           <div className="flex flex-col gap-0.5">
             <span className="text-sm font-medium break-words">

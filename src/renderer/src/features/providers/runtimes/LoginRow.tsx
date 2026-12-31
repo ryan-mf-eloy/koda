@@ -1,7 +1,8 @@
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProbeLogin, useLoginProbe } from './ProbeLogin';
-import { Button, ConfirmDialog } from '@/design-system/primitives';
+import { Button, ConfirmDialog, IconButton } from '@/design-system/primitives';
 import { errorCode, errorParams, providerCommands, runCommand } from '@/services';
 import { usable, type Installation, type RuntimeLogin } from './installations';
 import { useRuntimeAction } from './use-runtime-action';
@@ -47,7 +48,7 @@ export function LoginRow({ entry, login, local, away, onTerminal, onChanged }: L
       },
     );
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 border-l border-line pl-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 truncate font-medium">{login.label}</span>
         <span className="text-xs text-fg-muted">{t('runtime.state.' + login.status)}</span>
@@ -56,41 +57,41 @@ export function LoginRow({ entry, login, local, away, onTerminal, onChanged }: L
             {t(login.isolated ? 'runtime.isolated' : 'runtime.system')}
           </span>
         )}
+        <div className="ml-auto flex items-center gap-1">
+          {entry.loginAvailable !== false && local && (
+            <Button
+              size="sm"
+              variant={login.status === 'ok' ? 'ghost' : 'secondary'}
+              disabled={disabled || probe.pending || !onTerminal || entry.loginAvailable !== true}
+              onClick={() =>
+                void run(
+                  () => runCommand('runtimes.signIn', credential),
+                  (r) => {
+                    probe.clear();
+                    onTerminal?.(r.terminalId);
+                  },
+                )
+              }
+            >
+              {t('runtime.signIn')}
+            </Button>
+          )}
+          <ProbeLogin action={probe} disabled={disabled} label={t('runtime.probe')} />
+          {local && (
+            <IconButton
+              size="sm"
+              label={t('runtime.remove')}
+              disabled={pending || probe.pending}
+              onClick={() => setRemove(true)}
+            >
+              <X strokeWidth={1.75} />
+            </IconButton>
+          )}
+        </div>
       </div>
       {login.sameAccountAsSystem && (
         <p className="text-xs text-warning">{t('runtime.duplicate')}</p>
       )}
-      <div className="flex flex-wrap items-center gap-1">
-        {entry.loginAvailable !== false && local && (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={disabled || probe.pending || !onTerminal || entry.loginAvailable !== true}
-            onClick={() =>
-              void run(
-                () => runCommand('runtimes.signIn', credential),
-                (r) => {
-                  probe.clear();
-                  onTerminal?.(r.terminalId);
-                },
-              )
-            }
-          >
-            {t('runtime.signIn')}
-          </Button>
-        )}
-        <ProbeLogin action={probe} disabled={disabled} label={t('runtime.probe')} />
-        {local && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={pending || probe.pending}
-            onClick={() => setRemove(true)}
-          >
-            {t('runtime.remove')}
-          </Button>
-        )}
-      </div>
       {failure && (
         <p role="alert" className="text-xs text-danger">
           {failure}

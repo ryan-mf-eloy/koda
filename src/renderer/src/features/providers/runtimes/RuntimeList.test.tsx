@@ -48,11 +48,14 @@ it('L05 AC 4, 5, 34, 43: a missing CLI can be installed or selected from a grant
     />,
   );
   expect(await screen.findByRole('switch', { name: /Codex/ })).toBeDisabled();
-  const choose = screen.getByRole('button', { name: 'Choose executable' });
   const user = userEvent.setup();
-  await user.click(choose);
+  const choose = async () => {
+    await user.click(screen.getByRole('button', { name: /^More for/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Choose executable' }));
+  };
+  await choose();
   expect(setPath).not.toHaveBeenCalled();
-  await user.click(choose);
+  await choose();
   await waitFor(() =>
     expect(setPath).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'codex', path: 'a'.repeat(22) }),

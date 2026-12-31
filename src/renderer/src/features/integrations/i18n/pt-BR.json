@@ -110,7 +110,6 @@
     "invalid": "Confira a string de conexão, o modo TLS, o servidor e a porta antes de tentar de novo."
   },
   "title": "Integrações",
-  "description": "Ferramentas para seus agentes",
   "search": "Buscar apps e servidores MCP",
   "addMcp": "Novo servidor MCP",
   "risky": "Sensível",
@@ -309,7 +308,7 @@
     "registry": "Explorar registro",
     "import": "Importar servidores",
     "scan": "Buscar neste computador",
-    "hint": "Revise as configurações do Claude, Codex e Cursor. Os servidores importados ficam desativados até sua aprovação.",
+    "hint": "Do Claude, Codex e Cursor. Os importados ficam desativados até sua aprovação.",
     "apply": "Importar selecionados",
     "importSecrets": "Importar valores para o cofre",
     "noItems": "Nenhum servidor encontrado.",

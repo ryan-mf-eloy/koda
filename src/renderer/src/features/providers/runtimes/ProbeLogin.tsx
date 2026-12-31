@@ -42,7 +42,7 @@ export function ProbeLogin({ action, disabled, label }: ProbeProps) {
   const { pending, failure, probe, check } = action;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="secondary" disabled={disabled} loading={pending} onClick={check}>
+      <Button size="sm" variant="ghost" disabled={disabled} loading={pending} onClick={check}>
         {label}
       </Button>
       {failure && (
