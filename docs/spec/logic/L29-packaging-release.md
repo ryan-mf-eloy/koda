@@ -765,7 +765,7 @@ not packaged in the installer; the app carries only their pins.
   `SHASUMS256.txt` and its OpenPGP signature against the Node.js release keys committed in
   `resources/keys/nodejs/` (from `nodejs/release-keys`; `SOURCE.txt` there names the commit) with `gpgv`,
   which asks no key server, checks `uv`'s published `.sha256` files and its GitHub artifact
-  attestation (`gh attestation verify`, m10-verify), and fails if any SHA-256 differs from the
+  attestation (`gh attestation verify`), and fails if any SHA-256 differs from the
   pin. Musl Node archives come from unofficial-builds and are checked against that site's
   `SHASUMS256.txt` (no signature exists; the pin is what the desktop trusts). The two archives for
   Linux x64 are then installed on a plain Debian 11 and started:
