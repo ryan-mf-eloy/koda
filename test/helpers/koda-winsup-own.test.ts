@@ -19,10 +19,11 @@ const alive = (pid: number) => {
 const gone = (pid: number) =>
   vi.waitFor(() => expect(alive(pid)).toBe(false), { timeout: 15_000, interval: 50 });
 
-/** Starts another program that nobody waits for and says its number. */
+/** Starts another program, says its number and ends. */
 const LEAVES = [
   "const { spawn } = require('node:child_process');",
   "const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true });",
+  'c.unref();',
   "process.stdout.write(c.pid + '\\n');",
 ].join('\n');
 const STAYS = LEAVES + '\nsetInterval(() => {}, 1000);';
@@ -43,7 +44,8 @@ describe.skipIf(!windows)('koda-winsup own', { timeout: 60_000 }, () => {
 });
 
 describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout: 60_000 }, () => {
-  function setUp(winsup: string | undefined = program('koda-winsup')) {
+  function setUp({ helper = true } = {}) {
+    const winsup = helper ? program('koda-winsup') : undefined;
     const t = migratedTestDb();
     onTestFinished(() => t.close());
     const names = ['PATH', 'SystemRoot'];
@@ -106,7 +108,7 @@ describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout:
       "    .on('exit', (code) => console.log('ended ' + code));",
       'setInterval(() => {}, 1000);',
     ].join('\n');
-    const { spawn } = setUp(undefined);
+    const { spawn } = setUp({ helper: false });
     const core = await spawn(process.execPath, [
       ...['-e', owner, '--', program('koda-winsup'), STAYS, LEAVES],
     ]);
@@ -117,11 +119,12 @@ describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout:
     expect(pids).toHaveLength(2);
     for (const pid of pids) expect(alive(Number(pid))).toBe(true);
     process.kill(core.pid);
+    await core.exited;
     for (const pid of pids) await gone(Number(pid));
   });
 
   it('without the helper it has no job, and the row says so', async () => {
-    const { spawn, jobOf } = setUp(undefined);
+    const { spawn, jobOf } = setUp({ helper: false });
     const child = await spawn(process.execPath, ['-e', STAYS]);
     expect(jobOf(child.processId)).toBeNull();
     await child.stop();

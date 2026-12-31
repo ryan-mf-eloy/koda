@@ -32,21 +32,31 @@ class End extends Duplex {
 }
 
 /**
+ * A key for one connection in memory. The library drops a zero at the start of a public key, so one
+ * pair in 256 cannot be read again (R5358).
+ */
+function connectionKey() {
+  for (;;) {
+    const { private: secret, public: open } = ssh2.utils.generateKeyPairSync('ed25519');
+    const own = ssh2.utils.parseKey(open);
+    if (!(own instanceof Error)) return { secret, own };
+  }
+}
+
+/**
  * The file transfer of `ssh2` over the pipes of `ssh -s sftp` (L24b §5.2). The library speaks it
  * only inside a connection of its own, so both ends of one stand here, in memory.
  */
 export async function sftpOver(child: SpawnedProcess, ended: () => void): Promise<SftpSession> {
   const { stdin, stdout } = child;
   if (!stdin || !stdout) throw new KodaError('host.offline');
-  const keys = ssh2.utils.generateKeyPairSync('ed25519');
+  const { secret, own } = connectionKey();
   const password = randomBytes(24).toString('base64');
-  const own = ssh2.utils.parseKey(keys.public);
-  if (own instanceof Error) throw new KodaError('core.internal');
   const near = new End();
   const far = new End();
   near.other = far;
   far.other = near;
-  const server = new ssh2.Server({ hostKeys: [keys.private] }, (peer) => {
+  const server = new ssh2.Server({ hostKeys: [secret] }, (peer) => {
     peer.on('error', () => undefined);
     peer.on('authentication', (login) =>
       login.method === 'password' && login.password === password ? login.accept() : login.reject(),

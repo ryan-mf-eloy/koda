@@ -148,14 +148,14 @@ describeSsh.each([
     };
   }
 
-  const only = it.skipIf(tier === 'hook' && !built && !process.env['CI']);
+  const missing = tier === 'hook' && !built && !process.env['CI'];
 
-  only('L24b AC 79: is the one that this host can run', async () => {
+  it.skipIf(missing)('L24b AC 79: is the one that this host can run', async () => {
     const { driver } = await open();
     expect(await driver.traits()).toEqual({ posix: { supervisor: tier } });
   });
 
-  only(
+  it.skipIf(missing)(
     'L24b AC 47: an MCP server answers over the pipes and ends with its link',
     async () => {
       const { piped, run } = await open();
@@ -180,7 +180,7 @@ describeSsh.each([
     40_000,
   );
 
-  only(
+  it.skipIf(missing)(
     'L24b AC 79: a CLI and an MCP server end after a link that is lost in silence',
     async () => {
       const { piped } = await open();
@@ -200,7 +200,7 @@ describeSsh.each([
     40_000,
   );
 
-  only(
+  it.skipIf(missing)(
     'L24b AC 47: what a killed supervisor leaves ends with the next connection',
     async () => {
       const { piped, rows } = await open();
@@ -262,7 +262,7 @@ describeSsh.each([
     60_000,
   );
 
-  only.each(['dev', 'fish', 'csh'] as const)(
+  it.skipIf(missing).each(['dev', 'fish', 'csh'] as const)(
     'L24b AC 79: a terminal of %s shows its program alone, learns its size and ends in silence',
     async (user) => {
       const { screen } = await open(user);

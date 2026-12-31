@@ -32,7 +32,8 @@ suite on every required platform. A name records a link to the test. It cannot e
 test passes, exercises every branch or ran on this machine.
 
 The scanner reads TypeScript syntax trees for the test files selected by the Vitest and Playwright
-projects. Keep `scripts/spec-coverage/titles.ts` and its tests in sync with those configurations.
+projects. That includes the projects that only a job of their own runs: `ssh`, `ssh-windows` and
+`helpers` (R5359). Keep `scripts/spec-coverage/titles.ts` and its tests in sync with those configurations.
 It reads `it` and `test` titles, including literal portions of template strings and parameterised
 tests. A suite title containing a complete reference applies to its individual tests. Keep both
 document and number in the same title. Legacy forms like `L24b-AC7`, `L01 §10.14`, `L04 AC 1, 2` and
