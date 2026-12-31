@@ -1,3 +1,4 @@
+import { buffer, text } from 'node:stream/consumers';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   buildImage,
@@ -117,6 +118,16 @@ describeSsh('A workspace over OpenSSH (L24b §5.5, §5.6)', () => {
         f.end();
       },
     };
+  });
+
+  it('R5439: sends the errors of a command too, behind more output than fits', async () => {
+    const { driver, root } = await opened('dev');
+    const script = 'head -c 9000000 /dev/zero; echo done >&2';
+    const command = { argv: ['/bin/sh', '-c', script], cwd: root, env: {} };
+    const job = await driver.start(ids.next('prc'), command, {});
+    const [out, err, end] = await Promise.all([buffer(job.stdout), text(job.stderr), job.ended]);
+    expect({ err, end }).toMatchObject({ err: 'done\n', end: { code: 0, full: false } });
+    expect(out.length).toBeGreaterThanOrEqual(8 * 1024 * 1024);
   });
 
   it('L24b AC 26: lets Git and a shell of the host work on what the file tools wrote', async () => {

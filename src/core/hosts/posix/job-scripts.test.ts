@@ -55,6 +55,25 @@ describe.skipIf(process.platform === 'win32')('the scripts of a job', () => {
     expect(readFileSync(`${base}.err`, 'utf8')).toBe('two\n');
   });
 
+  // A pipe of macOS holds 8 KiB, so no read gives more. Linux can make one as small.
+  it.runIf(process.platform === 'linux')(
+    'R5439: keeps a long output that comes in small pieces without a program for each one',
+    { timeout: 60_000 },
+    async () => {
+      const looks = join(folder, 'looks');
+      program('wc', `#!/bin/sh\necho >> '${looks}'\nexec /usr/bin/wc "$@"\n`);
+      const small = 'python3 -c "import fcntl; fcntl.fcntl(1, fcntl.F_SETPIPE_SZ, 4096)"';
+      const command = ['/bin/sh', '-c', `${small} && head -c 9000000 /dev/zero`];
+      const base = join(folder, 'job');
+      const args = ['-c', WRAPPER, 'koda', base, '022', '/usr/bin:/bin', ...command];
+      expect((await shell(args)).code).toBe(0);
+      const kept = readFileSync(`${base}.out`).length;
+      expect(kept).toBeGreaterThanOrEqual(8 * 1024 * 1024);
+      expect(kept).toBeLessThan(8 * 1024 * 1024 + 65_536);
+      expect(readFileSync(looks, 'utf8').length).toBeLessThan(200);
+    },
+  );
+
   it('gives both outputs from an offset, and how the command ended', async () => {
     const files = { pid: '1 1\n', out: 'one\ntwo\n', err: 'three\n', status: '3\n' };
     for (const [name, text] of Object.entries(files))

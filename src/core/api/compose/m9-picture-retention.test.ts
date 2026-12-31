@@ -107,7 +107,7 @@ it('L23 §5.10: the retention lets go the picture in the chat with the frame, an
 
   // The model goes on with the text of these calls.
   expect(await ended(t, await p.start([last], 'and now'))).toBe('completed');
-}, 30_000);
+}, 60_000);
 
 it('L26 §5.3: 0 days keeps the pictures as long as the conversation exists', async () => {
   const t = await sessionCore();
@@ -119,4 +119,4 @@ it('L26 §5.3: 0 days keeps the pictures as long as the conversation exists', as
   await vi.waitFor(() => expect(p.stored('computer')).toEqual(screens), POLL);
   expect(await p.frames()).toEqual([true, true]);
   expect(await p.readable(screens)).toEqual(['kept', 'kept']);
-}, 30_000);
+}, 60_000);

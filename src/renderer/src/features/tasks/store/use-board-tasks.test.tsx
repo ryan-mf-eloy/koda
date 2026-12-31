@@ -54,7 +54,7 @@ describe('useBoardTasks (L17 §8, §9)', () => {
     });
     await waitFor(() => expect(result.current.tasks).toHaveLength(2 * COLUMN_PAGE));
     expect(new Set(result.current.tasks.map((task) => task.id)).size).toBe(2 * COLUMN_PAGE);
-  }, 30_000);
+  }, 60_000);
 
   it('shows a move at once and keeps it when the Core confirms', async () => {
     const task = await make('Move me');

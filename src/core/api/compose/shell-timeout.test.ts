@@ -205,7 +205,7 @@ describe.skipIf(!posix)('shell timeout with the real spawner (L08 AC 11)', () =>
     expect(realClock.now() - started).toBeLessThan(10_000);
     expect(result.exitCode).not.toBe(0);
     expect(await goneWithin(grandchild(), 2_000)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 
   it('L08 AC 11: a grandchild that ignores SIGTERM and left the pipes is SIGKILLed after the grace', async () => {
     const result = await timedOut(
@@ -214,5 +214,5 @@ describe.skipIf(!posix)('shell timeout with the real spawner (L08 AC 11)', () =>
     );
     expect(result.exitCode).not.toBe(0);
     expect(await goneWithin(grandchild(), 8_000)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 });

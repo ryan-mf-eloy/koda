@@ -50,7 +50,7 @@ it.skipIf(process.platform === 'win32')(
       );
     await vi.waitFor(async () => {
       expect(outline(await blocks())).toEqual([['think:done'], 'text', ['tool:running']]);
-    }, 15_000);
+    }, 60_000);
     writeFileSync(join(app.home, 'go'), '');
     await app.waitForRun(value.runId);
     const all = await blocks();

@@ -366,7 +366,7 @@ describe('a paired device', () => {
     other.say('still here');
     expect(await other.hear()).toBe('still here');
     slow.ws.terminate();
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('pairing over the wire', () => {

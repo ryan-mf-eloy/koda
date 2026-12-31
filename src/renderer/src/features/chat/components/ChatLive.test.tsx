@@ -52,7 +52,7 @@ const type = async (box: HTMLElement, text: string, key = '{Enter}') => {
 // is left is CPU: each case renders the whole chat page and streams a reply. On a slow Windows
 // runner that took 2 to 5 s a case (CI at 9987529: the first, which also pays the cold module
 // load, crossed Vitest's 5 s default). A larger budget, assertions unchanged.
-describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, () => {
+describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 60_000 }, () => {
   it('Enter sends through sessions.send and the reply streams in', async () => {
     const box = await open();
     await type(box, 'fixture:textReply');
@@ -568,7 +568,7 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     // One call for the words, not one per key.
     expect(harness.callsTo('search.inConversation').length).toBeLessThanOrEqual(2);
     expect(await screen.findByText('How', { selector: 'mark' })).toBeInTheDocument();
-  }, 20_000);
+  }, 60_000);
 
   it('a conversation the Core does not know is "not found"', async () => {
     renderChatPage(harness.layer, '/chat/nope');

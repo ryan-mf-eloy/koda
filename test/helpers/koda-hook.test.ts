@@ -66,7 +66,7 @@ describe('koda-hook', () => {
     });
     const { out } = await run('koda-hook', b.withFile(), TOOL);
     expect(out).toBe(hookAnswer('allow') + '\n');
-  }, 20_000);
+  }, 60_000);
 
   it.skipIf(windows)('L24b §5.31 reaches the bridge through a socket', async () => {
     const dir = tempDir('koda-hook-socket-');

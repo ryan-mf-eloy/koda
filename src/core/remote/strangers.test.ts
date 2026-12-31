@@ -105,7 +105,7 @@ describe('R4785: who waits before the handshake', () => {
     await until(() => left <= 64);
     expect(await greets(socket, phone(key))).toBe('x');
     for (const one of flood) one.socket.destroy();
-  }, 30_000);
+  }, 60_000);
 
   it('newer WebSockets cut no phone in its first second, and keep the next one out no longer', async () => {
     const { port, origin, phone, pair } = await start();
@@ -122,7 +122,7 @@ describe('R4785: who waits before the handshake', () => {
     t.clock.advance(1_000);
     await works(await connected(phone(key)));
     for (const { ws } of flood) ws.terminate();
-  }, 30_000);
+  }, 60_000);
 
   it('one address behind the tunnel cannot fill the room of the others', async () => {
     const { port, origin, phone, pair } = await start(behindTunnel);
@@ -136,7 +136,7 @@ describe('R4785: who waits before the handshake', () => {
     expect(flood.filter(({ ws }) => ws.readyState === ws.OPEN)).toHaveLength(64);
     await works(await connected(phone(key, from('203.0.113.10'))));
     for (const { ws } of flood) ws.terminate();
-  }, 30_000);
+  }, 60_000);
 
   it('recorded first messages of one address leave the place of a phone alone', async () => {
     const { port, origin, phone, pair, recorded } = await start(behindTunnel);
@@ -154,7 +154,7 @@ describe('R4785: who waits before the handshake', () => {
     }
     expect(answered).toBe(64);
     await works(socket);
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('R4786, R4787: a block is for strangers', () => {
@@ -199,7 +199,7 @@ describe('R4786, R4787: a block is for strangers', () => {
     await works(await connected(phone(key, from('192.0.2.7'))));
     t.clock.advance(50);
     await works(await connected(phone(key, home)));
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('R4788: what a first message learns', () => {

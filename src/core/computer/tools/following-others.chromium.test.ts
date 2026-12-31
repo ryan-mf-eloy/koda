@@ -212,9 +212,11 @@ describe.skipIf(executable === null)('a link and the rest of the page', { timeou
   describe('a button that gives a file', () => {
     const BUTTON = `<button onclick="location.href='/file'">Report</button>`;
     const WINDOW = `<button onclick="window.open('/file')">Report</button>`;
-    /** Begins right before the click, and does not stop. */
+    /** Begins right before the click, and goes on for four seconds. */
     const other = (how: string) =>
-      `<script>window.go = () => { setInterval(() => { ${how} }, 40); };</script>`;
+      `<script>window.go = () => { let left = 100; const again = setInterval(() => {
+        if ((left -= 1) === 0) clearInterval(again);
+        ${how} }, 40); };</script>`;
     const link = `const a = document.createElement('a'); a.href = 'http://ads.test/own'; a.download = ''; a.click();`;
 
     it.each([

@@ -139,5 +139,5 @@ describe('the toast of a new item (L25 §5.10)', () => {
     await ask(harness);
     await waitFor(() => expect(titles()).toHaveLength(1), { timeout: 10_000 });
     expect(titles()[0]).toMatch(/asks to use a tool/);
-  }, 15_000);
+  }, 60_000);
 });

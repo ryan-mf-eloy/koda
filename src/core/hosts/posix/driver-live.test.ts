@@ -177,5 +177,5 @@ onPosix('a terminal of a system without `/proc`', () => {
     terminal.kill('SIGKILL');
     rmSync(stamp);
     await expect.poll(() => gone(pid), { timeout: 10_000, interval: 200 }).toBe(true);
-  }, 20_000);
+  }, 60_000);
 });

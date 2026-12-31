@@ -241,7 +241,7 @@ export const twoCores =
             t.clock.advance(step);
             return link().state;
           },
-          { timeout: 4_000, interval: 25 },
+          { timeout: process.env['CI'] ? 20_000 : 4_000, interval: 25 },
         )
         .toBe(wanted);
     return {

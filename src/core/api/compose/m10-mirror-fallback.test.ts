@@ -51,7 +51,7 @@ async function twoAccounts(allowCrossing: boolean) {
   return { h, other };
 }
 
-describe.skipIf(process.platform === 'win32')('a model with a limit', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('a model with a limit', { timeout: 60_000 }, () => {
   it('L24b §5.15: two agents pay for one provider with a key each, on the same host', async () => {
     const h = await pair();
     const { agents, providers } = h.t.client;

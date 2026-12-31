@@ -38,6 +38,17 @@ in a container. The marker of L29 §5.10 on the attestation of `uv` stays for th
 | A socket with a path between the desktop and a Core on Windows   | [Core on Windows](../../src/core/api/compose/m10-core.ssh-win.ts), R5070                                               | Not possible from Node. The port with the challenge of the link is the only way there.                                                             |
 | Forwarding of a socket with a path by Win32-OpenSSH (L24b §5.31) | [Probe](../../src/core/hosts/probe/probe.ts)                                                                           | Asked on every host at its first connection, so nothing depends on a general answer.                                                               |
 
+## M9
+
+The markers of M9 are gone from L23. What needs a real desktop is in the notes and in the
+[manual checklist](manual-checklist.md).
+
+| Subject                                         | Evidence                                              | Result                                                                                                                 |
+| ----------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| WebRTC stays behind the proxy (L23 §5.1)        | [Note](../research/spikes/browser-channels-webrtc.md) | Verified in Chromium 159: the preference and one of the two switches each work alone. Not verified in Chrome and Edge. |
+| Injected events and the idle time (L23 §5.7)    | [X11 note](../research/spikes/desktop-driver-x11.md)  | X11 counts them. Not measured on macOS, Windows and Wayland.                                                           |
+| How late the portal reports an event (L23 §5.4) | [Wayland note](../research/spikes/wayland-portal.md)  | Not measured. It needs GNOME or KDE Plasma.                                                                            |
+
 ## M7
 
 Wave 0 on 2026-12-29 read public documentation and public source files. No vendor API was called and

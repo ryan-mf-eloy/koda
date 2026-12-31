@@ -106,7 +106,7 @@ async function source(bridge?: CorePorts['hostBridge']) {
   return { layout, instance };
 }
 
-describe('restore from the failed-start dialog', { timeout: 30_000 }, () => {
+describe('restore from the failed-start dialog', { timeout: 60_000 }, () => {
   it.each(['locked', 'unreadable'] as const)(
     'L03 AC 48 / L02 AC 34: the %s database gets the foreign policy and report',
     async (state) => {

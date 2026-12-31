@@ -17,15 +17,14 @@ const shell = {
 function withoutSandbox() {
   const { path, cleanup } = tempDir('koda-no-sandbox-');
   onTestFinished(cleanup);
-  for (const name of ['bwrap', 'sandbox-exec']) {
-    writeFileSync(join(path, name), '#!/bin/sh\nexit 1\n');
-    chmodSync(join(path, name), 0o755);
-  }
+  writeFileSync(join(path, 'bwrap'), '#!/bin/sh\nexit 1\n');
+  chmodSync(join(path, 'bwrap'), 0o755);
   vi.stubEnv('PATH', `${path}${delimiter}${process.env['PATH'] ?? ''}`);
   onTestFinished(() => void vi.unstubAllEnvs());
 }
 
-describe.skipIf(process.platform === 'win32')('a host without a sandbox', () => {
+// macOS has its sandbox at one fixed path, so a test cannot put another one before it.
+describe.runIf(process.platform === 'linux')('a host without a sandbox', () => {
   it('L09 AC 65, L24b §5.15: a yes for the host at the desktop counts there, and so does a no', async () => {
     withoutSandbox();
     const h = await pair({ full: true });

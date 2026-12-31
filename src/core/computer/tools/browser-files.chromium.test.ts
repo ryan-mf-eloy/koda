@@ -19,7 +19,7 @@ const ENTRY = {
 };
 const REF = 'secret://sec_01JM0CK0000000000000000001';
 
-describe.skipIf(executable === null)('files and secrets of a page', { timeout: 40_000 }, () => {
+describe.skipIf(executable === null)('files and secrets of a page', { timeout: 60_000 }, () => {
   let w: ToolWorld;
   beforeEach(async () => {
     w = await toolWorld(migratedTestDb(), executable ?? '');

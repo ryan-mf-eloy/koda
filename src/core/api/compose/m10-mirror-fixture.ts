@@ -187,8 +187,10 @@ export const mirrorPair = (start: Parameters<typeof twoCores>[0]) => {
       },
       /** The clock of the host jumps. That ends the link too, and it comes back at once. */
       async later(ms: number) {
+        const before = p.cores().current(p.id);
         p.host.clock.advance(ms);
-        await until(() => p.link().state).not.toBe('linked');
+        // Between two looks it may have come back already: then it is another link.
+        await until(() => p.cores().current(p.id) !== before).toBe(true);
         await this.back();
       },
       hostRun: (runId: string) =>

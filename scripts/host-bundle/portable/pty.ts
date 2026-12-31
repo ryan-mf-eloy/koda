@@ -4,10 +4,11 @@
  * shell inside the terminal tells who it is, sets the size and keeps the exit code, because not
  * every `script` passes that on.
  */
-import { spawn as start, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawn as start, spawnSync, type ChildProcessByStdio } from 'node:child_process';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
 
 interface Options {
   cwd?: string;
@@ -72,12 +73,14 @@ export function spawn(command: string, args: string[] | string, options: Options
   const folder = mkdtempSync(join(tmpdir(), 'koda-pty-'));
   const given = typeof args === 'string' ? args.split(' ') : args;
   const words = ['/bin/sh', '-c', INSIDE, 'sh', folder, `${rows}x${cols}`, env['SHELL'] ?? ''];
+  const errors = openSync(join(folder, 'errors'), 'w');
   // `script` starts the shell that `SHELL` names, so inside it goes back to what it was.
   const child = start('script', argumentsOf([...words, command, ...given]), {
     ...(cwd === undefined ? {} : { cwd }),
     env: { ...env, TERM: name, SHELL: '/bin/sh' },
-    stdio: ['pipe', 'pipe', 'ignore'],
-  });
+    stdio: ['pipe', 'pipe', errors],
+  }) as ChildProcessByStdio<Writable, Readable, null>;
+  closeSync(errors);
   const onData = new Set<Listener<string>>();
   const onExit = new Set<Listener<Exit>>();
   child.stdout.setEncoding('utf8');
@@ -90,8 +93,10 @@ export function spawn(command: string, args: string[] | string, options: Options
   if (pid === undefined || terminal === undefined) {
     child.on('error', () => undefined);
     child.kill('SIGKILL');
+    const why =
+      `${readFileSync(join(folder, 'errors'), 'utf8').slice(0, 500)}${ready ?? ''}`.trim();
     rmSync(folder, { recursive: true, force: true });
-    throw new Error('This host has no `script` that can open a terminal.');
+    throw new Error(`This host has no \`script\` that can open a terminal. ${why}`);
   }
   const leader = Number(pid);
   child.on('close', () => {

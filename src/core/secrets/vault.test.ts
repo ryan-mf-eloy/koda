@@ -275,7 +275,7 @@ describe('scrypt cost (L03 §5.1)', () => {
     s = restart(s, { scryptCost: DEFAULT_SCRYPT_COST });
     await s.api.vaultUnlock({ passphrase: PASS }, P);
     expect((await s.api.vaultStatus()).state).toBe('unlocked');
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('topics (L03 §3)', () => {

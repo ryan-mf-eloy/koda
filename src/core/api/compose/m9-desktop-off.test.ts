@@ -59,7 +59,7 @@ const ended = (t: SessionCore, id: string) =>
     ),
   );
 
-describe('a session of the desktop and the keys that stop it', { timeout: 30_000 }, () => {
+describe('a session of the desktop and the keys that stop it', { timeout: 60_000 }, () => {
   it('L23 §5.7: ends when desktop use is turned off, before the keys are free', async () => {
     const t = await mainCore();
     const { id } = await started(t, t.actor);

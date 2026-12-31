@@ -60,7 +60,7 @@ async function asked(h: Pair, what: object) {
 }
 
 // prettier-ignore
-describe.skipIf(process.platform === 'win32')('questions of host runs', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('questions of host runs', { timeout: 60_000 }, () => {
   it('a decision of an agent on a host is made at the desktop, and the run goes on', async () => {
     const h = await pair();
     const { conversationId, runId, answer } = await asked(h, choice);

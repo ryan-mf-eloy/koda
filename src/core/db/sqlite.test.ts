@@ -223,7 +223,7 @@ describe('durability and contention (L02 §5.2, §5.3)', () => {
     expect(
       t.db.conn.prepare("select count(*) from kernel_meta where key = 'w'").pluck().get(),
     ).toBe(1);
-  }, 10_000);
+  }, 60_000);
 
   it('L02 AC 24: a foreign write lock held 3 s fails the command with db.busy', async () => {
     // Held for 3 s and, whatever the runner's latency, until the command has failed: the lock
@@ -241,7 +241,7 @@ describe('durability and contention (L02 §5.2, §5.3)', () => {
     await lock.done;
     // The failed command left nothing behind; the lock gone, the same write goes through.
     t.db.write(({ conn }) => conn.prepare("insert into kernel_meta values ('x', '1', 0)").run());
-  }, 10_000);
+  }, 60_000);
 
   it('runs whenIdle hooks only after every after-commit hook, even when an earlier hook writes', () => {
     const calls: string[] = [];

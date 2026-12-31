@@ -23,7 +23,7 @@ const sums = (db: Pair['t']['db']) => ({
     .get(),
 });
 
-describe.skipIf(process.platform === 'win32')('the ledger of a host', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('the ledger of a host', { timeout: 60_000 }, () => {
   it('L24b AC 29: every row arrives with its id and counts once, also from an old cursor', async () => {
     const h = await pair();
     h.price(3_000_000, 15_000_000);

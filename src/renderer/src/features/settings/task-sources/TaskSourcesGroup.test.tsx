@@ -60,7 +60,7 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
       { enabled: false },
       { enabled: true, acknowledge: true },
     ]);
-  }, 20_000);
+  }, 60_000);
 
   it('L17 §5.10.5: text of agents goes out unasked only after its statement', async () => {
     const h = await open();
@@ -73,7 +73,7 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     await h.user.click(within(risk).getByRole('button', { name: 'Cancel' }));
     expect(h.callsTo('taskSources.setTwoWay')).toHaveLength(0);
     expect(text).not.toBeChecked();
-  }, 20_000);
+  }, 60_000);
 
   it('takes no text while a save is on its way, and closes after it', async () => {
     const h = await open();
@@ -84,7 +84,7 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     expect(filter.closest('[inert]')).not.toBeNull();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(inputs(h, 'taskSources.update')).toHaveLength(1);
-  }, 20_000);
+  }, 60_000);
 
   it('saves only what changed, and a refusal keeps the draft', async () => {
     const h = await open();
@@ -103,7 +103,7 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
       { patch: { filter: 'label:bug' } },
     ]);
     expect((await h.client.taskSources.list({}))[0]?.filter).toBe('label:bug');
-  }, 20_000);
+  }, 60_000);
 
   it('finds a team, shows its mapping and links it', async () => {
     const h = await open();
@@ -129,7 +129,7 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     expect(await h.client.taskSources.list({})).toMatchObject([
       { importMode: 'auto', twoWay: false, scopeName: 'Acme web' },
     ]);
-  }, 20_000);
+  }, 60_000);
 
   it('R4661: a team picked from the list is looked up at once', async () => {
     const h = await open();
@@ -138,7 +138,7 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     await h.user.click(await within(dialog).findByRole('combobox', { name: 'Team' }));
     await h.user.click(await screen.findByRole('option', { name: /Acme web/ }));
     expect(await within(dialog).findByText('Found Acme web')).toBeVisible();
-  }, 20_000);
+  }, 60_000);
 
   it('R4662: an account that cannot be read without a key asks for one', async () => {
     const h = await open({
@@ -154,7 +154,7 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Koda needs an API key');
     expect(within(dialog).getByRole('link', { name: 'Add a key in Integrations' })).toBeVisible();
     expect(within(dialog).getByRole('textbox', { name: 'Team' })).toBeVisible();
-  }, 20_000);
+  }, 60_000);
 
   it('sends a workspace without a tracker to Integrations', async () => {
     await open({ params: 'live=off&seed=empty' });

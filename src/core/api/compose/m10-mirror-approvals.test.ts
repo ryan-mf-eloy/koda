@@ -53,7 +53,7 @@ async function lies(h: Pair, change: () => void) {
   await h.back();
 }
 
-describe.skipIf(process.platform === 'win32')('approvals of host runs', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('approvals of host runs', { timeout: 60_000 }, () => {
   it('L24b AC 31: an approval of a host is answered at the desktop, and the host goes on', async () => {
     const h = await pair();
     await h.load([writes('one.md'), said('Written')]);

@@ -54,24 +54,26 @@ const LEADS = `leads() {
  * Its arguments are the name of its files, the mask for new files, the search path and the command.
  * What it reads and writes itself is private. The command sees none of it, only its own streams.
  *
- * `keep` takes what a pipe has, one block at a time, so nothing waits in a buffer. At the limit it
- * goes on reading: a command is not stopped because it says too much. `notrunc`: the `dd` of Ubuntu
- * 26.04 cuts its output to where it stopped, and at the end of the pipe that was all of the file.
+ * `keep` takes what a pipe has and writes each piece at once, so nothing waits in a buffer. One `dd`
+ * takes as many pieces as there is room for blocks: a pipe of macOS gives 8 KiB at a time (R5439).
+ * At the limit `keep` goes on reading: a command is not stopped because it says too much. `notrunc`:
+ * the `dd` of Ubuntu 26.04 cuts its output to where it stopped, and at the end of the pipe that was
+ * all of the file.
  */
 export const WRAPPER = `k_base=$1
 k_mask=$2
 k_want=$3
 shift 3
 umask 077
-${NAP}${STARTED}${LEADS}
+${STARTED}${LEADS}
 leads || exit 125
 keep() {
   k_size=0
   while [ "$k_size" -lt ${OUTPUT_BYTES} ]; do
-    dd bs=65536 count=1 conv=notrunc >> "$1" 2> /dev/null || { : > "$k_base.full"; break; }
+    k_most=$(((${OUTPUT_BYTES} - k_size + 65535) / 65536))
+    dd bs=65536 count="$k_most" conv=notrunc >> "$1" 2> /dev/null || { : > "$k_base.full"; break; }
     k_now=$(($(wc -c < "$1")))
     [ "$k_now" -gt "$k_size" ] || return
-    [ "$((k_now - k_size))" -ge 65536 ] || nap 0.02
     k_size=$k_now
   done
   cat > /dev/null
