@@ -10,6 +10,7 @@ import { type mirrorPair, said } from './m10-mirror-fixture';
 
 export type Pair = Awaited<ReturnType<ReturnType<typeof mirrorPair>>>;
 export const HOUR = 3_600_000;
+export const MINUTE = 60_000;
 export const DAY = 24 * HOUR;
 
 export interface Installed {
@@ -143,18 +144,24 @@ export function findIn(folder: string, canary: string): string[] {
   });
 }
 
-/** Hours of the host alone, until this many runs of the automation are over. */
+/**
+ * Hours of the host alone, until this many runs of the automation are over. A run that began ends
+ * before more minutes go by: a request of it that is on its way would run into its time limit.
+ */
 export async function fire(h: Pair, automationId: string, runs: number, step = HOUR) {
+  const all = () => firedBy(h, automationId).map(({ status }) => String(status));
   const over = () =>
-    firedBy(h, automationId).filter(
-      ({ status }) => !['queued', 'running', 'skipped'].includes(String(status)),
-    );
-  while (over().length < runs) {
-    const before = over().length;
-    await pass(h, step);
-    await expect
-      .poll(() => (h.p.host.clock.advance(1_000), over().length), { timeout: 8_000 })
-      .toBeGreaterThan(before);
+    all().filter((status) => !['queued', 'running', 'skipped'].includes(status)).length;
+  const atWork = () => all().some((status) => status === 'queued' || status === 'running');
+  const soon = { timeout: 8_000 };
+  while (over() < runs) {
+    const before = over();
+    for (let left = step; left > 0; left -= MINUTE) {
+      await pass(h, Math.min(MINUTE, left));
+      if (atWork())
+        await expect.poll(() => (h.p.host.clock.advance(1_000), atWork()), soon).toBe(false);
+    }
+    await expect.poll(() => (h.p.host.clock.advance(1_000), over()), soon).toBeGreaterThan(before);
   }
   return firedBy(h, automationId);
 }
