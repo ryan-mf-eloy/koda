@@ -454,6 +454,22 @@ conversation when it ended. Body: first line of the final message (`body_text`) 
 `detail` holds the decision `details` rows, the summary, or the error log (redacted, L03). A
 `decision` item whose approval has `answerableBy = 'local-desktop'` (L09 §5.8.3) is listed on paired devices read-only: `options` is empty, so there are no buttons, and the app shows `inbox.answer_on_desktop` (L24 §5.9, R4755).
 
+The two rows of kind `mention` make no item yet: no message and no comment records that it names the
+user (R4269).
+
+Some items come from the writer that knows the reason, in its own transaction, and not from an event
+of this table:
+
+| Writer                                                                                                                                      | Kind       | Title key                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| A login of an agent CLI that ended, or a CLI that a rule of its vendor blocks (L05)                                                         | `notice`   | `inbox.cli_signed_out`, `inbox.runtime_blocked` `{ runtime }`                                                |
+| A sign-in that the vendor did not take back (L16 §5.7). The body has the page where a person does it                                        | `failed`   | `inbox.revoke_failed` `{ integration }`                                                                      |
+| A task source whose account was removed, with the changes that were not sent (L17 §5.10)                                                    | `notice`   | `inbox.task_source_removed` `{ source, scope, count }`                                                       |
+| A reply that a chat service refused, that may have arrived, or that needs a template, and a message that was lost on its way in (L18 §5.14) | `failed`   | `bridge.send_refused`, `bridge.send_uncertain`, `inbox.bridge_reply_held`, `bridge.message_lost` `{ agent }` |
+| A run whose last call may have been done (L06 §6.1)                                                                                         | `decision` | `inbox.run_unknown` `{ agent }`                                                                              |
+
+`inbox.push_test` is the text of a test notification on a phone. It is in no list.
+
 Every needs-you row has an inbox item (tasks-usage #2): a `run.held` item carries
 `needs_you_key = run:<run_id>`, so each held run has its own item, OS notification and escalation.
 The per-scope `budget.exceeded` item is a summary of the scope and carries no `needs_you_key`; it is not counted in the needs-you filter. The same holds for the item of a connection whose sign-in failed (`provider.credential_failed`): it is about every agent that uses the connection, has a notification of its own, and never escalates (R4759). A worker failure is reported once, in the parent's
