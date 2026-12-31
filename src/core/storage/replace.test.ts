@@ -141,10 +141,10 @@ const crash =
 describe('restore (L02 §4.4, §5.8)', SLOW, () => {
   async function backupThenChange(fault?: FaultPoint) {
     const a = boot(data.path, fault);
-    a.t.core.settings.set('theme', 'dark', 'system');
+    a.t.core.settings.set('agentLocale', 'pt-BR', 'system');
     const { value } = await a.client.storage.backup({});
     expect(await finish(a.client, value.jobId)).toBe('done');
-    a.t.core.settings.set('theme', 'light', 'system');
+    a.t.core.settings.set('agentLocale', 'en', 'system');
     const { items } = await a.client.storage.listBackups({});
     const manual = items.find((b) => b.kind === 'manual');
     if (!manual) throw new Error('no manual backup');
@@ -158,7 +158,7 @@ describe('restore (L02 §4.4, §5.8)', SLOW, () => {
     expect(a.restarts).toEqual(['restore']);
     a.t.close();
     const b = boot(data.path);
-    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(b.t.core.settings.get('agentLocale')).toBe('pt-BR');
     expect(existsSync(storageLayout(data.path).next)).toBe(false);
     b.t.close();
     expect(meta(data.path, 'data.epoch')).not.toBe(epoch);
@@ -177,7 +177,7 @@ describe('restore (L02 §4.4, §5.8)', SLOW, () => {
       expect(a.restarts).toEqual([]);
       a.t.close();
       const b = boot(data.path);
-      expect(b.t.core.settings.get('theme')).toBe('light');
+      expect(b.t.core.settings.get('agentLocale')).toBe('en');
       expect(existsSync(storageLayout(data.path).next)).toBe(false);
       b.t.close();
       expect(meta(data.path, 'data.epoch')).toBe(epoch);
@@ -189,7 +189,7 @@ describe('restore (L02 §4.4, §5.8)', SLOW, () => {
     await a.client.storage.restore({ backupId, confirm: 'restore' }).catch(() => undefined);
     a.t.close();
     const b = boot(data.path);
-    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(b.t.core.settings.get('agentLocale')).toBe('pt-BR');
     expect(existsSync(storageLayout(data.path).replaceMarker)).toBe(false);
     b.t.close();
   });
@@ -199,12 +199,12 @@ describe('restore (L02 §4.4, §5.8)', SLOW, () => {
     const old = migratedTestDb({ migrations: MIGRATIONS.slice(0, 1) });
     old.db.conn
       .prepare(
-        "insert into settings (key, value, updated_at, updated_by) values ('theme', '\"dark\"', 1, 'system')",
+        "insert into settings (key, value, updated_at, updated_by) values ('agentLocale', '\"pt-BR\"', 1, 'system')",
       )
       .run();
     old.db.close();
     const a = boot(data.path);
-    a.t.core.settings.set('theme', 'light', 'system');
+    a.t.core.settings.set('agentLocale', 'en', 'system');
     const manual = storageLayout(data.path).manual;
     mkdirSync(manual, { recursive: true });
     copyFileSync(old.file, join(manual, 'manual-20250101T000000000Z.db'));
@@ -216,7 +216,7 @@ describe('restore (L02 §4.4, §5.8)', SLOW, () => {
     expect(a.restarts).toEqual(['restore']);
     a.t.close();
     const b = boot(data.path);
-    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(b.t.core.settings.get('agentLocale')).toBe('pt-BR');
     b.t.close();
     const kinds = await listKinds();
     expect(kinds.filter((k) => k === 'pre-restore')).toHaveLength(1);
@@ -241,7 +241,7 @@ describe('export → import (L02 §5.10)', SLOW, () => {
     const src = tempDir();
     const ws = join(src.path, 'workspace');
     const s = boot(src.path);
-    s.t.core.settings.set('theme', 'dark', 'system');
+    s.t.core.settings.set('agentLocale', 'pt-BR', 'system');
     s.t.core.settings.set('workspaceFolder', ws, 'system');
     const conn = new Database(join(src.path, 'koda.db'));
     for (const [digest, contents, kind, id] of [
@@ -277,7 +277,7 @@ describe('export → import (L02 §5.10)', SLOW, () => {
     const a = boot(data.path, fault);
     const ws = join(data.path, 'ws-dest');
     a.t.core.settings.set('workspaceFolder', ws, 'system');
-    a.t.core.settings.set('theme', 'light', 'system');
+    a.t.core.settings.set('agentLocale', 'en', 'system');
     const { value: inspected } = await a.client.storage.inspectImport({ archive: grant(zip) });
     const { value } = await a.client.storage.import({
       archiveId: inspected.archiveId,
@@ -294,7 +294,7 @@ describe('export → import (L02 §5.10)', SLOW, () => {
     const instance = meta(data.path, 'instance.id');
     a.t.close();
     const b = boot(data.path);
-    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(b.t.core.settings.get('agentLocale')).toBe('pt-BR');
     const report = await b.client.storage.lastImportReport({});
     expect(report).not.toBeNull();
     b.t.close();
@@ -316,7 +316,7 @@ describe('export → import (L02 §5.10)', SLOW, () => {
       expect(a.restarts).toEqual([]);
       a.t.close();
       const b = boot(data.path);
-      expect(b.t.core.settings.get('theme')).toBe('light');
+      expect(b.t.core.settings.get('agentLocale')).toBe('en');
       expect(existsSync(storageLayout(data.path).next)).toBe(false);
       expect(await b.client.storage.lastImportReport({})).toBeNull();
       b.t.close();
@@ -356,7 +356,7 @@ describe('export → import (L02 §5.10)', SLOW, () => {
     const { a } = await inspectAndImport(crash('replace.afterRename'));
     a.t.close();
     const b = boot(data.path);
-    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(b.t.core.settings.get('agentLocale')).toBe('pt-BR');
     expect(await b.client.storage.lastImportReport({})).not.toBeNull();
     expect(existsSync(storageLayout(data.path).next)).toBe(false);
     b.t.close();
@@ -397,7 +397,7 @@ describe('sealing another data directory (L02 §4.4 steps 6 and 8)', SLOW, () =>
     const from = boot(dir);
     await expect.poll(() => meta(dir, 'guardrail.legacySealDone')).toBe(true);
     expect(meta(dir, 'instance.id')).not.toBe(meta(data.path, 'instance.id'));
-    from.t.core.settings.set('theme', 'dark', 'system');
+    from.t.core.settings.set('agentLocale', 'pt-BR', 'system');
     from.t.core.db.write((tx) => {
       tx.conn.exec(`
         update guardrail_state set kill_engaged = 1, engaged_at = 1, engaged_by = 'system',
@@ -518,7 +518,7 @@ describe('sealing another data directory (L02 §4.4 steps 6 and 8)', SLOW, () =>
       await expect.poll(() => meta(data.path, 'guardrail.legacySealDone')).toBe(true);
       const instance = meta(data.path, 'instance.id');
       const epoch = meta(data.path, 'data.epoch');
-      target.t.core.settings.set('theme', 'light', 'system');
+      target.t.core.settings.set('agentLocale', 'en', 'system');
       expect(mac.writes.length).toBeGreaterThan(0);
       expect(new Set(mac.writes)).toEqual(new Set([instance]));
       mac.writes.length = 0;
@@ -532,7 +532,7 @@ describe('sealing another data directory (L02 §4.4 steps 6 and 8)', SLOW, () =>
       expect(mac.anchor.value).toBe(initial);
       target.t.close();
       const current = boot(data.path, undefined, mac.host);
-      expect(current.t.core.settings.get('theme')).toBe('light');
+      expect(current.t.core.settings.get('agentLocale')).toBe('en');
       expect(meta(data.path, 'data.epoch')).toBe(epoch);
     },
   );
@@ -629,7 +629,7 @@ describe('sealing another data directory (L02 §4.4 steps 6 and 8)', SLOW, () =>
       expect(meta(data.path, 'guardrail.anchor')).toEqual(before);
       target.t.close();
       const restarted = boot(data.path);
-      expect(restarted.t.core.settings.get('theme')).toBe('dark');
+      expect(restarted.t.core.settings.get('agentLocale')).toBe('pt-BR');
       expect(meta(data.path, 'instance.id')).toBe(instance);
       expect(meta(data.path, 'data.epoch')).toBe(epoch);
       expect(meta(data.path, 'boot.count')).toBe(1);
@@ -656,7 +656,7 @@ describe('one replacement at a time (L02 §4.4; review M1 #7)', SLOW, () => {
   async function heldImport() {
     const src = tempDir();
     const s = boot(src.path);
-    s.t.core.settings.set('theme', 'dark', 'system');
+    s.t.core.settings.set('agentLocale', 'pt-BR', 'system');
     const zip = join(out.path, 'export.zip');
     const { value: exp } = await s.client.storage.export({ destination: grant(zip) });
     expect(await finish(s.client, exp.jobId)).toBe('done');
@@ -694,7 +694,7 @@ describe('one replacement at a time (L02 §4.4; review M1 #7)', SLOW, () => {
     expect(a.restarts).toEqual(['import']);
     a.t.close();
     const b = boot(data.path);
-    expect(b.t.core.settings.get('theme')).toBe('dark');
+    expect(b.t.core.settings.get('agentLocale')).toBe('pt-BR');
     b.t.close();
   });
 
