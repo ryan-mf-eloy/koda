@@ -33,11 +33,11 @@ In the repository:
 
 ## 3. Contract
 
-| Name                   | Shape   | Input → Output                                                                                                                                                           | Principal  | Errors |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
-| `diagnostics.perf`     | query   | `{}` → `{ samples: perf.ring, slow: perf.slow }`                                                                                                                         | local-only | —      |
-| `diagnostics.perfLive` | stream  | `{ streamId? }` → one sample per second                                                                                                                                  | local-only | —      |
-| `diagnostics.mark`     | command | `{ name, atMs }` — renderer timing marks (startup phases, route loads); `name` is a word of the program such as `interactive` or `route:/inbox`, and `atMs` is Unix time | local-only | —      |
+| Name                   | Shape   | Input → Output                                                                                                                                                                                                                                                       | Principal  | Errors |
+| ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| `diagnostics.perf`     | query   | `{}` → `{ samples: perf.ring, slow: perf.slow }`                                                                                                                                                                                                                     | local-only | —      |
+| `diagnostics.perfLive` | stream  | `{ streamId? }` → one sample per second                                                                                                                                                                                                                              | local-only | —      |
+| `diagnostics.mark`     | command | `{ name, atMs }` — renderer timing marks (startup phases, route loads); `name` is a word of the program such as `interactive` or `route:/inbox`, and `atMs` is Unix time. A route is marked when its own screen is on the page, not when the address changes (R5519) | local-only | —      |
 
 Events: `perf.budget_exceeded { metric, valueMs, budgetMs }` emitted at most once per metric per
 10 min when a runtime guard (§5.3) trips; it is written to the local log only. It is not a crash and
