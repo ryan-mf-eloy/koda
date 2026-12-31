@@ -140,13 +140,16 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
     const made = await driven();
     expect(made.display).toMatchObject({ x: 0, y: 0, scale: 1 });
     expect(made.display.id).toMatch(/^[A-Za-z0-9]+$/);
-    const shot = await picture(made);
-    expect(shot.bitmap).toHaveLength(made.display.widthPx * made.display.heightPx * 4);
-    for (const [x, y] of [
-      [LEFT, TOP],
-      [LEFT + 399, TOP + 299],
-    ] as const)
-      expect(color(shot, x, y)).toEqual([255, 255, 255]);
+    // Something else of Windows can lie over the window for a moment.
+    await vi.waitFor(
+      async () => {
+        const shot = await picture(made);
+        expect(shot.bitmap).toHaveLength(made.display.widthPx * made.display.heightPx * 4);
+        expect(color(shot, LEFT, TOP)).toEqual([255, 255, 255]);
+        expect(color(shot, LEFT + 399, TOP + 299)).toEqual([255, 255, 255]);
+      },
+      { timeout: 15_000, interval: 250 },
+    );
     await expect(made.host.call('computer.selfTest', { kind: 'input' })).resolves.toEqual({
       ok: true,
     });
