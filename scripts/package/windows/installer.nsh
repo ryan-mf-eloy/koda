@@ -75,7 +75,12 @@
     nsExec::ExecToLog /TIMEOUT=70000 '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" $R0'
     Pop $kodaDone
     ${If} $kodaDone != "0"
-      !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
+      # Everything that runs from the folder of Koda, but not this uninstaller: with `_?=` it runs from
+      # there too, and the macro of electron-builder would end it before it says what is left.
+      ${GetProcessInfo} 0 $R1 $R2 $R3 $R4 $R5
+      nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.ProcessId -ne $R1 -and $$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
+      Pop $R1
+      Sleep 300
     ${EndIf}
 
     # The entries in Windows go here once more, for a Koda that could not do it.
