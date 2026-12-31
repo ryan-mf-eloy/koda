@@ -170,6 +170,50 @@ describe('sandbox status probe (L09 §5.10)', () => {
     expect(fine.status).toBe('active');
   });
 
+  it('L09 AC 40, R5671: a copy of bubblewrap takes over where the system holds its own one back', async () => {
+    const helper = '/srt/apply-seccomp';
+    const refused = { exitCode: 1, stderr: 'apply-seccomp: Permission denied' };
+    const nested = (bwrap: string) => `${bwrap} -- ${helper} /bin/true`;
+    const own = '/data/sandbox/bwrap';
+    const composed = (answers: Parameters<typeof fakeProbe>[0]) => {
+      const probe = fakeProbe({ socat: OK, rg: OK, ...answers });
+      const backend = { ...fakeBackend(), seccompHelper: () => Promise.resolve(helper) };
+      const sandbox = createSandbox({
+        platform: 'linux',
+        probe,
+        backend,
+        logger: testKernel().logger,
+        context: () => ({ home: '/home/u', dataDirs: [], denylist: [] }),
+        listDir: () => [],
+        osRelease: () => UBUNTU_2404,
+        ownBwrap: () => Promise.resolve(own),
+      });
+      return { probe, backend, sandbox };
+    };
+    const taken = composed({ bwrap: OK, [nested('bwrap')]: refused, [own]: OK });
+    expect(await taken.sandbox.probe()).toBe('active');
+    await taken.sandbox.confine(request);
+    expect(taken.backend.bwrap).toEqual([own]);
+
+    // Where it helps nothing, the reason is the one of the system.
+    const held = {
+      bwrap: OK,
+      [nested('bwrap')]: refused,
+      [own]: OK,
+      [nested(own)]: { exitCode: 1 },
+    };
+    const both = composed(held);
+    expect(await both.sandbox.probe()).toBe('unavailable');
+    expect(both.sandbox.reasonKey()).toBe('guardrails.sandbox.ubuntu_userns');
+
+    // Nobody asks for it where the one of the system works.
+    const fine = composed({ bwrap: OK });
+    expect(await fine.sandbox.probe()).toBe('active');
+    expect(fine.probe.calls).not.toContain(own);
+    await fine.sandbox.confine(request);
+    expect(fine.backend.bwrap).toEqual([null]);
+  });
+
   it('L09 AC 40: a seccomp helper that bubblewrap cannot start is helper_failed, not a limit of the system', async () => {
     const helper = '/opt/Koda/resources/app.asar/vendor/seccomp/x64/apply-seccomp';
     const stderr = `bwrap: execvp ${helper}: Not a directory\n`;

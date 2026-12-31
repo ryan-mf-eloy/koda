@@ -65,6 +65,7 @@ export type SrtManager = Pick<
 interface LibraryState {
   port: number | null;
   ripgrep: string | null;
+  bwrap: string | null;
   owner: object | null;
   starting: Promise<void> | null;
 }
@@ -72,7 +73,7 @@ const libraries = new WeakMap<SrtManager, LibraryState>();
 const stateOf = (lib: SrtManager): LibraryState => {
   let state = libraries.get(lib);
   if (!state) {
-    state = { port: null, ripgrep: null, owner: null, starting: null };
+    state = { port: null, ripgrep: null, bwrap: null, owner: null, starting: null };
     libraries.set(lib, state);
   }
   return state;
@@ -114,6 +115,7 @@ export function createSrtBackend(
   const baseConfig = (
     port: number,
     ripgrepCommand: string | null,
+    bwrap: string | null,
     applyPath: string | null,
     javaAgentJarPath: string | null,
   ): SandboxRuntimeConfig => ({
@@ -126,6 +128,7 @@ export function createSrtBackend(
     filesystem: { denyRead: [], allowRead: [], allowWrite: [], denyWrite: [] },
     // Linux deny-path scan: the library defaults to `rg` on PATH, which users do not have.
     ...(ripgrepCommand ? { ripgrep: { command: ripgrepCommand } } : {}),
+    ...(bwrap ? { bwrapPath: bwrap } : {}),
     // Named, because the library would look for it again and find the one inside the archive.
     ...(applyPath ? { seccomp: { applyPath } } : {}),
     // Java does not start at all with an agent that it cannot open.
@@ -139,11 +142,11 @@ export function createSrtBackend(
 
   return {
     seccompHelper,
-    async initialize(port, ripgrepCommand = null) {
+    async initialize(port, ripgrepCommand = null, bwrap = null) {
       const lib = await load();
       const state = stateOf(lib);
       while (state.starting) await state.starting.catch(() => undefined);
-      if (state.port === port && state.ripgrep === ripgrepCommand) {
+      if (state.port === port && state.ripgrep === ripgrepCommand && state.bwrap === bwrap) {
         state.owner = self;
         myPort = port;
         return;
@@ -152,14 +155,16 @@ export function createSrtBackend(
         if (state.port !== null) {
           state.port = null;
           state.ripgrep = null;
+          state.bwrap = null;
           await lib.reset();
         }
         const jar = await javaAgent().catch(() => null);
         await lib.initialize(
-          baseConfig(port, ripgrepCommand, await seccompHelper(), jar && unpackedPath(jar)),
+          baseConfig(port, ripgrepCommand, bwrap, await seccompHelper(), jar && unpackedPath(jar)),
         );
         state.port = port;
         state.ripgrep = ripgrepCommand;
+        state.bwrap = bwrap;
         state.owner = self;
         myPort = port;
       })();

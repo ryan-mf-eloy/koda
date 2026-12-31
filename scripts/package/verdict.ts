@@ -29,3 +29,9 @@ export function failedSteps({ ok, packaged, ms, steps }: SmokeReport): string[] 
   if (!ok && problems.length === 0) problems.push('The app says that it failed and not why');
   return problems;
 }
+
+/** `unavailable` is an answer of the system. Where the package has to change that, it is a fault. */
+export function confinedProblems(report: SmokeReport | undefined): string[] {
+  const said = report?.steps.find(({ name }) => name === 'sandbox')?.saw ?? 'nothing';
+  return /^active.*one command ran$/.test(said) ? [] : [`sandbox: ${said}`];
+}

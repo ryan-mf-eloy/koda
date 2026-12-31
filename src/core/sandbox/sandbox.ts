@@ -38,6 +38,8 @@ export interface SandboxDeps {
    * the library's default, `rg` on PATH. Probe and spawn use the same answer.
    */
   ripgrep?: () => Promise<string | null>;
+  /** Linux: a copy of bubblewrap for a system that holds its own one back (R5671). */
+  ownBwrap?: () => Promise<string | null>;
 }
 
 const lstatKind = (path: string): 'file' | 'dir' | 'other' | null => {
@@ -89,6 +91,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
             osRelease: deps.osRelease,
             ripgrep: rg,
             seccompHelper,
+            ...(deps.ownBwrap ? { ownBwrap: deps.ownBwrap } : {}),
           });
         })
         .then((next) => {
@@ -96,6 +99,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           deps.logger.info('sandbox.probed', {
             status: next.status,
             reason: next.reason,
+            ...(next.bwrap ? { bwrap: 'own' } : {}),
             ...(next.detail ? { detail: next.detail } : {}),
           });
           return next.status;
@@ -169,7 +173,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         config.denyWrite.push(...names);
         // Inside the try: a cache a confined command tampered with refuses the command.
         if (profile.cacheDir) prepareCache(profile.cacheDir, context.home);
-        await deps.backend.initialize(profile.proxyPort, rgCommand);
+        await deps.backend.initialize(profile.proxyPort, rgCommand, outcome.bwrap ?? null);
         wrapped = await deps.backend.wrap({
           commandLine:
             sshTransport(env) +

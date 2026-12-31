@@ -1479,7 +1479,13 @@ nested user namespace inside them (`bwrap … -- <helper> /bin/true`; an AppArmo
 bubblewrap but strips its children's capabilities, such as Ubuntu's `bwrap-userns-restrict`, refuses
 it: `userns_restricted`, since every confined command would fail; when bubblewrap cannot start the
 helper's file at all the reason is `helper_failed`, because then the installation is damaged and no
-setting of the system helps, R5261), and
+setting of the system helps, R5261). Where the kernel refuses, the probe asks once more with a copy of
+the same bubblewrap in `<data dir>/sandbox/` (R5671). That profile of Ubuntu 26.04 belongs to the path
+`/usr/bin/bwrap`; the copy keeps the profile of its parent, and the installed Koda has one that allows
+user namespaces (L29 §5.1). When both parts start with it, the status is `active` and the library gets the
+copy as its `bwrapPath`. A Koda without a profile gains nothing by it and stays `userns_restricted`. The
+copy is compared with the program of the system at each probe, so an update comes along, and it lies in the
+folder that every agent is denied. And
 `socat`, which bridges the namespace to the egress proxy, must exist, and ripgrep, which the library runs on Linux to expand deny patterns into concrete paths, must run (`rg_missing`). Koda does not rely on `rg` being on the user's PATH: it passes the library the ripgrep it ships (`@vscode/ripgrep`, unpacked from the asar in a packaged app) through the library's `ripgrep` config (the seccomp helper and the agent for Java programs the same way, as `seccomp.applyPath` and `javaAgentJarPath`, R5260), and the probe runs that same command with `--version`, so probe and spawn use one binary; on macOS `sandbox-exec` must
 run a trivial profile. Until the probe has answered, the status is `unavailable`. The library
 (`@anthropic-ai/sandbox-runtime`, evidence in `docs/testing/verify-log.md`) confines a command

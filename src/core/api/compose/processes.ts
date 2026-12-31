@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { ChangeFeed, JsonValue, WriteTx } from '../../db';
 import { parseEventPayload } from '@koda/contracts/events';
 import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
@@ -24,6 +25,7 @@ import {
   createSrtBackend,
   createUnsandboxedTargets,
   gitDirsOf,
+  ownBwrap,
   type CoveredRowChange,
   type CoveredWriter,
   type LocalSandbox,
@@ -153,6 +155,12 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
       }
     },
     ripgrep: resolveBundledRipgrep,
+    ownBwrap: () =>
+      ownBwrap({
+        path: process.env.PATH,
+        folder: join(k.opened.layout.root, 'sandbox'),
+        id: () => k.ids.ulid(),
+      }),
     osRelease: () => {
       try {
         return readFileSync('/etc/os-release', 'utf8');

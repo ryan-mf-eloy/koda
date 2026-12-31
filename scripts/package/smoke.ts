@@ -1,6 +1,8 @@
 /**
  * Judges a packed app: `pnpm package:smoke [--no-installers] [--report <file>]` (L29 §5.7). It looks
- * at the files first and then starts the app with `--smoke`, in a home folder of its own.
+ * at the files first and then starts the app with `--smoke`, in a home folder of its own. With
+ * `--installed <folder>` it judges the app that an installer put there, and `--confined` takes
+ * nothing less than a command that ran in the sandbox (R5671).
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -21,7 +23,7 @@ import { fuseProblems, readFuses } from '../../src/main/smoke/fuses.ts';
 import { folderOf, packedApp } from './layout.ts';
 import { binaryProblems, filesUnder, largest } from './prune.ts';
 import { installers, megabytes, sizeProblems } from './size.ts';
-import { failedSteps, readReport } from './verdict.ts';
+import { confinedProblems, failedSteps, readReport } from './verdict.ts';
 
 /** The app has 60 seconds. The rest is for its start and its end on a slow runner. */
 const LIMIT_MS = 90_000;
@@ -84,7 +86,12 @@ async function main(args: string[]): Promise<number> {
   const root = resolve(import.meta.dirname, '../..');
   const target: Target = { platform: process.platform as Platform, arch: process.arch as Arch };
   const release = join(root, 'release');
-  const app = packedApp(join(release, folderOf(target.platform, target.arch)), target.platform);
+  const valueOf = (name: string) => {
+    const at = args.indexOf(name);
+    return at >= 0 ? args[at + 1] : undefined;
+  };
+  const folder = valueOf('--installed') ?? join(release, folderOf(target.platform, target.arch));
+  const app = packedApp(folder, target.platform);
   if (!existsSync(app.program)) throw new Error(`There is no packed app at ${app.program}`);
 
   const problems = binaryProblems(app, target);
@@ -107,8 +114,8 @@ async function main(args: string[]): Promise<number> {
   }
   for (const { part, reason } of run.report?.missingParts ?? [])
     print(`missing       ${part}: ${reason}`);
-  const at = args.indexOf('--report');
-  const file = at >= 0 ? args[at + 1] : undefined;
+  if (args.includes('--confined')) problems.push(...confinedProblems(run.report));
+  const file = valueOf('--report');
   if (file && run.report) writeFileSync(file, JSON.stringify(run.report, null, 2) + '\n');
   for (const problem of problems) console.error(`✗ ${problem}`);
   return problems.length > 0 ? 1 : 0;

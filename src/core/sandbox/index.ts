@@ -2,6 +2,7 @@
 export type * from './ports';
 export { createSandbox, shellQuote, type LocalSandbox, type SandboxDeps } from './sandbox';
 export { createSrtBackend } from './srt-adapter';
+export { ownBwrap } from './own-bwrap';
 export { probeSandbox, type ProbeOutcome } from './status';
 export { createUnsandboxedTargets } from './unsandboxed-targets';
 export { buildFsConfig, cacheEnv, INSTRUCTION_PATHS, HOME_TOOLCHAIN } from './profile';

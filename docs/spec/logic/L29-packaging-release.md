@@ -219,14 +219,13 @@ guided restore (§5.5).
   system-wide trade-off stated. The release notes link to it, and so does the row of the sandbox in
   Settings when L09's notice `guardrails.sandbox.ubuntu_userns` or the reason `userns_restricted`
   stands there. L15's `mcp.sandbox_unavailable` shows the same words.
-  The release smoke test runs Koda’s actual sandbox probe under the installed profile. It
-  verifies that the shipped `apply-seccomp` helper can start a nested user namespace inside
-  bubblewrap, then runs a confined command with the bundled ripgrep and the egress bridge.
-  On restricted Ubuntu hosts, including installations with `bwrap-userns-restrict`, a successful
-  outer namespace test alone is insufficient. If the nested probe fails, keep
-  `userns_restricted`, recommend the signed package and check the installed profile covers the
-  executable and helper paths. Repeat the probe after the administrator reloads the profile.
-  Never change a system-wide sysctl automatically.
+  The smoke run of the installed `deb` asks as the Core does and then runs one command as every command of
+  an agent runs, with the bundled ripgrep and the bridges of the library, while the restriction of Ubuntu is
+  on. It has to say `active` on Ubuntu 24.04 and on 26.04. There Ubuntu has a profile of its own for
+  `/usr/bin/bwrap` that takes the capabilities away from its children, and the Core uses a copy of
+  bubblewrap (L09 §5.10, R5671). If the nested probe fails with the copy too, the status stays
+  `userns_restricted`, and the page recommends the `deb`. Never change a system-wide sysctl
+  automatically.
 - Playwright browsers are **not** packaged (L23 §5.1 downloads them on first use).
 
 ### 5.2 Native modules, helpers and ASAR
@@ -570,7 +569,7 @@ Common steps:
 - Native rebuild cached per OS/arch/lockfile hash.
 - Every ubuntu job that starts Electron or bubblewrap first runs
   `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (Ubuntu 24.04 runners restrict
-  unprivileged user namespaces).
+  unprivileged user namespaces). The run of the installed `deb` turns it on again.
 
 `--smoke` mode (main process flag, `src/main/smoke/`, test of the real packaged artifact) runs these
 steps one after the other, also after a failure, and prints one JSON report. A step that hangs or a
@@ -581,8 +580,9 @@ module that ends its process is named. The run has 60 s and exits 0 or 1.
 2. The Core starts with an empty data directory, runs every migration and answers a call.
 3. A process of its own loads each native module and each package that the build trims, and uses it
    once: a KNN query of `sqlite-vec`, a decoded picture, a table. It also starts the probe of the
-   sandbox (L09 §5.10). `unavailable: userns_restricted` is an answer of the system and passes. A
-   sandbox whose own files do not start fails.
+   sandbox (L09 §5.10), and where that is active it runs one command in it, which may write nothing.
+   `unavailable: userns_restricted` is an answer of the system and passes, but not for the installed `deb`
+   (`--confined`). A sandbox whose own files do not start fails.
 4. A terminal of the PTY host echoes, and its end takes a background job along (R4085).
 5. The driver process answers and moves nothing. On Linux it also starts as on Wayland, with a socket
    of the smoke run as the session bus, and speaks to it (R5408). On macOS main loads the Keychain addon
@@ -594,9 +594,10 @@ It uses temporary folders and a mock keychain, sends every request to a closed p
 and deletes what it made. `--smoke-report=<file>` also writes the report to a file, because a program
 with windows has no output on Windows. `pnpm package:smoke` (`scripts/package/smoke.ts`) is what CI
 starts. It gives the app a home folder of its own, checks that the app leaves nothing in it, and adds the
-checks from outside: binaries, fuses and the size of each installer (R5268). Not yet: the signature
-checks of the signed track (`codesign`, `spctl`, `signtool`) and a confined command under the AppArmor
-profile of the installed `deb`.
+checks from outside: binaries, fuses and the size of each installer (R5268). On
+Linux it runs a second time on the installed `deb` (`--installed /opt/Koda --confined`), on the Ubuntu that
+built it and on the newest one (job `deb-newest-ubuntu`, R5671). Not yet: the signature checks of the signed
+track (`codesign`, `spctl`, `signtool`).
 
 **`.github/workflows/release.yml`** — on tag `v*.*.*` (betas `v*.*.*-beta.*` too). Every step that decides
 something is a line of `scripts/release` or `scripts/package/publish`. One test reads the workflow and runs all

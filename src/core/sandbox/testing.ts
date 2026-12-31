@@ -35,6 +35,7 @@ export function fakeBackend(): SandboxBackend & {
   wraps: { commandLine: string; config: SandboxFsConfig }[];
   ports: number[];
   ripgrep: (string | null | undefined)[];
+  bwrap: (string | null | undefined)[];
   released: number;
   fail: boolean;
 } {
@@ -42,11 +43,13 @@ export function fakeBackend(): SandboxBackend & {
     wraps: [] as { commandLine: string; config: SandboxFsConfig }[],
     ports: [] as number[],
     ripgrep: [] as (string | null | undefined)[],
+    bwrap: [] as (string | null | undefined)[],
     released: 0,
     fail: false,
-    initialize(port: number, ripgrepCommand?: string | null) {
+    initialize(port: number, ripgrepCommand?: string | null, bwrap?: string | null) {
       state.ports.push(port);
       state.ripgrep.push(ripgrepCommand);
+      state.bwrap.push(bwrap);
       return Promise.resolve();
     },
     wrap(input: { commandLine: string; cwd: string; config: SandboxFsConfig }) {

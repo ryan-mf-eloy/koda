@@ -143,9 +143,14 @@ export interface SandboxBackend {
   /**
    * Starts the library once with the egress proxy's loopback port; idempotent. On Linux the
    * library needs ripgrep for its deny-path scan: `ripgrepCommand` is the binary the probe
-   * checked (`null`: the library's default, `rg` on PATH).
+   * checked (`null`: the library's default, `rg` on PATH), and `bwrap` the bubblewrap
+   * (`null`: the one on PATH).
    */
-  initialize(proxyPort: number, ripgrepCommand?: string | null): Promise<void>;
+  initialize(
+    proxyPort: number,
+    ripgrepCommand?: string | null,
+    bwrap?: string | null,
+  ): Promise<void>;
   /** Wraps a shell command line; resolves to the line to run with `bash -c`. */
   wrap(input: { commandLine: string; cwd: string; config: SandboxFsConfig }): Promise<string>;
   /** Frees what one wrap held (bubblewrap mount points). */

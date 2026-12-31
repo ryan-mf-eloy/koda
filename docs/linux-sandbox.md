@@ -10,7 +10,9 @@ user namespaces only to programs that have an AppArmor profile. Pick one of thes
 sudo apt install ./Koda-<version>-<arch>.deb
 ```
 
-It installs the profile `/etc/apparmor.d/dev.koda.app`, and nothing else is needed.
+It installs the profile `/etc/apparmor.d/dev.koda.app`, and nothing else is needed. Ubuntu 26.04 also has a
+profile for `/usr/bin/bwrap` that stops the sandbox of commands. Koda sees that and uses a copy of the program
+in its own folder, which has the rights of Koda.
 
 ## 2. Give the AppImage a profile
 

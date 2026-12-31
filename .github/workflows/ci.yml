@@ -691,10 +691,24 @@ jobs:
           name: package-smoke-${{ matrix.os }}
           path: smoke.json
           if-no-files-found: warn
-      # L29 AC 20 [linux]: the package goes, and takes the login item with it.
+      # With the restriction of Ubuntu on, the profile of the package has to be enough for a command
+      # in the sandbox (L09 §5.10, R5671).
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y ./release/Koda-*.deb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          xvfb-run -a pnpm package:smoke --no-installers --installed /opt/Koda --confined
+      - if: matrix.os == 'ubuntu-24.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: deb-x64
+          path: release/Koda-*.deb
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      # L29 AC 20 [linux]: the package goes, and takes the login item with it.
+      - if: runner.os == 'Linux'
+        run: |
           mkdir -p ~/.config/autostart
           printf '[Desktop Entry]\nType=Application\nName=Koda\nExec=/opt/Koda/koda --hidden\n' > ~/.config/autostart/dev.koda.app.desktop
           time sudo apt-get remove -y koda
@@ -734,6 +748,45 @@ jobs:
           Remove-Item "$home2\Koda.exe"
           Add-Type -OutputType WindowsApplication -OutputAssembly "$home2\Koda.exe" -TypeDefinition 'class P { static void Main() { System.Threading.Thread.Sleep(600000); } }'
           Remove '--wipe-data' 2 $true
+
+  # Ubuntu 26.04 has a profile of its own for `/usr/bin/bwrap` (R5671). The package was built on the older
+  # one, whose C library both have.
+  deb-newest-ubuntu:
+    if: github.event_name == 'push'
+    needs: package-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # In the environment, because every program can read the arguments of another.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb-x64
+          path: release
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb bubblewrap socat ./release/Koda-*.deb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          grep PRETTY_NAME /etc/os-release
+          test -e /etc/apparmor.d/bwrap-userns-restrict
+          xvfb-run -a pnpm package:smoke --no-installers --installed /opt/Koda --confined
 
   # Real-provider smoke (L28 §5.8): opt-in, manual runs only, with repository secrets; never on
   # pull requests (forks get no secrets) and never on push.

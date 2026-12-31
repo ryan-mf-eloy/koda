@@ -11,7 +11,7 @@ import { LEFT_OUT, RENDERER_ONLY } from '../../../scripts/package/left-out';
 import { windowsSigning } from '../../../scripts/package/signing';
 import { leftBehind } from '../../../scripts/package/smoke';
 import { SIGNING_VARIABLES } from '../../../scripts/package/track';
-import { failedSteps, EXPECTED } from '../../../scripts/package/verdict';
+import { confinedProblems, failedSteps, EXPECTED } from '../../../scripts/package/verdict';
 import { PackagePartSchema } from '../../../src/contracts/build-manifest';
 import { FUSE_NAMES, FUSES, fuseProblems, readFuses } from '../../../src/main/smoke/fuses';
 import type { SmokeReport } from '../../../src/main/smoke/report';
@@ -248,6 +248,18 @@ it('L29 AC 2: names the module of a failing step, and a step that did not run', 
   ]);
   expect(failedSteps(report({ ms: 60_001 }))).toEqual(['It took 60001 ms of at most 60000']);
   expect(failedSteps(report({ packaged: false }))).toEqual(['This was not a packaged app']);
+});
+
+it('L29 AC 2, R5671: the installed deb takes nothing less than a command in the sandbox', () => {
+  const said = (saw: string) =>
+    report({
+      steps: report().steps.map((step) => (step.name === 'sandbox' ? { ...step, saw } : step)),
+    });
+  for (const saw of ['active', 'active with a bubblewrap of Koda'])
+    expect(confinedProblems(said(`${saw}, one command ran`))).toEqual([]);
+  for (const saw of ['active', 'unavailable: userns_restricted'])
+    expect(confinedProblems(said(saw))).toEqual([`sandbox: ${saw}`]);
+  expect(confinedProblems(undefined)).toEqual(['sandbox: nothing']);
 });
 
 it('L29 AC 2: finds the folder of each of the six packages', () => {

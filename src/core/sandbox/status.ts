@@ -11,7 +11,8 @@ import type { SandboxReason } from './ports';
  *   seccomp helper can make its nested user namespace inside them (`userns_restricted` too: an
  *   AppArmor policy that admits bubblewrap but strips the capabilities of its children refuses
  *   that one, and every confined command would fail; `helper_failed` when bubblewrap cannot start
- *   that file at all, which no setting of the system changes), and the ripgrep the library scans deny
+ *   that file at all, which no setting of the system changes; a copy of bubblewrap is tried where
+ *   the one of the system is restricted, R5671), and the ripgrep the library scans deny
  *   paths with runs (`rg_missing`; the same command the library is given);
  * - macOS: `sandbox-exec` applies a trivial profile (`seatbelt_failed` when it cannot);
  * - Windows: no sandbox by default (`unsandboxed`, L09 §5.10 Windows row);
@@ -25,6 +26,8 @@ export interface ProbeOutcome {
   reasonKey: string | null;
   /** What the failing probe printed (stderr, capped), for the log only; never shown. */
   detail?: string;
+  /** The bubblewrap that the library has to use. Absent: the one on PATH. */
+  bwrap?: string;
 }
 
 const PROBE_TIMEOUT_MS = 10_000;
@@ -55,6 +58,8 @@ export async function probeSandbox(deps: {
   ripgrep?: string | null;
   /** The library's seccomp helper (Linux); `null` when the library runs without one. */
   seccompHelper?: string | null;
+  /** Linux: the copy of bubblewrap to try where the one of the system is held back (R5671). */
+  ownBwrap?: () => Promise<string | null>;
 }): Promise<ProbeOutcome> {
   const { platform, probe } = deps;
   if (platform === 'win32') return { status: 'unsandboxed', reason: null, reasonKey: null };
@@ -70,26 +75,32 @@ export async function probeSandbox(deps: {
       ? { ...outcome, reasonKey: 'guardrails.sandbox.ubuntu_userns' }
       : outcome;
   };
-  const bwrap = await probe.run('bwrap', [...BWRAP_NAMESPACES, '/bin/true'], PROBE_TIMEOUT_MS);
-  if (bwrap.notFound) return unavailable('bwrap_missing');
-  if (bwrap.exitCode !== 0) return restricted(bwrap.stderr);
-  if (deps.seccompHelper) {
+  /** `null`: this bubblewrap starts, and so does the helper inside of it. */
+  async function refusalOf(bwrap: string): Promise<ProbeOutcome | null> {
+    const made = await probe.run(bwrap, [...BWRAP_NAMESPACES, '/bin/true'], PROBE_TIMEOUT_MS);
+    if (made.notFound) return unavailable('bwrap_missing');
+    if (made.exitCode !== 0) return restricted(made.stderr);
+    if (!deps.seccompHelper) return null;
     // The helper unshares a user namespace of its own inside bubblewrap's and writes its
     // `setgroups` and id maps before it runs the command, as it does for every confined command.
     const nested = await probe.run(
-      'bwrap',
+      bwrap,
       [...BWRAP_NAMESPACES, deps.seccompHelper, '/bin/true'],
       PROBE_TIMEOUT_MS,
     );
     if (nested.stderr.includes(`bwrap: execvp ${deps.seccompHelper}: `))
       return { ...unavailable('helper_failed'), detail: nested.stderr.trim().slice(0, 300) };
-    if (nested.exitCode !== 0) return restricted(nested.stderr);
+    return nested.exitCode === 0 ? null : restricted(nested.stderr);
   }
+  const refused = await refusalOf('bwrap');
+  let own: string | null = null;
+  if (refused?.reason === 'userns_restricted') own = (await deps.ownBwrap?.()) ?? null;
+  if (refused && (own === null || (await refusalOf(own)))) return refused;
   const socat = await probe.run('socat', ['-V'], PROBE_TIMEOUT_MS);
   if (socat.notFound) return unavailable('socat_missing');
   const rg = await probe.run(deps.ripgrep ?? 'rg', ['--version'], PROBE_TIMEOUT_MS);
   if (rg.notFound || rg.exitCode !== 0) return unavailable('rg_missing');
-  return active();
+  return own === null ? active() : { ...active(), bwrap: own };
 }
 
 function active(): ProbeOutcome {
