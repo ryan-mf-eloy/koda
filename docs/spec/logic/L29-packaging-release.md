@@ -518,7 +518,9 @@ static checks and all unit tests of a system in one job, on Linux, macOS and Win
 suite is a job of its own (`contract`). `e2e-web` and `e2e-electron` do not wait for `check`: a failed
 unit test used to end the job before any screen was tried. `e2e-electron` runs on the three systems, and
 the tests that need an X server or a POSIX shell are skipped where there is none. It starts Electron
-with `--no-sandbox` on Linux.
+with `--no-sandbox` on Linux. A push is checked on the head of its branch, and a pull request on its merge
+ref (`refs/pull/N/merge`): the branch of a fork is not in this repository, or is another one with the same
+name (R5714).
 
 **`.github/workflows/ci.yml`**
 
