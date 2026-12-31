@@ -2,7 +2,13 @@ import { availableParallelism } from 'node:os';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../test/fake-provider-http';
 import { percentile, recordOther } from '../../test/fixtures/perf-record';
-import { fire, give, optIn, runsHere } from '../../src/core/api/compose/m10-autonomy-fixture';
+import {
+  firedBy,
+  give,
+  optIn,
+  pass,
+  runsHere,
+} from '../../src/core/api/compose/m10-autonomy-fixture';
 import { mirrorPair, said } from '../../src/core/api/compose/m10-mirror-fixture';
 import { calls, says, teamDesktop } from '../../src/core/api/compose/m7-channels-fixture';
 import { createInProcessClient, fakeHostBridge, openTestCore } from '../../src/core/api/testing';
@@ -29,11 +35,22 @@ const HOST_RUNS = Number(process.env['KODA_PERF_HOST_RUNS'] ?? 1_000);
 it('L18 §8: 1,000 runs of a host come back within 5 s', async () => {
   const h = await pair();
   await optIn(h);
-  // Six weeks alone, with one run in each hour.
-  const one = await give(h);
-  await h.load(Array.from({ length: HOST_RUNS }, (_, n) => said(`Quiet hour ${String(n)}`)));
+  // Three weeks alone, with a run in each half hour. A host does not work alone for over 30 days.
+  const HALF = 1_800_000;
+  const work = [
+    (await give(h, { cron: '0 * * * *' })).id,
+    (await give(h, { cron: '30 * * * *' })).id,
+  ];
+  await h.load(Array.from({ length: HOST_RUNS + 5 }, (_, n) => said(`Quiet hour ${String(n)}`)));
   await h.away();
-  await fire(h, one.id, HOST_RUNS);
+  const over = () =>
+    work.flatMap((id) => firedBy(h, id)).filter((r) => r.run === 'completed').length;
+  for (let known = over(); known < HOST_RUNS; known = over()) {
+    await pass(h, HALF, HALF);
+    await expect
+      .poll(() => (h.p.host.clock.advance(1_000), over()), { timeout: 8_000 })
+      .toBeGreaterThan(known);
+  }
 
   const { db } = h.t.core;
   const began = performance.now();
@@ -41,7 +58,9 @@ it('L18 §8: 1,000 runs of a host come back within 5 s', async () => {
   const seen = await observed(db, async () => {
     await h.back();
     const done = () =>
-      runsHere(h, one.id).filter(({ status, run }) => status === 'success' && run === 'completed');
+      work
+        .flatMap((id) => runsHere(h, id))
+        .filter(({ status, run }) => status === 'success' && run === 'completed');
     await h.until(() => done().length).toBeGreaterThanOrEqual(HOST_RUNS);
     took = performance.now() - began;
   });
