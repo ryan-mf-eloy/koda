@@ -6,7 +6,7 @@ host and belong to M10 (R4440).
 
 The links use the same title matcher as `pnpm spec:coverage`. They locate tests, including
 parameterized declarations. Only an execution on the applicable platform establishes a pass. The
-[exit record](m9-reports/exit.md) has the executions.
+[exit record](m10-reports/exit.md) has the executions.
 
 ## Criteria with a part that is still open
 
