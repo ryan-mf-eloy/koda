@@ -36,6 +36,25 @@ What stays as it is: on a host a shell line is judged by the places that it name
 folder asks below full access; the content of an archive is not known; `cp .env copy.txt` in the shell
 asks nothing in full access.
 
+## Round 1, 11D: the data of the person
+
+No blocker, four majors and two minors.
+
+| ID            | Failure before correction                                                                                                                                                   | Correction and case                                                                                                                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 11D-1 · major | After an update that was cut between two migrations, its hotfix removed the only copy that the version of the person can open, and kept a half-migrated one under its name. | `94f14875` · R5717 · [`pre-update.test.ts`](../../src/core/db/pre-update.test.ts)                                                                                                                              |
+| 11D-2 · major | One damaged file of the store made every export an archive that no Koda imports, and the export said that it was done.                                                      | `8714d33a`, `f2be4f53` · R5719 · [`damaged-blob.test.ts`](../../src/core/storage/damaged-blob.test.ts), [`PrivacySection.test.tsx`](../../src/renderer/src/features/settings/sections/PrivacySection.test.tsx) |
+| 11D-3 · major | "Delete everything" during an import was cut before its first step by the restart that the import asked for.                                                                | `8714d33a` · R5720 · [`replace.test.ts`](../../src/core/storage/replace.test.ts)                                                                                                                               |
+| 11D-4 · minor | An import kept the damaged bytes of a file although the archive had the right ones.                                                                                         | `8714d33a` · R5722 · [`damaged-blob.test.ts`](../../src/core/storage/damaged-blob.test.ts)                                                                                                                     |
+| 11D-5 · minor | Every daily backup said that it was made at midnight UTC.                                                                                                                   | `8714d33a` · R5721 · [`daily-backup.test.ts`](../../src/core/storage/daily-backup.test.ts)                                                                                                                     |
+| 11D-6 · major | A broken search index was not made again, nobody was told, and every search failed from then on.                                                                            | `c582ebf4`, `8714d33a` · R5718 · [`index-repair.test.ts`](../../src/core/storage/index-repair.test.ts)                                                                                                         |
+
+The correction of 11D-6 found one more: the second check of a process called every index broken that was
+written since the first.
+
+What nobody tried: a full disk at each step of a restore, an import and a way back; a wipe on Windows
+while a reader thread has the file open.
+
 ## Round 1, 11F: what the text promises and nobody built
 
 Three majors and eight minors, found by reading each chapter against the tree. 11F ran no test, so each
