@@ -118,4 +118,6 @@ export interface HostRunsDeps {
    * the workers under it are over as well. In the transaction that learns it.
    */
   over?(tx: WriteTx, runId: string, stopped: boolean): void;
+  /** The kill switch of the host itself is on (§5.26), so nothing that its runs asked for is done. */
+  halted?(tx: WriteTx, hostId: string): void;
 }

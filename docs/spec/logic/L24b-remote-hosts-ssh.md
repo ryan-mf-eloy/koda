@@ -414,7 +414,7 @@ the approval resolves them. There is no time-based expiry.
 | `hosts.resolveDeferred`     | command | `{ hostId, callId, action: 'apply' \| 'discard' }` → `{ outcome }`: the needs-you item of a deferred home write that failed on replay (§5.19)                                                                                                                                                                                                                                                            | remote-allowed; `accessFor` (L01 §3.2): device scope `approve`                                                                     | `host.deferred_not_found`, the owner's errors on `apply`                                                                                                                                               |
 | `hosts.forget`              | command | `{ id }` → `{ removed: boolean, unreachable: boolean, owed: HostOwedView }` — removes this namespace's host-side state (§5.23)                                                                                                                                                                                                                                                                           | local-only                                                                                                                         | `host.busy`                                                                                                                                                                                            |
 | `hosts.test`                | command | `{ id } \| { draft: HostInput }` → `{ steps: TestStep[], hostKey?: {alg, sha256, known: 'match' \| 'unknown' \| 'mismatch'} }`                                                                                                                                                                                                                                                                           | local-only                                                                                                                         | never throws; failures are steps                                                                                                                                                                       |
-| `hosts.trustKey`            | command | `{ id, sha256 }` (must equal the fingerprint presented in the latest `hosts.test { id }` or connect attempt for that host, held in memory, §5.3) → view; a key that `known_hosts` revokes is never taken                                                                                                                                                                                   | local-only                                                                                                                         | `host.key_mismatch_unconfirmed`, `host.key_mismatch` (revoked)                                                                                                                                         |
+| `hosts.trustKey`            | command | `{ id, sha256 }` (must equal the fingerprint presented in the latest `hosts.test { id }` or connect attempt for that host, held in memory, §5.3) → view; a key that `known_hosts` revokes is never taken                                                                                                                                                                                                 | local-only                                                                                                                         | `host.key_mismatch_unconfirmed`, `host.key_mismatch` (revoked)                                                                                                                                         |
 | `hosts.confirmProxyCommand` | command | `{ id, sha256 }` (must equal the expanded command shown for that host id; a draft is created first, §5.3) → view                                                                                                                                                                                                                                                                                         | local-only                                                                                                                         | `host.proxy_command_unconfirmed`                                                                                                                                                                       |
 | `hosts.connect`             | command | `{ id }` → view; the user action that leaves `failed` and `needs_user`                                                                                                                                                                                                                                                                                                                                   | local-only                                                                                                                         | `host.untrusted_key`, `host.auth_failed`, … §6                                                                                                                                                         |
 | `hosts.disconnect`          | command | `{ id }` → view                                                                                                                                                                                                                                                                                                                                                                                          | remote-allowed                                                                                                                     | —                                                                                                                                                                                                      |
@@ -591,7 +591,8 @@ that this desktop has a row for gets that row's answer again. And a replayed cal
 is answered `host.busy`, so it stays on the host and is decided once the log has said how the run
 ended: it was made before the stop, and is not lost. The end of the run itself comes with the log
 and the feed of the host, and the result of a worker goes from here to there; neither is a `home.*`
-call. **While the kill switch of this desktop is engaged** (L09 §5.16) reads, `home.blobs.read`,
+call. **While the kill switch of this desktop or of the host itself is engaged** (L09 §5.16, §5.26)
+reads, `home.blobs.read`,
 `home.mcp.call` and `home.vault.requestFill` are answered `guardrail.killed`, except for a `callId`
 that has its answer here (R5333). The host may not have obeyed the switch, so the desktop does not
 rely on it.
@@ -2225,11 +2226,14 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   of the tree and for its proposals of memories and skills too; a normal end of a caller leaves the
   calls of its workers alone. A call that was begun already goes on, because it may have happened. A
   yes reads the run again before anything is called or sent.
+  The kill switch of the host itself does the same to every question of that host (R5445, §5.26).
 - **No doubt about a call that was not made (R5331).** A host that is told to stop a run ends its
   waiting calls, and would ask "Did this happen?" about each (L08 §4.1). It asks the desktop once
   more first, for at most 2 s, under the same `callId`: an answer `guardrail.denied` says that the
   call was not made, and it ends `cancelled`. It asks only after a stop of its desktop, which takes
-  no new call of such a run; after a timeout or a stop of its own the question could begin the call.
+  no new call of such a run, and after its own kill switch on the link that carried the call, where
+  the desktop has that call already (R5445). After a timeout or a stop of its own the question could
+  begin the call.
 - **CLI runtimes** on hosts receive only the host-side `koda` bridge (§5.31); the bridge relays the
   tools above the same way.
 - **Vault fill for host browsers** (L23 §5.11 owns the rule, this section the protocol; R79,
@@ -2416,7 +2420,9 @@ or `data/link.key` in it.
   again, and a restart keeps the state (`link_block`). A link that breaks or a host that does not
   answer in time is no answer: it is a lost link with its backoff. A host that answers and cannot say
   (its home folder is not mounted, or closed to the account) goes on, and the next step names the
-  trouble.
+  trouble. It is the same on Windows, where the script lists the profile, `.koda` and the folder of
+  the namespace (R5446). One case is left there: a profile that Windows could not load and replaced
+  by a temporary one is an empty folder, and looks like another machine.
 - **What the person chooses.** Go back to the old address: this edit is allowed while mirrored runs
   are open, because none of them is reached from here. Or give the old machine up: "Run it here
   instead" for each automation (`hosts.takeOverAutomation`) and `hosts.abandon`, both with their
@@ -2537,6 +2543,12 @@ can be read before the first run there.
   `guardrails.releaseKillSwitch`, which works with the vault unlocked also when the switch of this
   desktop is off. `kill_switch_sent` becomes `engaged` for these hosts in that moment, so a host
   that is away is owed the release like any other one.
+- **What that host asked for here (R5445).** When the desktop learns of the switch of a host, the
+  open questions of the calls of that host become `cancelled` (`kill_switch`) and the calls
+  `denied`, as the switch of this desktop does with all of them (L09 §5.16). A yes that comes before
+  is checked again in the transaction that begins the call. A call that was begun goes on, as after a
+  stop, and so does a worker that this desktop runs for a run there: it does not work on that host.
+  What a run had kept for later is still taken: it was asked for before the switch.
 - **A run that such a host refuses (R5431)** goes back to the outbox and is `paused`, as one is that
   the switch of the desktop keeps. It is not sent again, and `runs.resume` answers
   `guardrail.killed`, until the switch of the host is released. The banner of the conversation names

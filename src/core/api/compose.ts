@@ -726,6 +726,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     reads: hostReadLate.get(),
     installed: (...who) => aloneLate.get().autonomy.delegates.has(...who),
     wait: () => patienceOf(m3.safety.limits.get()),
+    killed: () => m3.safety.killSwitch.isEngaged(),
   });
   const tasksLate = late<Tasks>('tasks');
   // M10 (B1): the hosts of the user and their links (L24b).

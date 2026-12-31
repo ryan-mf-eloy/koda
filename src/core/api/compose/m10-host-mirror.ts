@@ -177,8 +177,10 @@ export function hostMirror(
       const parts = bundleParts(k, bundleDeps);
       const installed = late<DesktopInstalls>('installs');
       let onOver: NonNullable<HostRunsDeps['over']> = () => undefined;
+      let onHalted: NonNullable<HostRunsDeps['halted']> = () => undefined;
       const module = createHostRuns({
         over: (...run) => onOver(...run),
+        halted: (...host) => onHalted(...host),
         ...{ db: k.db, clock: k.clock, ids: k.ids, logger, publisher: k },
         ...{ cores, sync: cores.sync, mirrors: engine.mirrors, files, meet },
         blobs: storage.blobs,
@@ -265,6 +267,7 @@ export function hostMirror(
         headers: module.headers,
         /** What a run on a host waits for here ends with it (L24b §5.20). */
         onOver: (listener: typeof onOver) => void (onOver = listener),
+        onHalted: (listener: typeof onHalted) => void (onHalted = listener),
         /** The Core of a host looks again at its logins, because this desktop found one signed in. */
         async signedIn(hostId: string): Promise<void> {
           try {

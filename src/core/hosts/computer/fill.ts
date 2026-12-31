@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
 import type { Db, WriteTx } from '../../db';
 import { asKodaError, KodaError, type Logger } from '../../kernel';
-import type { HomeCalls, HomeRun } from '../home';
+import type { HomeCalls, HomeRun, IsOver } from '../home';
 import type { CoreLinks } from '../link/ports';
 
 /**
@@ -200,15 +200,9 @@ export function createFills(deps: {
       }
     },
     /** A run is over, and so are its questions that nobody answered (see `createMcpCalls`). */
-    over(
-      tx: WriteTx,
-      { runId, stopped }: { runId: string; stopped: boolean },
-      cancel: (approvalId: string) => void,
-    ): void {
+    over(tx: WriteTx, ended: IsOver, cancel: (approvalId: string) => void): void {
       for (const { job, parked } of open()) {
-        const { run } = job;
-        if (parked.started || !(run.runId === runId || (stopped && run.rootRunId === runId)))
-          continue;
+        if (parked.started || !ended(job.run)) continue;
         cancel(parked.approvalId);
         const answer: FillReply = { status: 'denied', code: 'guardrail.denied' };
         save(tx, job, { answer });
