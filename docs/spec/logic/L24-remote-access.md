@@ -446,7 +446,9 @@ for a room (§5.8).
 
 Defaults at pairing: `read`, `chat`. A device without `approve` sees approvals read-only with
 "Answer on your computer". A device can never create, edit or confirm guardrail rules or release the
-kill switch (L09), whatever its scopes.
+kill switch (L09), whatever its scopes. A device without `chat` has a note in the place of the
+composer, "This phone may only read", before anybody types (R5567). The app reads its scopes from its
+own row (R4911). Until it has read them once it shows the composer, and the Core refuses the message.
 
 ### 5.7 Rate limits and lockout
 

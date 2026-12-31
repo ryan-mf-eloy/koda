@@ -125,6 +125,8 @@ it('R4918: a locked phone stays locked while it has no network, and opens only f
 it('L24 §9: reads its own row at each connection and forgets the data when its access is gone', async () => {
   const { h, store, keep } = await setup();
   expect(store.get().own).toMatchObject({ id: 'dev_1', canApprove: true, confirmOnDevice: true });
+  // R5567: `row` has no scope `chat`.
+  expect(store.get().own?.canChat).toBe(false);
   expect(keep.all.get('own')).toEqual(store.get().own);
   h.layer.cache.subscribe('agents.list', {}, () => {});
   expect(h.layer.cache.entry('agents.list', {}).snapshot.data).toBeDefined();
