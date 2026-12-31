@@ -12,6 +12,7 @@ import { windowsSigning } from '../../../scripts/package/signing';
 import { leftBehind } from '../../../scripts/package/smoke';
 import { SIGNING_VARIABLES } from '../../../scripts/package/track';
 import { failedSteps, EXPECTED } from '../../../scripts/package/verdict';
+import { PackagePartSchema } from '../../../src/contracts/build-manifest';
 import { FUSE_NAMES, FUSES, fuseProblems, readFuses } from '../../../src/main/smoke/fuses';
 import type { SmokeReport } from '../../../src/main/smoke/report';
 
@@ -77,6 +78,22 @@ it('L29 §5.2: signs the app of a Mac, and leaves the programs whose bytes are p
     'Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper',
   ])
     expect(inside(path), path).toBe(false);
+});
+
+it('L29 §5.2, §5.4: signs the programs of Windows, and leaves those whose bytes are pinned', () => {
+  const rules = windowsSigning(
+    Object.fromEntries(SIGNING_VARIABLES.win32.map((one) => [one, 'x'])),
+  ).signExts;
+  // As electron-builder reads them, for each file that it copies into the app.
+  const signs = (file: string) =>
+    (rules ?? []).some((rule) => file.endsWith(rule)) ||
+    (!(rules ?? []).some((rule) => rule.startsWith('!') && file.endsWith(rule.slice(1))) &&
+      file.endsWith('.exe'));
+  const helpers = PackagePartSchema.options.filter((part) => part.endsWith('.exe'));
+  expect(helpers).toHaveLength(8);
+  for (const part of helpers) expect(signs(part.replaceAll('/', '\\')), part).toBe(false);
+  for (const file of ['Koda.exe', 'node-pty\\winpty-agent.exe', 'ffmpeg.dll', 'a.node'])
+    expect(signs(file), file).toBe(true);
 });
 
 it('L29 §5.1: has the icon of Koda, and the committed pictures are of the drawing', async () => {

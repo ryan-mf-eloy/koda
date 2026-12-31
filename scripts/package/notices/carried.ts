@@ -25,7 +25,7 @@ const nodeOf = (root: string): string =>
 
 const CHROMIUM = `Koda runs in Electron, which holds Chromium and the libraries that Chromium brings. Their notices are
 long and Electron writes them itself: the file LICENSES.chromium.html lies next to the program of
-Koda on Windows and Linux, and in the folder Contents/Resources/resources of Koda.app on macOS.
+Koda on Windows and Linux, and in the folder Contents/Resources of Koda.app on macOS.
 `;
 
 /** The style reset of the screens. */

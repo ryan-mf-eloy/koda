@@ -5,13 +5,8 @@
 import type { Platform } from './binaries.ts';
 
 export const SIGNING_VARIABLES: Readonly<Record<Platform, readonly string[]>> = {
-  darwin: [
-    'MAC_CERT_P12_BASE64',
-    'MAC_CERT_PASSWORD',
-    'APPLE_API_KEY_P8',
-    'APPLE_API_KEY_ID',
-    'APPLE_API_ISSUER',
-  ],
+  // `scripts/release` makes the keychain from the certificate and its password.
+  darwin: ['CSC_KEYCHAIN', 'APPLE_API_KEY_P8', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'],
   win32: [
     'AZURE_TENANT_ID',
     'AZURE_CLIENT_ID',
@@ -22,8 +17,9 @@ export const SIGNING_VARIABLES: Readonly<Record<Platform, readonly string[]>> = 
     'AZURE_SIGNING_PROFILE',
     'AZURE_SIGNING_PUBLISHER',
   ],
-  // Linux has no signature of the system. The release key signs the AppImage and the feed.
-  linux: ['RELEASE_SIGNING_KEY', 'KODA_RELEASE_PUBLIC_KEY'],
+  // Linux has no signature of the system. The release key signs the AppImage and the feed later, in a job
+  // that runs no build, so the packing only hears that it will (R5480).
+  linux: ['KODA_RELEASE_SIGNED', 'KODA_RELEASE_PUBLIC_KEY'],
 };
 
 export type Track = 'signed' | 'unsigned';

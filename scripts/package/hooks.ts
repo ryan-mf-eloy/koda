@@ -62,10 +62,6 @@ export function stage(root: string, target: Target, version: string, env: Env): 
   }
   const phone = join(root, 'out/pwa');
   if (existsSync(phone)) cpSync(phone, join(folder, 'pwa'), { recursive: true });
-  // Beside the program on Windows and Linux. electron-builder takes the one of a Mac away.
-  const chromium = join(root, 'node_modules/electron/dist/LICENSES.chromium.html');
-  if (target.platform === 'darwin' && existsSync(chromium))
-    copyFileSync(chromium, join(folder, 'LICENSES.chromium.html'));
   writeFileSync(join(folder, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return folder;
 }
@@ -86,6 +82,10 @@ export async function afterPack(context: AfterPackContext): Promise<void> {
     preparePtyHelper(join(unpacked, 'node_modules/node-pty'), target.arch);
   const gone = prune(unpacked, target);
   process.stdout.write(`  • took out ${gone.length} files for other systems\n`);
+  // The notices of the package send a person there for what Chromium brings (L29 §5.12).
+  const chromium = target.platform === 'darwin' ? app.resources : context.appOutDir;
+  if (!existsSync(join(chromium, 'LICENSES.chromium.html')))
+    throw new Error('Electron brought no LICENSES.chromium.html');
   const problems = binaryProblems(app, target);
   if (problems.length > 0)
     throw new Error(`This is not a package for ${name(target)}:\n${problems.join('\n')}`);

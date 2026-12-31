@@ -4,7 +4,7 @@
 #   smoke.sh <archive> [a Node for Linux x64, which only `portable` needs]
 set -euo pipefail
 archive=$(realpath "$1")
-target=$(basename "$archive" .tar.gz | sed -E 's/^koda-core-[^-]+-//')
+target=$(basename "$archive" .tar.gz | sed -E 's/^koda-core-[0-9.]+(-beta\.[0-9]+)?-//')
 debian=debian:11-slim@sha256:e5b6442dd2e9684cf5e87d8338b5968f3b348636fc0be6d7850a381e3731a2bd
 alpine=alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 extra=()
