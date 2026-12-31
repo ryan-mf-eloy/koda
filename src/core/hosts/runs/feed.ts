@@ -1,6 +1,6 @@
 import type { RunHeader } from '@koda/contracts/link/hostlink-runs';
 import { LINK_LIMITS } from '@koda/contracts/link/shared';
-import { publishEvent, type WriteTx } from '../../db';
+import { publishEvent, writeInSlices, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
 import type { CoreSession } from '../link/ports';
@@ -32,7 +32,7 @@ export function createFeed(
     work,
   }: { owed: Owed; openedAs: Dispatch['openedAs']; work: Pick<HostWork, 'deliver'> },
 ) {
-  const { db, sync } = deps;
+  const { sync } = deps;
 
   function skip(tx: WriteTx, hostId: string, header: RunHeader): void {
     publishEvent(
@@ -147,16 +147,19 @@ export function createFeed(
     patchHostRun(tx, row.run_id, { state: 'accepted', dispatched_at: deps.clock.now() });
   }
 
-  /** Everything after the cursor. Each page is one transaction with the cursor that follows it. */
+  /** Everything after the cursor, which moves with each run in the transaction that places it. */
   async function all({ hostId, call, signal }: CoreSession): Promise<void> {
-    for (;;) {
-      // Its turn can come after the link, and after the database of a Core that stops.
+    // Its turn can come after the link, and after the database of a Core that stops.
+    const connected = () => {
       if (signal.aborted) throw new KodaError('host.offline');
+    };
+    for (;;) {
+      connected();
       const after = sync.get(hostId).runs_cursor;
       const { runs, more } = await retried(() =>
         call.hostlink.runs.after({ after, limit: LINK_LIMITS.runsPage }),
       );
-      if (signal.aborted) throw new KodaError('host.offline');
+      connected();
       let last = after;
       for (const { runSeq } of runs) {
         if (runSeq <= last) throw new KodaError('rpc.invalid_input', { detail: 'run list' });
@@ -164,10 +167,15 @@ export function createFeed(
       }
       if (more && last === after) throw new KodaError('rpc.invalid_input', { detail: 'run list' });
       if (last > after)
-        db.write((tx) => {
-          for (const header of runs) place(tx, hostId, header);
-          sync.set(tx, hostId, { runs_cursor: last });
-        });
+        await writeInSlices(
+          deps,
+          runs,
+          (tx, header) => {
+            place(tx, hostId, header);
+            sync.set(tx, hostId, { runs_cursor: header.runSeq });
+          },
+          { before: connected },
+        );
       if (!more) return;
     }
   }

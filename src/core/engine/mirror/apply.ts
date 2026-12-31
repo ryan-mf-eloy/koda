@@ -9,7 +9,7 @@ import {
 } from '@koda/contracts/entities/session';
 import { SESSION_EVENT_PAYLOADS } from '@koda/contracts/entities/session-events';
 import type { MirroredEvent } from '@koda/contracts/link/hostlink-runs';
-import type { WriteTx } from '../../db';
+import { attempt, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import { isTombstone, upcast } from '../log/upcast';
 import type { EngineCtx } from '../runs/context';
@@ -261,9 +261,10 @@ export function createMirrorPages(ctx: EngineCtx) {
     return last;
   }
 
-  return (page: MirrorPage): MirrorResult => {
+  /** The page is a part of the transaction that fails alone, so pages of others can share it. */
+  return (tx: WriteTx, page: MirrorPage): MirrorResult => {
     try {
-      return { lastSeq: ctx.db.write((tx) => write(tx, page)) };
+      return { lastSeq: attempt(tx, () => write(tx, page)) };
     } catch (error) {
       if (error instanceof Refused) return { refused: error.reason, detail: error.message };
       throw error;

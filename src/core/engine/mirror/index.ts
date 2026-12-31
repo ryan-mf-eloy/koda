@@ -11,14 +11,17 @@ import { detachMirror } from './detach';
 import { mirrorFor, openNext } from './open';
 import { wentBack } from './rewind';
 import { moveMirrored, type MirroredMove } from './state';
+import type { MirrorPage } from './ports';
 import { publishPending } from './view';
 
 export type * from './ports';
 
 /** What the owner of the link to a host does to the mirrors (L24b §4.5, §5.16). */
 export function createMirrors(ctx: EngineCtx) {
+  const applyIn = createMirrorPages(ctx);
   return {
-    apply: createMirrorPages(ctx),
+    apply: (page: MirrorPage) => ctx.db.write((tx) => applyIn(tx, page)),
+    applyIn,
     /** A step of a run that the log of the host does not tell, because the run is not there. */
     move: (tx: WriteTx, runId: string, move: MirroredMove) =>
       moveMirrored(ctx, tx, requireRun(tx, runId), move),

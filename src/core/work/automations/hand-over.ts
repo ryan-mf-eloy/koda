@@ -285,7 +285,7 @@ export function createHandOver(ctx: AutomationsCtx): HandOver {
             });
       if (added === 0) return 'known';
       prune(ctx, tx, automation);
-      ctx.touch(tx, automation.id);
+      ctx.touchRuns(tx, automation.id);
       return 'new';
     },
     unsettled: (hostId) =>
@@ -306,7 +306,7 @@ export function createHandOver(ctx: AutomationsCtx): HandOver {
         output_message_id: posted?.messageId ?? null,
       });
       tell(tx, automation, run);
-      ctx.touch(tx, automation.id);
+      ctx.touchRuns(tx, automation.id);
       return posted && run.host_id !== null
         ? {
             conversationId: posted.conversationId,

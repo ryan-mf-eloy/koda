@@ -38,13 +38,14 @@ export interface UsageLedger {
   record(event: UsageEventInput, tx?: WriteTx): RecordResult;
   /**
    * Takes rows of the ledger of a host (L21 §5.12). A page may come twice. `last` says that the
-   * runs were read again, so a run without a copy is refused now.
+   * runs were read again, so a run without a copy is refused now. `quiet` leaves the warning about
+   * refused rows to the caller, who gives the rows of one page in parts.
    */
   mirror(
     hostId: string,
     rows: readonly unknown[],
     tx: WriteTx,
-    options?: { last?: boolean },
+    options?: { last?: boolean; quiet?: boolean },
   ): MirrorOutcome;
   /**
    * L21 §5.3 applied to `inputTokens` and `maxOutputTokens` (no cache) at the current price rule

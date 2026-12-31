@@ -1505,7 +1505,9 @@ history: 1,000 per automation, 50 per routine, oldest pruned. Auto-pause thresho
 
 Producers call `events.emit` inside their own write transaction, so the event and the state change
 commit together; the in-process bus delivers after commit. Each durable consumer handles events in
-`seq` order, writes its effects and its cursor in one transaction, and is idempotent by `seq`. At
+`seq` order, writes its effects and its cursor in one transaction, and is idempotent by `seq`. Several
+events share a transaction until 3 ms are over. Each is a part of it that fails alone, and the cursor
+moves to the last one that did not (R5682). At
 boot every consumer catches up from its cursor before live delivery starts. Payloads carry `v`;
 upcasters in `contracts/events` lift old versions on read. Pruning runs daily at low priority.
 `events.emit` rejects a name not in §2.6 (`events.unknown_name`); bus-only names cannot be

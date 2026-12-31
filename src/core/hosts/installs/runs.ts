@@ -79,7 +79,7 @@ export function createRunSync(
         const { hostId } = session;
         await deps.runs.catchUp(session);
         await read(session);
-        deps.work().runsDone(hostId);
+        await deps.work().runsDone(hostId);
         if (over.length === 0) return;
         db.write((tx) => {
           for (const id of over) if (rows.get(id)?.removed_at) rows.drop(tx, id);

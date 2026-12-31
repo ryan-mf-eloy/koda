@@ -59,6 +59,11 @@ it('L18 §8: 1,000 runs of a host come back within 5 s', async () => {
   }
 
   const { db } = h.t.core;
+  // The clock of the fixture stands still, and a slice of time would never be over.
+  for (const clock of [h.t.clock, h.p.host.clock]) {
+    const [now, from] = [clock.now.bind(clock), performance.now()];
+    clock.now = () => now() + Math.floor(performance.now() - from);
+  }
   const began = performance.now();
   let took = 0;
   const seen = await observed(db, async () => {

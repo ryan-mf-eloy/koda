@@ -693,6 +693,11 @@ writer connection opens, an older library fails with `db.sqlite_too_old` (§3.1)
   own: L27 B28.
 - Bulk writes (ingestion, import, rebuilds, mirroring) use `db.writeBatches(rows, { size: 500,
 budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between batches.
+- A job whose items each say themselves that they are done uses `writeInSlices` (R5682): one
+  transaction takes items until 3 ms or 500 rows are over, then other work comes in. An item is a
+  savepoint, so one that throws leaves nothing and the ones before it stay. `afterCommit(fn, once)` is
+  for a wake-up: a transaction runs it once, and such a job once for 8 transactions and at its end.
+  `feed.appended` is one, so everybody who follows the change feed reads once for a commit (R5681).
 - The writer connection may also serve point reads by primary key or a covering index that finish
   in ≤ 2 ms (most queries and every command's own reads).
 - **Reader pool**: 2 worker threads by default (1 on a single-core machine), each with one read-only

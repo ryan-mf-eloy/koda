@@ -135,7 +135,10 @@ export function createHostRuns(deps: HostRunsDeps) {
   async function catchUp(session: CoreSession): Promise<void> {
     await feed.read(session);
     await ledger.all(session);
-    for (const { id } of mirrorsOf(db, session.hostId)) await pull.toHead(session, id);
+    await pull.toHeads(
+      session,
+      mirrorsOf(db, session.hostId).map(({ id }) => id),
+    );
   }
   // The Core of the host goes, so what works there ends now, while it can still be told about.
   cores.parting(async (session) => {
@@ -247,9 +250,12 @@ export function createHostRuns(deps: HostRunsDeps) {
     /** Reads again what the host has, when it is there. */
     look(hostId: string): void {
       if (isOpen(hostId))
-        background(hostId, async (session) => {
-          for (const { id } of mirrorsOf(db, hostId)) await pull.toHead(session, id);
-        });
+        background(hostId, (session) =>
+          pull.toHeads(
+            session,
+            mirrorsOf(db, hostId).map(({ id }) => id),
+          ),
+        );
     },
     left(tx: WriteTx, hostId: string, reason: LeaveReason): void {
       settling.left(tx, hostId, reason);
