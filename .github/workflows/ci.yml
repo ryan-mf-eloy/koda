@@ -964,7 +964,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
+      # No shared store: its `node-pty` was built on a newer Ubuntu, whose C library this one does not have.
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
       - uses: actions/cache/restore@v4
