@@ -132,6 +132,8 @@ jobs:
       - name: Core flows against a headless real Core (L28 AC 4, 21)
         run: pnpm e2e:core-flows
       - run: pnpm e2e:pwa
+      # It packs the page that was built for the line above.
+      - run: pnpm build:relay --out out/relay
       - name: What the page showed where a test failed
         if: failure()
         run: find test-results -name error-context.md -exec tail -n 200 {} +
