@@ -71,13 +71,24 @@ export async function connectGateway(
   let ours = false;
   let beat: CancelTimer | undefined;
   const send = (op: number, d: unknown) => socket.send(JSON.stringify({ op, d }));
+  // The peer may take a while to answer the close, and nothing can be sent in that time.
   const leave = () => {
     ours = true;
+    beat?.();
     socket.close(RESUMABLE);
   };
-  const heartbeat = () => send(1, session?.sequence ?? null);
+  /** The peer can close at any moment, and an error of a timer would end the Core (R5753). */
+  function heartbeat(): void {
+    if (ours) return;
+    try {
+      send(1, session?.sequence ?? null);
+    } catch {
+      leave();
+    }
+  }
 
   function keepAlive(interval: number, first: number): void {
+    if (ours) return;
     beat = clock.setTimer(first, () => {
       // Nobody answered the last one: the connection is dead, whatever the socket says.
       if (!answered) return leave();
@@ -88,9 +99,12 @@ export async function connectGateway(
   }
 
   async function hello(data: unknown): Promise<void> {
+    if (ours) return;
     const { heartbeat_interval: interval } = Hello.parse(data);
     keepAlive(interval, Math.floor(interval * random()));
     const token = await api.token(signal);
+    // It may have been left while the token was read.
+    if (ours) return;
     if (session) send(6, { token, session_id: session.id, seq: session.sequence });
     else
       send(2, {

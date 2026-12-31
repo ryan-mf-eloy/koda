@@ -1793,7 +1793,8 @@ Bridge accounts (L16 kind B) deliver inbound messages to this module's bridge po
 `bridgeUpdates(accountId)`: Telegram by long polling, Discord over its Gateway WebSocket (the
 §5.7.2 stream path, resumed after a drop and gaps read back through REST), WhatsApp by webhook to a
 reachable address (§5.7.2; without one the bridge is outbound-only and the drawer offers the three
-ways to get an address). Each bridge account is bound to one agent (L16 account access). The rules
+ways to get an address). A gateway connection that is being left sends nothing more, and a heartbeat
+that cannot be sent ends the connection, which is then resumed (R5753). Each bridge account is bound to one agent (L16 account access). The rules
 below are the same for the three; a "chat" is a Telegram chat (private or group), a Discord channel,
 thread or DM, or a WhatsApp conversation; a "sender" is the vendor's user id of who wrote the
 message.
