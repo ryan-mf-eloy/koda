@@ -1,14 +1,15 @@
 import { isId } from '@koda/contracts/ids';
-import type { Logger } from '../kernel';
+import type { Clock, Logger } from '../kernel';
 import type { ChangeFeed, ChangeRow, Db, KernelMeta, WriteTx } from '../db';
-import { clearDocuments, rebuildFts, removeDocument, upsertDocument } from './documents';
+import { clearSome, indexedTimes, rebuildFts, removeDocument, upsertDocument } from './documents';
 import type { SearchSource } from './ports';
+import { createWriteQueue, type Step } from './queue';
 
 /**
  * Keeps `search_docs` in step with its sources (L25 §2.1). M1 follows the change feed: every
  * `(topic, entityId)` row of a registered source's collection re-reads that entity's document
  * (a delete row finds `null` and removes it), and so does every entity a source names as its
- * `dependents` of that row, in a write right after the command's commit. The
+ * `dependents` of that row, in writes right after the command's commit (`queue.ts`). The
  * position is `kernel_meta` `search.cursor`; a cursor the feed no longer holds, or a change in the
  * registered kinds or projections (`search.kinds`), rebuilds the index from the sources.
  */
@@ -16,13 +17,12 @@ import type { SearchSource } from './ports';
 const ARTIFACT_CURSOR = 'search.artifactCursor';
 const CURSOR_KEY = 'search.cursor';
 const KINDS_KEY = 'search.kinds';
-/** Documents per rebuild transaction (L25 §6). */
-const REBUILD_BATCH = 500;
 
 export interface IndexerDeps {
   db: Db;
   feed: ChangeFeed;
   meta: KernelMeta;
+  clock: Pick<Clock, 'now'>;
   logger: Logger;
   sources: () => readonly SearchSource[];
 }
@@ -30,13 +30,25 @@ export interface IndexerDeps {
 export interface Indexer {
   /** Applies the feed rows after the cursor; rebuilds when the cursor is not usable. */
   sync(): void;
+  /** Drops every document and reads the sources again, also into fresh FTS tables. */
   rebuild(): void;
+  /** Resolves when the changes that were committed are in the index, or a rebuild too. */
+  settled(everything?: boolean): Promise<void>;
+  stop(): void;
 }
 
 export function createIndexer(deps: IndexerDeps): Indexer {
   const { db, feed, meta, logger } = deps;
   let cursor: number | undefined;
-  let running = false;
+  const queue = createWriteQueue({
+    db,
+    clock: deps.clock,
+    failed(error) {
+      // The next change reads the feed again from the stored position.
+      cursor = undefined;
+      logger.warn('search index write failed', { error });
+    },
+  });
 
   const kindsKey = () =>
     deps
@@ -61,7 +73,7 @@ export function createIndexer(deps: IndexerDeps): Indexer {
   // The feed names the owning agent. The durable event names the individual file, even after
   // its last database row vanished. Catch up in the same transaction as each page of changes.
   const indexArtifacts = (tx: WriteTx, source: SearchSource) => {
-    const head = tx.conn.prepare('select coalesce(max(seq),0) from events').pluck().get() as number;
+    const head = eventHead(tx);
     const start = meta.get(ARTIFACT_CURSOR);
     const rows = tx.conn
       .prepare(
@@ -72,34 +84,50 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     meta.set(tx, ARTIFACT_CURSOR, head);
   };
 
-  const rebuild = () => {
-    const head = feed.head();
-    db.write(clearDocuments);
-    for (const source of deps.sources()) {
-      let batch: string[] = [];
-      const flush = () => {
-        const ids = batch;
-        batch = [];
-        db.write((tx) => ids.forEach((id) => reindex(tx, source, id)));
+  const eventHead = (tx: WriteTx) =>
+    tx.conn.prepare('select coalesce(max(seq),0) from events').pluck().get() as number;
+
+  function* rebuilt(head: number, repair: boolean): Generator<Step, void, void> {
+    // Until the end the kinds are not the stored ones, so a cut starts all over.
+    yield (tx) => meta.set(tx, KINDS_KEY, '');
+    let left = true;
+    while (left)
+      yield (tx) => {
+        left = clearSome(tx);
       };
-      for (const id of source.entityIds()) {
-        batch.push(id);
-        if (batch.length >= REBUILD_BATCH) flush();
-      }
-      if (batch.length > 0) flush();
-    }
-    db.write((tx) => {
-      rebuildFts(tx);
-      meta.set(
-        tx,
-        ARTIFACT_CURSOR,
-        tx.conn.prepare('select coalesce(max(seq),0) from events').pluck().get() as number,
-      );
+    for (const source of deps.sources())
+      for (const id of source.entityIds()) yield (tx) => reindex(tx, source, id);
+    // The triggers have filled both tables. Only a person who asks for it pays for a second time.
+    if (repair) yield rebuildFts;
+    yield (tx) => {
+      meta.set(tx, ARTIFACT_CURSOR, eventHead(tx));
       meta.set(tx, CURSOR_KEY, head);
       meta.set(tx, KINDS_KEY, kindsKey());
-    });
+    };
+  }
+
+  const rebuild = (repair: boolean) => {
+    const head = feed.head();
+    queue.clear();
+    queue.add({ steps: rebuilt(head, repair), background: true });
     cursor = head;
   };
+
+  function* applied(
+    work: readonly { source: SearchSource; entityId: string }[],
+    artifacts: SearchSource | undefined,
+    pulls: SearchSource | undefined,
+    to: number,
+  ): Generator<Step, void, void> {
+    if (artifacts) yield (tx) => indexArtifacts(tx, artifacts);
+    if (pulls)
+      yield (tx) => {
+        tx.conn.prepare("delete from search_docs where kind='pull'").run();
+        for (const key of pulls.entityIds()) reindex(tx, pulls, key);
+      };
+    for (const { source, entityId } of work) yield (tx) => reindex(tx, source, entityId);
+    yield (tx) => meta.set(tx, CURSOR_KEY, to);
+  }
 
   const apply = (rows: readonly ChangeRow[], to: number) => {
     const byTopic = new Map(
@@ -118,7 +146,11 @@ export function createIndexer(deps: IndexerDeps): Indexer {
         .sources()
         .flatMap((source) =>
           source.dependents
-            ? [...source.dependents(row.topic, entityId)].map((id) => ({ source, entityId: id }))
+            ? [
+                ...source.dependents(row.topic, entityId, (parent) =>
+                  indexedTimes(db, source.kind, parent),
+                ),
+              ].map((id) => ({ source, entityId: id }))
             : [],
         );
       return [...direct, ...dependent];
@@ -131,56 +163,35 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     const refreshPulls = rows.some((row) => row.topic === 'pulls' && row.entityId === null)
       ? byTopic.get('pulls')
       : undefined;
-    if (work.length > 0 || artifacts || refreshPulls) {
-      db.write((tx) => {
-        if (artifacts) indexArtifacts(tx, artifacts);
-        if (refreshPulls) {
-          tx.conn.prepare("delete from search_docs where kind='pull'").run();
-          for (const key of refreshPulls.entityIds()) reindex(tx, refreshPulls, key);
-        }
-        for (const { source, entityId } of work) reindex(tx, source, entityId);
-        meta.set(tx, CURSOR_KEY, to);
-      });
-    }
+    if (work.length > 0 || artifacts || refreshPulls)
+      queue.add({ steps: applied(work, artifacts, refreshPulls, to) });
     cursor = to;
   };
 
-  const sync = () => {
-    if (running) return;
-    running = true;
-    try {
-      if (cursor === undefined) {
-        const stored = meta.get(CURSOR_KEY);
-        if (typeof stored !== 'number' || meta.get(KINDS_KEY) !== kindsKey()) {
-          rebuild();
-          return;
-        }
-        cursor = stored;
-      }
-      for (;;) {
-        const read = feed.read(cursor);
-        if (read.type === 'resync') {
-          rebuild();
-          return;
-        }
-        if (read.items.length === 0) return;
-        apply(read.items, read.cursor);
-      }
-    } finally {
-      running = false;
+  const read = () => {
+    if (cursor === undefined) {
+      const stored = meta.get(CURSOR_KEY);
+      if (typeof stored !== 'number' || meta.get(KINDS_KEY) !== kindsKey()) return rebuild(false);
+      cursor = stored;
+    }
+    for (;;) {
+      const page = feed.read(cursor);
+      if (page.type === 'resync') return rebuild(false);
+      if (page.items.length === 0) return;
+      apply(page.items, page.cursor);
     }
   };
 
   return {
-    sync,
-    rebuild() {
-      if (running) return;
-      running = true;
-      try {
-        rebuild();
-      } finally {
-        running = false;
-      }
+    sync() {
+      read();
+      queue.run();
     },
+    rebuild() {
+      rebuild(true);
+      queue.run();
+    },
+    settled: (everything) => queue.settled(everything),
+    stop: () => queue.clear(),
   };
 }

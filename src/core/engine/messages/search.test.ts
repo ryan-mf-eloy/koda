@@ -106,4 +106,28 @@ describe('messages.search over the index (L06 §3.1, L25 §5.1)', async () => {
     expect(source.dependents('conversations', conversationId)).toContain(later.messageId);
     expect(source.dependents('conversations', conversationId)).not.toContain(messageId);
   });
+
+  it('R5505: after a restart the first change of a conversation re-reads only what the index lacks', () => {
+    const old = reply('first');
+    const gone = reply('second');
+    h.clock.advance(1_000);
+    sync();
+    search.stop();
+    sync = () => undefined;
+    service.messagesDelete(gone.messageId, 'local-desktop');
+    const later = reply('third');
+    const times = h.db.conn
+      .prepare(
+        "select entity_id, updated_at from search_docs where kind = 'message' and parent_id = ?",
+      )
+      .raw();
+    const restarted = messageSearchSource(h.db);
+    const changed = restarted.dependents(
+      'conversations',
+      conversationId,
+      (parent) => new Map(times.all(parent) as [string, number][]),
+    );
+    expect(changed.sort()).toEqual([gone.messageId, later.messageId, later.userMessageId].sort());
+    expect(changed).not.toContain(old.messageId);
+  });
 });

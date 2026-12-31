@@ -46,9 +46,13 @@ export interface SearchSource {
   /**
    * Entities of this kind whose document reads another collection's entity (a conversation's
    * keywords hold its lead agent's name): a feed row of `topic` re-reads these too. Absent = none.
+   * `indexed` tells what the index has below a parent, for a source that has just started.
    */
-  dependents?(topic: string, entityId: string): Iterable<string>;
+  dependents?(topic: string, entityId: string, indexed: IndexedTimes): Iterable<string>;
 }
+
+/** The `updatedAt` of each document of the same kind whose parent this is, by entity. */
+export type IndexedTimes = (parentId: string) => ReadonlyMap<string, number>;
 
 /** The registry other modules add their sources to (wired in `core/api/compose.ts`). */
 export interface SearchSourceRegistry {
@@ -102,6 +106,8 @@ export interface SearchService extends SearchSourceRegistry {
   inConversation(input: MessagePageInput, principal: Principal): Promise<MessagePage>;
   /** `search.rebuild`: every document re-read from its source, the FTS tables rebuilt. */
   rebuild(): CommandResult<{ ok: true }>;
+  /** Resolves when the index has everything. A rebuild takes many short writes (R5505). */
+  rebuilt(): Promise<void>;
   /** Stops following the feed. */
   stop(): void;
 }

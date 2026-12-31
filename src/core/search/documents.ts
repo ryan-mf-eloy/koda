@@ -57,9 +57,22 @@ export function removeDocument(tx: WriteTx, kind: SearchDocKind, entityId: strin
   tx.conn.prepare('delete from search_docs where parent_id = ?').run(entityId);
 }
 
-/** Empties the index (the triggers empty both FTS tables row by row). */
-export function clearDocuments(tx: WriteTx): void {
-  tx.conn.prepare('delete from search_docs').run();
+export function indexedTimes(db: Db, kind: SearchDocKind, parentId: string) {
+  const rows = db.conn
+    .prepare('select entity_id, updated_at from search_docs where parent_id = ? and kind = ?')
+    .raw()
+    .all(parentId, kind) as [string, number][];
+  return new Map(rows);
+}
+
+const CLEAR_ROWS = 20;
+/** Removes some documents with their rows in both FTS tables; false when none was left. */
+export function clearSome(tx: WriteTx): boolean {
+  return (
+    tx.conn
+      .prepare('delete from search_docs where rowid in (select rowid from search_docs limit ?)')
+      .run(CLEAR_ROWS).changes > 0
+  );
 }
 
 /** Rebuilds both FTS tables from `search_docs` (FTS5 `rebuild`), then merges their segments. */

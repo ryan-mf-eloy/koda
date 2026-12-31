@@ -140,7 +140,9 @@ export function buildStorage(
     },
     projections: {
       fts: () => {
-        deps.search.get().rebuild();
+        const search = deps.search.get();
+        search.rebuild();
+        return search.rebuilt();
       },
       vectors: () => deps.repairs.get().vectors(),
       messages: () => deps.repairs.get().messages(),

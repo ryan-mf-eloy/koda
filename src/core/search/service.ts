@@ -36,10 +36,12 @@ export function createSearch(deps: SearchDeps): SearchService {
     deps.visible?.(principal, kind, id) ??
     (principal === 'local-desktop' || principal === 'system');
 
-  const read: IndexReader = async (definition, input, signal) =>
-    deps.readers
+  const read: IndexReader = async (definition, input, signal) => {
+    await indexer.settled();
+    return deps.readers
       ? deps.readers.read(definition, input, signal ? { signal } : {})
       : definition.run({ conn: deps.db.conn, check: () => undefined }, input);
+  };
 
   return {
     register(source) {
@@ -79,9 +81,11 @@ export function createSearch(deps: SearchDeps): SearchService {
       indexer.rebuild();
       return { value: { ok: true }, changeSeq: deps.feed.head() };
     },
+    rebuilt: () => indexer.settled(true),
     stop() {
       unsubscribe?.();
       unsubscribe = undefined;
+      indexer.stop();
     },
   };
 }

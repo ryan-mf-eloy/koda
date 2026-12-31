@@ -79,6 +79,8 @@ is that entity, in the consumer's transaction, so a deleted transcript stops mat
 sorted list of registered kinds (`search.kinds`). Each feed row whose topic belongs to a source
 calls `document()` and upserts or removes the row. A missing cursor, a changed kind or projection
 version, or a feed position older than the pruned feed triggers a rebuild from `entityIds()`.
+A rebuild and a change of many documents take several short writes (R5505). A search waits for the
+changes that were committed before it, but not for a rebuild. A cut rebuild starts again.
 Tasks and automations use the same way: their sources follow the topics `tasks` and `automations`,
 so a comment, a label and a rename reach the index with the row they changed. There is no `search`
 event consumer (R4264). Two new kinds change `search.kinds`, so the index is rebuilt once.
@@ -726,7 +728,7 @@ between rows of the table and reset when it leaves the table. Holds that clear b
 
 | Failure                                            | Behaviour                                                                                                                                                   | User sees                       |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| FTS index corrupt (`quick_check`, malformed error) | drop and rebuild in a worker; queries answer from titles only until done                                                                                    | search shows the loader row     |
+| FTS index corrupt (`quick_check`, malformed error) | drop and rebuild in writes of about 3 ms on the Core (R5505); queries find what is there until done                                                         | search shows the loader row     |
 | Index lag after bulk import                        | indexing batches of 500 rows per transaction, yielding between batches                                                                                      | new items appear within 5 s     |
 | Inbox or needs-you consumer behind                 | catches up from its cursor at boot; items keep event time `at`                                                                                              | items appear in the right order |
 | Needs-you cursor lost or projection corrupt        | rebuilt from `runs`, pending `approvals`, `HeldPushSource` (L17) and `DeferredWriteSource` (L24b) (§2.4)                                                    | nothing                         |

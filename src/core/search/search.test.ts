@@ -214,4 +214,44 @@ describe('indexing from the change feed (L25 §2.1)', async () => {
     search = open();
     expect(await titles('beta')).toEqual(['Beta']);
   });
+
+  it('R5505: a long change of the index goes on in later turns, a search waits for it, and a cut rebuild starts again', async () => {
+    const count = () => t.db.conn.prepare('select count(*) from search_docs').pluck().get();
+    const writes: number[] = [];
+    let steps = 0;
+    /** Each document takes two milliseconds on this computer. */
+    const slow = () => {
+      t.db.observe({
+        elapsed: () => 0,
+        statement: (sql) => {
+          if (!/(insert into|delete from) search_docs/.test(sql)) return;
+          steps += 1;
+          t.clock.advance(2);
+        },
+        transaction: () => {
+          writes.push(steps);
+          steps = 0;
+        },
+      });
+    };
+    search.stop();
+    for (let n = 1; n <= 30; n += 1) conversations.put(cnv(n), { title: 'Harbour ' + n });
+    slow();
+    search = open();
+    expect(Number(count())).toBeLessThan(5);
+    expect((await titles('harbour')).length).toBeGreaterThan(4);
+    expect(count()).toBe(30);
+    expect(Math.max(...writes)).toBe(2);
+
+    writes.length = 0;
+    search.rebuild();
+    search.stop();
+    expect(Number(count())).toBeLessThan(30);
+    // The feed has nothing new, and still the next start knows that the index is not whole.
+    search = open();
+    await search.rebuilt();
+    expect(count()).toBe(30);
+    expect(Math.max(...writes)).toBe(2);
+    t.db.observe(undefined);
+  });
 });
