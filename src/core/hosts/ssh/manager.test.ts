@@ -9,7 +9,8 @@ import {
   type FakeSsh,
   type FakeSshOptions,
 } from '../../../../test/fake-ssh';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { KodaError } from '../../kernel';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { hostRig, type HostRig } from '../registry/testing';
 import { POSIX_COMMAND, runScript } from '../script';
 import { commandHash, UNUSED_MS } from '.';
@@ -38,6 +39,27 @@ const at = ({ host, port }: FakeSsh) => ({ address: host, port });
 function known(name: string, fake: FakeSsh, values: Parameters<HostRig['add']>[1] = {}) {
   const id = rig.add(name, { ...at(fake), ...values });
   rig.trust(id, fake);
+  return id;
+}
+/** Its login is a password that the vault has. */
+function withPassword(name: string, fake: FakeSsh) {
+  const secret = `sec_${name}`;
+  t.db.write(({ conn }) => {
+    conn
+      .prepare(
+        `insert or ignore into vault_keys (id, wrap_method, wrapped_key, check_value, created_at)
+         values ('vk_1', 'safe-storage', x'00', x'00', 1)`,
+      )
+      .run();
+    conn
+      .prepare(
+        `insert into secrets (id, kind, label, key_id, nonce, ciphertext, created_at, updated_at)
+         values (?, 'password', 'k', 'vk_1', x'01', x'00', 1, 1)`,
+      )
+      .run(secret);
+  });
+  const id = known(name, fake, { auth: 'password', key_path: null });
+  t.db.write((tx) => rig.rows.update(tx, id, { password_secret: secret }));
   return id;
 }
 const alias = (name: string, more = {}) =>
@@ -298,6 +320,45 @@ describe('when a link is made and when it ends', () => {
     expect(fake.log.auth.filter(({ method }) => method !== 'none')).toEqual([]);
   });
 
+  it.each(['vault.locked', 'vault.unreadable', 'vault.unavailable'] as const)(
+    'L24b §6: %s ends the attempt as one that needs a person, and no timer tries again (R5765)',
+    async (code) => {
+      const fake = await server();
+      const id = withPassword('box', fake);
+      rig.state.vault = () => {
+        throw new KodaError(code);
+      };
+      await expect(rig.links.need(id)).rejects.toMatchObject({ code: 'host.secret_missing' });
+      expect([state(id), block(id)]).toEqual(['needs_user', 'needs_user']);
+      const tries = fake.link.total();
+      rig.links.hold(id);
+      t.clock.advance(DAY);
+      rig.links.nudge();
+      expect([state(id), fake.link.total()]).toEqual(['needs_user', tries]);
+    },
+  );
+
+  it('L24b §4.1: a vault that opens lets the hosts go on that needed a secret of it (R5765)', async () => {
+    const fake = await server({ users: { ada: { password: 'hunter2' } } });
+    const held = withPassword('held', fake);
+    const idle = withPassword('idle', fake);
+    const none = known('none', fake, { auth: 'password', key_path: null });
+    rig.state.vault = () => {
+      throw new KodaError('vault.locked');
+    };
+    rig.links.hold(held);
+    for (const id of [held, idle, none])
+      await expect(rig.links.need(id)).rejects.toMatchObject({ code: 'host.secret_missing' });
+    rig.state.vault = () => 'hunter2';
+    const tries = fake.link.total();
+    rig.links.unlocked();
+    await expect.poll(() => state(held)).toBe('online');
+    expect([block(held), state(idle), block(idle), state(none)]).toEqual([
+      ...[null, 'idle', null, 'needs_user'],
+    ]);
+    expect(fake.link.total()).toBe(tries + 1);
+  });
+
   it('L24b AC 14: nobody asks for it, so an idle host is left alone', async () => {
     const fake = await server();
     const id = known('box', fake);
@@ -311,6 +372,20 @@ describe('when a link is made and when it ends', () => {
     }
     expect(fake.link.total()).toBe(1);
     expect(rig.rows.get(id).last_seen_at).toBe(seen);
+  });
+
+  it('R5769: a link that ends while nothing can be written comes back', async () => {
+    const fake = await server();
+    const id = known('box', fake);
+    rig.links.hold(id);
+    await rig.links.need(id);
+    const room = fullDisk(t.db);
+    fake.link.cut({ refuse: true });
+    await expect.poll(() => state(id)).toBe('backoff');
+    fake.link.restore();
+    t.clock.advance(5_000);
+    await expect.poll(() => state(id)).toBe('online');
+    room();
   });
 
   it('L24b AC 18: the waits between attempts grow as the table says', async () => {

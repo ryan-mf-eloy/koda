@@ -7,7 +7,7 @@ import { createHostAutonomy, refreshAtVendor, type HostAutonomy } from '../../ho
 import type { HostlinkServices } from '../../host-side/link';
 import type { RunSnapshot } from '../../host-side/runs';
 import { createHostVault, posixGuard, windowsGuard, type HostVault } from '../../host-side/vault';
-import { KodaError } from '../../kernel';
+import { inBackground, KodaError } from '../../kernel';
 import { createConnectionTransport, type ConnectionTransport } from '../../provider-net';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -145,7 +145,8 @@ export function hostAlone(
   });
   /** The port and what it answers follow the installs and what the desktop allows. */
   function listen(): void {
-    if (automations.isSet()) void automations.get().listener.sync();
+    if (!automations.isSet()) return;
+    inBackground(logger, 'the port for events', () => automations.get().listener.sync());
   }
 
   const installs = hostInstalls(k, {

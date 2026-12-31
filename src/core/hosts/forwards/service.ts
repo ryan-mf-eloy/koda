@@ -2,7 +2,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { FORWARD_LOOPBACK, HOST_LIMITS } from '@koda/contracts/entities/hosts';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../../db';
 import { publishEvent } from '../../db';
-import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
+import { inBackground, KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { HostConnections, HostForwards, HostHold, HostLink, OpenForward } from '../ports';
 import { remoteAddress, type LocalPort } from '../ssh';
 import { createBinding } from './binding';
@@ -16,7 +16,7 @@ export interface ForwardDeps extends EventPublisher {
   feed: ChangeFeed;
   clock: Clock;
   ids: IdGenerator;
-  logger: Pick<Logger, 'info'>;
+  logger: Pick<Logger, 'info' | 'warn'>;
   /** Not for this computer, and not for a host that was archived. Throws `host.not_found`. */
   check(hostId: string): void;
   serves(hostId: string): boolean;
@@ -174,7 +174,7 @@ export function createHostForwards(deps: ForwardDeps) {
 
   const unlisten = links.onStatus((hostId, now, before) => {
     if (now.state === before.state || stopped) return;
-    if (now.state === 'online') void reopen(hostId);
+    if (now.state === 'online') inBackground(deps.logger, 'ports of a host', () => reopen(hostId));
     else if (before.state === 'online') away(hostId);
   });
   // What the last run of the Core left open.

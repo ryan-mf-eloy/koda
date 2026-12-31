@@ -197,3 +197,22 @@ come twice; the forge tools; the taint of memory; and MCP over stdio on a Window
 What the reader did not read: budgets with real workers and host runs from end to end, taint across delegations,
 automations, knowledge and skills, the kill switch in a running browser session, parts of `core/forge`, and WhatsApp,
 voice notes and files of the bridges.
+
+## Round 2, R2e: the parts of the Core that nobody had read
+
+One blocker and one major. The correction then searched `src/core` for all work that nobody waits for: 172 places
+before, 142 after. The rest cannot reject or catches inside.
+
+| ID              | Failure before correction                                                                                                                                                                      | Correction and case                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R2e-1 · blocker | A host that uses the `ssh` of the person asked for its stored password while the vault was locked, and the refusal ended the Core.                                                             | `1f0c6bbf` · R5765 · [`system.test.ts`](../../src/core/hosts/ssh/system/system.test.ts)                                                                                                                                                                                                    |
+| R2e-2 · major   | A write that failed in a timer, in practice on a full disk, ended the Core. The forms and questions of an agent, the search index of memory and the start of an MCP server had the same fault. | `d989cbe9`, `df1db5c1`, `54349c35`, `cda8e616`, `8cf9a583`, `542dbdf4` · R5766 to R5769 · [`clock.test.ts`](../../src/core/kernel/clock.test.ts), [`event-consumers.test.ts`](../../src/core/db/event-consumers.test.ts), [`background.test.ts`](../../src/core/kernel/background.test.ts) |
+
+Unlocking the vault also releases the hosts that waited for it. Many of the places of R5769 have no test of their own:
+they were read, and the suites around them pass.
+
+What held: MCP over stdio against 35 hostile frames, the channels and pipes of SSH, the bridge of the runtimes, the
+parts of the browser that were read, deep links and the image protocol, and the speed work on search and host runs.
+
+What the reader did not read: most of `src/core/computer`, the secrets of macOS, the seals and archives of storage,
+uploads, artifacts, skills, most of memory, the PostgreSQL client, the sign-in and frames of MCP, and most of `src/main`.

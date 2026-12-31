@@ -1,4 +1,4 @@
-import { isKodaError, KodaError } from '../../kernel';
+import { inBackground, isKodaError, KodaError } from '../../kernel';
 import type { CoreSession, ReconnectStep } from '../link/ports';
 import type { WriteTx } from '../../db';
 import { createKeyedMutex } from '../../storage';
@@ -71,10 +71,12 @@ export function createAutonomy(deps: AutonomyDeps) {
   function deliver(hostId: string): void {
     if (waits.has(hostId) || !cores.current(hostId)) return;
     waits.add(hostId);
-    void turns.run(hostId, () => {
-      waits.delete(hostId);
-      return during(hostId, telling.news);
-    });
+    inBackground(logger, 'the news of a host', () =>
+      turns.run(hostId, () => {
+        waits.delete(hostId);
+        return during(hostId, telling.news);
+      }),
+    );
   }
 
   /** The person wants something else of an install. For that Koda asks for the host once. */

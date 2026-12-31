@@ -1,6 +1,6 @@
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
-import { MAX_EVENT_ATTEMPTS, type JsonValue, type StoredEvent } from '../../db';
+import { isUnwritable, MAX_EVENT_ATTEMPTS, type JsonValue, type StoredEvent } from '../../db';
 import type { WorkEvents, WriteTx } from '../../db';
 import { asKodaError, toIso, type CancelTimer } from '../../kernel';
 import type { Envelope } from './envelope';
@@ -117,16 +117,27 @@ export function createDispatch(
 
   /** Tried three times in all, as every consumer (L18 §2.5), and then passed over with a log. */
   function onError(id: string, error: unknown): void {
-    const attempts = (failed.get(id)?.attempts ?? 0) + 1;
     const { code } = asKodaError(error);
+    const before = failed.get(id)?.attempts ?? 0;
+    // Nothing can be written now, which says nothing about the event (R5766).
+    if (isUnwritable(error)) return stay(id, before, code);
+    const attempts = before + 1;
     if (attempts < MAX_EVENT_ATTEMPTS) {
       failed.set(id, { attempts, due: deps.clock.now() + RETRY_MS * 2 ** (attempts - 1) });
       deps.logger.warn('an event will start its automations later', { event: id, attempts, code });
       return;
     }
+    try {
+      db.write((tx) => remove(tx, id));
+    } catch (refusal) {
+      return stay(id, before, asKodaError(refusal).code);
+    }
     failed.delete(id);
     deps.logger.error('an event was passed over', { event: id, attempts, code });
-    db.write((tx) => remove(tx, id));
+  }
+  function stay(id: string, attempts: number, code: string): void {
+    failed.set(id, { attempts, due: deps.clock.now() + RETRY_MS });
+    deps.logger.warn('an event waits, because nothing can be written', { event: id, code });
   }
 
   function retryLater(): void {
@@ -157,9 +168,11 @@ export function createDispatch(
   function run(): void {
     if (!open || waiting().length === 0) return;
     again = true;
-    work ??= drain().finally(() => {
-      work = undefined;
-    });
+    work ??= drain()
+      .catch((error: unknown) => deps.logger.warn('events not looked at', { error }))
+      .finally(() => {
+        work = undefined;
+      });
   }
 
   return {

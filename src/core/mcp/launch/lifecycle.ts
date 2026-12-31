@@ -41,16 +41,25 @@ export function createLifecycle(d: Deps) {
     name: 'mcp.server_started' | 'mcp.server_stopped' | 'mcp.server_failed',
     error?: KodaError,
   ) {
-    d.db.write((tx) => {
-      publishEvent(
-        d,
-        tx,
-        name,
-        'system',
-        error ? { serverId: row.id, code: error.code } : { serverId: row.id },
-      );
-      d.feed.append(tx, [{ topic: 'mcp', entityId: row.id, op: 'invalidate' }]);
-    });
+    try {
+      d.db.write((tx) => {
+        publishEvent(
+          d,
+          tx,
+          name,
+          'system',
+          error ? { serverId: row.id, code: error.code } : { serverId: row.id },
+        );
+        d.feed.append(tx, [{ topic: 'mcp', entityId: row.id, op: 'invalidate' }]);
+      });
+    } catch (refusal) {
+      // Only the news is lost. A server that stopped has to leave the list, or it never starts again.
+      note(row.id, refusal);
+    }
+  }
+  /** For work that nobody waits for: what it throws goes to the log of the server. */
+  function note(id: string, error: unknown) {
+    logs(id).append(errorOf(error).code);
   }
   const drafts = createDrafts(d);
   const blocked = new Set<string>();
@@ -62,10 +71,6 @@ export function createLifecycle(d: Deps) {
     } finally {
       blocked.delete(id);
     }
-  }
-  /** Nobody waits for it, and what a server leaves can refuse to go: a folder in use on Windows. */
-  function alone(id: string, work: Promise<unknown>) {
-    work.catch((error: unknown) => logs(id).append(errorOf(error).code));
   }
   async function stop(id: string) {
     const e = entries.get(id);
@@ -93,7 +98,7 @@ export function createLifecycle(d: Deps) {
   function idle(s: Session) {
     if (s.row.config.idleStopMs > 0 && !s.active)
       s.idle = d.clock.setTimer(s.row.config.idleStopMs, () => {
-        alone(s.row.id, stop(s.row.id));
+        stop(s.row.id).catch((error: unknown) => note(s.row.id, error));
       });
   }
   async function fail(e: Entry, row: Server, error: KodaError) {
@@ -155,7 +160,7 @@ export function createLifecycle(d: Deps) {
     }
     const delay = 1000 * 2 ** (e.failures.length - 1) * (0.8 + 0.4 * d.random());
     e.timer = d.clock.setTimer(Math.round(delay), () => {
-      alone(id, retry(id, e));
+      retry(id, e).catch((error: unknown) => note(id, error));
     });
   }
   async function retry(id: string, e: Entry) {
@@ -192,7 +197,7 @@ export function createLifecycle(d: Deps) {
           fresh.ready = s;
           fresh.state = { status: 'running' };
           watchSession(d, s, fresh.controller.signal, () => {
-            alone(id, ended(fresh, s));
+            ended(fresh, s).catch((error: unknown) => note(id, error));
           });
           notify(row, 'mcp.server_started');
           return s;

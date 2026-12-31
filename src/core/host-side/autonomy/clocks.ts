@@ -1,4 +1,4 @@
-import type { CancelTimer } from '../../kernel';
+import { inBackground, type CancelTimer } from '../../kernel';
 import type { AutonomyDeps } from './ports';
 import type { AutonomyState } from './state';
 import type { Gate } from './gate';
@@ -11,6 +11,8 @@ import { STANDS_MS, type HostTime } from './time';
 
 /** The time that was seen is written down this often, and what waits for a new day asks again. */
 const LONGEST_MS = 3_600_000;
+/** After a look that failed. */
+const AGAIN_MS = 60_000;
 const LEFT = `select l.run_id from link_runs l join runs r on r.id = l.run_id
   where l.install_id = ? and r.parent_run_id is null
     and r.status in ('queued', 'held', 'running', 'waiting_approval', 'waiting_input')`;
@@ -65,11 +67,16 @@ export function createClocks(
     const wait = Math.min(...next.map((at) => at - now), leapt ? STANDS_MS : LONGEST_MS);
     cancel = clock.setTimer(wait, () => {
       // The day of the desktop is not the one of this host (§5.33.7).
-      deps.moreToSpend();
-      look();
+      inBackground(logger, 'a new day of this host', deps.moreToSpend);
+      again();
       // A schedule that met a wrong clock has no next time, and no reconcile comes to give it one.
-      if (!stopped) deps.wake();
+      if (!stopped) inBackground(logger, 'schedules of this host', deps.wake);
     });
+  }
+  /** The lease and the end of what was trusted have to come, also when a write failed (R5769). */
+  function again(): void {
+    if (!inBackground(logger, 'the clocks of this host', look))
+      cancel = clock.setTimer(AGAIN_MS, again);
   }
 
   return {

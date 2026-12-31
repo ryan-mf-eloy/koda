@@ -1,5 +1,4 @@
-import type { Clock } from '../../kernel';
-import { KodaError } from '../../kernel';
+import { KodaError, type Clock, type Logger } from '../../kernel';
 import type { HostConnections, HostLink } from '../ports';
 import type { AttemptRequest, Attempts } from './attempt';
 import { createBook } from './book';
@@ -40,6 +39,8 @@ export interface ConnectionManager extends HostConnections {
   showed(hostId: string, key: CheckedKey): void;
   /** Another network, or awake again: what waits for its turn is tried at once. */
   nudge(): void;
+  /** The vault opened, so the logins that needed a stored secret can be tried again (R5765). */
+  unlocked(): void;
   /** The row is gone, or the host was archived. */
   drop(hostId: string): void;
   stop(): void;
@@ -55,11 +56,16 @@ export function createConnections(deps: {
    * It throws only when the link was lost.
    */
   prepare?(link: HostLink, signal: AbortSignal): Promise<void>;
+  logger?: Pick<Logger, 'warn'>;
 }): ConnectionManager {
   const { clock, attempts, records } = deps;
-  const book = createBook(records, (entry) => {
-    if (wanted(entry)) void start(entry, 'need');
-  });
+  const book = createBook(
+    records,
+    (entry) => {
+      if (wanted(entry)) void start(entry, 'need');
+    },
+    deps.logger,
+  );
   let stopped = false;
 
   const wanted = (entry: Entry) =>
@@ -293,6 +299,15 @@ export function createConnections(deps: {
         if (entry.state !== 'backoff') continue;
         entry.attempts = 0;
         void start(entry, 'timer');
+      }
+    },
+    unlocked() {
+      for (const entry of book.all()) {
+        if (entry.state !== 'needs_user' || entry.error !== 'host.secret_missing') continue;
+        const host = records.get(entry.id);
+        if (entry.via !== null || !(host?.passwordSecret ?? host?.passphraseSecret)) continue;
+        book.step(entry, 'edited', { error: null, attempts: 0 });
+        if (wanted(entry)) void start(entry, 'need');
       }
     },
     drop(id) {

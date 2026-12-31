@@ -2,7 +2,7 @@ import type { KeyPair } from '@koda/noise';
 import type { RemoteReach, RemoteServerState } from '@koda/contracts/views/remote';
 import type { EventPayload } from '@koda/contracts/events';
 import { publishEvent, type Db, type EventPublisher } from '../db';
-import { KodaError, asKodaError, type CancelTimer, type Logger } from '../kernel';
+import { inBackground, KodaError, asKodaError, type CancelTimer, type Logger } from '../kernel';
 import { checkReach, type ReachConfig } from './addresses';
 import { openFront, type Front, type FrontDeps } from './front';
 import { coreKeys } from './keys';
@@ -55,20 +55,23 @@ export function createServer(deps: ServerDeps) {
   }
   function tell(reach: RemoteReach, stopped?: StopReason): void {
     if (dead) return;
-    deps.db.write((tx) => {
-      if (stopped)
-        publishEvent(deps, tx, 'remote.server_stopped', 'system', { reach, reason: stopped });
-      else {
-        const port = config?.port ?? 0;
-        publishEvent(deps, tx, 'remote.server_started', 'system', { reach, port });
-      }
-    });
+    // The server opens or closes also when nobody can be told.
+    inBackground(deps.logger, 'the event of the server', () =>
+      deps.db.write((tx) => {
+        if (stopped)
+          publishEvent(deps, tx, 'remote.server_stopped', 'system', { reach, reason: stopped });
+        else {
+          const port = config?.port ?? 0;
+          publishEvent(deps, tx, 'remote.server_started', 'system', { reach, port });
+        }
+      }),
+    );
   }
   function everyDay(): void {
     cancelDaily = clock.setTimer(DAY_MS, () => {
       everyDay();
-      deps.daily();
-      void run(look);
+      inBackground(deps.logger, 'the daily work of remote access', deps.daily);
+      inBackground(deps.logger, 'the look at the certificate', () => run(look));
     });
   }
   /** Whether the way in is still a good one: its certificate, or the tailnet that stands for it. */

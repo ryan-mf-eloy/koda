@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InboxItemSchema, type InboxItem } from '@koda/contracts/entities/inbox';
 import { INBOX_SNOOZE } from '@koda/contracts/rpc/search';
-import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../db/testing';
 import type { InboxService, NewInboxItem } from './ports';
 import type { ApprovalLookup } from './rows';
 import { createInbox } from './service';
@@ -244,6 +244,19 @@ describe('snooze (L25 §3.2, §4.1)', () => {
       items: [{ topic: 'inbox', entityId: null, op: 'invalidate' }],
     });
     expect(emitted).toEqual([{ name: 'inbox.changed', payload: { unread: 1 } }]);
+  });
+
+  it('R5769: the next item comes back after a wake that could not be written', () => {
+    const [first, second] = [add('failed'), add('mention')];
+    inbox.snooze(first, new Date(t.clock.now() + HOUR).toISOString());
+    inbox.snooze(second, new Date(t.clock.now() + 2 * HOUR).toISOString());
+    const room = fullDisk(t.db);
+    t.clock.advance(HOUR);
+    room();
+    expect(ids(all())).toEqual([first]);
+    emitted.length = 0;
+    t.clock.advance(HOUR);
+    expect(emitted).toEqual([{ name: 'inbox.changed', payload: { unread: 2 } }]);
   });
 
   it('in safe mode arms no wake timer; the lists still hide and return items by time alone', () => {

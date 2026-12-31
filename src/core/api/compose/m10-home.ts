@@ -11,7 +11,7 @@ import {
   type HomeReply,
   type IsOver,
 } from '../../hosts';
-import { KodaError } from '../../kernel';
+import { inBackground, KodaError } from '../../kernel';
 import type { createKnowledge } from '../../knowledge';
 import type { MemoryModule } from '../../memory';
 import type { ProviderNet, Providers } from '../../providers';
@@ -226,8 +226,10 @@ export function desktopHome(k: Kernel, parts: HomeParts) {
   let off = () => {};
   let cancel = () => {};
   function prune(): void {
-    k.db.write((tx) => pruneHostRuns(tx, k.clock.now(), calls.forgetRun));
     cancel = k.clock.setTimer(DAY, prune);
+    inBackground(k.logger, 'old runs of hosts', () =>
+      k.db.write((tx) => pruneHostRuns(tx, k.clock.now(), calls.forgetRun)),
+    );
   }
 
   const owner: HostsOwner = {

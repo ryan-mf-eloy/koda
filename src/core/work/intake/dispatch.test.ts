@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest';
 import { publishEvent } from '../../db';
-import { migratedTestDb } from '../../db/testing';
+import { fullDisk, migratedTestDb } from '../../db/testing';
 import { handledValue, valueDigest } from './match';
 import type { SourceDefinition } from './ports';
 import { fakeVendor, intakeHarness, issue, occurrence, sourceOf, TEAM } from './testing';
@@ -306,4 +306,23 @@ it('L18 §2.5: a waiting event that fails is tried three times in all and does n
   emit();
   await x.flush();
   expect(x.h.runs(id)).toHaveLength(2);
+});
+
+it('R5769: an event waits for as long as nothing can be written, and then starts its automation', async () => {
+  const s = setup();
+  const { x } = s;
+  const { id, emit } = await onExpiry(s);
+  emit();
+  const room = fullDisk(x.h.db);
+  try {
+    for (let i = 0; i < 6; i += 1) {
+      x.h.clock.advance(MINUTE);
+      await x.intake.idle();
+    }
+  } finally {
+    room();
+  }
+  expect(x.h.runs(id)).toHaveLength(0);
+  await x.pass(2 * MINUTE);
+  expect(x.h.runs(id)).toHaveLength(1);
 });

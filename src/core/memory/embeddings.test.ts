@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { migratedTestDb, seedToolRun } from '../db/testing';
+import { fullDisk, migratedTestDb, seedToolRun } from '../db/testing';
 import { KodaError } from '../kernel';
 import { caller, embeddingFixture, respond } from './testing';
 import { consent, day, spaces } from './spaces';
@@ -172,6 +172,47 @@ it('L11 AC 35: none discards unfinished work immediately and retires the active 
   expect(spaces(h.conn).map((s) => s.state)).toEqual(['retired']);
   h.t.clock.advance(day);
   expect(spaces(h.conn)).toEqual([]);
+});
+it('R5768: an index that a full disk keeps is removed when the disk has room', async () => {
+  const h = harness();
+  h.memory();
+  await h.e.start();
+  await h.set();
+  await h.e.idle();
+  await h.none();
+  await h.e.idle();
+  const room = fullDisk(h.t.db);
+  h.t.clock.advance(day);
+  room();
+  expect(spaces(h.conn).map((s) => s.state)).toEqual(['retired']);
+  h.t.clock.advance(10 * 60_000);
+  expect(spaces(h.conn)).toEqual([]);
+});
+it('R5768: a full disk while an index is built ends no work of the Core, and the index is built', async () => {
+  const h = harness();
+  h.memory();
+  const unhandled = vi.fn();
+  process.on('unhandledRejection', unhandled);
+  end.push(async () => void process.off('unhandledRejection', unhandled));
+  await h.e.start();
+  let room: (() => void) | undefined;
+  h.embed.mockImplementation(async () => {
+    room ??= fullDisk(h.t.db);
+    throw new Error('offline');
+  });
+  await h.set();
+  await h.e.idle();
+  for (let n = 0; n < 4; n++) {
+    h.t.clock.advance(10 * 60_000);
+    await h.e.idle();
+  }
+  room?.();
+  h.embed.mockImplementation(respond);
+  h.t.clock.advance(10 * 60_000);
+  await h.e.idle();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(unhandled).not.toHaveBeenCalled();
+  expect((await h.status()).mode).toBe('hybrid');
 });
 it('resumes after 64 rows without repeating the first batch and rejects stale results on delete', async () => {
   const h = harness();

@@ -1,3 +1,4 @@
+import { inBackground } from '../../kernel';
 import type { CoreLinkDeps, CoreEntry, CoreRun } from './core-link';
 import { runCoreLink } from './core-link';
 import { lastCoreLink } from './last';
@@ -56,7 +57,10 @@ export function createCoreLinks(
   function set(entry: CoreEntry, status: CoreLinkStatus): void {
     const before = entry.status;
     entry.status = status;
-    for (const listener of listeners) listener(entry.hostId, status, before);
+    for (const listener of listeners)
+      inBackground(deps.logger, 'the state of a host', () =>
+        listener(entry.hostId, status, before),
+      );
   }
   function begin(hostId: string): void {
     const ssh = links.current(hostId);
@@ -68,11 +72,13 @@ export function createCoreLinks(
       set,
     );
     runs.set(hostId, run);
-    void run.done.finally(() => {
-      runs.delete(hostId);
-      // The next connection may have come before this one was over.
-      begin(hostId);
-    });
+    inBackground(deps.logger, 'the link with the Core of a host', () =>
+      run.done.finally(() => {
+        runs.delete(hostId);
+        // The next connection may have come before this one was over.
+        begin(hostId);
+      }),
+    );
   }
   const sessionIn = (hostId: string, state: CoreLinkStatus['state']) => {
     const entry = entries.get(hostId);

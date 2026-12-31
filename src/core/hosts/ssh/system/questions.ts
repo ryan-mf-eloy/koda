@@ -1,6 +1,6 @@
 import type { HostRecord } from '../../record';
 import { shownKey, type ShownKey } from '../connection';
-import { LinkFailure } from '../failure';
+import { asFailure, LinkFailure } from '../failure';
 import type { AskPerson } from '../login';
 import type { Question } from './folder';
 import type { SystemTarget } from './options';
@@ -15,6 +15,7 @@ export interface QuestionDeps {
   target: Pick<SystemTarget, 'username' | 'asks'>;
   /** Undefined when the key is good. */
   judge(key: ShownKey): LinkFailure | undefined;
+  /** Undefined when nothing is stored. Throws when it cannot be read. */
   secret(kind: 'passphrase' | 'password'): string | undefined;
   /** Only while a person looks at the screen. */
   ask?: AskPerson | undefined;
@@ -81,7 +82,11 @@ export function answerQuestions(deps: QuestionDeps) {
     locked: () => locked,
     on(question: Question): void {
       if (question.kind === 'none') return question.answer('');
-      if (question.kind !== 'key') return void login(question);
+      if (question.kind !== 'key') {
+        // A secret that cannot be read ends the attempt. `ssh` would wait for the answer for ever.
+        login(question).catch((error: unknown) => deps.fail(asFailure(error)));
+        return;
+      }
       const [, type, blob] = /^(\S+) ([A-Za-z0-9+/]+=*)$/.exec(question.text) ?? [];
       const key = blob === undefined ? undefined : shownKey(Buffer.from(blob, 'base64'));
       if (!key || key.alg !== type) return deps.fail(new LinkFailure('lost', 'host.unreachable'));

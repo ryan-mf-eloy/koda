@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { KodaError } from '../kernel';
 import { notificationsKit, settled } from './testing';
 
@@ -237,6 +237,20 @@ describe('when the desktop does not show it', () => {
     kit.add('failed');
     await settled();
     expect(kit.reopen().service.status?.({} as never, {} as never)).toEqual({ blocked: true });
+  });
+
+  it('R5769: a notice that cannot be written down ends nothing, and the next one is told', async () => {
+    const blocked = () => kit.notifications.service.status?.({} as never, {} as never);
+    kit.desktop.state.refusal = new KodaError('core.no_host', { detail: 'os-denied' });
+    kit.add('failed');
+    const room = fullDisk(t.db);
+    await settled();
+    room();
+    // What was not stored is not said to be so either.
+    expect(blocked()).toEqual({ blocked: false });
+    kit.add('failed');
+    await settled();
+    expect(blocked()).toEqual({ blocked: true });
   });
 
   it('L25 §6: after a restart, what nobody could show is shown once, if it is unread and new', async () => {

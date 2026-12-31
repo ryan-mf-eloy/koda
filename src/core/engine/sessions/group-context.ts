@@ -6,6 +6,7 @@ import { bridgeThread, type BridgeUpdate } from './delivery-input';
 const MAX_UPDATES = 20;
 const MAX_CHARS = 8000;
 const LIFETIME = 24 * 60 * 60 * 1000;
+const AGAIN = 60 * 1000;
 
 interface Update {
   message_id: string;
@@ -79,10 +80,16 @@ export function createGroupContext({ clock, db }: Pick<EngineCtx, 'clock' | 'db'
       arm();
       return;
     }
-    timer = clock.setTimer(Math.min(LIFETIME, oldest - cutoff()), () => {
-      timer = undefined;
+    timer = clock.setTimer(Math.min(LIFETIME, oldest - cutoff()), again);
+  }
+  /** Text of other people is not kept longer than a day, so a removal that failed is repeated. */
+  function again() {
+    timer = undefined;
+    try {
       arm();
-    });
+    } catch {
+      timer = clock.setTimer(AGAIN, again);
+    }
   }
   /** After a restart the buffer answers, where the run's own message is still in it. */
   function stored(runId: string): Update[] {

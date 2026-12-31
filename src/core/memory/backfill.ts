@@ -20,16 +20,27 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
   let maintenance: (() => void) | undefined;
   const failures = new Map<string, number>();
 
+  /** Nobody waits for the work of a timer, so what fails here is only told and tried again. */
+  function written(work: () => void): boolean {
+    try {
+      work();
+      return true;
+    } catch (error) {
+      d.logger?.warn('Embedding index not updated, retrying in ten minutes', { error });
+      return false;
+    }
+  }
   function expire() {
     expiry?.();
     const retired = spaces(d.db.conn).filter((s) => s.retiredAt !== null);
     let next = Infinity;
     for (const s of retired) {
       const due = s.retiredAt! + day - d.clock.now();
-      if (due <= 0) d.db.write((tx) => drop(d, tx, s));
-      else next = Math.min(next, due);
+      if (due > 0) next = Math.min(next, due);
+      else if (!written(() => d.db.write((tx) => drop(d, tx, s))))
+        next = Math.min(next, retryDelay);
     }
-    if (Number.isFinite(next)) expiry = d.clock.setTimer(Math.min(next, day), expire);
+    if (Number.isFinite(next) && !stopped) expiry = d.clock.setTimer(Math.min(next, day), expire);
   }
   function integrity() {
     d.db.write((tx) => {
@@ -75,18 +86,28 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
     const count = (failures.get(s.id) ?? 0) + 1;
     failures.set(s.id, count);
     if (s.state === 'building' && count >= 3) {
-      d.db.write((tx) => {
-        drop(d, tx, s);
-        notify(d, tx);
-      });
-      failures.delete(s.id);
-      return;
+      const dropped = written(() =>
+        d.db.write((tx) => {
+          drop(d, tx, s);
+          notify(d, tx);
+        }),
+      );
+      if (dropped) {
+        failures.delete(s.id);
+        return;
+      }
+      // The space is still there, and the next failure drops it.
+      failures.set(s.id, 2);
+      return later();
     }
-    if (count <= retryLimit)
-      retry ??= d.clock.setTimer(retryDelay, () => {
-        retry = undefined;
-        wake();
-      });
+    if (count <= retryLimit) later();
+  }
+  function later() {
+    if (stopped) return;
+    retry ??= d.clock.setTimer(retryDelay, () => {
+      retry = undefined;
+      wake();
+    });
   }
   async function step(s: Space, signal: AbortSignal) {
     try {
@@ -128,10 +149,16 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
   function wake() {
     if (stopped) return;
     requested = true;
-    running ??= loop().finally(() => {
-      running = undefined;
-      if (requested) wake();
-    });
+    running ??= loop()
+      .catch((error: unknown) => {
+        requested = false;
+        d.logger?.warn('Embedding work stopped, retrying in ten minutes', { error });
+        later();
+      })
+      .finally(() => {
+        running = undefined;
+        if (requested) wake();
+      });
   }
   return {
     wake,

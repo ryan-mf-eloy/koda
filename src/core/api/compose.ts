@@ -1,4 +1,5 @@
 import {
+  inBackground,
   CORE_VERSION,
   KodaError,
   asKodaError,
@@ -1329,7 +1330,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     clientChanged(change, client) {
       content.host.recordClient(change, client);
       if (change === 'disconnected') notifications.release(client.clientId);
-      if (change === 'disconnected') void connections.cancelClient(client.clientId);
+      if (change === 'disconnected')
+        inBackground(logger, 'sign-ins of a client', () =>
+          connections.cancelClient(client.clientId),
+        );
     },
     hostCall: (method, params) =>
       method === 'media.fetchImage'
@@ -1376,28 +1380,28 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       tabsOfHosts.stop();
       hostLinks.stop();
       remote.close();
-      void intake.stop();
-      void bridges.close();
-      void taskSync.stop();
-      void automations.close();
+      inBackground(logger, 'the end of a module', () => intake.stop());
+      inBackground(logger, 'the end of a module', () => bridges.close());
+      inBackground(logger, 'the end of a module', () => taskSync.stop());
+      inBackground(logger, 'the end of a module', () => automations.close());
       engineRuns.runs.scheduler.stop();
       channels.stop();
       live.stop();
       recovery.close();
       computerTools.close();
-      void computer.close(mode);
-      void closeScreens();
-      void browser.close();
-      void cli.close();
-      void code.close();
-      void connections.close();
+      inBackground(logger, 'the end of a module', () => computer.close(mode));
+      inBackground(logger, 'the end of a module', () => closeScreens());
+      inBackground(logger, 'the end of a module', () => browser.close());
+      inBackground(logger, 'the end of a module', () => cli.close());
+      inBackground(logger, 'the end of a module', () => code.close());
+      inBackground(logger, 'the end of a module', () => connections.close());
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
-      if (mode === 'close') void runner.quit();
+      if (mode === 'close') inBackground(logger, 'the end of the runs', () => runner.quit());
       runner.close();
-      void transfer.close();
-      void libraries.close();
-      void content.close();
-      void k.readers.close();
+      inBackground(logger, 'the end of a module', () => transfer.close());
+      inBackground(logger, 'the end of a module', () => libraries.close());
+      inBackground(logger, 'the end of a module', () => content.close());
+      inBackground(logger, 'the end of a module', () => k.readers.close());
       catalogue.stop();
       killKeys?.release();
       m3.close();

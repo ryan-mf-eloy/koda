@@ -2,6 +2,7 @@ import { chmod, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { fullDisk } from '../../db/testing';
 import { harness } from '../../../../test/fixtures/mcp-launch/harness';
 import { KodaError } from '../../kernel';
 import { desktop } from '../../../../test/fixtures/mcp-launch/testing';
@@ -166,4 +167,51 @@ describe('a server that cannot be put away (L15 §4.2, R5753)', () => {
     expect((await h.m.start({ id }, desktop)).value.status).toBe('running');
     expect(unhandled).not.toHaveBeenCalled();
   });
+});
+
+it('R5768: a server that stops while the disk is full can start again', async () => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const unhandled = vi.fn();
+  process.on('unhandledRejection', unhandled);
+  onTestFinished(() => void process.off('unhandledRejection', unhandled));
+  const id = await h.setup();
+  h.enabled(id);
+  (await h.m.acquire(id, 'use')).release();
+  const room = fullDisk(h.db);
+  h.clock.advance(60_000);
+  await setImmediate();
+  await vi.waitFor(async () =>
+    expect((await h.m.getServer({ id }, desktop)).status).toBe('stopped'),
+  );
+  room();
+  (await h.m.acquire(id, 'use')).release();
+  expect(h.peers).toHaveLength(2);
+  expect(unhandled).not.toHaveBeenCalled();
+});
+
+it('R5768: a server that is lost while the disk is full is tried again', async () => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const unhandled = vi.fn();
+  process.on('unhandledRejection', unhandled);
+  onTestFinished(() => void process.off('unhandledRejection', unhandled));
+  const id = await h.setup();
+  h.enabled(id);
+  const lease = await h.m.acquire(id, 'use');
+  const lost = lease.peer.client.onclose;
+  lease.release();
+  const room = fullDisk(h.db);
+  lost?.();
+  const status = async () => (await h.m.getServer({ id }, desktop)).status;
+  // No process starts without its row.
+  h.clock.advance(1_000);
+  await vi.waitFor(async () => expect(await status()).toBe('error'));
+  room();
+  await vi.waitFor(async () => {
+    h.clock.advance(1_000);
+    expect(await status()).toBe('running');
+  });
+  expect(h.peers).toHaveLength(2);
+  expect(unhandled).not.toHaveBeenCalled();
 });

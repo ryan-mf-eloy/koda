@@ -1,6 +1,7 @@
 import { createSessionsService } from '../runs/service';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { migratedTestDb } from '../../db/testing';
+import { fullDisk, migratedTestDb } from '../../db/testing';
+import { createGroupContext } from './group-context';
 import { engineHarness, type EngineHarness } from '../runs/testing';
 
 const mismatch = expect.objectContaining({ code: 'run.external_session_required' });
@@ -406,4 +407,20 @@ it('L18 AC 60: closing a sender keeps the conversation archived, and nobody cont
   expect(h.db.conn.prepare('select status from conversations where id=?').pluck().get(other)).toBe(
     'active',
   );
+});
+
+it('R5769: what others wrote in a group is removed a minute after a removal that failed', () => {
+  const { agentId } = h.addAgent('Ada');
+  h.db.conn
+    .prepare("insert into bridge_chat_buffer values (?, 'chat', 'event', 'user', 'Ada', 'Hi', ?)")
+    .run(connect(agentId), h.clock.now());
+  const group = createGroupContext(h);
+  group.start();
+  const room = fullDisk(h.db);
+  h.clock.advance(24 * 3_600_000);
+  room();
+  expect(bufferSize()).toBe(1);
+  h.clock.advance(60_000);
+  expect(bufferSize()).toBe(0);
+  group.stop();
 });

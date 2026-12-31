@@ -2,7 +2,14 @@ import { resolveRuntimeHelper } from './runtime-helper';
 import { join } from 'node:path';
 import { mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createLogger, FakeClock, loadHostArgs } from '../kernel';
+import {
+  createLogger,
+  FakeClock,
+  KodaError,
+  loadHostArgs,
+  onTimerError,
+  realClock,
+} from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { InjectedFault } from '../kernel/faults';
 import {
@@ -36,6 +43,22 @@ it('L02 §5.1: works in the real folder when home or the data directory is behin
   const { config } = productionPorts(['--data-dir', join(link, 'Koda', 'data')], undefined, {});
   expect(config.dataDir).toBe(join(disk, 'Koda', 'data'));
   expect(readdirSync(join(disk, 'Koda', 'data'))).toContain('logs');
+});
+
+it('R5767: what a timer throws goes to the log, and the process goes on', async ({
+  onTestFinished,
+}) => {
+  const dir = tempDir();
+  onTestFinished(dir.cleanup);
+  productionPorts(['--data-dir', dir.path], undefined, {});
+  onTestFinished(() => onTimerError(() => undefined));
+  realClock.setTimer(0, () => {
+    throw new KodaError('storage.disk_full');
+  });
+  await new Promise<void>((resolve) => realClock.setTimer(20, resolve));
+  const logs = join(dir.path, 'logs');
+  const text = readdirSync(logs).map((name) => readFileSync(join(logs, name), 'utf8'));
+  expect(text.join('')).toMatch(/timer callback failed.*storage\.disk_full/);
 });
 
 it.each(['desktop', 'headless'] as const)(

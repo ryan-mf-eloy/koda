@@ -1,3 +1,4 @@
+import { inBackground, type Logger } from '../../kernel';
 import { LINK_CLOSE, type LinkChannel } from '../../link';
 
 /** The host asks its live link this long before it believes a second desktop (L24b §5.14 step 3). */
@@ -15,7 +16,7 @@ export interface Slot {
 }
 
 /** One link for each namespace. Two that come at the same time are looked at one after the other. */
-export function createSlot(): Slot {
+export function createSlot(logger?: Pick<Logger, 'warn'>): Slot {
   let live: LinkChannel | undefined;
   let turn: Promise<unknown> = Promise.resolve();
   const listeners: (() => void)[] = [];
@@ -33,7 +34,7 @@ export function createSlot(): Slot {
     void channel.closed.then(() => {
       if (live !== channel) return;
       live = undefined;
-      for (const listener of listeners) listener();
+      for (const listener of listeners) inBackground(logger, 'the end of a link', listener);
     });
     return true;
   }

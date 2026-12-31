@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { KodaError } from '../kernel';
 import {
   createWorkEvents,
   MAX_EVENT_ATTEMPTS,
@@ -25,9 +26,9 @@ beforeEach(() => {
 afterEach(() => t.close());
 
 const cursors = () => createEventCursors(t);
-const hub = () =>
+const hub = (db = t.db) =>
   createWorkEvents({
-    ...t,
+    ...{ ...t, db },
     cursors: cursors(),
     warn,
     onFeedAppended(handler) {
@@ -347,4 +348,108 @@ it('R5682: a transaction of events ends with its slice of time, and with a cut n
   again.consume(base);
   again.start();
   expect(handled('triggers')).toEqual(seqs);
+});
+
+/** Every write fails as `sqlite.ts` reports a full disk, or a file that another program holds. */
+function failingDb() {
+  const state = { code: undefined as 'storage.disk_full' | 'db.busy' | undefined };
+  const write = ((...args: Parameters<typeof t.db.write>) => {
+    if (state.code) throw new KodaError(state.code);
+    return t.db.write(...args);
+  }) as typeof t.db.write;
+  return { state, db: { ...t.db, write } };
+}
+
+it.each(['storage.disk_full', 'db.busy'] as const)(
+  'R5766: with %s an event stays where it is, for as long as it takes, and is handled after it',
+  (code) => {
+    const { state, db } = failingDb();
+    const events = hub(db);
+    events.consume(recorder('triggers'));
+    const rebuild = vi.fn();
+    events.consume(recorder('task-dev', { rebuild }));
+    events.start();
+    rebuild.mockClear();
+    const before = cursors().get('triggers');
+    const first = store('agent.created', undefined, false);
+    const second = store('agent.archived', undefined, false);
+    state.code = code;
+    for (const listener of listeners) listener();
+    // The clock of the tests lets a throw of a timer through.
+    t.clock.advance(3_600_000);
+    expect(cursors().get('triggers')).toBe(before);
+    expect(warn.mock.calls.length).toBeLessThan(300);
+    // A new start while the disk is full moves nothing either.
+    events.stop();
+    events.start();
+    expect(cursors().get('triggers')).toBe(before);
+    state.code = undefined;
+    t.clock.advance(60_000);
+    expect([handled('triggers'), handled('task-dev')]).toEqual([
+      [first, second],
+      [first, second],
+    ]);
+    expect(rebuild).not.toHaveBeenCalled();
+    expect(t.clock.pendingTimers()).toBe(0);
+  },
+);
+
+it('R5766: an event that cannot be passed over stays, and is passed over when the disk has room', () => {
+  const { state, db } = failingDb();
+  const events = hub(db);
+  let bad = true;
+  const base = recorder('triggers');
+  let tries = 0;
+  events.consume({
+    ...base,
+    handle(event, tx) {
+      tries += 1;
+      // The disk fills between the last attempt and the write that passes over it.
+      if (bad && tries === MAX_EVENT_ATTEMPTS) state.code = 'storage.disk_full';
+      if (bad) throw new Error('bad');
+      base.handle(event, tx);
+    },
+  });
+  events.start();
+  const poison = store('agent.created');
+  for (let i = 1; i < MAX_EVENT_ATTEMPTS; i += 1) t.clock.advance(RETRY_MS);
+  expect([tries, cursors().get('triggers')]).toEqual([MAX_EVENT_ATTEMPTS, poison - 1]);
+  state.code = undefined;
+  t.clock.advance(60_000);
+  expect(cursors().get('triggers')).toBe(poison);
+  bad = false;
+  const next = store('agent.created');
+  expect(handled('triggers')).toEqual([next]);
+});
+
+it('R5766: a disk that is full at the start of the Core does not end it', () => {
+  const first = hub();
+  first.consume(recorder('triggers'));
+  first.start();
+  first.stop();
+  store('agent.updated', undefined, false);
+  const { state, db } = failingDb();
+  state.code = 'storage.disk_full';
+  const events = hub(db);
+  events.consume(recorder('triggers'));
+  expect(() => events.start()).not.toThrow();
+});
+
+it('R5766: a statement that finds the disk full is not the fault of the event', () => {
+  const events = hub();
+  let full = true;
+  const base = recorder('triggers');
+  events.consume({
+    ...base,
+    handle(event, tx) {
+      if (full) throw Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' });
+      base.handle(event, tx);
+    },
+  });
+  events.start();
+  const event = store('agent.created');
+  t.clock.advance(600_000);
+  full = false;
+  t.clock.advance(60_000);
+  expect(handled('triggers')).toEqual([event]);
 });

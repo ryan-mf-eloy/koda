@@ -1,4 +1,4 @@
-import { asKodaError } from '../../kernel';
+import { asKodaError, inBackground } from '../../kernel';
 import { linkChanged, type SyncCtx } from './context';
 import type { Drain } from './drain';
 import { BACKOFF_MIN, failureOf, waitAfter, type Failure } from './failures';
@@ -243,7 +243,7 @@ export function createWorker(deps: {
     // A wait of nothing would run again at once for work that cannot be done now.
     const wait = Math.max(1_000, Math.min(LONGEST, Math.min(...times) - ctx.clock.now()));
     cancel = ctx.clock.setTimer(wait, () => {
-      expire(ctx);
+      inBackground(ctx.logger, 'links that expire', () => expire(ctx));
       wakeAll();
     });
   }
@@ -257,7 +257,7 @@ export function createWorker(deps: {
     }
     const task = run(accountId);
     running.add(task);
-    void task.finally(() => running.delete(task));
+    inBackground(ctx.logger, 'task sync', () => task.finally(() => running.delete(task)));
   }
 
   function wakeAll(): void {

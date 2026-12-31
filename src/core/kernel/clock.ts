@@ -12,7 +12,10 @@ export interface Clock {
    * set `now` and not this, so intervals are measured with it (R5204).
    */
   monotonic(): number;
-  /** Runs `fn` once after `ms`; returns a function that cancels it. */
+  /**
+   * Runs `fn` once after `ms`; returns a function that cancels it. Who sets a timer handles what
+   * its work throws: nobody else can set the next one. `realClock` only keeps the process alive.
+   */
   setTimer(ms: number, fn: () => void): CancelTimer;
   /**
    * The machine's IANA time zone (`Europe/Lisbon`), for local-day buckets and "today" (L21 §2.1
@@ -38,13 +41,39 @@ function refreshHostZone(): void {
   else process.env.TZ = fixed;
 }
 
+let timerError = (error: unknown): void => {
+  const { name = 'unknown', code } = (error ?? {}) as { name?: string; code?: unknown };
+  process.stderr.write(`timer callback failed: ${typeof code === 'string' ? code : name}\n`);
+};
+
+/**
+ * Where `realClock` reports what a callback threw. There is one for the process, as there is one
+ * `realClock`: the logger itself needs the clock. Until it is set, stderr gets the code alone.
+ */
+export function onTimerError(report: (error: unknown) => void): void {
+  timerError = report;
+}
+
+/**
+ * Runs the callback of a timer. Nothing waits for it, so a throw or a rejection would end the whole
+ * process (R5767). It is reported, as a throwing handler of the event bus is.
+ */
+export function runTimer(fn: () => unknown): void {
+  try {
+    const result = fn();
+    if (result instanceof Promise) result.catch((error: unknown) => timerError(error));
+  } catch (error) {
+    timerError(error);
+  }
+}
+
 export const realClock: Clock = {
   now: () => Date.now(),
   monotonic: () => Math.floor(performance.now()),
   zone: hostZone,
   refreshZone: refreshHostZone,
   setTimer(ms, fn) {
-    const handle = setTimeout(fn, ms);
+    const handle = setTimeout(() => runTimer(fn), ms);
     return () => clearTimeout(handle);
   },
 };
@@ -76,7 +105,11 @@ interface PendingTimer {
   fn: () => void;
 }
 
-/** A manually driven clock. Timers fire, in order, when `advance` passes their due time. */
+/**
+ * A manually driven clock. Timers fire, in order, when `advance` passes their due time. A callback
+ * that throws makes `advance` throw, unlike `realClock`: there the Core lives on without the next
+ * timer, and a test must see that (R5767). A promise that rejects fails the test as unhandled.
+ */
 export class FakeClock implements Clock {
   /** Since the start of the clock. The timers count with it. */
   private elapsed = 0;

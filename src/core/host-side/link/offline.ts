@@ -1,4 +1,4 @@
-import type { CancelTimer, Clock } from '../../kernel';
+import { inBackground, type CancelTimer, type Clock, type Logger } from '../../kernel';
 import type { LinkState } from './state';
 
 /**
@@ -8,6 +8,7 @@ import type { LinkState } from './state';
 
 /** A timer cannot wait longer than 24 days. */
 const LONGEST_WAIT_MS = 86_400_000;
+const AGAIN_MS = 60_000;
 
 export function createOfflineLimit(deps: {
   clock: Clock;
@@ -15,6 +16,7 @@ export function createOfflineLimit(deps: {
   linked(): boolean;
   /** Pauses every run that has not ended, and gives their names. */
   pause(): string[];
+  logger?: Pick<Logger, 'warn'>;
 }) {
   const { clock, state } = deps;
   let cancel: CancelTimer = () => undefined;
@@ -30,11 +32,17 @@ export function createOfflineLimit(deps: {
     if (limit === undefined || last === undefined) return;
     const left = last + limit - clock.now();
     if (left > 0) {
-      cancel = clock.setTimer(Math.min(left, LONGEST_WAIT_MS), watch);
+      cancel = clock.setTimer(Math.min(left, LONGEST_WAIT_MS), again);
       return;
     }
     const paused = deps.pause();
     if (paused.length) state.pausedOffline(paused);
+  }
+
+  /** The runs have to stop, so a limit that could not be stored is looked at again. */
+  function again(): void {
+    if (!inBackground(deps.logger, 'the offline limit', watch))
+      cancel = clock.setTimer(AGAIN_MS, again);
   }
 
   return {

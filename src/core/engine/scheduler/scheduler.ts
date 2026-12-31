@@ -175,9 +175,13 @@ export function createScheduler(
     timer = ctx.clock.setTimer(PASS_INTERVAL_MS, () => {
       timer = undefined;
       if (!ctx.db.conn.open) return;
-      upkeep?.();
-      pass();
+      // First, because a pass that fails must not be the last one (R5769).
       tick();
+      try {
+        upkeep?.();
+      } finally {
+        pass();
+      }
     });
   };
 

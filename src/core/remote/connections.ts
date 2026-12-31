@@ -2,7 +2,15 @@ import type { RefusedWord, RemoteChannel, RemoteLink, RemoteRpc } from './ports'
 import { DeviceIdSchema } from '@koda/contracts/entities/remote';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent, type Db, type EventPublisher } from '../db';
-import { rpcPipe, type CancelTimer, type Clock, type IdGenerator, type RpcPipe } from '../kernel';
+import {
+  inBackground,
+  rpcPipe,
+  type CancelTimer,
+  type Clock,
+  type IdGenerator,
+  type Logger,
+  type RpcPipe,
+} from '../kernel';
 import { CLOSE } from './close-codes';
 import { createRoom, type RoomRule } from './crowd';
 import type { Devices } from './devices';
@@ -21,6 +29,8 @@ const FAREWELL_MS = 2_000;
 /** A timer cannot wait longer than 24 days, and a computer that slept may be late. */
 const LONGEST_WAIT_MS = 86_400_000;
 const SEEN_EVERY_MS = 60_000;
+/** When the end of a device could not be stored. */
+const ARM_AGAIN_MS = 60_000;
 
 export interface ConnectionsDeps extends EventPublisher {
   db: Db;
@@ -33,6 +43,7 @@ export interface ConnectionsDeps extends EventPublisher {
   left(deviceId: string): void;
   /** The number of connected devices changed. */
   changed(): void;
+  logger?: Pick<Logger, 'warn'>;
 }
 interface Entry extends RemoteChannel {
   readonly peer: ProvenPeer;
@@ -72,7 +83,12 @@ export function createConnections(deps: ConnectionsDeps) {
     });
     if (ends.length === 0) return;
     const wait = Math.min(LONGEST_WAIT_MS, Math.max(0, Math.min(...ends) - clock.now()));
-    cancelExpiry = clock.setTimer(wait, arm);
+    cancelExpiry = clock.setTimer(wait, again);
+  }
+  /** `arm` writes. A device whose time passed can do nothing meanwhile: its rights end by the time. */
+  function again(): void {
+    if (!inBackground(deps.logger, 'the end of a device', arm))
+      cancelExpiry = clock.setTimer(ARM_AGAIN_MS, again);
   }
   function tell(entry: Entry, deviceId: string, end?: string): void {
     const common = { deviceId: DeviceIdSchema.parse(deviceId), connectionId: entry.id };

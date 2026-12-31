@@ -77,7 +77,7 @@ export function buildHostLinks(
     ...(system ? { system } : {}),
   });
   const links = createConnections({
-    clock: k.clock,
+    ...{ clock: k.clock, logger },
     random: () => randomBytes(4).readUInt32LE() / 2 ** 32,
     attempts,
     records,
@@ -220,6 +220,7 @@ export function buildHostLinks(
     }),
     k.bus.on('power.resumed', cores.nudge),
     k.bus.on('power.resumed', links.nudge),
+    secrets.vault.onUnlocked(links.unlocked),
     k.bus.on('network.changed', ({ online }) => {
       if (!online) return;
       links.nudge();

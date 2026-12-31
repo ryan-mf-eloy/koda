@@ -245,6 +245,9 @@ An event whose handler throws leaves nothing behind. Its consumer waits 1 s, wha
 arrive meanwhile, and tries it again, three times in all. Then the consumer passes the event over
 and, when it has a projection, rebuilds it; a rebuild that fails here is tried again with the next
 event. The other consumers are not held back (R4104, R4579, R4713).
+A database that takes no write (`storage.disk_full`, `db.busy`) says nothing about the event: that is
+no attempt, the consumer stays where it is, and the wait doubles from 1 s to 30 s until a write
+succeeds. An event whose passing over cannot be written is not passed over (R5766).
 
 An event that `triggers` keeps for later (the match waits for the answer of a call, or the facts of a
 Koda event are read) stands in a list in `kernel_meta`. When it fails it is tried again after one

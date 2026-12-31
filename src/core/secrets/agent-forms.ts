@@ -5,8 +5,8 @@ import {
 } from '@koda/contracts/entities/vault';
 import type { Id } from '@koda/contracts/ids';
 import * as z from 'zod';
-import type { ChangeFeed, Db, WriteTx } from '../db';
-import { KodaError, type CancelTimer, type Clock, type IdGenerator } from '../kernel';
+import { writePersistently, type ChangeFeed, type Db, type WriteTx } from '../db';
+import { KodaError, type CancelTimer, type Clock, type IdGenerator, type Logger } from '../kernel';
 import { vaultTopic, type Emitter } from './emit';
 import type { OneUseForms } from './one-use-forms';
 import type { AgentFormOutcome, AgentFormRequest, AgentForms } from './ports';
@@ -50,6 +50,7 @@ export interface AgentFormsDeps {
   /** Subscribes to form changes the store commits (submit, cancel, expiry, sweep). */
   onFormChanged(listener: (formId: string) => void): () => void;
   changed(tx: WriteTx, formId: string): void;
+  logger?: Pick<Logger, 'warn'>;
 }
 
 export function createAgentForms(deps: AgentFormsDeps): AgentForms {
@@ -191,12 +192,16 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
             reject(error instanceof KodaError ? error : new KodaError('core.internal'));
           }
         };
-        const onAbort = () =>
-          db.whenIdle(() => {
-            if (done) return;
-            db.write((tx) => close(tx, id, 'cancelled'));
+        const end = (to: 'expired' | 'cancelled') => {
+          cancelTimer();
+          cancelTimer = writePersistently(deps, 'the end of a form', () => {
+            db.write((tx) => close(tx, id, to));
             check();
           });
+        };
+        const onAbort = () => {
+          if (!done) end('cancelled');
+        };
         const row = get(id);
         if (!row) {
           reject(new KodaError('secure_form.not_found'));
@@ -206,8 +211,7 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
           if (formId === id) check();
         });
         cancelTimer = clock.setTimer(Math.max(0, row.expires_at - clock.now()), () => {
-          db.write((tx) => close(tx, id, 'expired'));
-          check();
+          end('expired');
         });
         if (signal.aborted) onAbort();
         else signal.addEventListener('abort', onAbort, { once: true });

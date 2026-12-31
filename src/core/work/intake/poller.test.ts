@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished } from 'vitest';
-import { migratedTestDb } from '../../db/testing';
+import { fullDisk, migratedTestDb } from '../../db/testing';
 import { KodaError } from '../../kernel';
 import type { SourceDefinition } from './ports';
 import { fakeVendor, intakeHarness, issue, occurrence, OWNER, sourceOf, TEAM } from './testing';
@@ -212,4 +212,20 @@ it('L22 §5.6: "Sync now" reads nothing after the stop', async () => {
   const before = vendor.calls.poll;
   expect(x.intake.sync.runNow()).toEqual({ started: 0 });
   expect(vendor.calls.poll).toBe(before);
+});
+
+it('R5769: a poll whose time could not be stored waits a minute and then goes on', async () => {
+  const { x, vendor } = setup();
+  await x.watch('linear', 'comment.created', scope());
+  const before = vendor.calls.poll;
+  const room = fullDisk(x.h.db);
+  try {
+    x.h.clock.advance(MINUTE);
+    await x.intake.idle();
+  } finally {
+    room();
+  }
+  expect(vendor.calls.poll - before).toBeLessThanOrEqual(1);
+  await x.pass(2 * MINUTE);
+  expect(vendor.calls.poll - before).toBeGreaterThanOrEqual(2);
 });

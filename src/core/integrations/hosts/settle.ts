@@ -79,6 +79,7 @@ export function settling(
       for (const row of unused) if (row.kind === 'copy') revoke.mark(tx, row, 'system');
     });
     for (const { id, kind } of unused)
-      if (kind === 'oauth-grant') void revoke.revokeHost(id, signal);
+      // The row says that it is owed, so one that fails is done the next time.
+      if (kind === 'oauth-grant') revoke.revokeHost(id, signal).catch(() => undefined);
   };
 }

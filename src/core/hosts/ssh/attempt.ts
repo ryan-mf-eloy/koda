@@ -30,7 +30,7 @@ export interface AttemptDeps {
   proxy: ProxyRunner;
   /** The user's own `ssh`, for hosts that a person set to it. Absent where Koda cannot run it. */
   system?: Pick<SystemClient, 'terminal'> & { tmp: string };
-  /** Throws `vault.locked` and `secret.not_found`. */
+  /** Throws `secret.not_found`, and one of `UNREAD` when the vault cannot give it. */
   secret(ref: string): string;
 }
 
@@ -40,6 +40,13 @@ const LOGINS: ReadonlySet<string> = new Set([
   'HostbasedAuthentication',
   'PKCS11Provider',
   'SecurityKeyProvider',
+]);
+
+/** Koda has the secret, and nobody can read it now. */
+const UNREAD: ReadonlySet<string> = new Set([
+  'vault.locked',
+  'vault.unavailable',
+  'vault.unreadable',
 ]);
 
 export type Stage = 'resolve' | 'proxy' | 'tcp' | 'jump' | 'hostkey' | 'auth';
@@ -128,7 +135,13 @@ export function createAttempts(deps: AttemptDeps) {
     try {
       return deps.secret(ref);
     } catch (error) {
-      if (error instanceof KodaError && error.code === 'secret.not_found') return undefined;
+      if (!(error instanceof KodaError)) throw error;
+      if (error.code === 'secret.not_found') return undefined;
+      // Another try finds the same. A person unlocks the vault or stores the secret again.
+      if (UNREAD.has(error.code))
+        throw new LinkFailure('needs-user', 'host.secret_missing', {
+          ...{ reason: 'secret', detail: error.code },
+        });
       throw error;
     }
   }

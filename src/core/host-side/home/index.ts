@@ -1,4 +1,5 @@
 import { desktopServesContract } from '@koda/contracts/link';
+import { inBackground } from '../../kernel';
 import { linkClient, type LinkChannel } from '../../link';
 import type { HostlinkServices } from '../link';
 import { createCalls, NOT_MADE } from './calls';
@@ -80,7 +81,7 @@ export function createHostHome(deps: HostHomeDeps) {
       home = linkClient(channel, desktopServesContract, { clock, gone: OFFLINE }).home;
       const link = gate.opened(home, channel);
       void channel.closed.then(() => {
-        calls.lost();
+        inBackground(deps.logger, 'calls of a lost link', calls.lost);
         gate.closed(link);
       });
     },

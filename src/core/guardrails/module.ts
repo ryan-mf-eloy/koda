@@ -64,12 +64,12 @@ export function createGuardrailsPolicy(deps: GuardrailsPolicyDeps) {
 
   let timer: CancelTimer | null = null;
   const prune = () => {
+    timer = deps.clock.setTimer(DAY_MS, prune);
     const days = deps.auditRetentionDays();
     audit.prune(
       deps.clock.now(),
       Number.isInteger(days) && days >= 7 ? days : DEFAULT_RETENTION_DAYS,
     );
-    timer = deps.clock.setTimer(DAY_MS, prune);
   };
 
   return {

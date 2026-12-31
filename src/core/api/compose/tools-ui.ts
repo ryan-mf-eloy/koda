@@ -60,6 +60,7 @@ export function buildToolInputs(
     events: { append: (tx, event) => sessionLog.get().append(tx, event) },
     runs: runFactsOverDb(k),
     expiry: settingsExpiry(k.settings),
+    logger: k.logger,
   });
   const facade: ToolInputsFacade = {
     async answer(input: KodaInputs['toolInputs']['answer'], principal: Principal) {

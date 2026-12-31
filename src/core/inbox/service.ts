@@ -1,4 +1,4 @@
-import type { CancelTimer } from '../kernel';
+import { inBackground, type CancelTimer } from '../kernel';
 import { addItem } from './add';
 import { markAllRead, markRead, snooze, unsnooze } from './commands';
 import { createInboxContext, type InboxDeps } from './context';
@@ -36,7 +36,10 @@ export function createInbox(deps: InboxDeps): InboxService {
     if (at === null) return;
     cancel = deps.clock.setTimer(at - now, () => {
       cancel = undefined;
-      deps.db.write((tx) => ctx.changed(tx, []));
+      // A list filters by the time alone, so only the news of the item is late.
+      inBackground(deps.logger, 'items that come back', () =>
+        deps.db.write((tx) => ctx.changed(tx, [])),
+      );
       rearm();
     });
   };

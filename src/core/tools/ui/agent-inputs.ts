@@ -1,6 +1,12 @@
 import type { Principal } from '@koda/contracts/principal';
-import type { ChangeFeed, Db, WriteTx } from '../../db';
-import { KodaError, type CancelTimer, type Clock, type IdGenerator } from '../../kernel';
+import { writePersistently, type ChangeFeed, type Db, type WriteTx } from '../../db';
+import {
+  KodaError,
+  type CancelTimer,
+  type Clock,
+  type IdGenerator,
+  type Logger,
+} from '../../kernel';
 import type { InputExpiry, RunFacts, SessionEventSink } from './deps';
 import {
   answeredOutcome,
@@ -38,6 +44,7 @@ export interface AgentInputsDeps {
   events: SessionEventSink;
   runs: RunFacts;
   expiry: InputExpiry;
+  logger?: Pick<Logger, 'warn'>;
 }
 
 export interface OpenRequest {
@@ -139,11 +146,20 @@ export function createAgentInputs(deps: AgentInputsDeps) {
     if (done) return Promise.resolve(done);
     return new Promise((resolve) => {
       const left = Math.max(0, (row.expires_at ?? Infinity) - clock.now());
-      const cancel = Number.isFinite(left)
-        ? clock.setTimer(left, () => close(id, 'expired', 'expired'))
-        : () => undefined;
-      waiters.set(id, { resolve, cancel });
-      const onAbort = () => close(id, 'cancelled', 'cancelled');
+      const waiter = { resolve, cancel: (): void => undefined };
+      waiters.set(id, waiter);
+      // Nobody waits for a timer or for the end of a signal, so a write that fails is repeated.
+      const end = (to: 'expired' | 'cancelled') => {
+        if (waiters.get(id) !== waiter) return;
+        waiter.cancel();
+        waiter.cancel = writePersistently(
+          deps,
+          'the end of a question',
+          () => void close(id, to, to),
+        );
+      };
+      if (Number.isFinite(left)) waiter.cancel = clock.setTimer(left, () => end('expired'));
+      const onAbort = () => end('cancelled');
       if (signal.aborted) onAbort();
       else signal.addEventListener('abort', onAbort, { once: true });
     });
