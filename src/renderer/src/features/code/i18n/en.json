@@ -171,7 +171,13 @@
     "fork": "Push is unavailable for a pull request from a fork.",
     "pullTitle": "Pull request title",
     "pullBody": "Description",
-    "base": "Target branch"
+    "base": "Target branch",
+    "replace": "Replace the remote branch",
+    "replaceAsk": "Replace {{branch}} on the remote?",
+    "replaceLoses_one": "{{count}} commit there is not in your branch. It is removed from the remote branch.",
+    "replaceLoses_other": "{{count}} commits there are not in your branch. They are removed from the remote branch.",
+    "replaceUnknown": "Commits there that are not in your branch are removed from it. Koda stops if the remote changed since the last fetch.",
+    "replaceConfirm": "Replace"
   },
   "panel": {
     "worktree": "Worktree",

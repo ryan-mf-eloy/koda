@@ -123,6 +123,39 @@ it('L20 AC 1: a refused commit preserves its draft; only an acknowledged 64-digi
     expect.objectContaining({ worktreeId }),
   ]);
 });
+it('L20 §6: a rejected push can replace the remote branch, only after a question', async () => {
+  const calls: unknown[] = [];
+  peer = codePeer({
+    push: async (input) => {
+      calls.push(input);
+      if (calls.length === 1) throw new KodaError('git.rejected_non_fast_forward');
+      return { value: { ok: true, upstream: 'origin/test' }, changeSeq: 1 };
+    },
+  });
+  render(<Actions source={{ ...state, changes: [], ahead: 1, behind: 1 }} />, { wrapper: Wrapper });
+  expect(screen.queryByRole('button', { name: 'commit.replace' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'commit.push' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'commit.replace' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('commit.replaceLoses');
+  expect(calls).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'commit.replaceConfirm' }));
+  await waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls[0]).not.toHaveProperty('forceWithLease');
+  expect(calls[1]).toMatchObject({ worktreeId, forceWithLease: true });
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+});
+it('L20 §6: a rejected push of the default branch offers no replacement', async () => {
+  peer = codePeer({
+    push: async () => {
+      throw new KodaError('git.rejected_non_fast_forward');
+    },
+  });
+  const source = { ...state, branch: exampleRepo.defaultBranch, changes: [], ahead: 1 };
+  render(<Actions source={source} />, { wrapper: Wrapper });
+  fireEvent.click(screen.getByRole('button', { name: 'commit.push' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('button', { name: 'commit.replace' })).toBeNull();
+});
 it('L20 AC 42: an ahead fork never offers Push', () => {
   peer = codePeer({});
   render(<Actions fork source={{ ...state, changes: [], ahead: 3 }} />, { wrapper: Wrapper });
