@@ -44,7 +44,7 @@ export function createKillSwitchHost(deps: {
         engage();
         return true;
       }
-      if (message.type === 'tray.action' && message.action === 'engage-kill-switch') {
+      if (message.type === 'tray.action') {
         engage();
         return true;
       }

@@ -97,6 +97,20 @@ describe('L01 AC 7: current activity at quit', () => {
     const quit = await requestQuitDecision('quit', 'linux', source, async () => true);
     expect(quit.kind).toBe('drain');
   });
+  it('L01 §5.5: an automation that is on and work on a host keep the app, and no quit asks', async () => {
+    for (const current of [
+      { ...idle, automationsEnabled: true },
+      { ...idle, hostRuns: 1, keepAwake: true },
+    ]) {
+      const source = { activity: idle, callCore: async () => current };
+      const confirm = async () => true;
+      const closed = await requestQuitDecision('last-window-closed', 'linux', source, confirm);
+      expect(closed.kind).toBe('stay-alive');
+      // The host goes on without this computer: "Quitting stops them" would be wrong.
+      const quit = await requestQuitDecision('quit', 'linux', source, confirm);
+      expect(quit.kind).toBe('drain');
+    }
+  });
   it('never delays OS shutdown for either read', async () => {
     const read = vi.fn(async () => true);
     await expect(

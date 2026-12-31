@@ -37,22 +37,24 @@ export type QuitDecision =
   | { kind: 'drain'; reason: 'quit' | 'os-shutdown'; deadlineMs: number }
   /** The three-button dialog: stop agents and quit · keep running in background · cancel. */
   | { kind: 'ask' }
-  /** Stay alive with no window (the tray arrives with L25). */
+  /** Stay alive with no window, in the tray. */
   | { kind: 'stay-alive' }
   /** macOS: closing the last window keeps the app in the dock. */
   | { kind: 'stay-in-dock' };
 
 /**
- * The stay-alive conditions of L01 §5.5 that the activity carries: `active`, runs queued, held or
- * waiting, or a remote server that listens (L24). Enabled automations (L18) and host links (L24b)
- * join when it carries them. An unknown activity (Core not running) keeps nothing alive.
+ * The stay-alive conditions of L01 §5.5: `active`, runs queued, held or waiting, an automation that
+ * is on (L18), a remote server that listens (L24), or work on a host with a link (L24b). An unknown
+ * activity (Core not running) keeps nothing alive.
  */
 export function staysAlive(activity: Activity | undefined): boolean {
   if (!activity) return false;
   return (
     isActive(activity) ||
     activity.queuedRuns + activity.heldRuns + activity.waitingRuns > 0 ||
-    activity.remoteListening === true
+    activity.remoteListening === true ||
+    activity.automationsEnabled === true ||
+    (activity.hostRuns ?? 0) > 0
   );
 }
 
