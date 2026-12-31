@@ -1,0 +1,40 @@
+name: Windows browser probe
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/probe.yml']
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: git apply --ignore-whitespace test/probe-close.patch
+      - name: Close a browser whose page opens tabs
+        run: |
+          for turn in 1 2 3 4 5 6; do
+            echo "== $turn"
+            pnpm exec vitest run --project node src/core/computer/tools/following-others.chromium.test.ts -t 'with a new tab' || true
+          done

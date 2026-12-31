@@ -1,0 +1,91 @@
+diff --git a/src/core/computer/browser/chromium-fixture.ts b/src/core/computer/browser/chromium-fixture.ts
+index cec1a10c..260eee8c 100644
+--- a/src/core/computer/browser/chromium-fixture.ts
++++ b/src/core/computer/browser/chromium-fixture.ts
+@@ -143,12 +143,18 @@ export function chromiumWorld(
+     reports,
+     async close() {
+       const begun = realClock.monotonic();
++      const say = (what: string) =>
++        void process.stderr.write(`[world] ${what} ${Math.round(realClock.monotonic() - begun)}\n`);
++      say('close');
+       await engine.shutdown();
++      say('shut down');
+       const took = Math.round(realClock.monotonic() - begun);
+       try {
+         t.close();
++        say('removed');
+       } catch (error) {
+         // A browser of Windows can live on and hold its folder. Nobody can ask a hosted runner later.
++        say(`not removed ${String(error)}`);
+         if (process.platform !== 'win32') throw error;
+         console.warn(`the folder of a browser stays (closed in ${took} ms): ${String(error)}`);
+       }
+diff --git a/src/core/computer/browser/open-context.ts b/src/core/computer/browser/open-context.ts
+index 0c1f46b0..1243dfdc 100644
+--- a/src/core/computer/browser/open-context.ts
++++ b/src/core/computer/browser/open-context.ts
+@@ -61,22 +61,32 @@ export async function openContext(input: {
+   let gone: () => void = () => undefined;
+   const disconnected = new Promise<void>((resolve) => (gone = resolve));
+ 
++  const t0 = clock.monotonic();
++  const mark = (what: string) =>
++    void process.stderr.write(`[close ${id.slice(-4)}] ${what} ${Math.round(clock.monotonic() - t0)}\n`);
+   const finish = async () => {
++    mark('finish');
+     child?.ended();
++    mark('told');
+     await listener.close();
++    mark('listener');
+     await input.cleanUp();
++    mark('cleaned');
+   };
+   const kill = async () => {
++    mark('kill');
+     let cancel: () => void = () => undefined;
+     const late = new Promise<'late'>((resolve) => {
+       cancel = clock.setTimer(KILL_MS, () => resolve('late'));
+     });
+     const over = await Promise.race([child?.kill(), late]);
+     cancel();
++    mark(`killed ${String(over)}`);
+     // It reaches nothing any more: its listener goes now.
+     if (over === 'late') input.logger.warn('browser.not_ended', { contextId: id });
+   };
+   const end = async () => {
++    mark('end');
+     if (context) {
+       const timeout = new Promise<'late'>((resolve) => {
+         const cancel = clock.setTimer(CLOSE_MS, () => resolve('late'));
+@@ -93,7 +103,10 @@ export async function openContext(input: {
+ 
+   try {
+     context = await input.chromium.launchPersistentContext(input.profileDir, options);
+-    context.once('close', () => gone());
++    context.once('close', () => {
++      mark('disconnected');
++      gone();
++    });
+     child = await input.register(context);
+     // Before any page of a run. A browser that keeps the clipboard open is not used.
+     await closeClipboard(context);
+diff --git a/src/core/egress-proxy/browser.ts b/src/core/egress-proxy/browser.ts
+index 15eaa048..7761e160 100644
+--- a/src/core/egress-proxy/browser.ts
++++ b/src/core/egress-proxy/browser.ts
+@@ -201,7 +201,14 @@ async function openBrowser(
+     async close() {
+       closed = true;
+       listeners.clear();
++      process.stderr.write(`[listener] sockets ${sockets.size}\n`);
+       for (const socket of sockets) socket.destroy();
++      const look = setInterval(() => {
++        server.getConnections((_error, count) => {
++          process.stderr.write(`[listener] waits: ${count} ${sockets.size} ${[...sockets].map((s) => `${s.destroyed}/${s.closed}`).join(' ')}\n`);
++        });
++      }, 5_000);
++      server.once('close', () => clearInterval(look));
+       if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+       deps.logger.debug('egress.browser_closed', { contextId: input.contextId });
+     },
