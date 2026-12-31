@@ -5,9 +5,9 @@ export function hasAgentCollection(items: readonly unknown[]) {
 }
 
 /**
- * How many memories an agent screen may print: the length of the list, or null while the list has
- * no source (the desktop build until L11, M4: the Core's `counts.memory` is a literal 0 there).
- * A null is shown as "—" or left out, never as "0" (AGENTS.md rule 12).
+ * How many memories an agent screen may print when the Core gave no count (`counts.memory`, which
+ * comes first): the length of the list, or null when that list is empty and nobody filled it. A null
+ * is shown as "—" or left out, never as "0" (AGENTS.md rule 12).
  */
 export function knownMemoryCount(memory: readonly unknown[]): number | null {
   return hasAgentCollection(memory) ? memory.length : null;

@@ -18,8 +18,8 @@ import { createDraftStore } from '../store/draft-store';
 import { countText, knownMemoryCount } from './counts';
 
 /**
- * The desktop build has no memory list yet (L11, M4); the Core's `counts.memory` is a literal 0.
- * No screen may print "0 memories" for it (adv-m3 round 2, N15; AGENTS.md rule 12).
+ * An agent whose memories nobody counted: no screen may print "0 memories" for it (adv-m3 round 2,
+ * N15; AGENTS.md rule 12).
  */
 vi.mock('@/services/target', async (original) => ({
   ...(await original<typeof TargetModule>()),
