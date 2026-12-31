@@ -896,7 +896,7 @@ object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 Chromium enforces the HTML `<meta>` policy and the desktop header together. Both include
 `koda-img:` for images, `koda-blob:` for images and media, and only the two registered
-frame schemes in `frame-src`. Neither permits direct HTTP or HTTPS images. Main verifies
+frame schemes in `frame-src`, and only `'self'` in `connect-src` (R5781). Neither permits direct HTTP or HTTPS images. Main verifies
 the path, single-link file identity and content hash of each resolved blob before
 streaming from the same handle. It checks ownership and file identity between chunks
 and supports a single byte range. HTML and SVG are attachments of type

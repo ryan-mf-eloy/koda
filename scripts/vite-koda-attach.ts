@@ -94,6 +94,11 @@ export function kodaAttach(root: string): Plugin {
   return {
     name: 'koda-attach',
     apply: 'serve',
+    // The page of a build connects to its own origin only (L03 §5.8).
+    transformIndexHtml(html) {
+      const { corePort } = attachConfigFromEnv(process.env, root, 0);
+      return html.replace("connect-src 'self'", `connect-src 'self' ws://127.0.0.1:${corePort}`);
+    },
     configureServer(server) {
       server.middlewares.use(ATTACH_PATH, (req, res) => {
         const serverPort = server.config.server.port ?? 5173;
