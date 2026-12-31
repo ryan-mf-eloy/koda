@@ -156,3 +156,23 @@ What the reader did not read: `core/secrets`, `core/skills`, most of `core/memor
 `core/artifacts`; the seals of a restore; the wake timer, the statement cache and the indexer of F1; and
 the listeners of SSH, Windows hosts, MCP, the adapters of the runtimes, the browser, the terminals and
 PostgreSQL. A further reader has them.
+
+## Round 2, R2c: the screens
+
+No blocker, one major and two minors. The corrections of 11E were read and attacked again, and none of them broke.
+
+| ID            | Failure before correction                                                                                                                 | Correction and case                                                                                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2c-1 · major | A second press of Retry, in the same window, in another one or in the inbox, started a second paid run, and one question had two answers. | `8c4f90a7` · R5760 · [`retry.test.ts`](../../src/core/engine/runs/retry.test.ts), [`MessageToolbar.test.tsx`](../../src/renderer/src/features/chat/components/transcript/MessageToolbar.test.tsx) |
+| R2c-2 · minor | The text of a review was lost when the person looked at the files of the pull request.                                                    | `1293d475` · R5761 · [`CommentBox.test.tsx`](../../src/renderer/src/features/code/pulls/CommentBox.test.tsx)                                                                                      |
+| R2c-3 · minor | The dialog that deletes a state with tasks did not say that its automations are turned off.                                               | `d18b1155` · R5762 · [`DeleteStateDialog.test.tsx`](../../src/renderer/src/features/tasks/workflow/statuses/DeleteStateDialog.test.tsx)                                                           |
+
+A window that is behind can still press Retry on an answer that is no longer the last one: the conversation goes
+back to there and asks again. Only a new field in the contract would close that.
+
+What held: amounts and budgets, the dialogs of the vault, confirmations that wait, the import report, the merge box,
+pairing, the lock of the phone and the search palette.
+
+What the reader did not read: the screens of terminals, differences and pipelines beyond their inputs; computer use;
+the charts of the reports; the agent editor beyond its day budget; automations; hosts; and the first start. Nothing was
+run at 390 px, at 200 % zoom or with the keyboard alone. The browser suite has those.
