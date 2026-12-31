@@ -25,6 +25,14 @@ const FACETS: Record<RunView['state'], Facet['state']> = {
   failed: 'failed',
   cancelled: 'stopped',
 };
+const WAITS: Partial<Record<RunView['state'], NonNullable<Facet['waiting']>>> = {
+  queued: 'queued',
+  held: 'held',
+  paused: 'paused',
+  interrupted: 'interrupted',
+  waiting_approval: 'answer',
+  waiting_input: 'answer',
+};
 const TRIGGERS: Partial<Record<RunView['state'], WorkflowTrigger>> = {
   waiting_approval: 'agent-question',
   waiting_input: 'agent-question',
@@ -122,6 +130,7 @@ function onRun(ctx: MockContext, row: TaskRow, run: RunView): void {
   setFacet(ctx, row, {
     agentId: run.agentId,
     state: FACETS[run.state],
+    ...(WAITS[run.state] ? { waiting: WAITS[run.state] } : {}),
     // Its words are the model's; until it finished there are none.
     summary:
       run.state === 'completed'

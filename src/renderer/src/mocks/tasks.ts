@@ -159,6 +159,7 @@ export const tasks: Task[] = [
       run: {
         agentId: 'pixel',
         state: 'waiting',
+        waiting: 'answer',
         summary: 'Waiting for you to pick banner A or B',
         at: ago(3 * HOUR),
         href: '/chat/dm-pixel',
@@ -207,6 +208,7 @@ export const tasks: Task[] = [
       run: {
         agentId: 'rune',
         state: 'waiting',
+        waiting: 'answer',
         summary: 'Paused on #412 until you choose the pricing fallback',
         at: ago(50),
         href: '/chat/launch',

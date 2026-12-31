@@ -114,6 +114,7 @@
     "title": "Waiting on you",
     "titleAgent": "{{name}} is waiting on you",
     "fallback": "An agent needs a decision before it can continue.",
+    "chainLimit": "Agents started each other too many times in a row. Start this task yourself to go on.",
     "reply": "Reply in {{name}}",
     "unblock": "Unblock and continue"
   },
@@ -263,6 +264,10 @@
     "run": {
       "working": "working",
       "waiting": "waiting on you",
+      "queued": "in the queue",
+      "held": "on hold",
+      "paused": "paused",
+      "interrupted": "interrupted",
       "finished": "finished",
       "failed": "failed",
       "stopped": "stopped"
@@ -272,6 +277,10 @@
     "runLine": {
       "working": "Working on it now",
       "waiting": "Stopped until you answer",
+      "queued": "Starts when its turn comes",
+      "held": "On hold; the conversation says why",
+      "paused": "Paused until you resume it",
+      "interrupted": "Interrupted; you can resume it in the conversation",
       "finished": "Finished the work",
       "failed": "Stopped with an error",
       "stopped": "Stopped before finishing"
@@ -332,6 +341,10 @@
     "start": "Start",
     "working": "{{name}} is working on this.",
     "waiting": "{{name}} is waiting for your answer.",
+    "queued": "{{name}} starts when its turn comes.",
+    "held": "{{name}} is on hold. The conversation says why.",
+    "paused": "{{name}} is paused.",
+    "interrupted": "{{name}} was interrupted.",
     "idle": "{{name}} has this task but is not working on it.",
     "nobody": "Nobody has this task. Choose an agent to start it.",
     "routingFailed": "The lead could not choose an agent. Choose one yourself, or ask again."

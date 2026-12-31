@@ -18,6 +18,16 @@ const STATES: Record<EngineRun['status'], RunFacet['state']> = {
   cancelled: 'stopped',
 };
 
+/** Only two of the waiting states wait for the person; the task says which it is. */
+const WAITS: Partial<Record<EngineRun['status'], NonNullable<RunFacet['waiting']>>> = {
+  queued: 'queued',
+  held: 'held',
+  paused: 'paused',
+  interrupted: 'interrupted',
+  waiting_approval: 'answer',
+  waiting_input: 'answer',
+};
+
 const SUMMARY_MAX = 140;
 
 /** The newest linked run of each task. Its words are the model's; none is an honest answer. */
@@ -38,9 +48,11 @@ export function runFacets(
   for (const { taskId, runId } of rows) {
     const run = deps.engine.run(runId);
     if (!run) continue;
+    const waiting = WAITS[run.status];
     facets.set(taskId, {
       agentId: run.agentId as RunFacet['agentId'],
       state: STATES[run.status],
+      ...(waiting ? { waiting } : {}),
       summary: run.status === 'completed' ? deps.engine.said(runId).slice(0, SUMMARY_MAX) : '',
       at: toIso(run.at),
       href: `/chat/${run.conversationId}`,

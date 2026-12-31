@@ -413,19 +413,23 @@ that waited for another run, or for a model, stays on the task and is part of th
 
 ### 4.4 `TaskDevelopment.run.state` mapping
 
-| L06 run state                             | `state`                   | `summary`                                                               |
-| ----------------------------------------- | ------------------------- | ----------------------------------------------------------------------- |
-| `queued`, `held`, `paused`, `interrupted` | `waiting`                 | key `tasks.run_queued` / `tasks.run_held.<reason>` / `tasks.run_paused` |
-| `running`                                 | `working`                 | current plan step, else last tool label, else key `tasks.run_working`   |
-| `waiting_approval`, `waiting_input`       | `waiting`                 | the decision or form title                                              |
-| `completed`                               | `finished`                | first line of the final message, ≤ 140 chars                            |
-| `failed`                                  | `failed`                  | the error's message key                                                 |
-| `cancelled`                               | `stopped` (new value, §9) | key `tasks.run_stopped`                                                 |
+| L06 run state                       | `state`                   | `waiting`     | What the task says                                               |
+| ----------------------------------- | ------------------------- | ------------- | ---------------------------------------------------------------- |
+| `queued`                            | `waiting`                 | `queued`      | it starts when its turn comes                                    |
+| `held`                              | `waiting`                 | `held`        | it is on hold, and the conversation says why (`runs.holdReason`) |
+| `paused`                            | `waiting`                 | `paused`      | it is paused                                                     |
+| `interrupted`                       | `waiting`                 | `interrupted` | it was interrupted                                               |
+| `waiting_approval`, `waiting_input` | `waiting`                 | `answer`      | the agent is stopped until the person answers                    |
+| `running`                           | `working`                 | —             | the agent works on it now                                        |
+| `completed`                         | `finished`                | —             | `summary`: first line of the final message, ≤ 140 chars          |
+| `failed`                            | `failed`                  | —             | it stopped with an error                                         |
+| `cancelled`                         | `stopped` (new value, §9) | —             | it was stopped before it finished                                |
 
 `at` is the last state change; `href` is `/chat/<conversation_id>`.
 
 `summary` holds only text a model wrote, which is the finished row. In every other state it is
-empty and the client writes the line from `state` (R4225).
+empty and the client writes the line from `state` and `waiting` (R4225, R5677). Only `answer` tells
+the person that something waits for them.
 
 ### 4.5 Task source link (`task_source_links.state`)
 
@@ -975,8 +979,8 @@ user who asked, limited by the task's `origin_mode_cap` and taint. Chain and fan
 refuses a system start when the task's `chain_depth` exceeds setting
 `guardrails.tasks.maxChainDepth`, or when the origin root run (`origin_root_run_id`) already caused
 `guardrails.tasks.maxSystemStartsPerRootRun` system-started task runs. The task then moves to
-needs-you with `waiting_reason = 'chain_limit'`, a reserved value the UI renders with key
-`tasks.waiting_chain_limit` instead of showing it as text.
+needs-you with `waiting_reason = 'chain_limit'`, a reserved value: the card and the task show the
+sentence of the key `waiting.chainLimit` in its place.
 
 ## 6. Failure and recovery
 

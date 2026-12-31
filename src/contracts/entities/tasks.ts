@@ -119,6 +119,8 @@ export const TaskDevelopmentSchema = z.strictObject({
     .strictObject({
       agentId: AgentIdSchema,
       state: z.enum(['working', 'waiting', 'finished', 'failed', 'stopped']),
+      /** What a `waiting` run waits for: the person, or something else (L17 §4.4). */
+      waiting: z.enum(['answer', 'queued', 'held', 'paused', 'interrupted']).optional(),
       /** Model text, or `''` before the run said anything. */
       summary: z.string().max(600),
       at: IsoTime,

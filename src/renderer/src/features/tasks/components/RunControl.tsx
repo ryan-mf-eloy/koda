@@ -37,9 +37,11 @@ export function RunControl({ task, agent }: RunControlProps) {
   };
 
   if (isLive(task)) {
-    const waiting = task.development?.run?.state === 'waiting';
+    const run = task.development?.run;
+    const waits = run?.waiting && run.waiting !== 'answer' ? run.waiting : 'waiting';
+    const text = run?.state === 'waiting' ? (`run.${waits}` as const) : 'run.working';
     return (
-      <Row text={t(waiting ? 'run.waiting' : 'run.working', { name: agent?.name ?? '' })}>
+      <Row text={t(text, { name: agent?.name ?? t('unknownAgent') })}>
         <Button
           size="sm"
           icon={<CircleStop strokeWidth={1.75} />}

@@ -81,6 +81,8 @@ export interface TaskDevelopment {
   run?: {
     agentId: ID;
     state: 'working' | 'waiting' | 'finished' | 'failed' | 'stopped';
+    /** What a `waiting` run waits for: only `answer` needs the person. */
+    waiting?: 'answer' | 'queued' | 'held' | 'paused' | 'interrupted';
     /** What the agent is doing or last did, one line. */
     summary: string;
     at: ISODate;

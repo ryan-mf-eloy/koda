@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
 import { Button } from '@/design-system/primitives';
 import { fadeUp, useVariants } from '@/design-system/motion';
+import { waitingText } from '../lib/waiting';
 import { defaultState } from '../lib/workflow';
 import { editTask } from '../store/task-commands';
 import { useStates } from '../store/use-team-workflow';
@@ -35,7 +36,7 @@ export function WaitingBanner({ task, agent }: WaitingBannerProps) {
         {agent ? t('waiting.titleAgent', { name: agent.name }) : t('waiting.title')}
       </div>
       <p className="text-sm break-words whitespace-pre-wrap text-fg">
-        {task.waitingReason ?? t('waiting.fallback')}
+        {waitingText(task, t) ?? t('waiting.fallback')}
       </p>
       <div className="flex flex-wrap gap-2">
         {chat ? (

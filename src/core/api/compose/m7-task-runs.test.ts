@@ -84,7 +84,10 @@ it('L17 AC 12: the third task of an agent waits for a free slot', async () => {
   expect(d.runsOf(tasks[2]?.id ?? '')).toMatchObject([
     { status: 'held', hold_reason: 'agent-busy' },
   ]);
-  expect((await d.get(tasks[2]?.id ?? '')).development?.run?.state).toBe('waiting');
+  expect((await d.get(tasks[2]?.id ?? '')).development?.run).toMatchObject({
+    state: 'waiting',
+    waiting: 'held',
+  });
   await d.settled();
   expect(states()).toEqual(['completed', 'completed', 'completed']);
 });

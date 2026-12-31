@@ -114,6 +114,7 @@
     "title": "Aguardando você",
     "titleAgent": "{{name}} está esperando você",
     "fallback": "Um agente precisa de uma decisão para continuar.",
+    "chainLimit": "Os agentes iniciaram uns aos outros vezes demais seguidas. Inicie esta tarefa você mesmo para continuar.",
     "reply": "Responder em {{name}}",
     "unblock": "Desbloquear e seguir"
   },
@@ -263,6 +264,10 @@
     "run": {
       "working": "trabalhando",
       "waiting": "esperando você",
+      "queued": "na fila",
+      "held": "em espera",
+      "paused": "em pausa",
+      "interrupted": "interrompida",
       "finished": "terminou",
       "failed": "falhou",
       "stopped": "parou"
@@ -272,6 +277,10 @@
     "runLine": {
       "working": "Trabalhando nisto agora",
       "waiting": "Parado até você responder",
+      "queued": "Começa quando chegar a vez",
+      "held": "Em espera; a conversa diz o motivo",
+      "paused": "Em pausa até você retomar",
+      "interrupted": "Execução interrompida; você pode retomar na conversa",
       "finished": "Terminou o trabalho",
       "failed": "Parou com um erro",
       "stopped": "Parou antes de terminar"
@@ -332,6 +341,10 @@
     "start": "Iniciar",
     "working": "{{name}} está trabalhando nisto.",
     "waiting": "{{name}} está esperando sua resposta.",
+    "queued": "{{name}} começa quando chegar a vez.",
+    "held": "{{name}} está em espera. A conversa diz o motivo.",
+    "paused": "{{name}} está em pausa.",
+    "interrupted": "O trabalho de {{name}} foi interrompido.",
     "idle": "{{name}} está com esta tarefa, mas não está trabalhando nela.",
     "nobody": "Ninguém está com esta tarefa. Escolha um agente para iniciar.",
     "routingFailed": "O líder não conseguiu escolher um agente. Escolha você ou peça de novo."

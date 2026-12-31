@@ -21,12 +21,15 @@ const moods: Record<NonNullable<TaskDevelopment['run']>['state'], AgentMood> = {
 export function DevRunRow({ run, agent }: DevRunRowProps) {
   const { t } = useTranslation('tasks');
   const dates = useDates();
+  // Only a run that waits for an answer waits for the person (L17 §4.4).
+  const waits = run.state === 'waiting' && run.waiting !== 'answer' ? run.waiting : undefined;
+  const line = waits ?? run.state;
   const body = (
     <>
       {agent ? (
         <AgentAvatar
           agent={agent}
-          mood={moods[run.state]}
+          mood={waits ? 'idle' : moods[run.state]}
           size="sm"
           label={null}
           ringClassName="ring-canvas"
@@ -35,10 +38,10 @@ export function DevRunRow({ run, agent }: DevRunRowProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* The Core writes a line only when the run finished (R4225). */}
         <span className="truncate text-sm text-fg">
-          {run.summary || t(`dev.runLine.${run.state}`)}
+          {run.summary || t(`dev.runLine.${line}`)}
         </span>
         <span className="truncate text-xs text-fg-muted">
-          {agent?.name ?? t('unknownAgent')} · {t(`dev.run.${run.state}`)} ·{' '}
+          {agent?.name ?? t('unknownAgent')} · {t(`dev.run.${line}`)} ·{' '}
           <time dateTime={run.at}>{dates.relative(run.at, new Date())}</time>
         </span>
       </div>
