@@ -3,7 +3,7 @@ import type { LinkPreview } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
 import { RemoteImage } from '../media/RemoteImage';
-import { VideoPlayer } from '../media/VideoPlayer';
+import { VideoLength } from '../media/VideoLength';
 import type { BlockOf } from '../types';
 import { LinkFavicon } from './LinkFavicon';
 import { linkMeta } from './link-meta';
@@ -16,7 +16,7 @@ export interface LinkBlockProps {
 }
 
 /**
- * Open Graph preview. `large` puts the image (or a playable video poster) on top; `compact` is a
+ * Open Graph preview. `large` puts the image on top, with the length of the video it is a still of; `compact` is a
  * text row with a thumbnail on the right. The title is the link; the whole text area is its target.
  */
 export function LinkBlock({ block: source, messageId }: LinkBlockProps) {
@@ -66,20 +66,14 @@ export function LinkBlock({ block: source, messageId }: LinkBlockProps) {
 
   return (
     <BlockCard narrow className="max-w-120">
-      {block.image && block.video ? (
-        <VideoPlayer
-          poster={block.image}
-          title={block.title}
-          durationSeconds={block.video.durationSeconds}
-          className="aspect-video"
-        />
-      ) : block.image ? (
-        <a {...target} tabIndex={-1} aria-hidden className="block aspect-[1.91] bg-inset">
+      {block.image ? (
+        <a {...target} tabIndex={-1} aria-hidden className="relative block aspect-[1.91] bg-inset">
           <img
             src={block.image}
             alt={block.imageAlt ?? ''}
             className="size-full object-cover transition-opacity duration-(--duration-fast) hover:opacity-90"
           />
+          {block.video ? <VideoLength seconds={block.video.durationSeconds} /> : null}
         </a>
       ) : block.remoteImage ? (
         <RemoteImage remote={block.remoteImage} className="aspect-[1.91]" />

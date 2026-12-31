@@ -9,6 +9,8 @@ export interface BlockContext {
   agentId?: string;
   /** The author's mascot: live rows (running tools, active plan steps) wait with its eyes. */
   mascot?: MascotSpec;
+  /** Runs this message again; only for the last answer of a chat where nothing works. */
+  retry?: () => Promise<boolean>;
   /** Present in a conversation: decisions and forms answer through the Core. */
   answers?: BlockAnswers;
 }

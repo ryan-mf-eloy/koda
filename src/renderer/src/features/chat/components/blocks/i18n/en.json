@@ -40,9 +40,7 @@
   },
   "file": {
     "open": "Open",
-    "download": "Download",
-    "opening": "Opening {{name}}",
-    "downloaded": "Downloaded {{name}}",
+    "openName": "Open {{name}}",
     "kind": {
       "pdf": "PDF",
       "image": "Image",
@@ -80,9 +78,6 @@
     "restore": "Restore previous version",
     "forget": "Forget memory",
     "redoTitle": "Redo the change to “{{title}}”?"
-  },
-  "error": {
-    "recovered": "Resolved on retry: {{title}}"
   },
   "plan": {
     "progress": "{{done}} of {{total}}",
@@ -269,9 +264,7 @@
     "total": "Total"
   },
   "video": {
-    "play": "Play video: {{title}}",
-    "pause": "Pause",
-    "replay": "Play again"
+    "still": "Video, length"
   },
   "remoteImage": {
     "load": "Load image from {{host}}",

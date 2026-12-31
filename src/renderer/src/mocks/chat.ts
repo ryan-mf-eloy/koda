@@ -1,4 +1,5 @@
 import type { ID, Message, MessageBlock, Reaction, ToolCall } from '@/domain';
+import { releaseNotes } from './shared-files';
 import { cardCover, favicon, ogImage, screenshot } from './chat-media';
 import { showcaseMessages } from './chat-showcase';
 import { ago, DAY, HOUR } from './time';
@@ -407,7 +408,6 @@ const dmNova: Message[] = [
           description: 'Sage’s draft, proofread by Juno.',
           meta: 'Doc · 2 min read',
           image: cardCover({ hue: 28, pattern: 'stack', kicker: 'Email', title: 'Launch day' }),
-          action: { label: 'Open' },
         },
         {
           id: 'nova-rollout',
@@ -415,7 +415,6 @@ const dmNova: Message[] = [
           description: '10% → 50% → 100% over two hours.',
           meta: 'Sheet · updated 1h ago',
           image: cardCover({ hue: 160, pattern: 'bars' }),
-          action: { label: 'Open' },
         },
       ],
     },
@@ -846,7 +845,7 @@ const dmSage: Message[] = [
     text(
       'Release notes for 4.12 are drafted. I grouped 14 merged PRs into three themes and left out internal refactors.\n\n**Highlights**\n- Checkout is faster: pages load about 30% quicker on mobile.\n- Clearer pricing: plans now come from one place, so what you see is what you pay.\n- Fixed: the Details link on failed checks now opens the right run.',
     ),
-    { type: 'file', name: 'release-notes-4.12.md', sizeBytes: 6_420, mime: 'text/markdown' },
+    { type: 'file', ...releaseNotes },
   ]),
   user('dm-sage', 3 * DAY - 20, 'Perfect, thanks.'),
 ];

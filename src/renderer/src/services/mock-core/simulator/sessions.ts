@@ -8,6 +8,7 @@ import type {
 } from '@koda/contracts/entities/session-events';
 import type { Message as LegacyMessage } from '@/domain';
 import { messagesByConversation } from '../../../mocks/chat';
+import { sharedFileText } from '../../../mocks/shared-files';
 import { fail, fixtureId, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
 import { eventsOf } from './session-replay';
@@ -283,6 +284,20 @@ export class MockSessions {
       };
       log.messages.push({ sessionId: log.sessionId, createdSeq: 0, ord: log.nextOrd, message });
       log.nextOrd += 1;
+      this.keepFiles(message);
+    }
+  }
+
+  /** The bytes of the files that a fixture shows belong to its message. */
+  private keepFiles(message: MessageEntity) {
+    for (const block of message.blocks) {
+      const text = block.type === 'file' && sharedFileText.get(block.blobId ?? '');
+      if (!text || block.type !== 'file' || !block.blobId) continue;
+      const { name, mime, blobId } = block;
+      this.state.files.store(
+        { name, mime, blobId, bytes: new TextEncoder().encode(text) },
+        message.id,
+      );
     }
   }
 }

@@ -40,9 +40,7 @@
   },
   "file": {
     "open": "Abrir",
-    "download": "Baixar",
-    "opening": "Abrindo {{name}}",
-    "downloaded": "{{name}} baixado",
+    "openName": "Abrir {{name}}",
     "kind": {
       "pdf": "PDF",
       "image": "Imagem",
@@ -80,9 +78,6 @@
     "restore": "Restaurar versão anterior",
     "forget": "Esquecer memória",
     "redoTitle": "Refazer a alteração em “{{title}}”?"
-  },
-  "error": {
-    "recovered": "Resolvido ao tentar de novo: {{title}}"
   },
   "plan": {
     "progress": "{{done}} de {{total}}",
@@ -269,9 +264,7 @@
     "total": "Total"
   },
   "video": {
-    "play": "Reproduzir vídeo: {{title}}",
-    "pause": "Pausar",
-    "replay": "Reproduzir de novo"
+    "still": "Vídeo, duração"
   },
   "remoteImage": {
     "load": "Carregar imagem de {{host}}",
