@@ -85,7 +85,10 @@ describe('guardrails wiring (M3 step 6, package G)', () => {
     run.run('run_3', 'auto-edit', 'origin');
     expect(() => run.run('run_4', 'ask', null)).toThrow(/CHECK/);
     const facts = runFactsOverDb(
-      { db: t.db, config: { dataDir: '/data' } } as unknown as Kernel,
+      {
+        ...{ db: t.db, config: { dataDir: '/data' } },
+        runTemp: { of: (runId: string) => `/temp/${runId}` },
+      } as unknown as Kernel,
       () => true,
     );
     const caps = (id: string) => {

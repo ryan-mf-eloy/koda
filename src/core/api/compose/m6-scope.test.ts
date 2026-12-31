@@ -15,7 +15,10 @@ it('L09 §5.9 / §5.11: run and session roots use the checked worktree and egres
 }) => {
   const t = migratedTestDb();
   onTestFinished(() => t.close());
-  const k = { db: t.db, config: { dataDir: t.dir } } as unknown as Kernel;
+  const k = {
+    ...{ db: t.db, config: { dataDir: t.dir } },
+    runTemp: { of: (runId: string) => join('/tmp/koda-runs', runId) },
+  } as unknown as Kernel;
   function bind() {
     const seed = seedToolRun(t);
     const worktreeId = projectFixture(t);
@@ -48,7 +51,10 @@ it('L09 §5.9 / §5.11: run and session roots use the checked worktree and egres
     undefined,
     (id) => (id === a.worktreeId ? a : b),
   );
-  expect(runs.forRun(a.runId)).toMatchObject({ worktree: a.root, repoRoot: a.mainRoot });
+  expect(runs.forRun(a.runId)).toMatchObject({
+    ...{ worktree: a.root, repoRoot: a.mainRoot },
+    tempDir: join('/tmp/koda-runs', a.runId),
+  });
   expect(runs.forSession(b.sessionId)).toMatchObject({ worktree: b.root, repoRoot: b.mainRoot });
   expect(() => runFactsOverDb(k).forRun(a.runId)).toThrow(
     expect.objectContaining({ code: 'code.worktree_not_found' }),
