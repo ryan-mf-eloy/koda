@@ -427,7 +427,8 @@ Feed the resulting PNG to the same image pipeline. The original remains unchange
 limit and block external asset resolution. A desktop test reads rendered pixels inside
 a label so an otherwise correct but empty SVG cannot pass (R551).
 The media worker runs one conversion at a time with a
-256 MiB old generation limit and a ten-second deadline per request. It discards parser diagnostics,
+256 MiB old generation limit and a thirty-second deadline per request, because the first text of an SVG
+makes the list of the fonts on Windows (R5674). It discards parser diagnostics,
 stops on timeout or cancellation, and starts afresh on demand. The image decoder checks dimensions
 and decodes before admission. An undecodable image returns `upload.image_too_large` as for the
 pixel limit. File size caps stated in MB use decimal bytes. The original blob is always kept; the display rendition

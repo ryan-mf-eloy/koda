@@ -1,7 +1,8 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { pcm, pdf, webm } from './media-fixtures';
 import { afterEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { realClock } from '../kernel';
+import { FakeClock, realClock } from '../kernel';
 import { createMediaWorker } from './media';
 
 const media = createMediaWorker({ clock: realClock });
@@ -74,6 +75,19 @@ describe('L14 media worker', () => {
     await expect(media.image(bytes, 'display-image')).rejects.toMatchObject({
       code: 'upload.not_found',
     });
+  });
+  it('L14 §5.4, R5674: gives up on a file after thirty seconds, not ten', async () => {
+    const clock = new FakeClock();
+    const hanging = new URL('data:text/javascript,setInterval(()=>{},1000)');
+    const slow = createMediaWorker({ clock, workerPath: hanging });
+    let end: unknown;
+    const result = slow.inspect(Buffer.from('a'), 'a.txt').catch((error: unknown) => (end = error));
+    await yieldTurn();
+    clock.advance(29_999);
+    await yieldTurn();
+    expect(end).toBeUndefined();
+    clock.advance(1);
+    expect(await result).toMatchObject({ code: 'upload.not_found' });
   });
   it('stops a cancelled request without sharing output with the next worker', async () => {
     await expect(media.inspect(Buffer.from('a'), 'a.txt', AbortSignal.abort())).rejects.toThrow();

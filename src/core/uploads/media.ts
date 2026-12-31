@@ -22,7 +22,11 @@ export interface MediaWorker {
   close(): Promise<void>;
 }
 
-const TIMEOUT_MS = 10_000;
+/**
+ * A file that keeps its reader busy for longer is refused. On Windows the first text of an SVG makes
+ * the list of the fonts, and that took more than ten seconds on a cold disk (R5674).
+ */
+const TIMEOUT_MS = 30_000;
 const entry = workerEntry(import.meta.url, 'worker.ts', 'upload-worker.js');
 
 function spawn(path: URL | string) {
