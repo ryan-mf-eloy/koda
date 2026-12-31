@@ -12,6 +12,8 @@ import type { MessageRow } from './rows';
 
 function blockMarkdown(block: MessageBlockEntity): string | null {
   if (block.type === 'text') return block.markdown;
+  // Its words are a message key, which only the screen translates. An older block has a title.
+  if (block.type === 'error' && !block.title) return null;
   if ('title' in block && typeof block.title === 'string') return `> ${block.title}`;
   return null;
 }

@@ -1,4 +1,5 @@
 {
+  "largestParts": "The largest parts: {{list}}.",
   "markdown": {
     "taskDone": "Done",
     "taskOpen": "To do"

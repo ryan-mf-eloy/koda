@@ -73,6 +73,9 @@ function staticBlock(b: MessageBlockEntity, ids: Set<string>): MessageBlockEntit
     case 'decision':
     case 'form':
       return { type: 'text', markdown: b.title };
+    case 'error':
+      // What failed is history here: there is no run to try again.
+      return { ...b, retryable: false };
     default:
       // A historic control must not resolve an id, navigate a path or authorize an action here.
       return { type: 'code', language: 'json', code: JSON.stringify(b) };

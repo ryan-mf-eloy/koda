@@ -158,6 +158,12 @@ export function writeTransition(
     tx.afterCommit(() => ctx.attachments?.endTurn?.(row.id));
     tx.afterCommit(() => ctx.onFinished?.(row.id));
   }
+  // Before the move, so that its event is the last one of the run, as with every other end.
+  if (target.state === 'failed' && from !== 'failed')
+    ctx.answerFailed(tx, row, {
+      code: target.errorCode ?? facts.errorCode ?? 'core.internal',
+      params: facts.errorParams,
+    });
   const holdReason = target.state === 'held' ? (target.holdReason ?? row.hold_reason) : null;
   const holdUntil = target.state === 'held' ? (facts.holdUntil ?? null) : null;
   const resumeTo =

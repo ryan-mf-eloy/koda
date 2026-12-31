@@ -1250,10 +1250,21 @@ messages hold one `text` block plus attachments. The table lists every `MessageB
 | `artifact`                                 | `create_artifact` (L14)                                                                | no                |                                                                              |
 | `sources`                                  | knowledge and web citations (L13, L08), appended by the Core at run end                | no                |                                                                              |
 | `memory`                                   | `remember` (L11)                                                                       | no                | Undo = `memory.forget`                                                       |
-| `error`                                    | run failure or a failed step the run cannot recover from (L06)                         | no                | carries `KodaError` code + key (§9)                                          |
+| `error`                                    | run failure or a failed step the run cannot recover from (L06)                         | no                | carries `KodaError` code + key; ends the answer of a failed run (below, §9)  |
 | `work`                                     | the run's model reasoning and tool steps between text segments                         | yes (row, status) | one block per contiguous group, changed by `message.work_updated` (L08 §9.1) |
 | `worker`                                   | worker lifecycle (L19)                                                                 | no                | `conversationId` = the worker conversation                                   |
 | `plan`                                     | `update_plan` (L08)                                                                    | no                | updated in place via `message.block_updated`                                 |
+
+**The reason of a failed run (R5730).** Each way into `failed` (rows 26 and 36a: a model error, the
+context window, a limit, a refused key, `db.write_failed`, a CLI runtime, a worker, a run that a start
+of Koda could not continue) appends one `error` block to the last answer of the run, behind a partial
+text, in the transaction that ends the run. A run without an answer after its last message or steer
+gets a new one that holds only the block. `title` and `detail` are `''`: only blocks from before have
+them, and the client translates `message { key, params }`. A failure of a vendor (`provider.*`) gives
+the name of the connection as `provider`. A run that is stopped, held or interrupted gets no block.
+The block is no text of the agent: the prompt of the next run, compaction, search, previews, titles,
+bridges and the Markdown export leave it out. An imported history keeps it without a Retry. The Core
+of the host writes the block of a mirrored run; a run that no host accepted has none (L22).
 
 Work block: grouping, `ToolCall` fields and status mapping are defined by L08 §9.1. A step in
 `unknown` shows as `failed` with the text `tool.state.unknown` until resolved; a step resolved `skip`
@@ -1776,7 +1787,7 @@ the command. A refused switch leaves the selection and draft intact.
 | New run states                                        | `RunView`                                                              | status line and composer banner for `paused` (Resume), `held` (reason + time; budget: Raise budget / Stop; approval expired: Retry / Continue without (not for `limit`, `budget`, `outcome_unknown`) / Stop; usage limit: Retry), `interrupted` (Resume), queue paused after failure (Continue), unknown outcomes                                         |
 | Decision and form blocks                              | §5.11.1                                                                | each block calls its one answering command; "Did this happen?" shows two or three options per §6.2                                                                                                                                                                                                                                                        |
 | `SystemMessage`                                       | notices                                                                | new notice kinds (below) rendered translated                                                                                                                                                                                                                                                                                                              |
-| `error` block                                         | run error                                                              | renders `message.key` instead of raw `title`/`detail`                                                                                                                                                                                                                                                                                                     |
+| `error` block                                         | run error                                                              | renders `message.key`; `title`/`detail` only for a block without one; a `failed` message without a block shows "The answer failed." with Retry (R5730)                                                                                                                                                                                                    |
 | Sidebar rows (`sidebar-store`)                        | `conversations.list` + change feed                                     | `pinned`, `archived`, `setRead` for conversations move to the Core; hidden conversations not listed; section placement stays a UI preference (L30)                                                                                                                                                                                                        |
 | Deep links                                            | §5.18                                                                  | router handles `?session=` (read-only view) and `?message=` (scroll and highlight)                                                                                                                                                                                                                                                                        |
 | Remote-host conversations                             | mirror sessions                                                        | "reconnecting" / "detached" banner from `syncState`                                                                                                                                                                                                                                                                                                       |
@@ -1786,7 +1797,7 @@ the command. A refused switch leaves the selection and draft intact.
 View changes (R18): `Message` adds `status`, `runId`, `branch`, `versionOf`; `ConversationNotice.kind`
 adds `model-switched`, `fallback`, `effort-adjusted`, `compacted`, `truncated`, `cleared`,
 `rewound`, `forked-from`, `queue-paused`; the `error` block adds `code` and
-`message: { key, params }`; the `memory` block adds `memoryId`, `status` and an optional `warning` (L11); `sources` entries
+`message: { key, params }`, both optional, because old blocks have neither; the `memory` block adds `memoryId`, `status` and an optional `warning` (L11); `sources` entries
 add `ref` (L13); the `audio` block adds `blobId` (L14); `Conversation` adds `status`, `muted`,
 `hidden`, `taskId`, `hostId`, `parentConversationId`, `queueState`; new `RunView`, `SessionView`
 (with `syncState`) and `RunLiveFacts`; `chat.messages` is replaced by paged `messages.list`.

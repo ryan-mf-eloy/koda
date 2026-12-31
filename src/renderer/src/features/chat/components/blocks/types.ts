@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { MascotSpec, MessageBlock, MessageBlockType } from '@/domain';
 
 /** Where a block is rendered: lets cards link back to their conversation and agent. */
@@ -11,6 +12,8 @@ export interface BlockContext {
   mascot?: MascotSpec;
   /** Runs this message again; only for the last answer of a chat where nothing works. */
   retry?: () => Promise<boolean>;
+  /** What frees the context of a conversation that is too long for its model (L07 §6). */
+  freeContext?: ReactNode;
   /** Present in a conversation: decisions and forms answer through the Core. */
   answers?: BlockAnswers;
 }

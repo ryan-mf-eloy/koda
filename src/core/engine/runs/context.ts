@@ -16,6 +16,7 @@ import type { WorkRows } from '../messages/work';
 import type { Attachments } from '../../uploads';
 import type { EngineEvents, ModelCheck } from '../ports';
 import type { EngineLog } from '../log/log';
+import type { RunRow } from './rows';
 import type { HostRuns, MirrorArtifacts, MirrorComputer, MirrorFiles } from '../mirror/ports';
 import type { LiveHub } from '../streams/hub';
 import type {
@@ -118,6 +119,12 @@ export type EngineDomainEvent = Extract<
   | 'worker.cancelled'
 >;
 
+/** Why a run failed: a catalogued code with what its text needs. */
+export interface RunError {
+  code: string;
+  params?: Record<string, string | number> | undefined;
+}
+
 export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
   /** Channels and workers (L19), late-bound: they are built over this context. */
   channels(): ChannelHooks | undefined;
@@ -125,6 +132,8 @@ export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
   git?: RunGitSessions;
   cli?: CliEngine;
   appendIn: BlockEffects['appendIn'];
+  /** Says in the last answer of a run why it failed, and ends the answer (L06 §5.11). */
+  answerFailed(tx: WriteTx, run: RunRow, error: RunError): void;
   /** The rows of the steps of a run in its reply (L08 §9.1). */
   work: WorkRows;
   compactionNotice(
@@ -180,7 +189,10 @@ export interface EngineCtx extends Omit<EngineRunsDeps, 'channels'> {
 
 export function createEngineCtx(
   { channels, ...deps }: EngineRunsDeps,
-  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke' | 'appendIn' | 'work' | 'channels'>,
+  parts: Pick<
+    EngineCtx,
+    'hub' | 'log' | 'driver' | 'poke' | 'appendIn' | 'answerFailed' | 'work' | 'channels'
+  >,
 ): EngineCtx {
   return {
     ...deps,

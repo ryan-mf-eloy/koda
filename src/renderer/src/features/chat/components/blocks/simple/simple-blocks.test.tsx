@@ -32,6 +32,17 @@ it('offers Retry only where the answer can run again, and never says that it wor
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('L06 §5.11, L07 §6: says the error in the language of the reader, and names the largest parts', () => {
+  const params = { categories: 'tools,system,skills', tokens: 90_000, limit: 100_000 };
+  const code = 'context.prefix_too_large';
+  const block = { ...error, title: '', detail: '', code, message: { key: code, params } };
+  render(<ErrorBlock block={block} />);
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    "The agent's instructions and tools do not fit in the model's context." +
+      'The largest parts: Tool definitions, System prompt, and Skills.',
+  );
+});
+
 it('names a file without bytes and offers nothing for it', () => {
   const block = { type: 'file' as const, name: 'old.pdf', sizeBytes: 10, mime: 'application/pdf' };
   render(<FileBlock block={block} />);

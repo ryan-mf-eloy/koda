@@ -82,6 +82,14 @@ it('L07 AC 30: a failed turn negotiation does not advance the channel transcript
   const id = await run('before start', channel);
   expect(h.status(id)).toBe('failed');
   expect(session()).toMatchObject({ last_seen_seq: 0 });
+  // L06 §5.11: a run of a program that failed says why, as one of Koda's own.
+  const blocks = h.db.conn
+    .prepare("select blocks from messages where run_id = ? and author_kind = 'agent'")
+    .pluck()
+    .all(id) as string[];
+  expect(blocks.map((row) => JSON.parse(row) as unknown)).toMatchObject([
+    [{ type: 'error', code: 'runtime.protocol_error' }],
+  ]);
 });
 
 it('L05 AC 38: revocation interrupts the current full-access turn and discards late output', async () => {

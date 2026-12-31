@@ -30,6 +30,8 @@ export interface RunSnapshot {
   changedAt: number;
   /** A step of the run is `unknown` (L06 §6.2). */
   hasUnknownStep: boolean;
+  /** Why it failed (`runs.error_code`, `error_params`), while it is `failed`. */
+  error?: { code: string; params?: Record<string, string | number> } | undefined;
   /** The person has a page of this run (L23 §5.8). */
   takeover?: { reasonKey: string; expiresAt: number } | undefined;
 }

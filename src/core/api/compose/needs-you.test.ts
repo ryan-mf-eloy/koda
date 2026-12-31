@@ -256,13 +256,21 @@ describe('inboxSourcesOf over the real tables', () => {
       tid('arn', 1),
       RUN,
     );
-    set("update runs set status = 'failed' where id = ?", RUN2);
+    set(
+      `update runs set status = 'failed', error_code = 'provider.timeout',
+         error_params = '{"provider":"OpenAI"}' where id = ?`,
+      RUN2,
+    );
     const failed = () =>
       t.db.conn.prepare("select run_id from inbox_items where kind = 'failed'").pluck().all();
     record('run.failed', runPayload(RUN, { trigger: 'automation', error: 'provider.unavailable' }));
     expect(failed()).toEqual([]);
     record('run.failed', runPayload(RUN2, { error: 'provider.unavailable' }));
     expect(failed()).toEqual([RUN2]);
+    // L25 §5.2: the body is the text of the error, with what it names.
+    expect(inbox.list({ filter: 'all', showRead: true }).items).toMatchObject([
+      { body: { key: 'provider.timeout', params: { provider: 'OpenAI' } } },
+    ]);
     set("delete from event_cursors where consumer = 'needs-you'");
     ny.rebuild();
     expect(failed()).toEqual([RUN2]);

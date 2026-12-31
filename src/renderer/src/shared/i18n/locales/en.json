@@ -719,6 +719,7 @@
     }
   },
   "run": {
+    "answer_failed": "The answer failed.",
     "notice": {
       "model_switched": "Switched to {{model}}",
       "model_retry": "The response was interrupted. Trying again.",

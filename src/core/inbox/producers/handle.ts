@@ -22,6 +22,7 @@ import type { InboxConsumerDeps, RunSnapshot } from './ports';
 import { applyPull } from './pulls';
 import { applyUpkeep } from './upkeep';
 import { createWorkProducers } from './work';
+import { whyFailed } from './why-failed';
 
 type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 
@@ -225,6 +226,7 @@ export function createProducers(deps: Deps) {
               kind: 'failed',
               variant: 'run-failed',
               titleKey: 'inbox.run_failed',
+              ...whyFailed(run),
               coalesceKey: `failed:${run.conversationId}`,
               ...(run.inputMessageId ? { messageId: run.inputMessageId } : {}),
             }),

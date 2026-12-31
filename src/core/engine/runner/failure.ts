@@ -76,6 +76,8 @@ export interface FailureDeps {
   commits: RunnerCommits;
   /** L04 `limitResetAt` of the run's credential, when the provider gave no reset hint. */
   resetAt?: ((runId: string) => number | null) | undefined;
+  /** What a person calls the connection of the run: a failure of its vendor says whose it is. */
+  provider?: ((runId: string) => string | undefined) | undefined;
   logger?: Logger | undefined;
 }
 
@@ -98,7 +100,12 @@ export function createFailures(deps: FailureDeps) {
     if (unwritten.size > 0) flush();
   });
 
-  /** Writes the state a failure leads to; `finish` completes the run's message first. */
+  function paramsOf(runId: string, { code, messageRef: { params } }: KodaError) {
+    const provider = code.startsWith('provider.') ? deps.provider?.(runId) : undefined;
+    return provider === undefined ? params : { provider, ...params };
+  }
+
+  /** Writes the state a failure leads to; `finish` completes the run's message. */
   function record(
     runId: string,
     error: unknown,
@@ -121,12 +128,13 @@ export function createFailures(deps: FailureDeps) {
         transitions.apply(runId, 'condition', 'system', { holdReason: condition });
         return;
       }
-      finish('failed');
-      const params = failure.messageRef.params;
+      const params = paramsOf(runId, failure);
       transitions.apply(runId, 'error', 'system', {
         errorCode: failure.code,
         ...(params ? { errorParams: params } : {}),
       });
+      // The move ended the answer in its own transaction, with the reason (`failed.ts`).
+      finish('failed');
     } catch (writeError) {
       recordWriteFailure(runId, writeError);
     }

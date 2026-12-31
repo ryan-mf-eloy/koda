@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { Approval } from '@koda/contracts/entities/approval';
 import type { Principal } from '@koda/contracts/principal';
+import { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import {
   createNeedsYou,
   type ApprovalSnapshot,
@@ -43,6 +44,8 @@ interface RunRow {
   updated_at: number;
   unknown_step: number;
   takeover: string | null;
+  error_code: string | null;
+  error_params: string | null;
 }
 
 interface ApprovalRow {
@@ -62,7 +65,7 @@ interface ApprovalRow {
 }
 
 const RUN_SELECT = `select id, agent_id, conversation_id, status, resume_to, hold_reason, hold_until,
-  parent_run_id, input_message_id, task_id, automation_run_id, updated_at,
+  parent_run_id, input_message_id, task_id, automation_run_id, updated_at, error_code, error_params,
   exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown') as unknown_step,
   (select s.takeover from computer_sessions s where s.run_id = runs.id and s.state = 'taken_over'
     limit 1) as takeover
@@ -84,6 +87,13 @@ function takeoverOf(stored: string): RunSnapshot['takeover'] {
   return data && { reasonKey: data.reasonKey, expiresAt: Date.parse(data.expiresAt) };
 }
 
+function errorOf({ error_code, error_params }: RunRow): RunSnapshot['error'] {
+  if (error_code === null) return;
+  const params =
+    error_params === null ? undefined : MessageParamsSchema.parse(JSON.parse(error_params));
+  return { code: error_code, ...(params ? { params } : {}) };
+}
+
 function runOf(row: RunRow): RunSnapshot {
   return {
     id: row.id,
@@ -99,6 +109,7 @@ function runOf(row: RunRow): RunSnapshot {
     automationRunId: row.automation_run_id,
     changedAt: row.updated_at,
     hasUnknownStep: row.unknown_step === 1,
+    error: row.status === 'failed' ? errorOf(row) : undefined,
     takeover: row.takeover === null ? undefined : takeoverOf(row.takeover),
   };
 }

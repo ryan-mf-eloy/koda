@@ -68,10 +68,17 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   const runs = new Map<string, Driving>();
   const watch = createRunWatch(ctx, ports.commits);
   const seedOf = loopSeedReader(ctx);
+  const providerName = ctx.db.conn
+    .prepare(
+      `select c.name from runs r join provider_connections c on c.id = r.provider_connection_id
+        where r.id = ?`,
+    )
+    .pluck();
   const failures = createFailures({
     transitions,
     commits: ports.commits,
     resetAt: (runId) => ports.usageReset?.resetAt(runId) ?? null,
+    provider: (runId) => providerName.get(runId) as string | undefined,
     logger: deps.logger,
   });
   const readRun = ctx.db.conn.prepare(

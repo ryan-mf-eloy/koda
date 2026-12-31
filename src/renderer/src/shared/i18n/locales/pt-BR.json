@@ -719,6 +719,7 @@
     }
   },
   "run": {
+    "answer_failed": "A resposta falhou.",
     "notice": {
       "model_switched": "Trocou para {{model}}",
       "model_retry": "A resposta foi interrompida. Tentando novamente.",

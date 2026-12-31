@@ -4,6 +4,7 @@ import type { ConsumedEvent, ConsumedName } from './events';
 import { chatHref, pushKey, taskHref } from './keys';
 import { commentItem, mentionItem } from './mentions';
 import type { InboxConsumerDeps } from './ports';
+import { whyFailed } from './why-failed';
 
 type Event<N extends ConsumedName> = Extract<ConsumedEvent, { name: N }>;
 type Item = Omit<NewInboxItem, 'eventSeq' | 'at'>;
@@ -120,6 +121,7 @@ export function createWorkProducers(deps: Pick<InboxConsumerDeps, 'sources' | 'i
       kind: 'failed',
       variant: 'run-failed',
       titleKey: 'inbox.run_failed',
+      ...whyFailed(run),
       coalesceKey: `failed:${parent.conversationId}`,
     };
   }
