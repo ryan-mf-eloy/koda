@@ -1,4 +1,5 @@
-# TEMPORARY: why `--prepare-removal` does not end on macOS, and which of its dumps are read.
+# TEMPORARY: why `--prepare-removal` does not end on macOS, which of its dumps are read, and why two
+# scenarios do not ask before a command there.
 name: probe
 on:
   push:
@@ -41,6 +42,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
       - run: pnpm exec electron-vite build --mode test
+      - name: Why two scenarios do not ask before a command
+        if: always()
+        run: |
+          cat > zz-make.mjs <<'MAKE_END'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const dir = 'src/core/api/compose/';
+          const tell = (rows) => `for (const sql of ['select * from tool_calls', 'select * from runs', 'select * from approvals', 'select name, payload from events order by seq desc limit 40'])
+              process.stderr.write('PROBE ' + sql + '\\n' + ${rows}.map((row: unknown) => 'PROBE   ' + JSON.stringify(row).slice(0, 4000)).join('\\n') + '\\n');`;
+          let text = readFileSync(dir + 'm11-scenarios.test.ts', 'utf8');
+          const a = "  expect(questions).toEqual(['remember', 'shell']);";
+          if (!text.includes(a)) throw new Error('a');
+          writeFileSync(dir + 'zz-probe-s15.test.ts', text.replace(a, tell('d.rows(sql)') + '\n' + a));
+          text = readFileSync(dir + 'm11-repair.test.ts', 'utf8');
+          const b = "    await send('Make a note');\n";
+          if (!text.includes(b)) throw new Error('b');
+          writeFileSync(
+            dir + 'zz-probe-repair.test.ts',
+            text.replace(b, b + `    for (let i = 0; i < 100; i += 1) { t.clock.advance(250); await new Promise((done) => setTimeout(done, 100)); }\n    ` + tell('(t.db.prepare(sql).all() as unknown[])') + '\n'),
+          );
+          MAKE_END
+          node zz-make.mjs
+          pnpm exec vitest run --project node --maxWorkers=1 src/core/api/compose/zz-probe-s15.test.ts src/core/api/compose/zz-probe-repair.test.ts -t "S15|rebuildProjections" || true
+          rm zz-make.mjs src/core/api/compose/zz-probe-*.test.ts
       - name: Look
         run: |
           cat > e2e/electron/zz-probe.electron.ts <<'PROBE_END'
