@@ -13,6 +13,7 @@ import { routes } from './routes';
 
 export { ProjectDialogs, ProjectMenuItems, type ProjectDialog } from './projects/ProjectControls';
 export { RuntimeTerminal, type RuntimeTerminalProps } from './terminal/RuntimeTerminal';
+export { LogView } from './shared/LogView';
 export { FixChecks } from './shared/FixChecks';
 export { AddProjectDialog } from './projects/AddProjectDialog';
 export { GitProfileSubmenu } from './shared/GitProfileSubmenu';

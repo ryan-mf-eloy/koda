@@ -169,6 +169,7 @@ export const conversationHandlers: MockHandlers = {
       const conversation = ctx.state.conversation(str(input, 'id'));
       requireIdle(ctx, conversation.id, false);
       const log = ctx.sim.sessions.log(conversation.id);
+      ctx.state.tools.killJobs(new Set([log.sessionId, ...log.archived.keys()]));
       for (const row of log.messages) ctx.state.files.release(row.message.id);
       for (const [id, row] of ctx.state.compactions)
         if (row.conversationId === conversation.id) ctx.state.compactions.delete(id);

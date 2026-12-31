@@ -34,6 +34,29 @@
     "loading": "Carregando mensagens",
     "broughtIn": "{{name}} entrou nesta conversa"
   },
+  "jobs": {
+    "title": "Processos em segundo plano",
+    "count_one": "{{count}} processo em segundo plano em execução",
+    "count_other": "{{count}} processos em segundo plano em execução",
+    "running": "Em execução desde {{since}} · para às {{until}} no máximo",
+    "done": "Terminou {{when}}",
+    "failed": "Terminou com o código {{code}} {{when}}",
+    "state": {
+      "exited": "Terminou {{when}}",
+      "killed": "Parado {{when}}",
+      "lost": "Terminou com o Koda fechado"
+    },
+    "output": "Saída",
+    "outputTitle": "Saída de um processo em segundo plano",
+    "outputOf": "Saída de {{command}}",
+    "stop": "Parar",
+    "stopName": "Parar {{command}}",
+    "stopFailed": "Não foi possível parar este processo. Tente de novo.",
+    "outputFailed": "A saída não pode ser lida agora.",
+    "clipped": "Só a parte final aparece.",
+    "noOutput": "Este processo não escreveu nada.",
+    "waiting": "Nada escrito ainda"
+  },
   "reactions": {
     "label": "{{emoji}} {{count}}, alternar sua reação",
     "add": "Reagir com {{emoji}}"

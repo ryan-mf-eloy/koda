@@ -276,5 +276,36 @@
     "alwaysBody": "This allows every image on {{host}}. The site can see the IP address of your connection.",
     "alwaysConfirm": "Always load",
     "cancel": "Cancel"
+  },
+  "call": {
+    "details": "Details",
+    "detailsOf": "Details of {{label}}",
+    "tool": "Tool",
+    "state": "State",
+    "decision": "Decision",
+    "asked": "Asked at",
+    "took": "Took",
+    "exitCode": "Exit code",
+    "input": "Input",
+    "output": "Output",
+    "more": "Show more output",
+    "noOutput": "This call left no output.",
+    "outputLater": "The output comes when the call ends.",
+    "status": {
+      "pending": "Not started",
+      "awaiting_approval": "Waits for an answer",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "denied": "Not allowed",
+      "cancelled": "Stopped",
+      "unknown": "Not known",
+      "skipped": "Not run"
+    },
+    "decided": {
+      "allow": "Allowed",
+      "ask": "Asked first",
+      "deny": "Blocked"
+    }
   }
 }

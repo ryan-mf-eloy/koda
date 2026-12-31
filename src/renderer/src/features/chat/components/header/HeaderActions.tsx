@@ -13,6 +13,7 @@ import { useExportConversation } from '../use-export-conversation';
 import { coreEntityId } from '@/services';
 import { clearConversation, setPinned as pinConversation } from '../model';
 import { useChat } from '../chat-context';
+import { JobsPopover } from '../jobs/JobsPopover';
 import { ConversationSearch } from './ConversationSearch';
 import { MembersPopover } from './MembersPopover';
 
@@ -28,6 +29,7 @@ export function HeaderActions() {
   return (
     <div className="flex shrink-0 items-center gap-0.5">
       {conversation.kind === 'channel' ? <MembersPopover /> : null}
+      <JobsPopover />
       <ConversationSearch />
       <IconButton
         label={pinned ? t('header.unpin') : t('header.pin')}

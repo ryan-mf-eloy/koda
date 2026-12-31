@@ -34,6 +34,29 @@
     "loading": "Loading messages",
     "broughtIn": "{{name}} was brought into this chat"
   },
+  "jobs": {
+    "title": "Background jobs",
+    "count_one": "{{count}} background job is running",
+    "count_other": "{{count}} background jobs are running",
+    "running": "Running since {{since}} · stops at {{until}} at the latest",
+    "done": "Finished {{when}}",
+    "failed": "Ended with code {{code}} {{when}}",
+    "state": {
+      "exited": "Ended {{when}}",
+      "killed": "Stopped {{when}}",
+      "lost": "Ended while Koda was closed"
+    },
+    "output": "Output",
+    "outputTitle": "Output of a background job",
+    "outputOf": "Output of {{command}}",
+    "stop": "Stop",
+    "stopName": "Stop {{command}}",
+    "stopFailed": "This job could not be stopped. Try again.",
+    "outputFailed": "The output cannot be read now.",
+    "clipped": "Only the last part is shown.",
+    "noOutput": "This job wrote nothing.",
+    "waiting": "Nothing written yet"
+  },
   "reactions": {
     "label": "{{emoji}} {{count}}, toggle your reaction",
     "add": "React with {{emoji}}"

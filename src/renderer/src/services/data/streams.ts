@@ -44,6 +44,14 @@ const PICTURES: ReadonlySet<StreamPath> = new Set<StreamPath>([
   'computer.takeover.view',
 ]);
 
+/**
+ * A log that a viewer builds from the start and that ends. Each viewer that opens it reads it whole;
+ * one that is there already goes on from its cursor after a reconnect.
+ */
+const isLog = (path: StreamPath) => path.startsWith('code.') || path === 'shellJobs.output';
+
+const encoder = new TextEncoder();
+
 function isNotServed(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && 'code' in error && error.code === 'rpc.not_found'
@@ -74,6 +82,10 @@ export function itemFrame(path: StreamPath, item: unknown, cursor: unknown): Str
   const row = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
   if (path === 'status.watch') return { type: 'snapshot', value: item, cursor: row['seq'] };
   if (path === 'agents.live') return { type: 'items', items: [item], cursor: row['seq'] };
+  if (path === 'shellJobs.output' && row['kind'] === 'chunk') {
+    const end = Number(row['offset']) + encoder.encode(String(row['text'])).length;
+    return { type: 'items', items: [item], cursor: end };
+  }
   // Session events carry their own `type` (`run.started`…), so only other streams send frames.
   if (path !== 'sessions.events') {
     return isFrame(item) ? item : { type: 'items', items: [item], cursor };
@@ -155,7 +167,7 @@ export class StreamRegistry {
     let shared = this.streams.get(key);
     // A remounted viewport has no xterm screen or log buffer. An already mounted
     // viewport can use its applied cursor after a transport reconnect.
-    const freshViewer = path.startsWith('code.') && !!shared;
+    const freshViewer = isLog(path) && !!shared;
     if (!shared) {
       shared = {
         key,
@@ -253,7 +265,7 @@ export class StreamRegistry {
     signal: AbortSignal,
     reset: boolean,
   ): Promise<void> {
-    const code = stream.path.startsWith('code.');
+    const log = isLog(stream.path);
     try {
       if (reset) await this.deliver(stream, { type: 'resync', head: 0 });
       if (signal.aborted) return;
@@ -269,10 +281,10 @@ export class StreamRegistry {
           return;
         }
         if (next.done) {
-          if (code) await this.finishCodeStream(stream, generation, 'completed');
+          if (log) await this.finishLog(stream, generation, 'completed');
           return;
         }
-        if (code && !stream.handlers.size) return;
+        if (log && !stream.handlers.size) return;
         this.host.seen();
         this.armWatchdog(stream);
         const frame = itemFrame(stream.path, next.value, stream.cursor);
@@ -284,12 +296,8 @@ export class StreamRegistry {
       // The link dropped (core.unavailable) or the stream was aborted; reopenAll resumes it.
       // A stream the Core does not serve waits for the next hello instead of the watchdog.
       if (stream.generation !== generation) return;
-      if (code)
-        await this.finishCodeStream(
-          stream,
-          generation,
-          isNotServed(error) ? 'unavailable' : 'failed',
-        );
+      if (log)
+        await this.finishLog(stream, generation, isNotServed(error) ? 'unavailable' : 'failed');
       else if (PICTURES.has(stream.path) && !linkDropped(error)) {
         const end = { type: 'end', reason: 'failed' } as const;
         await this.deliver(stream, end);
@@ -298,7 +306,7 @@ export class StreamRegistry {
     }
   }
 
-  private async finishCodeStream(stream: Shared, generation: number, reason: string) {
+  private async finishLog(stream: Shared, generation: number, reason: string) {
     const end = { type: 'end', reason } as const;
     await this.deliver(stream, end);
     if (stream.generation === generation) this.afterFrame(stream, end);

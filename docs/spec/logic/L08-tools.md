@@ -346,11 +346,11 @@ Koda tools invoked through the bridge keep their normal executor and pipeline. R
 
 ### 4.2 Shell job (`shell_jobs.status`)
 
-| State     | Event                                                                             | Next     | Triggered by        |
-| --------- | --------------------------------------------------------------------------------- | -------- | ------------------- |
-| `running` | process exits                                                                     | `exited` | executor            |
-| `running` | `job_kill` / `shellJobs.kill` / lifetime reached / session archived / kill switch | `killed` | agent, user, system |
-| `running` | Core restarts and the pid is gone or reaped                                       | `lost`   | system              |
+| State     | Event                                                                                     | Next     | Triggered by        |
+| --------- | ----------------------------------------------------------------------------------------- | -------- | ------------------- |
+| `running` | process exits                                                                             | `exited` | executor            |
+| `running` | `job_kill` / `shellJobs.kill` / lifetime reached / chat archived or deleted / kill switch | `killed` | agent, user, system |
+| `running` | Core restarts and the pid is gone or reaped                                               | `lost`   | system              |
 
 ### 4.3 Agent input (`agent_inputs.state`)
 
@@ -667,7 +667,7 @@ remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the
 Background jobs: max 8 running per session and 32 per workspace (one more fails `tool.unavailable`
 with `{ reason: 'job_limit' }`); output ring file 4 MB, written
 through the streaming redactor (§3.3); all jobs of a session
-are killed when it is archived, and all jobs when the Core quits (pids are tracked in the L06
+are killed when its chat is archived or deleted (R5582), and all jobs when the Core quits (pids are tracked in the L06
 `processes` table and reaped at boot). A quit waits up to 2 s for their end, so that it is
 recorded and a job on a host ends before the link to the host does (R4686).
 
@@ -1652,6 +1652,16 @@ running and without the picture (R4838). The context of a model never reads a `w
   `decision` blocks; answering calls `toolInputs.answer`, `approvals.answer` (L09) or
   `secrets.submitRequested` (L03) per block id prefix, instead of `chat-store.updateBlock`.
 
+- Details of a call: an open row with a step offers "Details". It reads `toolCalls.get` (tool, state,
+  decision and its reason, time, exit code, redacted input) and `toolCalls.output` in pages of
+  64 KB, each when the reader asks for it. A thought and the rows of an older chat have no call, so
+  they have no button.
+- Background jobs (§4.2): from its first job on, the header of a chat has a button with the number
+  of jobs that run. It lists the jobs of the active session (`shellJobs.list`), and those that the
+  session before it left running, because a clear or a rewind does not end them. Each row says since
+  when it runs and when it stops at the latest, or how it ended. "Output" follows
+  `shellJobs.output`, "Stop" is `shellJobs.kill` and does not ask. A phone can do the same (R5583).
+
 ### 9.3 UI changes required (R18)
 
 1. `FormField.kind` gains `secret` (write-only masked input, never echoed back; submitted through
@@ -1687,7 +1697,7 @@ All criteria run `[linux-ci]` unless tagged otherwise (core#42).
 11. A foreground command exceeding its timeout is killed with its whole process group, including
     a grandchild.
 12. A background job survives the run, streams via `shellJobs.output`, and is killed when the
-    session is archived; at boot a job whose pid is gone becomes `lost`.
+    chat is archived or deleted; at boot a job whose pid is gone becomes `lost`.
 13. File, shell and git tools and every `Workspace` method (including `watch`, `copy`, `symlink`,
     `listListeningPorts`, abort and stdin on `exec`, PTY `spawn`) pass the same contract test
     suite against `LocalWorkspace` and `SshWorkspace` (the fake SSH server of L28 §5.3); env values
