@@ -50,7 +50,11 @@ async function mount(screenOf: 'agent' | 'team', path: string, over: (answer: An
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
 }
 
-const cost = (label: string) => screen.getByText(label).parentElement?.textContent;
+/** The whole tile of a label. The name of a tile may sit beside its icon, one level deeper. */
+const cost = (label: string) => {
+  const text = screen.getByText(label);
+  return (text.closest('[data-stat-label]') ?? text).closest('div')?.textContent;
+};
 
 afterEach(() => setDataLayerForTests(undefined));
 

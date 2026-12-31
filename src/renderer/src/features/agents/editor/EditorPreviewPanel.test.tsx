@@ -56,9 +56,10 @@ const meter = () => screen.queryByRole('meter', { name: 'Context usage' });
 afterEach(() => useAgentLiveStore.getState().reset());
 
 describe('context usage on the editor preview (adv-m3 #1)', () => {
-  it('shows "—" and no meter reading when the Core has no snapshot', () => {
+  it('draws no figure and no meter when the Core has no snapshot', () => {
     show(null);
-    expect(screen.getByText('Context usage').nextElementSibling).toHaveTextContent('—');
+    expect(screen.queryByText('Context usage')).toBeNull();
+    expect(screen.queryByText('0%')).toBeNull();
     expect(meter()).toBeNull();
   });
 
@@ -76,6 +77,7 @@ describe('context usage on the editor preview (adv-m3 #1)', () => {
   it('goes back to unknown when the snapshot goes away', () => {
     show(0.3);
     act(() => useAgentLiveStore.getState().setLive('nova', { mood: 'idle', contextUsage: null }));
-    expect(screen.getByText('Context usage').nextElementSibling).toHaveTextContent('—');
+    expect(screen.queryByText('Context usage')).toBeNull();
+    expect(meter()).toBeNull();
   });
 });

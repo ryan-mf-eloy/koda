@@ -24,6 +24,7 @@ it.each([
         storage={storage}
         agentName="Nova"
         countedAt={countedAt}
+        onRecount={() => undefined}
         onClearCache={() => undefined}
         onManageArtifacts={() => undefined}
       />

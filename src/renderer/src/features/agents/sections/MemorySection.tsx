@@ -73,31 +73,26 @@ export function MemorySection() {
     <SectionFrame
       section="memory"
       actions={
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Plus strokeWidth={1.75} />}
-          disabled={!draft.memoryEnabled}
-          onClick={() => setEditing('new')}
-        >
-          {t('memory.add')}
-        </Button>
+        <>
+          {draft.memoryEnabled && !empty ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Plus strokeWidth={1.75} />}
+              onClick={() => setEditing('new')}
+            >
+              {t('memory.add')}
+            </Button>
+          ) : null}
+          <Switch
+            className="ml-1.5"
+            checked={draft.memoryEnabled}
+            onCheckedChange={(value) => set('memoryEnabled', value)}
+            aria-label={t('memory.enabled')}
+          />
+        </>
       }
     >
-      <div className="flex items-center gap-4 rounded-lg border border-line bg-surface px-3 py-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-sm">{t('memory.enabled')}</span>
-          <span className="text-xs text-fg-muted">
-            {t('memory.enabledHint', { name: draft.name })}
-          </span>
-        </div>
-        <Switch
-          checked={draft.memoryEnabled}
-          onCheckedChange={(value) => set('memoryEnabled', value)}
-          aria-label={t('memory.enabled')}
-        />
-      </div>
-
       {!draft.memoryEnabled ? (
         <EmptyState
           icon={<Mascot spec={draft.mascot} mood="sleeping" size="xl" />}
@@ -159,6 +154,8 @@ export function MemorySection() {
             <Retry retry={page.refetch} />
           ) : page.status === 'loading' ? (
             <Skeleton lines={3} />
+          ) : empty && scope === 'pending' ? (
+            <EmptyState size="sm" title={t('recall.nonePending')} />
           ) : empty ? (
             <EmptyState
               icon={<Mascot spec={draft.mascot} mood="idle" size="xl" />}

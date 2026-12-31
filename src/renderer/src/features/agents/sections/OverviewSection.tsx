@@ -1,4 +1,6 @@
+import { ChartNoAxesColumn, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { conceptIcons } from '@/design-system/icons';
 import { Stat } from '@/design-system/primitives';
 import { Sparkline } from '@/design-system/charts';
 import { formatTokens } from '@/shared/lib/format';
@@ -20,44 +22,65 @@ export function OverviewSection({ onSelectSection }: OverviewSectionProps) {
   const agent = useDraft((state) => state.original);
   const stats = agent.stats;
   const usage = useQuery('usage.agentStats', { agentId: agent.coreId }).data;
-  const card = 'rounded-lg border border-line bg-surface p-4';
+  const cell = 'min-w-0 bg-surface p-4';
 
   return (
     <SectionFrame section="overview">
-      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
-        <Stat className={card} label={t('overview.messages')} value={stats?.messages ?? '—'} />
-        <Stat className={card} label={t('overview.tasksDone')} value={stats?.tasksDone ?? '—'} />
-        <div className={`${card} flex items-end justify-between gap-2`}>
+      <CurrentActivity agent={agent} onSelectSection={onSelectSection} />
+      <div className="@container">
+        {/* One frame for the week; the gaps are its hairlines. */}
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line @2xl:grid-cols-4">
           <Stat
-            label={t('overview.tokens')}
+            className={cell}
+            label={<StatLabel icon={conceptIcons.chat}>{t('overview.messages')}</StatLabel>}
+            value={stats?.messages ?? '—'}
+          />
+          <Stat
+            className={cell}
+            label={<StatLabel icon={conceptIcons.task}>{t('overview.tasksDone')}</StatLabel>}
+            value={stats?.tasksDone ?? '—'}
+          />
+          <Stat
+            className={cell}
+            label={<StatLabel icon={ChartNoAxesColumn}>{t('overview.tokens')}</StatLabel>}
             value={countText(usage?.tokensThisWeek ?? null, (value) =>
               formatTokens(value, i18n.language),
             )}
-          />
-          {usage?.tokensByDay ? (
-            <Sparkline
-              values={usage.tokensByDay}
-              width={56}
-              height={22}
-              area
-              label={t('overview.tokensTrend')}
-            />
-          ) : null}
-        </div>
-        <CostStat
-          className={card}
-          label={t('overview.cost')}
-          cost={
-            usage && {
-              billedUsd: usage.billedThisWeekUsd,
-              equivalentUsd: usage.equivalentThisWeekUsd,
-              partial: usage.costPartial,
+            hint={
+              usage?.tokensByDay ? (
+                <Sparkline
+                  values={usage.tokensByDay}
+                  width={112}
+                  height={20}
+                  area
+                  label={t('overview.tokensTrend')}
+                />
+              ) : undefined
             }
-          }
-        />
+          />
+          <CostStat
+            className={cell}
+            label={<StatLabel icon={conceptIcons.spend}>{t('overview.cost')}</StatLabel>}
+            cost={
+              usage && {
+                billedUsd: usage.billedThisWeekUsd,
+                equivalentUsd: usage.equivalentThisWeekUsd,
+                partial: usage.costPartial,
+              }
+            }
+          />
+        </div>
       </div>
-      <CurrentActivity agent={agent} onSelectSection={onSelectSection} />
       <ActivityTimeline agentId={agent.coreId} />
     </SectionFrame>
+  );
+}
+
+function StatLabel({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
+  return (
+    <span data-stat-label className="flex items-center gap-1.5">
+      <Icon aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0" />
+      <span className="truncate">{children}</span>
+    </span>
   );
 }

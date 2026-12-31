@@ -33,10 +33,7 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
 
   return (
     <div>
-      <StepHeading
-        title={t('create.abilities.title')}
-        description={t('create.abilities.description')}
-      />
+      <StepHeading title={t('create.abilities.title')} />
       <div className="flex flex-col gap-8">
         <Group title={t('sections.tools')}>
           <div className="divide-y divide-line rounded-lg border border-line bg-surface">

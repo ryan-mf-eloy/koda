@@ -20,7 +20,7 @@ export interface AgentCardProps {
 /** Calm moods wake up and look at the pointer while the card is hovered. */
 const wakeOnHover: AgentMood[] = ['idle', 'sleeping', 'success'];
 
-/** Gallery card: big mascot, then name + role, one sentence, and one line of meta. */
+/** Gallery card: big mascot with its state under it, then name + role, one sentence and the model. */
 export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) {
   const { t } = useTranslation('agents');
   const [hovered, setHovered] = useState(false);
@@ -42,13 +42,20 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
         to={`/agents/${agent.id}`}
         className="flex h-full gap-4 rounded-xl p-4 outline-none focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <span
-          className="flex size-24 shrink-0 items-center justify-center rounded-2xl"
-          style={{
-            background: `radial-gradient(circle at 50% 50%, ${palette.soft}, transparent 72%)`,
-          }}
-        >
-          <Mascot spec={agent.mascot} mood={mood} size={88} />
+        <span className="flex w-24 shrink-0 flex-col items-center gap-1.5">
+          <span
+            className="flex size-20 items-center justify-center rounded-2xl"
+            style={{
+              background: `radial-gradient(circle at 50% 50%, ${palette.soft}, transparent 72%)`,
+            }}
+          >
+            <Mascot spec={agent.mascot} mood={mood} size={76} />
+          </span>
+          {/* The state belongs to the character, and has the whole column: it is never cut. */}
+          <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-fg-muted">
+            <StatusDot tone={paused ? 'neutral' : moodTone[live]} className="shrink-0" />
+            {paused ? t('list.paused') : t(`common:mood.${live}`)}
+          </span>
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
           <span className="flex min-w-0 items-baseline gap-2 pr-6">
@@ -58,16 +65,7 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
           <span className="line-clamp-2 text-sm text-fg-secondary">{agent.description}</span>
           <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-fg-muted">
             <AgentModelIcon modelId={agent.modelId} providerId={agent.providerId} />
-            <span className="min-w-8 truncate">{modelName ?? agent.modelId}</span>
-            <span aria-hidden className="text-fg-faint">
-              ·
-            </span>
-            <span className="flex min-w-8 shrink-[2] items-center gap-1.5">
-              <StatusDot tone={paused ? 'neutral' : moodTone[live]} className="shrink-0" />
-              <span className="truncate">
-                {paused ? t('list.paused') : t(`common:mood.${live}`)}
-              </span>
-            </span>
+            <span className="truncate">{modelName ?? agent.modelId}</span>
           </span>
         </span>
       </Link>

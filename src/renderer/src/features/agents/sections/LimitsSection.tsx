@@ -1,3 +1,4 @@
+import { Footprints, Layers, Timer, type LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/design-system/primitives';
@@ -9,6 +10,11 @@ import { SettingRow } from './SettingRow';
 
 type Limit = keyof typeof AGENT_RUN_LIMITS;
 const limits = ['taskLimit', 'maxSteps', 'maxRunMinutes'] as const;
+const icons: Record<Limit, LucideIcon> = {
+  taskLimit: Layers,
+  maxSteps: Footprints,
+  maxRunMinutes: Timer,
+};
 
 /** L10 §9: how much one agent does at once, in one run and in one day. */
 export function LimitsSection() {
@@ -32,6 +38,7 @@ export function LimitsSection() {
 function LimitRow({ name }: { name: Limit }) {
   const { t } = useTranslation('agents');
   const id = useId();
+  const Icon = icons[name];
   const all = useDraft((state) => state.draft.limits);
   const set = useDraft((state) => state.set);
   const [typed, setTyped] = useState<string>();
@@ -45,15 +52,14 @@ function LimitRow({ name }: { name: Limit }) {
   return (
     <SettingRow
       title={<label htmlFor={id}>{t(`limits.${name}.label`)}</label>}
+      icon={<Icon strokeWidth={1.75} />}
+      info={t(`limits.${name}.hint`)}
       description={
-        <span id={`${id}-hint`}>
-          {t(`limits.${name}.hint`)}
-          {invalid ? (
-            <span role="alert" className="block text-danger">
-              {t('limits.range', { min, max })}
-            </span>
-          ) : null}
-        </span>
+        invalid ? (
+          <span role="alert" className="text-danger">
+            {t('limits.range', { min, max })}
+          </span>
+        ) : undefined
       }
       control={
         <Input
@@ -62,7 +68,7 @@ function LimitRow({ name }: { name: Limit }) {
           autoComplete="off"
           value={text}
           invalid={invalid}
-          aria-describedby={`${id}-hint`}
+          aria-description={t(`limits.${name}.hint`)}
           containerClassName="w-36"
           trailing={<span className="text-xs text-fg-muted">{t(`limits.unit.${name}`)}</span>}
           onChange={(event) => {

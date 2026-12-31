@@ -1,14 +1,17 @@
 import { McpAgentSwitch } from '@/features/integrations';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { AgentToolGrant } from '@/domain';
-import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { Button, ComingSoon, Skeleton } from '@/design-system/primitives';
+import { BrandIcon } from '@/design-system/brands';
+import { ComingSoon, Skeleton, StatusDot } from '@/design-system/primitives';
 import { useIntegrationViews, useMcpServers } from '@/services/integrations';
 import { useDraft } from '../store/draft-context';
-import { ToolGrantRow } from '../common/ToolGrantRow';
+import { ToolGrantHeadings, ToolGrantRow } from '../common/ToolGrantRow';
 import { SectionFrame } from './SectionFrame';
+import { McpServerIcon } from '../common/McpServerIcon';
+
+const serverTone = { running: 'success', stopped: 'neutral', error: 'danger' } as const;
 
 export function ToolsSection() {
   const { t } = useTranslation('agents');
@@ -50,50 +53,57 @@ export function ToolsSection() {
       ) : integrations.status !== 'ready' ? (
         <Skeleton lines={4} />
       ) : (
-        <div className="divide-y divide-line rounded-lg border border-line bg-surface">
-          {rows.map((grant) => {
-            const integration = byId.get(grant.integrationId);
-            return (
-              <ToolGrantRow
-                key={grant.integrationId}
-                grant={grant}
-                onChange={change}
-                name={integration?.name}
-                brand={integration?.brand}
-                account={
-                  integration && integration.accounts.length > 1
-                    ? t('tools.accounts', { count: integration.accounts.length })
-                    : integration?.account
-                }
-                warning={
-                  integration?.status === 'needs-attention' ? t('tools.needsAttention') : undefined
-                }
-              />
-            );
-          })}
+        <div className="@container">
+          <ToolGrantHeadings />
+          <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+            {rows.map((grant) => {
+              const integration = byId.get(grant.integrationId);
+              return (
+                <ToolGrantRow
+                  key={grant.integrationId}
+                  grant={grant}
+                  onChange={change}
+                  name={integration?.name}
+                  brand={integration?.brand}
+                  account={
+                    integration && integration.accounts.length > 1
+                      ? t('tools.accounts', { count: integration.accounts.length })
+                      : integration?.account
+                  }
+                  warning={
+                    integration?.status === 'needs-attention'
+                      ? t('tools.needsAttention')
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </div>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-inset px-3 py-2.5 text-sm text-fg-secondary">
+      <Link
+        to="/integrations"
+        className="-mt-3 flex items-center gap-3 rounded-lg border border-dashed border-line px-3 py-2.5 text-sm text-fg-secondary transition-colors duration-(--duration-fast) outline-none hover:border-line-strong hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <Plus aria-hidden strokeWidth={1.75} className="mx-1 size-4 shrink-0" />
         <span className="flex-1">
           {available.length > 0
             ? t('tools.moreAvailable', { count: available.length })
             : t('tools.connectMore')}
         </span>
-        <div className="flex items-center gap-1">
-          {available.slice(0, 5).map((integration) => (
+        <span className="flex items-center gap-2">
+          {available.slice(0, 6).map((integration) => (
             <BrandIcon
               key={integration.id}
               brand={integration.brand}
-              size={14}
-              label={brandLabel(integration.brand)}
+              size={16}
+              label={null}
               className="text-fg-muted"
             />
           ))}
-        </div>
-        <Button asChild size="sm" variant="ghost" iconRight={<ArrowUpRight strokeWidth={1.75} />}>
-          <Link to="/integrations">{t('tools.openIntegrations')}</Link>
-        </Button>
-      </div>
+        </span>
+        <ArrowUpRight aria-hidden strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" />
+      </Link>
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('tools.mcp')}</h3>
@@ -109,22 +119,25 @@ export function ToolsSection() {
           <div className="divide-y divide-line rounded-lg border border-line bg-surface">
             {(servers.data ?? []).map((server) => (
               <div key={server.id} className="flex min-h-13 items-center gap-3 px-3 py-2">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-inset text-fg">
-                  <BrandIcon brand="mcp" size={16} label={null} />
-                </span>
+                <McpServerIcon name={server.name} />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">{server.name}</span>
                   <span
                     className={
                       server.status === 'error'
-                        ? 'truncate text-xs text-danger'
-                        : 'truncate text-xs text-fg-muted'
+                        ? 'flex min-w-0 items-center gap-1.5 text-xs text-danger'
+                        : 'flex min-w-0 items-center gap-1.5 text-xs text-fg-muted'
                     }
                   >
-                    {server.starting
-                      ? t('integrations:core.starting')
-                      : t(`tools.server.${server.status}`)}{' '}
-                    · {t('tools.toolCount', { count: server.toolCount })}
+                    <StatusDot tone={server.starting ? 'warning' : serverTone[server.status]} />
+                    <span className="truncate">
+                      {server.starting
+                        ? t('integrations:core.starting')
+                        : t(`tools.server.${server.status}`)}
+                      {server.toolCount > 0
+                        ? ` · ${t('tools.toolCount', { count: server.toolCount })}`
+                        : null}
+                    </span>
                   </span>
                 </div>
                 <McpAgentSwitch

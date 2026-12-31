@@ -1,3 +1,4 @@
+import { Globe } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/design-system/primitives';
 import { useQuery, type AgentView } from '@/services';
@@ -34,25 +35,14 @@ export function BrowserProfileSelect({
       label: t(profiles.data ? 'permissions.browser.gone' : 'permissions.browser.unknown'),
     });
   return (
-    <div className="flex flex-col gap-2">
-      <div className="rounded-lg border border-line bg-surface">
-        <SettingRow
-          title={t('permissions.browser.title')}
-          description={t('permissions.browser.description')}
-          control={
-            <Select<Choice>
-              className="w-44"
-              {...(value ? { value } : {})}
-              disabled={value === undefined}
-              onValueChange={onChange}
-              options={options}
-              aria-label={t('permissions.browser.title')}
-            />
-          }
-        />
-      </div>
-      <p className="text-xs text-fg-muted">
-        {t(
+    <div className="rounded-lg border border-line bg-surface">
+      <SettingRow
+        // On a phone the note has the width of the row and the choice comes under it.
+        className="max-sm:flex-wrap max-sm:[&>div:first-of-type]:basis-[calc(100%-2rem)] max-sm:[&>div:last-of-type]:pl-8"
+        icon={<Globe strokeWidth={1.75} />}
+        title={t('permissions.browser.title')}
+        info={t('permissions.browser.description')}
+        description={t(
           value === 'shared'
             ? 'permissions.browser.sharedNote'
             : value === 'own'
@@ -61,7 +51,17 @@ export function BrowserProfileSelect({
                 ? 'permissions.browser.namedNote'
                 : 'permissions.browser.goneNote',
         )}
-      </p>
+        control={
+          <Select<Choice>
+            className="w-44"
+            {...(value ? { value } : {})}
+            disabled={value === undefined}
+            onValueChange={onChange}
+            options={options}
+            aria-label={t('permissions.browser.title')}
+          />
+        }
+      />
     </div>
   );
 }
