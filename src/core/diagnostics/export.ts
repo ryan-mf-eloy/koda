@@ -13,6 +13,7 @@ import {
   type IdGenerator,
   type Logger,
 } from '../kernel';
+import { cleanJson, cleanLine } from './clean';
 import { homeMask } from './mask';
 import type { PerfMonitor } from './ports';
 
@@ -115,7 +116,7 @@ export function createDiagnosticsExport(deps: ExportDeps) {
     const clean = (text: string) => masked(deps.redact(text));
     const json = (name: string, value: unknown): ZipPart => ({
       name,
-      bytes: Buffer.from(`${clean(JSON.stringify(value, null, 2))}\n`),
+      bytes: Buffer.from(`${cleanJson(value, clean, 2)}\n`),
     });
     const { monitor } = deps;
     const now = clock.now();
@@ -131,7 +132,7 @@ export function createDiagnosticsExport(deps: ExportDeps) {
       const name = `core-${toIso(now - ago * DAY_MS).slice(0, 10)}.jsonl`;
       const from = join(dirs.logs, name);
       if (!(await lstat(from).catch(() => undefined))?.isFile()) continue;
-      await cleaned(from, join(work, name), clean);
+      await cleaned(from, join(work, name), (line) => cleanLine(line, clean));
       parts.push({ name: `logs/${name}`, file: join(work, name) });
     }
     if (input.includeCrashDumps)

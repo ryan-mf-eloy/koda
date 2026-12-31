@@ -781,7 +781,8 @@ A static test (storage-secrets #18) collects every environment variable name tha
   that holds a known prefix (`eyJ`, `ghp_`, `sk-`, …) — up to 16 KiB (adv-m3 tools #17), so a long
   JWT or a PEM block split across chunks is replaced in the deltas and the ring file too.
 - Layer 1, exact values: an Aho-Corasick automaton over secret values of ≥ 8 characters (and their
-  base64 and URL-encoded forms); matches become `[secret:<label>]`. A `login` entry primes
+  base64, URL-encoded and JSON forms, because arguments and results are checked as the text of JSON,
+  where a quote, a backslash or a line break looks different, R5728); matches become `[secret:<label>]`. A `login` entry primes
   `password` and `totpSeed` as two separate values, never the JSON text and never `username`
   (storage-secrets #22). At unlock the Core decrypts, on
   a worker, every `ok` secret up to 5 000 (most recently used first) and primes the automaton with
