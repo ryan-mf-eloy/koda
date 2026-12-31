@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { BigIntStats, Stats } from 'node:fs';
+import { lstatSync, type BigIntStats, type Stats } from 'node:fs';
 import { dirname, sep } from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import { fingerprintOf } from '../workspace';
@@ -29,9 +29,22 @@ export function pathKey(path: string, platform: NodeJS.Platform) {
 
 export function fileIdentity(stat: BigIntStats | Stats) {
   // Node's regular Stats and BigIntStats expose different time precision.
-  return digest(
-    [Number(stat.dev), Number(stat.ino), Math.trunc(Number(stat.birthtimeMs))].join(':'),
-  );
+  return digest([stat.dev, stat.ino, Math.trunc(Number(stat.birthtimeMs))].join(':'));
+}
+
+/**
+ * Regular Stats round a file number over 2^53, as Windows gives them, and two files that were made
+ * one after the other then share one (R5416). Null: the path is another file by now.
+ */
+export function exactStat(path: string, stat: Stats): BigIntStats | Stats | null {
+  if (Number.isSafeInteger(stat.dev) && Number.isSafeInteger(stat.ino)) return stat;
+  const now = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  const same =
+    now !== undefined &&
+    Number(now.dev) === stat.dev &&
+    Number(now.ino) === stat.ino &&
+    Number(now.birthtimeMs) === Math.trunc(stat.birthtimeMs);
+  return same ? now : null;
 }
 
 export interface Instruction {
@@ -52,12 +65,12 @@ async function instruction(
   if (actual && target?.isFile()) {
     return withVerified(actual, false, async (fh) => ({
       key,
-      identity: fileIdentity(await fh.stat()),
+      identity: fileIdentity(await fh.stat({ bigint: true })),
       fingerprint: await fingerprintOf(fh),
     }));
   }
   // Never open a device, a dangling link or an external target to fingerprint an instruction.
-  return { key, identity: fileIdentity(await lstat(path)), fingerprint: '' };
+  return { key, identity: fileIdentity(await lstat(path, { bigint: true })), fingerprint: '' };
 }
 
 /** Share the complete Git walk with file provenance. Only instruction contents need hashing. */
