@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build, type Plugin, type UserConfig } from 'vite';
 import { ICON, picture } from './icon';
@@ -107,6 +107,8 @@ export function kodaPwa(options: PwaOptions): Plugin {
         for (const [name, size] of Object.entries(PICTURES))
           emit(name, await picture(ICON, size).removeAlpha().toBuffer());
         const own = ['icon.svg', ...Object.keys(PICTURES), 'manifest.webmanifest', 'frame.html'];
+        // Vite copies these after the bundle, so they are not in it.
+        own.push(...readdirSync(join(options.root, 'public')));
         const files = [...new Set([...Object.keys(bundle), ...own])];
         const unserved = files.filter((name) => !SHELL_NAME.test(name));
         if (unserved.length > 0) this.error(`No server sends ${unserved.join(', ')}.`);

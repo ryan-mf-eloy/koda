@@ -707,7 +707,9 @@ Explanations replay from their operation id without an `after` parameter (R2889)
 ### 5.8 Boot and first paint
 
 1. Before React mounts: read `koda.boot` and apply theme class, `lang`, density, font size and
-   reduced motion (L26 §2.4). Missing key → system defaults.
+   reduced motion (L26 §2.4). Missing key → system defaults. The theme and `lang` are set by
+   `first-paint.js`, a script in the head, because the browser draws an empty page before the app
+   runs (L27 B4).
 2. Create the transport (§5.1) and call `system.boot` (L01 §3.3) — one round trip that returns
    `hello`, `settings`, `onboarding`, `status`, `profile` and the first sidebar pages. Each part is
    written with `seedCache` under its own query key (`settings.all`, `onboarding.status`,
