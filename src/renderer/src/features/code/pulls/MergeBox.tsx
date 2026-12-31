@@ -22,14 +22,14 @@ export interface MergeBoxProps {
   host: Project['host'];
 }
 
-const look: Record<MergeState, { box: string; icon: string; Icon: typeof GitMerge }> = {
+const look: Record<MergeState, { icon: string; Icon: typeof GitMerge }> = {
   // A neutral card for every state: the icon carries the colour, so the side panel stays calm.
-  merged: { box: 'border-line bg-surface', icon: 'text-ai', Icon: GitMerge },
-  closed: { box: 'border-line bg-surface', icon: 'text-danger', Icon: GitPullRequestClosed },
-  'changes-requested': { box: 'border-line bg-surface', icon: 'text-danger', Icon: CircleAlert },
-  failing: { box: 'border-line bg-surface', icon: 'text-danger', Icon: CircleAlert },
-  pending: { box: 'border-line bg-surface', icon: 'text-warning', Icon: Loader },
-  ready: { box: 'border-success-line bg-surface', icon: 'text-success', Icon: CircleCheck },
+  merged: { icon: 'text-ai', Icon: GitMerge },
+  closed: { icon: 'text-danger', Icon: GitPullRequestClosed },
+  'changes-requested': { icon: 'text-danger', Icon: CircleAlert },
+  failing: { icon: 'text-danger', Icon: CircleAlert },
+  pending: { icon: 'text-warning', Icon: Loader },
+  ready: { icon: 'text-success', Icon: CircleCheck },
 };
 
 const METHODS: MergeMethod[] = ['squash', 'merge', 'rebase'];
@@ -68,7 +68,14 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
   const state = mergeState(pr);
   const summary = summarizeChecks(pr.checks);
   const unavailable = state === 'ready' && pr.mergeable !== 'clean';
-  const { box, icon, Icon } = look[unavailable ? 'changes-requested' : state];
+  // The list below says which reviews and checks are missing; only what it cannot say is written.
+  const note =
+    state === 'merged'
+      ? t('merge.mergedTarget', { branch: pr.targetBranch })
+      : unavailable
+        ? t(`merge.availability.${pr.mergeable}`)
+        : undefined;
+  const { icon, Icon } = look[unavailable ? 'changes-requested' : state];
 
   const blocked =
     pr.mergeable !== 'clean' ||
@@ -95,12 +102,7 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
   }
 
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-3 rounded-lg border p-3 transition-colors duration-(--duration-slow)',
-        box,
-      )}
-    >
+    <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3">
       <div className="flex items-start gap-2.5">
         <Icon
           strokeWidth={1.75}
@@ -118,13 +120,7 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
                   count: state === 'failing' ? summary.failed : summary.running,
                 })}
           </h3>
-          <p className="text-xs text-fg-secondary">
-            {state === 'merged'
-              ? t('merge.mergedTarget', { branch: pr.targetBranch })
-              : unavailable
-                ? t(`merge.availability.${pr.mergeable}`)
-                : t(`merge.description.${state}`, { branch: pr.targetBranch })}
-          </p>
+          {note ? <p className="text-xs text-fg-secondary">{note}</p> : null}
         </div>
       </div>
       {state === 'merged' || state === 'closed' ? null : <MergeChecklist pr={pr} />}

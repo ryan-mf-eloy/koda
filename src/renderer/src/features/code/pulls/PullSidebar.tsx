@@ -2,12 +2,8 @@ import { CircleCheck, CircleDot, ListChecks } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { PullRequestView as PullRequest } from '@/services/code';
-import { useState } from 'react';
-import { useCommand, usePagedQuery } from '@/services';
-import { projectInput, pullInput, type Project } from '@/services/code';
-import { NewWorktreeDialog } from '../projects/NewWorktreeDialog';
-import { CommandError } from '../shared/CommandError';
-import { Button } from '@/design-system/primitives';
+import { usePagedQuery } from '@/services';
+import { projectInput, type Project } from '@/services/code';
 import { AuthorAvatar } from '../shared/AuthorAvatar';
 import { LabelTag } from '../shared/LabelTag';
 import { PanelSection } from '../shared/PanelSection';
@@ -24,46 +20,10 @@ export function PullSidebar({ pr, repo }: PullSidebarProps) {
   const { t } = useTranslation('code');
   const issues = usePagedQuery('code.listIssues', projectInput(repo.id));
   const issueState = (id: string) => issues.items.find((i) => String(i.number) === id)?.state;
-  const update = useCommand('code.updatePull');
-  const [newTree, showTree] = useState(false);
-  const input = pullInput(repo.id, pr.number);
+  const linked = pr.linked ?? [];
   return (
     <div className="flex flex-col gap-5 p-3">
       <MergeBox pr={pr} host={repo.host} />
-      <div className="flex flex-wrap gap-1">
-        {pr.state === 'draft' && (
-          <Button
-            size="sm"
-            disabled={update.state === 'pending'}
-            onClick={() => void update.run({ ...input, ready: true })}
-          >
-            {t('pulls.ready')}
-          </Button>
-        )}
-        {pr.state !== 'merged' && (
-          <Button
-            size="sm"
-            loading={update.state === 'pending'}
-            onClick={() =>
-              void update.run({ ...input, state: pr.state === 'closed' ? 'open' : 'closed' })
-            }
-          >
-            {t(pr.state === 'closed' ? 'pulls.reopen' : 'pulls.close')}
-          </Button>
-        )}
-        <Button size="sm" onClick={() => showTree(true)}>
-          {t('trees.new')}
-        </Button>
-        {newTree && (
-          <NewWorktreeDialog
-            repoId={repo.id}
-            defaultBranch={repo.defaultBranch}
-            initial={{ kind: 'pull', number: pr.number }}
-            onClose={() => showTree(false)}
-          />
-        )}
-        <CommandError error={update.error} />
-      </div>
       <PanelSection title={t('sidebar.reviewers')}>
         <ul className="flex flex-col">
           {pr.reviewers.map((reviewer) => (
@@ -78,55 +38,56 @@ export function PullSidebar({ pr, repo }: PullSidebarProps) {
           ) : null}
         </ul>
       </PanelSection>
-      <PanelSection title={t('sidebar.labels')}>
-        <div className="flex flex-wrap gap-1 px-1">
-          {pr.labels.map((label) => (
-            <LabelTag key={label} name={label} />
-          ))}
-        </div>
-      </PanelSection>
-      <PanelSection title={t('sidebar.linked')}>
-        <div className="flex flex-col">
-          {(pr.linked ?? []).map((item) => (
-            <Link
-              key={`${item.kind}-${item.id}`}
-              to={
-                item.kind === 'task'
-                  ? `/tasks/${encodeURIComponent(item.id)}`
-                  : `/code/${repo.id}/issues?issue=${encodeURIComponent(item.id)}`
-              }
-              className="flex items-center gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-hover"
-            >
-              {item.kind === 'task' ? (
-                <ListChecks strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
-              ) : issueState(item.id) === 'closed' ? (
-                <CircleCheck
-                  strokeWidth={1.75}
-                  className="size-3.5 shrink-0 text-fg-muted"
-                  aria-label={t('sidebar.issueClosed')}
-                />
-              ) : (
-                <CircleDot
-                  strokeWidth={1.75}
-                  className={
-                    issueState(item.id)
-                      ? 'size-3.5 shrink-0 text-success'
-                      : 'size-3.5 shrink-0 text-fg-muted'
-                  }
-                  aria-label={issueState(item.id) ? t('sidebar.issueOpen') : t('tabs.issues')}
-                />
-              )}
-              <span className="shrink-0 font-mono text-xs text-fg-muted">
-                {item.kind === 'task' ? t('sidebar.task') : `#${item.id}`}
-              </span>
-              <span className="min-w-0 truncate text-fg-secondary">{item.title}</span>
-            </Link>
-          ))}
-          {(pr.linked ?? []).length === 0 ? (
-            <p className="px-1 text-xs text-fg-muted">{t('sidebar.noLinked')}</p>
-          ) : null}
-        </div>
-      </PanelSection>
+      {pr.labels.length > 0 && (
+        <PanelSection title={t('sidebar.labels')}>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 px-1">
+            {pr.labels.map((label) => (
+              <LabelTag key={label} name={label} />
+            ))}
+          </div>
+        </PanelSection>
+      )}
+      {linked.length > 0 && (
+        <PanelSection title={t('sidebar.linked')}>
+          <div className="flex flex-col">
+            {linked.map((item) => (
+              <Link
+                key={`${item.kind}-${item.id}`}
+                to={
+                  item.kind === 'task'
+                    ? `/tasks/${encodeURIComponent(item.id)}`
+                    : `/code/${repo.id}/issues?issue=${encodeURIComponent(item.id)}`
+                }
+                className="flex items-center gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-hover"
+              >
+                {item.kind === 'task' ? (
+                  <ListChecks strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
+                ) : issueState(item.id) === 'closed' ? (
+                  <CircleCheck
+                    strokeWidth={1.75}
+                    className="size-3.5 shrink-0 text-fg-muted"
+                    aria-label={t('sidebar.issueClosed')}
+                  />
+                ) : (
+                  <CircleDot
+                    strokeWidth={1.75}
+                    className={
+                      issueState(item.id)
+                        ? 'size-3.5 shrink-0 text-success'
+                        : 'size-3.5 shrink-0 text-fg-muted'
+                    }
+                    aria-label={issueState(item.id) ? t('sidebar.issueOpen') : t('tabs.issues')}
+                  />
+                )}
+                <span className="shrink-0 font-mono text-xs text-fg-muted">
+                  {item.kind === 'task' ? t('sidebar.task') : `#${item.id}`}
+                </span>
+                <span className="min-w-0 truncate text-fg-secondary">{item.title}</span>
+              </Link>
+            ))}
+          </div>
+        </PanelSection>
+      )}
     </div>
   );
 }

@@ -43,17 +43,19 @@ export function PullsPage() {
   return (
     <CodeFrame repoId={repoId} tab="pulls">
       <PageToolbar>
-        <Tabs
-          variant="pill"
-          size="sm"
-          label={t('pulls.filter')}
-          value={filter}
-          onValueChange={(value) => setFilter(value as Filter)}
-          items={FILTERS.map((value) => ({
-            value,
-            ...pageCount(t(`pullState.${value}`), pulls[value].items.length, pulls[value]),
-          }))}
-        />
+        <div className="shrink-0">
+          <Tabs
+            variant="pill"
+            size="sm"
+            label={t('pulls.filter')}
+            value={filter}
+            onValueChange={(value) => setFilter(value as Filter)}
+            items={FILTERS.map((value) => ({
+              value,
+              ...pageCount(t(`pullState.${value}`), pulls[value].items.length, pulls[value]),
+            }))}
+          />
+        </div>
         <span className="flex-1" />
         <SearchInput
           size="sm"
@@ -61,7 +63,7 @@ export function PullsPage() {
           onValueChange={setQuery}
           placeholder={t('pulls.search')}
           aria-label={t('pulls.search')}
-          containerClassName="w-60"
+          containerClassName="w-60 shrink-0 max-md:w-40"
         />
       </PageToolbar>
       <PageBody padded={false}>
