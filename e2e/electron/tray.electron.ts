@@ -115,7 +115,7 @@ test('L01 §5.6: a start at login shows only the tray, until somebody opens the 
   await expect.poll(async () => (await lines(app)).length).toBe(4);
   expect(existsSync(join(desktop.dataDir, 'background-told'))).toBe(false);
 
-  await desktop.launchAgain(app, ['--hidden']);
+  await desktop.launchAgain(['--hidden']);
   expect(await windows(app)).toBe(0);
   await press(app, OPEN);
   await expect.poll(() => windows(app)).toBe(1);

@@ -53,7 +53,8 @@ function directory(root: string, name: string) {
 
 /** L28 I2 and I8. One disposable tree per scenario, with every restart, profile and workspace. */
 export class DesktopScenario {
-  private readonly root = realpathSync(mkdtempSync(join(tmpdir(), 'koda-e-')));
+  // `native` also turns the short names of Windows into the long ones, as the Core does.
+  private readonly root = realpathSync.native(mkdtempSync(join(tmpdir(), 'koda-e-')));
   private readonly ended = programsOf([this.root]);
   readonly dataDir = directory(this.root, 'data');
   readonly homeDir = directory(this.root, 'home');
@@ -72,7 +73,6 @@ export class DesktopScenario {
   private readonly providerKeys: string[] = [];
   private readonly providers: FakeProviderServer[] = [];
   private readonly apps = new Set<ElectronApplication>();
-  private program = '';
   private readonly payloads: unknown[] = [];
 
   constructor(private readonly electron: Electron) {}
@@ -135,7 +135,6 @@ export class DesktopScenario {
     if (renderer) env['ELECTRON_RENDERER_URL'] = renderer;
     const app = await launch(this.electron, env, this.profile, this.payloads, args);
     this.apps.add(app);
-    this.program = app.process().spawnfile;
     app.once('close', () => this.apps.delete(app));
     const profiles = await app.evaluate(async ({ app, session }) => {
       await app.whenReady();
@@ -154,13 +153,12 @@ export class DesktopScenario {
     return app;
   }
 
-  launchAgain(app: ElectronApplication, args?: string[]) {
-    return launchAgain(app, this.environment(), this.profile, args);
+  launchAgain(args?: string[]) {
+    return launchAgain(this.environment(), this.profile, args);
   }
 
-  /** The program of the last launch, which can have ended. */
   runFlag(args: string[]) {
-    return runFlag(this.program, this.environment(), this.profile, args);
+    return runFlag(this.environment(), this.profile, args);
   }
 
   /** Capture the isolated renderer only after it dismisses the credential form. */

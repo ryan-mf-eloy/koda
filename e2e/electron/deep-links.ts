@@ -75,7 +75,7 @@ export async function verifyDeepLinks(
   await page.evaluate(() => {
     document.documentElement.dataset.initialDocument = 'yes';
   });
-  await desktop.launchAgain(app, ['koda:/' + links.session]);
+  await desktop.launchAgain(['koda:/' + links.session]);
   await expect
     .poll(hash, { message: 'The second process selects the session' })
     .toBe('#' + links.session);
@@ -89,7 +89,7 @@ export async function verifyDeepLinks(
 
   await expect(page.getByPlaceholder(/^Message Rhea/)).toBeVisible();
   await openUrl(app, 'koda:/' + links.session + '&action=delete');
-  await desktop.launchAgain(app, ['koda://run/delete', 'koda:/' + links.message + '#/settings']);
+  await desktop.launchAgain(['koda://run/delete', 'koda:/' + links.message + '#/settings']);
   await expect(page.locator('html')).toHaveAttribute('data-initial-document', 'yes');
   expect(hash()).toBe('#' + links.route);
   expect(await supervisor(app)).toEqual(before);

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
@@ -18,6 +19,20 @@ async function started(desktop: DesktopScenario) {
   return app;
 }
 
+/** Windows has no signals. A break without a debugger ends the process as any fault does. */
+function crash(pid: number) {
+  if (process.platform !== 'win32') return void process.kill(pid, 'SIGSEGV');
+  const call =
+    '[DllImport("kernel32.dll")] public static extern bool DebugBreakProcess(System.IntPtr process);';
+  execFileSync('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    `Add-Type -Namespace Koda -Name Fault -MemberDefinition '${call}'
+     if (-not [Koda.Fault]::DebugBreakProcess((Get-Process -Id ${pid}).Handle)) { exit 1 }`,
+  ]);
+}
+
 /** A native crash of the Core and one of a window, with a dump of each. */
 async function crashBoth(app: ElectronApplication, dataDir: string) {
   const dumps = () => {
@@ -27,7 +42,8 @@ async function crashBoth(app: ElectronApplication, dataDir: string) {
       .length;
   };
   const before = await supervisor(app);
-  process.kill(before.pid ?? -1, 'SIGSEGV');
+  if (!before.pid) throw new Error('no Core');
+  crash(before.pid);
   await expect
     .poll(async () => (await supervisor(app)).coreEpoch, { timeout: 30_000 })
     .toBe(before.coreEpoch + 1);

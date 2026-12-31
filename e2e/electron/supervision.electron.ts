@@ -40,7 +40,7 @@ test('L01 AC 1: launching a second desktop focuses the first window and exits wi
     await window.evaluate((w: BrowserWindow) => w.hide());
     await expect.poll(state).toEqual({ visible: false, focused: false });
 
-    await desktop.launchAgain(app);
+    await desktop.launchAgain();
     await expect.poll(state).toEqual({ visible: true, focused: true });
     expect(await supervisor(app)).toEqual(before);
     expect(app.windows()).toHaveLength(1);

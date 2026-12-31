@@ -1,6 +1,8 @@
 import type { BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { type Electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 
 /** Helpers of the Electron smoke tests: launch on a temp data dir, find the main window, RPC. */
@@ -22,15 +24,17 @@ function desktopArgs(profile: string): string[] {
   ];
 }
 
+/** Not `app.process()`: on Windows Playwright starts the app through `cmd.exe`. */
+const program = () => createRequire(join(process.cwd(), 'package.json'))('electron') as string;
+
 /** A real second executable sharing the first desktop's profile lock. */
 export async function launchAgain(
-  app: ElectronApplication,
   env: Record<string, string>,
   profile: string,
   args: string[] = [],
 ) {
   const start = performance.now();
-  const second = spawn(app.process().spawnfile, [...desktopArgs(profile), ...args], {
+  const second = spawn(program(), [...desktopArgs(profile), ...args], {
     env,
     stdio: 'ignore',
     timeout: 1_000,
@@ -43,13 +47,8 @@ export async function launchAgain(
 }
 
 /** A start of the same binary for one flag. It ends by itself. */
-export async function runFlag(
-  program: string,
-  env: Record<string, string>,
-  profile: string,
-  args: string[],
-) {
-  const child = spawn(program, [...desktopArgs(profile), ...args], {
+export async function runFlag(env: Record<string, string>, profile: string, args: string[]) {
+  const child = spawn(program(), [...desktopArgs(profile), ...args], {
     env,
     stdio: ['ignore', 'pipe', 'ignore'],
     timeout: 65_000,
