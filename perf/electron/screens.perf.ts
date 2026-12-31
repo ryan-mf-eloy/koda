@@ -42,16 +42,33 @@ async function visit(page: Page, route: string): Promise<{ first: number; conten
 
 test('B5: a screen with and without its data', async ({ desk }) => {
   const { page } = await desk.launch(desk.place());
-  const empty: { first: number; content: number }[] = [];
-  const cached: number[] = [];
+  const empty: { route: string; first: number; content: number }[] = [];
+  const cached: { route: string; content: number }[] = [];
   for (let round = 0; round < 3; round++) {
     await page.reload();
     await page.waitForFunction(() => performance.getEntriesByName('interactive').length > 0);
     await settle(1_000);
-    for (const route of ROUTES) empty.push(await visit(page, route));
-    for (const route of ROUTES) cached.push((await visit(page, route)).content);
+    for (const route of ROUTES) empty.push({ route, ...(await visit(page, route)) });
+    for (const route of ROUTES) cached.push({ route, content: (await visit(page, route)).content });
   }
-  record('B5.cached', percentile(cached, 0.95), cached.length, { median: percentile(cached, 0.5) });
+  // The middle of three visits, so that the log names the screens that are slow.
+  const middle = (rows: { route: string; content: number }[]) =>
+    Object.fromEntries(
+      ROUTES.map((route) => [
+        route,
+        Math.round(
+          percentile(
+            rows.filter((row) => row.route === route).map((row) => row.content),
+            0.5,
+          ),
+        ),
+      ]),
+    );
+  const again = cached.map(({ content }) => content);
+  record('B5.cached', percentile(again, 0.95), again.length, {
+    median: percentile(again, 0.5),
+    ...middle(cached),
+  });
   record(
     'B5.skeleton',
     percentile(
@@ -67,6 +84,7 @@ test('B5: a screen with and without its data', async ({ desk }) => {
       0.95,
     ),
     empty.length,
+    middle(empty),
   );
 });
 
