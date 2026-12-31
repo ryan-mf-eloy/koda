@@ -53,7 +53,7 @@ export function computerRows(ctx: MockContext): InboxRow[] {
         kind: 'failed',
         title: { key: 'inbox.computer_permission' },
         body: null,
-        href: '/settings/general',
+        href: '/settings/computer',
         count: missing.count,
         at: missing.at,
         read: false,

@@ -6,7 +6,7 @@ import { KodaError } from '@koda/contracts/errors';
 import type { DecisionAuditRow } from '@koda/contracts/entities/guardrails';
 import { TooltipProvider, useToasts } from '@/design-system/primitives';
 import { fixtureId, wrapClient } from '@/services/data/test-harness';
-import { setupSection } from './settings-test';
+import { setupSection, unfold } from './settings-test';
 import { SafetySection } from './SafetySection';
 
 type Setup = Parameters<typeof setupSection>[0];
@@ -215,6 +215,7 @@ describe('Settings → Permissions & safety: hosts and budgets', () => {
 describe('Settings → Permissions & safety: limits, sandbox and the rest', () => {
   it('L09 §2.5: a limit saves on Enter, refuses what is out of range, and Escape undoes', async () => {
     const h = await open();
+    await unfold('How long approvals stay open');
     const field = await screen.findByRole('textbox', { name: 'While you are here' });
     await h.user.clear(field);
     await h.user.type(field, '10{Enter}');
@@ -230,6 +231,7 @@ describe('Settings → Permissions & safety: limits, sandbox and the rest', () =
 
   it('a refused limit stays in the field', async () => {
     const h = await open({}, ({ core }) => void (core.state.vault.state = 'unavailable'));
+    await unfold('Limits');
     const field = await screen.findByRole('textbox', { name: 'Same action in a row' });
     await h.user.clear(field);
     await h.user.type(field, '9{Enter}');

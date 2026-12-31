@@ -3,6 +3,7 @@
 export type SettingsSectionId =
   | 'profile'
   | 'general'
+  | 'computer'
   | 'appearance'
   | 'language'
   | 'notifications'
@@ -21,27 +22,20 @@ export type SettingsSectionId =
   | 'privacy'
   | 'about';
 
-export const settingsSections: SettingsSectionId[] = [
-  'profile',
-  'general',
-  'appearance',
-  'language',
-  'notifications',
-  'shortcuts',
-  'providers',
-  'integrations',
-  'agents',
-  'tasks',
-  'automations',
-  'memory',
-  'safety',
-  'remote',
-  'hosts',
-  'git',
-  'labs',
-  'privacy',
-  'about',
-];
+/** The list of sections, in the groups that people look for them in. */
+export const settingsNavGroups = [
+  {
+    id: 'you',
+    sections: ['general', 'appearance', 'language', 'notifications', 'shortcuts', 'profile'],
+  },
+  { id: 'team', sections: ['agents', 'safety', 'computer', 'memory', 'tasks', 'automations'] },
+  { id: 'connections', sections: ['providers', 'labs', 'integrations', 'git', 'hosts', 'remote'] },
+  { id: 'koda', sections: ['privacy', 'about'] },
+] as const satisfies readonly { id: string; sections: readonly SettingsSectionId[] }[];
+
+export const settingsSections: SettingsSectionId[] = settingsNavGroups.flatMap(
+  (group): readonly SettingsSectionId[] => group.sections,
+);
 
 export function isSectionId(value: string | undefined): value is SettingsSectionId {
   return settingsSections.includes(value as SettingsSectionId);
@@ -64,26 +58,26 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('general', 'startup', ['launchAtLogin', 'landingPage']),
   ...rows('general', 'conversations', ['sendWith', 'confirmClose', 'permissionMode']),
   ...rows('general', 'workspace', ['workspaceFolder']),
-  ...rows('general', 'computerBrowser', [
-    'browserEnabled',
-    'browserEngine',
-    'browserHeadless',
+  ...rows('computer', 'computerBrowser', ['browserEnabled', 'browserEngine', 'browserHeadless']),
+  ...rows('computer', 'browserLimits', [
     'browserIdleMinutes',
     'browserMaxMinutes',
     'takeOverMinutes',
     'framesRetentionDays',
   ]),
-  ...rows('general', 'computerScreen', [
+  ...rows('computer', 'computerScreen', [
     'desktopEnabled',
     'permissionScreen',
     'permissionAccessibility',
     'uinputOptIn',
+  ]),
+  ...rows('computer', 'screenLimits', [
     'desktopMaxMinutes',
     'desktopMaxActions',
     'desktopTypeDelay',
   ]),
-  ...rows('general', 'browserProfiles', ['browserProfiles']),
-  ...rows('general', 'signIns', ['signIns']),
+  ...rows('computer', 'browserProfiles', ['browserProfiles']),
+  ...rows('computer', 'signIns', ['signIns']),
   ...rows('appearance', 'theme', ['theme']),
   ...rows('appearance', 'layout', ['density', 'fontSize', 'chatWidth']),
   ...rows('appearance', 'motion', ['animateMascots', 'reduceMotion']),
@@ -172,21 +166,16 @@ export const settingsIndex: SettingEntry[] = [
   ]),
   ...rows('git', 'commits', ['coAuthor']),
   ...rows('git', 'pullRequests', ['draftPrs']),
-  ...rows('labs', 'agentRuntimes', [
-    'agentClis',
-    'maxProcesses',
-    'idleProcessMinutes',
-    'turnCapMinutes',
-  ]),
+  ...rows('labs', 'agentRuntimes', ['agentClis']),
+  ...rows('labs', 'runtimeLimits', ['maxProcesses', 'idleProcessMinutes', 'turnCapMinutes']),
   ...rows('privacy', 'diagnostics', [
     'crashReports',
     'crashAddress',
     'exportDiagnostics',
     'crashFolder',
   ]),
-  ...rows('privacy', 'storage', [
-    'dataFolder',
-    'exportData',
+  ...rows('privacy', 'storage', ['dataFolder', 'exportData']),
+  ...rows('privacy', 'maintenance', [
     'recountStorage',
     'clearCache',
     'workspaceLimit',

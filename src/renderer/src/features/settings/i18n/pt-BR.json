@@ -251,7 +251,8 @@
     "safety": "Permissões e segurança",
     "agents": "Agentes",
     "remote": "Acesso remoto",
-    "hosts": "Hosts"
+    "hosts": "Hosts",
+    "computer": "Uso do computador"
   },
   "sectionDescriptions": {
     "memory": "Escolha como o Koda pesquisa seus dados e lê texto em imagens.",
@@ -272,7 +273,8 @@
     "safety": "O que os agentes podem fazer sozinhos e o que os faz parar.",
     "agents": "Quantos agentes trabalham ao mesmo tempo e como dividem o trabalho.",
     "remote": "Use o Koda pelo celular, enquanto este computador faz o trabalho.",
-    "hosts": "Computadores em que os agentes podem trabalhar por SSH."
+    "hosts": "Computadores em que os agentes podem trabalhar por SSH.",
+    "computer": "O navegador e a tela que os agentes podem usar."
   },
   "groups": {
     "memorySearch": "Pesquisa",
@@ -322,8 +324,8 @@
     "agentTools": "Ferramentas",
     "channelLimits": "Canais",
     "archivedAgents": "Agentes arquivados",
-    "computerBrowser": "Uso do computador: navegador",
-    "computerScreen": "Uso do computador: este computador",
+    "computerBrowser": "Navegador",
+    "computerScreen": "Este computador",
     "browserProfiles": "Perfis do navegador",
     "signIns": "Acessos salvos",
     "remoteAccess": "Acesso",
@@ -335,7 +337,11 @@
     "securityLog": "Registro de segurança",
     "trustedFolders": "Pastas confiáveis",
     "providerNetwork": "Requisições",
-    "hostTimes": "Limites de tempo"
+    "hostTimes": "Limites de tempo",
+    "browserLimits": "Limites do navegador",
+    "screenLimits": "Limites neste computador",
+    "runtimeLimits": "Limites de processos",
+    "maintenance": "Manutenção"
   },
   "rows": {
     "addAgents": {
@@ -348,43 +354,43 @@
     },
     "clearCache": {
       "label": "Caches dos agentes",
-      "description": "Remova cópias e prévias em cache. Os outros dados em cache ficam neste dispositivo."
+      "description": "Cópias e prévias guardadas neste dispositivo."
     },
     "checkData": {
       "label": "Verificar o banco de dados",
-      "description": "Procura danos em tudo o que o Koda guarda. Isso também acontece sozinho toda semana."
+      "description": "Procura danos. Também acontece sozinho toda semana."
     },
     "rebuildLists": {
       "label": "Listas e pesquisa",
-      "description": "Refaz conversas, caixa de entrada, relatórios e o índice de pesquisa a partir do que está guardado. Use quando algo sumir ou os números não baterem."
+      "description": "Use quando algo sumir ou os números não baterem."
     },
     "searchMode": {
       "label": "Modo de pesquisa",
-      "description": "A pesquisa por texto usa termos exatos. A pesquisa híbrida também encontra significados relacionados."
+      "description": "Texto acha termos exatos. Híbrida também acha significados."
     },
     "localSearch": {
       "label": "Modelo de pesquisa local",
-      "description": "Encontre significados relacionados em inglês e português sem enviar conteúdo a um provedor."
+      "description": "Acha significados parecidos neste computador. Nada é enviado."
     },
     "providerSearch": {
       "label": "Pesquisa por provedor",
-      "description": "Use o modelo de embeddings de um provedor conectado no lugar do modelo local."
+      "description": "Use um provedor conectado no lugar do modelo local."
     },
     "ocr": {
       "label": "Reconhecimento de texto",
-      "description": "Leia textos em inglês e português em imagens e páginas digitalizadas offline."
+      "description": "Lê imagens e páginas digitalizadas, offline."
     },
     "consolidate": {
       "label": "Consolidar memórias",
-      "description": "Combine memórias parecidas dos agentes periodicamente. Memórias fixadas continuam separadas."
+      "description": "Une memórias parecidas. As fixadas ficam como estão."
     },
     "previousSettings": {
       "label": "Revisar configurações anteriores",
-      "description": "Esses ajustes podem ampliar o acesso dos agentes ou mudar onde eles gravam arquivos. Aplique apenas os valores que você reconhece."
+      "description": "Podem ampliar o que os agentes fazem. Aplique só o que reconhece."
     },
     "displayName": {
       "label": "Nome de exibição",
-      "description": "Usado quando o Koda mostra seu nome."
+      "description": ""
     },
     "localEmail": {
       "label": "E-mail",
@@ -396,11 +402,11 @@
     },
     "launchAtLogin": {
       "label": "Abrir ao iniciar a sessão",
-      "description": "Abre o Koda quando você entra no computador."
+      "description": ""
     },
     "landingPage": {
       "label": "Página inicial",
-      "description": "O que aparece quando o Koda abre."
+      "description": ""
     },
     "sendWith": {
       "label": "Enviar mensagens com",
@@ -408,7 +414,7 @@
     },
     "confirmClose": {
       "label": "Confirmar antes de fechar",
-      "description": "Pergunta antes de sair com agentes ainda trabalhando."
+      "description": ""
     },
     "permissionMode": {
       "label": "Modo de permissão padrão",
@@ -420,7 +426,7 @@
     },
     "theme": {
       "label": "Tema",
-      "description": "Sistema acompanha o modo claro ou escuro do computador."
+      "description": ""
     },
     "density": {
       "label": "Densidade",
@@ -428,23 +434,23 @@
     },
     "fontSize": {
       "label": "Tamanho da fonte da interface",
-      "description": "Tamanho do texto em menus, listas e controles."
+      "description": ""
     },
     "chatWidth": {
       "label": "Largura do chat",
-      "description": "Até onde as mensagens podem se estender na conversa."
+      "description": ""
     },
     "animateMascots": {
       "label": "Animar agentes",
-      "description": "Deixa os mascotes piscarem, respirarem e reagirem."
+      "description": ""
     },
     "reduceMotion": {
       "label": "Reduzir movimento",
-      "description": "Desliga transições e efeitos em movimento no app todo."
+      "description": ""
     },
     "usageDisplay": {
       "label": "Mostrar uso como",
-      "description": "Exibe os limites como usado ou restante."
+      "description": ""
     },
     "statusBarDetail": {
       "label": "Detalhe da barra de status",
@@ -452,11 +458,11 @@
     },
     "language": {
       "label": "Idioma",
-      "description": "Vale na hora para o app inteiro."
+      "description": ""
     },
     "dateFormat": {
       "label": "Formato de data",
-      "description": "Usado em listas, dicas e exportações."
+      "description": ""
     },
     "timeFormat": {
       "label": "Formato de hora",
@@ -464,35 +470,35 @@
     },
     "timezone": {
       "label": "Fuso horário",
-      "description": "Usado em agendamentos e automações."
+      "description": ""
     },
     "needsYou": {
       "label": "Precisa de você",
-      "description": "Um agente está esperando sua decisão."
+      "description": ""
     },
     "finished": {
       "label": "Agente concluiu",
-      "description": "Uma tarefa ou execução terminou."
+      "description": ""
     },
     "failed": {
       "label": "Agente falhou",
-      "description": "Uma execução ou pipeline falhou."
+      "description": ""
     },
     "mentions": {
       "label": "Menções",
-      "description": "Alguém menciona você em um canal."
+      "description": ""
     },
     "sounds": {
       "label": "Sons",
-      "description": "Toca um aviso sonoro suave com as notificações."
+      "description": ""
     },
     "doNotDisturb": {
       "label": "Horário de não perturbe",
-      "description": "Silencia as notificações em horários definidos."
+      "description": ""
     },
     "badge": {
       "label": "Selo no ícone do app",
-      "description": "Mostra quantos itens precisam de você."
+      "description": ""
     },
     "providersList": {
       "label": "Provedores conectados",
@@ -500,7 +506,7 @@
     },
     "mcpApps": {
       "label": "Apps MCP (Labs)",
-      "description": "Executa código do servidor em quadros isolados para mostrar resultados interativos. Em dispositivos pareados, o quadro pode navegar para outro site e enviar a ele o resultado da ferramenta ou o que você digitar."
+      "description": "Mostra resultados interativos. Em dispositivos pareados, um deles pode enviar o que mostra, ou o que você digitar, a outro site."
     },
     "integrationsList": {
       "label": "Integrações conectadas",
@@ -512,7 +518,7 @@
     },
     "branchPrefix": {
       "label": "Prefixo padrão de branch",
-      "description": "Adicionado às branches que seus agentes criam."
+      "description": ""
     },
     "autoFetch": {
       "label": "Intervalo de fetch automático",
@@ -520,7 +526,7 @@
     },
     "worktreePath": {
       "label": "Criar worktrees em",
-      "description": "Pasta para worktrees lado a lado."
+      "description": ""
     },
     "coAuthor": {
       "label": "Agente como coautor",
@@ -532,7 +538,7 @@
     },
     "crashReports": {
       "label": "Enviar relatórios de falha",
-      "description": "Quando o Koda falha, ele envia um relatório curto para o endereço abaixo. Desligar exclui os relatórios que esperam."
+      "description": "Um relatório curto quando o Koda falha. Desligar apaga os que esperam."
     },
     "crashAddress": {
       "label": "Endereço dos relatórios de falha",
@@ -540,7 +546,7 @@
     },
     "exportDiagnostics": {
       "label": "Exportar diagnóstico",
-      "description": "Um zip para um relato de erro. O Koda salva o arquivo e não o envia a ninguém."
+      "description": "Um zip para relatar um erro. O Koda não o envia a ninguém."
     },
     "crashFolder": {
       "label": "Pasta dos relatórios de falha",
@@ -560,18 +566,18 @@
     },
     "removeKoda": {
       "label": "Remover o Koda deste computador",
-      "description": "Faça isto antes de excluir o app: encerra o que o Koda configurou no seu sistema."
+      "description": "Faça isto antes de excluir o app."
     },
     "checkUpdates": {
       "label": "Procurar atualizações"
     },
     "changelog": {
       "label": "Novidades",
-      "description": "O que mudou em cada versão."
+      "description": ""
     },
     "licenses": {
       "label": "Licença",
-      "description": "As condições para usar, alterar e compartilhar o Koda."
+      "description": ""
     },
     "notices": {
       "label": "Avisos de terceiros",
@@ -583,11 +589,11 @@
     },
     "dataFolder": {
       "label": "Pasta de dados",
-      "description": "Suas conversas ficam neste computador. O Koda criptografa apenas chaves e segredos. Ative a criptografia de disco do seu sistema para proteger o resto."
+      "description": "O Koda criptografa só chaves e segredos. A criptografia de disco do sistema protege o resto."
     },
     "remoteImages": {
       "label": "Hosts permitidos",
-      "description": "Remova um host para exigir confirmação antes de carregar as imagens dele. Só os caminhos exibidos são permitidos."
+      "description": "Imagens destes lugares carregam sem perguntar."
     },
     "automaticBackups": {
       "label": "Backups automáticos",
@@ -595,7 +601,7 @@
     },
     "backupRetention": {
       "label": "Backups diários a manter",
-      "description": "O conteúdo apagado permanece no backup até que a cópia expire ou seja removida."
+      "description": "O que você apaga fica no backup até ele expirar."
     },
     "backupNow": {
       "label": "Backups locais",
@@ -603,11 +609,11 @@
     },
     "projectsFolder": {
       "label": "Pasta de projetos",
-      "description": "Pasta padrão para projetos clonados."
+      "description": ""
     },
     "autoCleanupWorktrees": {
       "label": "Limpar árvores de trabalho após o merge",
-      "description": "Agende a limpeza de árvores inativas e sem alterações. Preserve árvores específicas nos ajustes do projeto."
+      "description": "Remove árvores paradas e sem alterações depois do merge."
     },
     "terminalScrollback": {
       "label": "Histórico do terminal",
@@ -619,15 +625,15 @@
     },
     "maxProcesses": {
       "label": "Processos de CLI simultâneos",
-      "description": "Número máximo de processos ativos, de 1 a 32."
+      "description": ""
     },
     "idleProcessMinutes": {
       "label": "Parar processos inativos após",
-      "description": "Entre 1 e 60 minutos."
+      "description": ""
     },
     "turnCapMinutes": {
       "label": "Tempo máximo por turno",
-      "description": "Entre 1 e 240 minutos. O Koda também aplica esse limite quando uma CLI não informa o uso."
+      "description": "Vale também quando uma CLI não informa o uso."
     },
     "taskSources": {
       "label": "Fontes",
@@ -647,7 +653,7 @@
     },
     "eventPollSeconds": {
       "label": "Verificar integrações a cada",
-      "description": "Usado quando um app não consegue enviar eventos ao Koda. O Jira nunca é verificado com menos de 120 segundos de intervalo."
+      "description": "Para apps que não enviam eventos. Jira: 120 segundos ou mais."
     },
     "reconcileMinutes": {
       "label": "Procurar eventos perdidos a cada",
@@ -655,7 +661,7 @@
     },
     "webhookBaseUrl": {
       "label": "Endereço dos webhooks",
-      "description": "O endereço público de um túnel até este computador, como Tailscale Funnel ou Cloudflare Tunnel."
+      "description": "O endereço de um túnel, como Tailscale Funnel."
     },
     "webhookPort": {
       "label": "Porta dos webhooks",
@@ -667,11 +673,11 @@
     },
     "escalateAfterMinutes": {
       "label": "Avisar meus dispositivos após",
-      "description": "Quando algo precisa de você e você está longe. Vai para os dispositivos que você pareou."
+      "description": "Vai para os seus dispositivos pareados quando você está longe."
     },
     "idleSeconds": {
       "label": "Considerar que estou longe após",
-      "description": "Tempo sem mouse ou teclado. Enquanto você está aqui, as notificações aparecem dentro do Koda."
+      "description": "Tempo sem mouse ou teclado até você contar como ausente."
     },
     "subscriptions": {
       "label": "Webhooks dos apps conectados",
@@ -755,7 +761,7 @@
     },
     "denylistExtra": {
       "label": "Mais caminhos protegidos",
-      "description": "Nenhum agente pode ler ou mudar estes caminhos, não importa a regra. Você pode usar * e **."
+      "description": "Nenhum agente lê ou muda estes caminhos. Aceita * e **."
     },
     "decisionLog": {
       "label": "Registro de decisões",
@@ -763,7 +769,7 @@
     },
     "auditRetentionDays": {
       "label": "Guardar decisões por",
-      "description": "As entradas mais antigas são apagadas."
+      "description": ""
     },
     "workspaceLead": {
       "label": "Líder do workspace",
@@ -779,7 +785,7 @@
     },
     "deferThresholdTokens": {
       "label": "Carregar ferramentas sob demanda acima de",
-      "description": "Acima deste tamanho, os agentes buscam as ferramentas de que precisam. Sobra mais espaço para a conversa."
+      "description": "Acima disso, os agentes buscam as ferramentas de que precisam."
     },
     "trashRetentionDays": {
       "label": "Guardar arquivos excluídos por",
@@ -811,11 +817,11 @@
     },
     "browserEngine": {
       "label": "Navegador",
-      "description": "O que os agentes abrem."
+      "description": ""
     },
     "browserHeadless": {
       "label": "Ocultar a janela do navegador",
-      "description": "Você ainda pode assistir na conversa. Alguns sites tratam um navegador oculto de outro jeito."
+      "description": "Você ainda pode assistir na conversa."
     },
     "browserIdleMinutes": {
       "label": "Fechar um navegador parado depois de",
@@ -831,31 +837,31 @@
     },
     "framesRetentionDays": {
       "label": "Guardar imagens das ações",
-      "description": "O Koda apaga depois desse tempo, no chat também. 0 guarda enquanto a conversa existir."
+      "description": "No chat também. 0 guarda enquanto a conversa existir."
     },
     "desktopEnabled": {
       "label": "Permitir que agentes controlem este computador",
-      "description": "Um agente pode mover o mouse e digitar em todos os apps. Ele pergunta antes de cada sessão."
+      "description": "Ele pode usar todos os apps. Pergunta antes de cada sessão."
     },
     "permissionScreen": {
       "label": "Permissão de gravação da tela",
-      "description": "Permite que o Koda veja a tela."
+      "description": ""
     },
     "permissionAccessibility": {
       "label": "Permissão de acessibilidade",
-      "description": "Permite que o Koda mova o mouse e digite."
+      "description": ""
     },
     "uinputOptIn": {
       "label": "Usar mouse e teclado virtuais",
-      "description": "Para um ambiente que não oferece permissão para isso. A entrada chega a todas as janelas, também à tela de bloqueio."
+      "description": "A entrada chega a todas as janelas, também à tela de bloqueio."
     },
     "desktopMaxMinutes": {
       "label": "Sessão mais longa neste computador",
-      "description": "A sessão termina depois desse tempo."
+      "description": ""
     },
     "desktopMaxActions": {
       "label": "Máximo de ações em uma sessão",
-      "description": "A sessão termina quando chega a esse número."
+      "description": ""
     },
     "desktopTypeDelay": {
       "label": "Pausa entre teclas",
@@ -875,7 +881,7 @@
     },
     "remoteReach": {
       "label": "Alcançar este Koda por",
-      "description": "Mudar o endereço desconecta os seus dispositivos. Eles precisam ser pareados de novo."
+      "description": "Mudar o endereço exige parear os dispositivos de novo."
     },
     "remotePublicOrigin": {
       "label": "Endereço público",
@@ -883,7 +889,7 @@
     },
     "remoteClientHeader": {
       "label": "Cabeçalho com o endereço do cliente",
-      "description": "Avançado. O cabeçalho em que o seu túnel informa o dispositivo. Vazio significa nenhum."
+      "description": "O cabeçalho em que o seu túnel informa o dispositivo."
     },
     "remoteRelayUrl": {
       "label": "URL do relay",
@@ -891,7 +897,7 @@
     },
     "remotePort": {
       "label": "Porta",
-      "description": "A porta neste computador."
+      "description": ""
     },
     "remoteCertificate": {
       "label": "Certificado",
@@ -899,7 +905,7 @@
     },
     "remoteKeepAwake": {
       "label": "Manter este computador acordado",
-      "description": "Enquanto o acesso remoto está ligado. A tampa fechada do notebook ainda vence."
+      "description": "A tampa fechada do notebook ainda vence."
     },
     "deviceLifetime": {
       "label": "Os dispositivos ficam pareados por",
@@ -914,7 +920,7 @@
     },
     "hostAutonomy": {
       "label": "Funcionar sozinho",
-      "description": "Automações em um host com este computador desligado, e dispositivos que podem responder a ele."
+      "description": "Automações em um host com este computador desligado."
     },
     "owedHosts": {
       "label": "Hosts para limpar",
@@ -934,7 +940,7 @@
     },
     "securityLog": {
       "label": "Registro de segurança",
-      "description": "O que aconteceu com chaves, pastas, aparelhos e hosts, e quem fez."
+      "description": "O que aconteceu com chaves, pastas, dispositivos e hosts, e quem fez."
     },
     "trustedFolders": {
       "label": "Pastas confiáveis",
@@ -958,11 +964,11 @@
     },
     "logsFolder": {
       "label": "Pasta de registros",
-      "description": "O que o Koda anotou sobre o próprio trabalho."
+      "description": ""
     },
     "maxRetries": {
       "label": "Novas tentativas",
-      "description": "Quantas vezes o Koda tenta de novo quando um provedor está ocupado ou a rede falha."
+      "description": "Quando um provedor está ocupado ou a rede falha."
     },
     "testTimeoutSeconds": {
       "label": "Limite do teste de conexão",
@@ -974,7 +980,7 @@
     },
     "maxOfflineHours": {
       "label": "Pausar execuções em um host após",
-      "description": "Quando o seu computador fica ausente por esse tempo. Um host conectado recebe o novo valor na próxima conexão."
+      "description": "Com o seu computador ausente. O host recebe ao conectar."
     },
     "coreIdleExitHours": {
       "label": "Parar o Koda em um host após",
@@ -990,7 +996,7 @@
     },
     "workspaceLimit": {
       "label": "Limite de armazenamento do workspace",
-      "description": "No limite, envios e novos arquivos dos agentes são recusados. Nada é apagado."
+      "description": "No limite, novos arquivos são recusados. Nada é apagado."
     },
     "usageRetentionDays": {
       "label": "Manter o uso detalhado por",
@@ -998,7 +1004,7 @@
     },
     "catalogueNetwork": {
       "label": "Atualizar a lista de modelos online",
-      "description": "O Koda lê uma lista pública de models.dev. Desligado, usa a lista que veio com esta versão."
+      "description": "Uma lista pública de models.dev. Desligado usa a que veio no app."
     }
   },
   "options": {
@@ -1210,8 +1216,6 @@
     "clear": "Limpar busca"
   },
   "panel": {
-    "autosave": "As mudanças são salvas na hora.",
-    "searchTip": "Busque configurações com",
     "reset": "Restaurar padrões",
     "resetTitle": "Restaurar todas as configurações?",
     "resetDescription": "Tema, idioma, notificações, atalhos e todas as outras configurações voltam ao padrão."
@@ -1245,7 +1249,7 @@
     "language": "Trocar idioma (Português ↔ English)"
   },
   "profiles": {
-    "intro": "Cada projeto escolhe o perfil com que seus agentes fazem commits, push e abrem pull requests. Projetos sem escolha usam o padrão.",
+    "intro": "Cada projeto escolhe quem assina o trabalho. Sem escolha, usa o padrão.",
     "add": "Adicionar perfil",
     "empty": "Nenhum perfil ainda. Adicione um para que seus agentes saibam como assinar os commits.",
     "default": "Padrão",
@@ -1361,7 +1365,7 @@
     "30d": "Após 30 dias"
   },
   "taskSources": {
-    "intro": "Traga as issues de um time do Linear ou de um projeto do Jira para o quadro e mantenha tudo atualizado.",
+    "intro": "Traga as issues de um time do Linear ou projeto do Jira para o quadro.",
     "add": "Adicionar fonte",
     "empty": "Nenhum time ou projeto vinculado ainda.",
     "connectFirst": "Conecte o Linear ou o Jira em Integrações primeiro.",
@@ -1505,7 +1509,9 @@
     "range": "Digite um número de {{min}} a {{max}}.",
     "minutes": "minutos",
     "days": "dias",
-    "tokens": "tokens"
+    "tokens": "tokens",
+    "less": "Menos",
+    "more": "Mais"
   },
   "automations": {
     "addressPlaceholder": "https://hooks.example.com",
@@ -2079,5 +2085,11 @@
         "abandoned": "Host abandonado"
       }
     }
+  },
+  "nav": {
+    "you": "Você",
+    "team": "Agentes",
+    "connections": "Conexões",
+    "koda": "Koda"
   }
 }

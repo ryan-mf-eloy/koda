@@ -2,13 +2,18 @@
 
 Owner: `features/settings`. Route `/settings/:section?` (default `general`).
 
-Layout: section nav left (220px, with a search field that filters settings and highlights matches),
-content right (max 680px). Each section is a list of **setting rows** — label + description on the
-left, control on the right, min height 44px, hairline between rows — grouped in titled cards.
+Layout: section nav left (220px, with a search field that filters settings and highlights matches), in
+four groups: You, Agents, Connections, Koda. Content right (max 760px), no side panel. An arrow leads
+back to the page the person came from. Each section is a list of **setting rows**: label on the left,
+one line under it only when the label does not say enough, control on the right, min height 44px,
+hairline between rows, grouped in titled cards. Groups that few people change (limits, times,
+maintenance) are **folded** under their title and open by themselves when the search finds a row in
+them. Numbers have − and + and take the arrow keys (R5775).
 
 | Section                  | Rows                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **General**              | Launch at login (switch) · Default landing page (select) · Send messages with (Enter / mod+Enter) · Confirm before closing with running agents · Default permission mode · Workspace folder (path + Change) · Computer use, see below.                                                                                                                                                                                         |
+| **General**              | Launch at login (switch) · Default landing page (select) · Send messages with (Enter / mod+Enter) · Confirm before closing with running agents · Default permission mode · Workspace folder (path + Change) · Restore defaults (page header).                                                                                                                                                                                  |
+| **Computer use**         | See below.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Appearance**           | Theme (three preview cards: Dark, Light, System — live) · Density (Comfortable / Compact) · Interface font size (slider 12–15) · Chat width (Narrow / Comfortable / Wide) · Animate agents (switch) · Reduce motion (switch) · Usage shown as (used / remaining) · Status bar detail (compact / detailed) with a mini live preview.                                                                                            |
 | **Language & region**    | Language (English / Português (Brasil) — applies immediately) · Date format · Time format (12h / 24h) · Timezone.                                                                                                                                                                                                                                                                                                              |
 | **Notifications**        | Needs you · Agent finished · Agent failed · Mentions · Sounds · Do not disturb schedule · Badge the app icon · Escalate to devices. "Preview" asks the Core for a real test notification; the window shows none of its own.                                                                                                                                                                                                    |
@@ -23,7 +28,7 @@ left, control on the right, min height 44px, hairline between rows — grouped i
 | **Tasks**                | Sources: the Linear teams and Jira projects whose issues are tasks (L17 §9). Add one from the list of the account, or by its id or key; see how its people and states map, choose what comes in and what Koda may write back.                                                                                                                                                                                                  |
 | **Agents**               | Workspace lead (any agent that is not archived; a paused lead is named as paused) · Runs at the same time · Resume interrupted runs · Load tools on demand above · Keep deleted files for · Channel limits (assignments per request, agents working in one channel, levels of delegation, helpers per run) · Archived agents with "Bring back".                                                                                |
 | **Permissions & safety** | See below.                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **About**                | Logo/mascot, version, "Check for updates" with what the updater says (L29 §5.5), changelog link, licenses, GitHub repo, "Made open source".                                                                                                                                                                                                                                                                                    |
+| **About**                | The logo, version, "Check for updates" with what the updater says (L29 §5.5), changelog link, licenses, GitHub repo, "Made open source".                                                                                                                                                                                                                                                                                       |
 
 Changes apply immediately (no Save button), with a subtle "Saved" tick next to the changed row.
 Theme, language, density, reduce motion and mascot animation are wired to `usePreferences` for real.
@@ -50,7 +55,7 @@ Theme, language, density, reduce motion and mascot animation are wired to `usePr
 - A row says "No sandbox" with its reason, "Limited Windows mode" with each difference, and that
   forwarding is off, when the Core found it so.
 - The details have "Screen" and, when agents cannot use it, the reason in one sentence: no signed-in
-  desktop, Wayland, a system or a processor without the program yet, or the switch in General.
+  desktop, Wayland, a system or a processor without the program yet, or the switch in Computer use.
 - "How Koda works there" is a choice of the host dialog: only commands over SSH, or a Koda of its own
   on the host that goes on while this computer is away.
 - "Koda on this host" says what is there: its version, what it needs, and the steps while Koda is
@@ -109,7 +114,7 @@ gone; they live in profiles.
 
 ## Computer use
 
-Four cards at the end of General (L23 §9). A paired device sees them and changes nothing.
+A section of its own (L23 §9). A paired device sees them and changes nothing.
 
 - **Browser** — whether agents may use one, which one, and whether it is there. A download shows its
   progress and, when it failed, why. Then the hidden window, the times, and how long Koda keeps the

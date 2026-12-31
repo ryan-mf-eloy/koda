@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Input } from '@/design-system/primitives';
+import { IconButton, Input } from '@/design-system/primitives';
 import { SettingRow } from './SettingRow';
 
 export interface NumberSettingProps {
@@ -12,15 +13,36 @@ export interface NumberSettingProps {
   /** Text after the number, such as "minutes". */
   unit?: string;
   disabled?: boolean;
+  /** How far one press of − or + goes; read from the range when it is left out. */
+  step?: number;
   /** Stores the number and answers whether the Core took it. */
   onSave: (value: number) => Promise<boolean>;
 }
 
+/** One press moves a small range by 1 and a big one by a round part of it. */
+function stepOf(min: number, max: number): number {
+  const range = max - min;
+  return range <= 60 ? 1 : range <= 400 ? 5 : 10 ** Math.floor(Math.log10(range / 20));
+}
+
+/** The presses of − and + settle before the number is stored. */
+const SETTLE_MS = 400;
+
 /**
- * A whole number that saves when the field is left or on Enter; Escape puts the stored one back.
+ * A whole number with − and + around it. It saves a moment after a press,
+ * or when the field is left or on Enter; Escape puts the stored one back.
  * What the Core refuses stays in the field, so the person can correct it.
  */
-export function NumberSetting({ id, value, min, max, unit, disabled, onSave }: NumberSettingProps) {
+export function NumberSetting({
+  id,
+  value,
+  min,
+  max,
+  unit,
+  disabled,
+  step = stepOf(min, max),
+  onSave,
+}: NumberSettingProps) {
   const { t, i18n } = useTranslation('settings');
   /** What was typed over `over`; a new stored value replaces it. */
   const [draft, setDraft] = useState<{ text: string; over: number | undefined; sent?: boolean }>();
@@ -42,6 +64,23 @@ export function NumberSetting({ id, value, min, max, unit, disabled, onSave }: N
     setSaving(false);
   };
 
+  const latest = useRef(commit);
+  useEffect(() => {
+    latest.current = commit;
+  });
+  const settle = useRef<number>(undefined);
+  useEffect(() => () => window.clearTimeout(settle.current), []);
+  const nudge = (direction: 1 | -1) => {
+    const from = Number.isNaN(number) ? (value ?? min) : number;
+    // 7 with a step of 5 goes to 10, then 15: the numbers stay round.
+    const next =
+      direction === 1 ? (Math.floor(from / step) + 1) * step : (Math.ceil(from / step) - 1) * step;
+    setRefused(false);
+    setDraft({ text: String(Math.min(max, Math.max(min, next))), over: value });
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => void latest.current(), SETTLE_MS);
+  };
+
   return (
     <SettingRow
       id={id}
@@ -57,27 +96,51 @@ export function NumberSetting({ id, value, min, max, unit, disabled, onSave }: N
       {value === undefined ? (
         <span className="text-xs text-fg-muted">{t('query.unavailable')}</span>
       ) : (
-        <Input
-          id={`setting-${id}`}
-          inputMode="numeric"
-          autoComplete="off"
-          value={text}
-          readOnly={saving}
-          disabled={disabled}
-          invalid={invalid || (refused && text !== stored)}
-          aria-describedby={invalid ? `setting-${id}-range` : undefined}
-          containerClassName={unit ? 'w-36' : 'w-24'}
-          trailing={unit ? <span className="text-xs text-fg-muted">{unit}</span> : undefined}
-          onChange={(event) => {
-            setRefused(false);
-            setDraft({ text: event.target.value, over: value });
-          }}
-          onBlur={() => void commit()}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') void commit();
-            if (event.key === 'Escape') setDraft(undefined);
-          }}
-        />
+        <div className="flex items-center gap-0.5">
+          <IconButton
+            size="sm"
+            label={t('number.less')}
+            aria-controls={`setting-${id}`}
+            disabled={disabled || number <= min}
+            onClick={() => nudge(-1)}
+          >
+            <Minus strokeWidth={1.75} />
+          </IconButton>
+          <Input
+            id={`setting-${id}`}
+            inputMode="numeric"
+            autoComplete="off"
+            value={text}
+            readOnly={saving}
+            disabled={disabled}
+            invalid={invalid || (refused && text !== stored)}
+            aria-describedby={invalid ? `setting-${id}-range` : undefined}
+            containerClassName={unit ? 'w-36' : 'w-24'}
+            trailing={unit ? <span className="text-xs text-fg-muted">{unit}</span> : undefined}
+            onChange={(event) => {
+              setRefused(false);
+              setDraft({ text: event.target.value, over: value });
+            }}
+            onBlur={() => void commit()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void commit();
+              if (event.key === 'Escape') setDraft(undefined);
+              if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                nudge(event.key === 'ArrowUp' ? 1 : -1);
+              }
+            }}
+          />
+          <IconButton
+            size="sm"
+            label={t('number.more')}
+            aria-controls={`setting-${id}`}
+            disabled={disabled || number >= max}
+            onClick={() => nudge(1)}
+          >
+            <Plus strokeWidth={1.75} />
+          </IconButton>
+        </div>
       )}
     </SettingRow>
   );

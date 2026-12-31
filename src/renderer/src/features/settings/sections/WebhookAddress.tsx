@@ -70,15 +70,17 @@ export function WebhookAddress({ value, disabled }: { value: string | null; disa
                 setState('idle');
               }}
             />
-            <Button
-              type="submit"
-              size="sm"
-              variant="secondary"
-              disabled={disabled || !dirty}
-              loading={state === 'saving'}
-            >
-              {t('automations.saveAddress')}
-            </Button>
+            {dirty && (
+              <Button
+                type="submit"
+                size="sm"
+                variant="secondary"
+                disabled={disabled}
+                loading={state === 'saving'}
+              >
+                {t('automations.saveAddress')}
+              </Button>
+            )}
           </div>
           <p
             id="webhook-base-url-note"

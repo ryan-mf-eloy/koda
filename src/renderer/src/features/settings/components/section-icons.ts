@@ -14,6 +14,7 @@ import {
   Keyboard,
   Languages,
   ListChecks,
+  MousePointerClick,
   Palette,
   Settings2,
   ShieldAlert,
@@ -25,6 +26,7 @@ import type { SettingsSectionId } from '../lib/settings-index';
 export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
   profile: UserRound,
   general: Settings2,
+  computer: MousePointerClick,
   appearance: Palette,
   language: Languages,
   notifications: Bell,

@@ -32,7 +32,7 @@ for (const theme of ['light', 'dark'])
   for (const lang of ['en', 'pt-BR'] as const)
     test(`axe: computer use on a host in ${theme}, ${lang}`, async ({ page }) => {
       const text = TEXT[lang];
-      await page.goto(`/?theme=${theme}&lang=${lang}#/settings/general`);
+      await page.goto(`/?theme=${theme}&lang=${lang}#/settings/computer`);
       const allow = page.getByRole('switch', { name: text.allow });
       await allow.click();
       await expect(allow).toBeChecked();

@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
-import { setupSection } from './settings-test';
+import { setupSection, unfold } from './settings-test';
 import { AgentsSection } from './AgentsSection';
 
 async function open(prepare?: (h: Awaited<ReturnType<typeof setupSection>>) => void) {
@@ -46,6 +46,7 @@ describe('Settings → Agents (L26 §5.1)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('from 1 to 32');
     await h.user.clear(limit);
     await h.user.type(limit, '4{Enter}');
+    await unfold('Channels');
     const depth = screen.getByRole('textbox', { name: 'Levels of delegation' });
     await h.user.clear(depth);
     await h.user.type(depth, '1{Enter}');

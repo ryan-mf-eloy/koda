@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { PrivacySection } from './PrivacySection';
-import { setupSection } from './settings-test';
+import { setupSection, unfold } from './settings-test';
 
 const show = async (target: 'pwa' | 'web') => {
   Element.prototype.scrollIntoView ??= vi.fn();
@@ -12,6 +12,7 @@ const show = async (target: 'pwa' | 'web') => {
       <PrivacySection />
     </MemoryRouter>,
   );
+  await unfold('Maintenance');
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Recount storage' })).toBeEnabled(),
   );

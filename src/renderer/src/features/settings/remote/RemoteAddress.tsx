@@ -17,7 +17,7 @@ export interface RemoteAddressProps {
   onSave: (value: string | null) => Promise<boolean>;
 }
 
-/** One text of the way in, saved with its button: a half-typed address must not move Koda. */
+/** One text of the way in, saved with Enter or the button that a change brings: a half-typed address must not move Koda. */
 export function RemoteAddress(props: RemoteAddressProps) {
   const { id, value, placeholder, parse, invalid, note, onSave } = props;
   const { t } = useTranslation('settings');
@@ -58,15 +58,11 @@ export function RemoteAddress(props: RemoteAddressProps) {
                 setState('idle');
               }}
             />
-            <Button
-              type="submit"
-              size="sm"
-              variant="secondary"
-              disabled={text.trim() === (value ?? '')}
-              loading={state === 'saving'}
-            >
-              {t('automations.saveAddress')}
-            </Button>
+            {text.trim() !== (value ?? '') && (
+              <Button type="submit" size="sm" variant="secondary" loading={state === 'saving'}>
+                {t('automations.saveAddress')}
+              </Button>
+            )}
           </form>
           {state === 'invalid' ? (
             <p id={`${field}-note`} role="alert" className="text-xs text-danger">

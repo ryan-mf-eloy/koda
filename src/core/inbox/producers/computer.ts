@@ -23,7 +23,7 @@ export function applyComputer(
           titleKey: 'inbox.computer_permission',
           titleParams: { permission, state },
           coalesceKey: PERMISSION_KEY,
-          href: '/settings/general',
+          href: '/settings/computer',
           eventSeq: event.seq,
           at: event.at,
         },

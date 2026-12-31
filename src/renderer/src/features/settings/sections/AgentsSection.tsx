@@ -70,7 +70,7 @@ export function AgentsSection() {
           </SettingRow>
         </GroupNotice>
       </SettingGroup>
-      <SettingGroup id="agentTools">
+      <SettingGroup advanced id="agentTools">
         <GroupNotice query={query}>
           {row('deferThresholdTokens', 'tools.deferThresholdTokens', [0, 50_000], {
             unit: t('number.tokens'),
@@ -81,7 +81,7 @@ export function AgentsSection() {
           })}
         </GroupNotice>
       </SettingGroup>
-      <SettingGroup id="channelLimits" description={t('agentSettings.channels')}>
+      <SettingGroup advanced id="channelLimits" description={t('agentSettings.channels')}>
         <GroupNotice query={query}>
           {CHANNELS.map(([id, key, max]) => row(id, key, [1, max]))}
         </GroupNotice>

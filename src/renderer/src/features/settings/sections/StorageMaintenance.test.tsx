@@ -3,7 +3,7 @@ import { it, expect } from 'vitest';
 import { formatBytes } from '@/shared/lib/format';
 import { wrapClient } from '@/services/data/test-harness';
 import { PrivacySection } from './PrivacySection';
-import { setupSection } from './settings-test';
+import { setupSection, unfold } from './settings-test';
 it('counts workspace bytes again only after a terminal recount and reports the actual freed bytes', async () => {
   const h = await setupSection({
     client: (core) =>
@@ -14,6 +14,7 @@ it('counts workspace bytes again only after a terminal recount and reports the a
       ),
   });
   h.show(<PrivacySection />);
+  await unfold('Maintenance');
   fireEvent.click(await screen.findByRole('button', { name: 'Recount storage' }));
   await waitFor(() => expect(h.callsTo('jobs.watch')).toHaveLength(1));
   await waitFor(() => expect(h.callsTo('app.storageStats').length).toBeGreaterThan(1));
@@ -34,6 +35,7 @@ it('offers a retry after a failed recount without reporting success', async () =
       ),
   });
   h.show(<PrivacySection />);
+  await unfold('Maintenance');
   fireEvent.click(await screen.findByRole('button', { name: 'Recount storage' }));
   await screen.findByText(/Couldn’t recount storage/);
   expect(h.callsTo('storage.recount')).toHaveLength(1);

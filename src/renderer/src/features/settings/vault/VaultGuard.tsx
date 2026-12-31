@@ -26,7 +26,7 @@ function LocalGuard() {
     <>
       <div
         role="status"
-        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-warning-line bg-warning-soft px-3 py-1.5 text-xs text-fg"
+        className="flex shrink-0 flex-wrap items-center gap-2 bg-warning-soft px-3 py-1.5 text-xs text-fg"
       >
         <KeyRound strokeWidth={1.75} className="size-3.5 shrink-0 text-warning" aria-hidden />
         <span className="min-w-0 flex-1">{t(`vault.line.${state}`)}</span>

@@ -80,7 +80,7 @@ export function AutonomyDialog({ host, again = false, onClose }: AutonomyDialogP
         onSubmit={(event) => void submit(event)}
       >
         {asks ? (
-          <section className="flex flex-col gap-3 rounded-md border border-warning-line p-3">
+          <section className="flex flex-col gap-3 rounded-md bg-warning-soft p-3">
             <h3 className="text-sm font-medium text-fg">{t('autonomy.riskTitle')}</h3>
             <ul className="flex list-disc flex-col gap-1.5 pl-4 text-xs text-fg-secondary">
               {RISKS.map((risk) => (

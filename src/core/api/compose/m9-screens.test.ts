@@ -262,7 +262,7 @@ describe('a missing permission in the inbox (L25 §5.2)', () => {
     expect(told).toMatchObject({
       kind: 'failed',
       title: { params: { permission: 'accessibility', state: 'missing' } },
-      href: '/settings/general',
+      href: '/settings/computer',
       count: 2,
       read: false,
     });

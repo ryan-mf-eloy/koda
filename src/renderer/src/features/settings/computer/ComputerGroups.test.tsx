@@ -5,7 +5,7 @@ import { TooltipProvider } from '@/design-system/primitives';
 import { startComputer } from '@/services/data/test-harness';
 import { i18n } from '@/shared/i18n';
 import { ShortcutsSection } from '../sections/ShortcutsSection';
-import { setupSection } from '../sections/settings-test';
+import { setupSection, unfold } from '../sections/settings-test';
 import { ComputerGroups } from './ComputerGroups';
 import { UINPUT_RULE } from './UinputRow';
 
@@ -188,9 +188,10 @@ it('L23 §9: a profile is added and renamed, and a taken name stays in the field
 it('L26 §5.3: the row of the pictures says that 0 keeps them, in both languages', async () => {
   const h = await setupSection();
   h.show(<ComputerGroups />);
+  await unfold('Browser limits');
   const words = {
-    en: /in the chat too\. 0 keeps them as long as their conversation exists/,
-    'pt-BR': /no chat também\. 0 guarda enquanto a conversa existir/,
+    en: /0 keeps them with the conversation/,
+    'pt-BR': /0 guarda enquanto a conversa existir/,
   };
   expect(await screen.findByText(words.en)).toBeVisible();
   try {

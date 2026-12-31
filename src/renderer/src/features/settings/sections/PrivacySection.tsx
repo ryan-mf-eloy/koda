@@ -122,13 +122,15 @@ export function PrivacySection() {
             </Button>
           </OnComputer>
         </SettingRow>
-        <StorageMaintenance refresh={stats.refetch} />
-        <StorageRepair />
       </SettingGroup>
       <VaultGroup />
       <ImageHosts />
       <SecurityLogGroup />
       <BackupSettings onChange={stats.refetch} />
+      <SettingGroup advanced id="maintenance">
+        <StorageMaintenance refresh={stats.refetch} />
+        <StorageRepair />
+      </SettingGroup>
       <SettingGroup id="danger" tone="danger">
         <SettingRow id="clearMemory">
           <OnComputer>

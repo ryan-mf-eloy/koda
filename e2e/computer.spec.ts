@@ -19,7 +19,7 @@ const card = (page: Page, kind: 'browser' | 'screen' = 'browser') =>
   });
 
 async function allowScreen(page: Page) {
-  await page.goto('/#/settings/general');
+  await page.goto('/#/settings/computer');
   await page.getByRole('switch', { name: 'Let agents control this computer' }).click();
   await page
     .getByRole('button', { name: 'Open system settings: Accessibility permission' })
@@ -40,7 +40,7 @@ test.describe('computer use (L23 §9)', () => {
     await expect(session.getByRole('img', { name: /has open/ })).toBeVisible();
     await expect(session.getByText(/^Picture of \d/)).toBeVisible();
     await expect(session.getByText('https://example.com/invoices')).toBeVisible();
-    await go(page, '#/settings/general');
+    await go(page, '#/settings/computer');
     await expect(page.getByText('Shared profile')).toBeVisible();
     await go(page, '#/chat/dm-sage');
     await expect(card(page).getByRole('button', { name: 'Watch' })).toBeVisible();
@@ -144,7 +144,7 @@ test.describe('computer use (L23 §9)', () => {
   });
 
   test('L23 AC 40: a profile in use cannot be deleted', async ({ page }) => {
-    await page.goto('/#/settings/general');
+    await page.goto('/#/settings/computer');
     await page.getByRole('button', { name: 'Add profile' }).click();
     await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Work');
     await page.keyboard.press('Enter');
@@ -157,7 +157,7 @@ test.describe('computer use (L23 §9)', () => {
     await go(page, '#/chat/dm-sage');
     await play(page, 'takeOver');
     await expect(card(page).getByRole('button', { name: 'Open the page' })).toBeVisible();
-    await go(page, '#/settings/general');
+    await go(page, '#/settings/computer');
     const row = page.getByRole('listitem', { name: 'Work' });
     await expect(row.getByText(/Sage uses it now/)).toBeVisible();
     await expect(row.getByRole('button', { name: 'Delete Work' })).toBeDisabled();
@@ -170,7 +170,7 @@ test.describe('without data', () => {
     await page.goto('/#/home');
     await page.getByRole('button', { name: 'Skip' }).click();
     await expect(page).not.toHaveURL(/#\/welcome$/);
-    await go(page, '#/settings/general');
+    await go(page, '#/settings/computer');
     await page.getByRole('button', { name: 'Install', exact: true }).click();
     await expect(page.getByText('Ready to use.')).toBeVisible();
     expect(await blockingViolations(page)).toEqual([]);
@@ -182,7 +182,7 @@ for (const theme of ['light', 'dark'])
     test(`axe: computer use in ${theme}, ${lang}`, async ({ page }) => {
       const open = lang === 'en' ? 'Open the page' : 'Abrir a página';
       const watch = lang === 'en' ? 'Watch' : 'Assistir';
-      await page.goto(`/?theme=${theme}&lang=${lang}#/settings/general`);
+      await page.goto(`/?theme=${theme}&lang=${lang}#/settings/computer`);
       await page.locator('[data-browser-profile]').first().waitFor();
       expect(await blockingViolations(page)).toEqual([]);
       await go(page, '#/chat/dm-sage');
