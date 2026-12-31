@@ -46,3 +46,14 @@ it.each(VENDORS)(
     expect(d.dropped()).toEqual({ unpaired: 2 });
   },
 );
+
+it('L18 §5.10: speaks to a chat in the language of the app', async () => {
+  const d = await chatDesk('telegram', desktop);
+  const { agent } = await d.t.chat('Rune');
+  await d.t.client.settings.set({ key: 'locale', value: 'pt-BR' });
+  await d.bind(agent.id);
+  await d.until(() => d.peer.open() === 1);
+  await d.write('7', `/pair ${await d.code(true)}`);
+  await d.until(() => d.said().length === 1);
+  expect(d.said()).toEqual(['Agora você pode falar com Rune por aqui.']);
+});

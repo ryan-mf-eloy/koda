@@ -6,6 +6,7 @@ import { hostTargetOf, openHostDesk, type HostLink } from '../../hosts';
 import { createHostDesk } from '../../host-side/computer';
 import { KodaError } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
+import { createLanguages } from '../../settings';
 import type { HostComputer } from './m10-computer-host';
 import type { HostLinks } from './m10-hosts';
 import { settingOf } from './setting-of';
@@ -17,9 +18,6 @@ import type { Kernel } from './types';
 const PLACE_MS = 300_000;
 
 type Desk = ReturnType<typeof createDeskPlatform>;
-
-const localeOf = (k: Pick<Kernel, 'settings'>, key: 'locale' | 'agentLocale') => () =>
-  k.settings.get(key) === 'pt-BR' ? 'pt-BR' : 'en';
 
 export interface HostDesks {
   /** The host has a screen that this version of Koda can use. */
@@ -35,7 +33,7 @@ export interface HostDesks {
 }
 
 export function hostDesks(
-  k: Pick<Kernel, 'clock' | 'settings' | 'logger'>,
+  k: Pick<Kernel, 'clock' | 'db' | 'logger' | 'meta' | 'settings'>,
   { rows, links, desk }: Pick<HostLinks, 'rows' | 'links' | 'desk'>,
 ): HostDesks {
   const over = new AbortController();
@@ -75,7 +73,7 @@ export function hostDesks(
       const made = createDeskPlatform({
         clock: k.clock,
         screen: () => has(hostId),
-        locale: localeOf(k, 'locale'),
+        locale: createLanguages(k).app,
         open: () => open(hostId),
       });
       desks.set(hostId, made);
@@ -103,7 +101,7 @@ export function hostDesks(
 
 /** The screen of the user of this host, for the runs of its desktop. */
 export function deskHere(
-  k: Pick<Kernel, 'clock' | 'settings' | 'ports'>,
+  k: Pick<Kernel, 'clock' | 'db' | 'meta' | 'ports'>,
   look: HostComputer['look'],
   spawner: ProcessSpawner,
 ): Omit<Desk, 'close'> & { close(): Promise<void> } {
@@ -127,7 +125,7 @@ export function deskHere(
     clock: k.clock,
     screen: () => look()?.kind === 'x11',
     // The desktop says in which language its agents speak, and nothing about its own.
-    locale: localeOf(k, 'agentLocale'),
+    locale: createLanguages(k).agents,
     open,
   });
   return {

@@ -8,6 +8,8 @@ import type { EnvBase } from './values';
 
 /** `kernel_meta` key pinning the desktop's first-run `locale` (the `agentLocale` default, §5.1). */
 export const FIRST_RUN_LOCALE_META = 'settings.firstRunLocale';
+/** The language of the system at the last start: the default of `locale` for a module that cannot wait. */
+export const SYSTEM_LOCALE_META = 'settings.systemLocale';
 
 export interface BootstrapDeps {
   db: Db;
@@ -61,11 +63,14 @@ export function createBootstrap(deps: BootstrapDeps): () => Promise<EnvBase> {
     ]);
     const initial = deps.profiles.get() ? undefined : await initialProfile(deps.gitConfig, os);
     const pinned = LocaleSchema.safeParse(deps.meta.get(FIRST_RUN_LOCALE_META));
-    const firstRunLocale = pinned.success ? pinned.data : systemLocale(environment.systemLanguages);
-    if (initial || !pinned.success) {
+    const system = systemLocale(environment.systemLanguages);
+    const firstRunLocale = pinned.success ? pinned.data : system;
+    const moved = deps.meta.get(SYSTEM_LOCALE_META) !== system;
+    if (initial || !pinned.success || moved) {
       deps.db.write((tx) => {
         if (initial) deps.profiles.insert(tx, initial);
         if (!pinned.success) deps.meta.set(tx, FIRST_RUN_LOCALE_META, firstRunLocale);
+        if (moved) deps.meta.set(tx, SYSTEM_LOCALE_META, system);
       });
     }
     return {

@@ -4,6 +4,7 @@ import type { EngineRuns } from '../../engine';
 import type { InboxService } from '../../inbox';
 import { asKodaError, KodaError } from '../../kernel';
 import { createSocketTransport, type SocketTransport } from '../../provider-net';
+import { createLanguages } from '../../settings';
 import { createBridges, type BridgesDeps } from '../../work/bridges';
 import type { DeliveryReceiver } from '../../work/intake';
 import type { buildContent } from './content';
@@ -112,7 +113,7 @@ export function buildBridges(k: Kernel, parts: BridgeParts) {
           logger.info('account check failed', { code: asKodaError(error).code }),
         );
     },
-    locale: () => (k.settings.get('locale') === 'pt-BR' ? 'pt-BR' : 'en'),
+    locale: createLanguages(k).app,
     randomBytes,
     random: () => randomBytes(4).readUInt32BE() / 2 ** 32,
     onAccounts(changed) {
