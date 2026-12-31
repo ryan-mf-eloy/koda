@@ -65,12 +65,13 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
   };
 }
 
-/** The runtimes that a Koda like this one pins. None is for Windows. */
+/** The runtimes that a Koda like this one pins. */
 export function offered({ capabilities }: MockHost): HostDetailView['offeredRuntimes'] {
-  if (capabilities?.platform !== 'posix') return [];
+  if (!capabilities) return [];
+  const archive = capabilities.platform === 'windows' ? 'zip' : 'tar.gz';
   const of = (kind: ManagedRuntime, version: string, bytes: number) => ({
     ...{ kind, version, bytes, directory: `~/.koda/runtime/${kind}-${version}` },
-    url: `https://example.com/${kind}-${version}.tar.gz`,
+    url: `https://example.com/${kind}-${version}.${archive}`,
   });
   return [of('node', '26.15.0', 61_480_000), of('uv', '0.13.16', 17_250_000)];
 }

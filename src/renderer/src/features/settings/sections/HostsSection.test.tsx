@@ -48,6 +48,9 @@ it('names each difference of the limited Windows mode, and the shell supervisor 
   const win = within(await row('win-build'));
   expect(await win.findByText('Limited Windows mode')).toBeVisible();
   expect(win.getByText('Terminals close with the connection.')).toBeVisible();
+  // Its MCP servers get Node and uv as on every host (L24b §5.34).
+  const programs = within(win.getByRole('region', { name: 'Programs for MCP servers' }));
+  expect(programs.getByRole('button', { name: 'Install Node 26.15.0' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Details of koda-cloud-1' }));
   const small = within(await row('koda-cloud-1'));
   expect(await small.findByText('Supervisor')).toBeVisible();

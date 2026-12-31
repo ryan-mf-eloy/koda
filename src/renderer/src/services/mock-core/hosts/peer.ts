@@ -117,7 +117,7 @@ export const WINDOWS: Peer['capabilities'] = {
   ...system,
   platform: 'windows',
   os: 'Windows',
-  arch: 'x86_64',
+  arch: 'AMD64',
   shell: 'powershell.exe',
   folders: { home: 'C:\\Users\\dev' },
   tmux: false,
