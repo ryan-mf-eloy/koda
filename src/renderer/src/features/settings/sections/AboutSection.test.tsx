@@ -47,7 +47,7 @@ describe('updates in About (L26 §5.10)', () => {
 
   it('L29 AC 5: shows the check, the download and the version that waits', async () => {
     const { row, tell, callsTo } = await about('&update=available');
-    expect(await row.findByText(/Koda 9.9.9 is available \(/)).toBeVisible();
+    expect(await row.findByText('Koda 9.9.9 is available (187 MB).')).toBeVisible();
     expect(row.getByRole('link', { name: 'What’s new' })).toHaveAttribute(
       'href',
       'https://example.com/koda/releases/v9.9.9',
@@ -64,7 +64,7 @@ describe('updates in About (L26 §5.10)', () => {
 
   it('L29 AC 6: a copy that nobody signed gets the page and what the system asks', async () => {
     const { row, callsTo } = await about('&update=notify', 'en', 'darwin 25.0.0');
-    expect(await row.findByText('Koda 9.9.9 is available (187 MB).')).toBeVisible();
+    expect(await row.findByText('Koda 9.9.9 is available.')).toBeVisible();
     expect(await row.findByText(/macOS refuses the first start/)).toBeVisible();
     fireEvent.click(row.getByRole('button', { name: 'Download' }));
     await waitFor(() => expect(callsTo('updates.openDownloadPage')).toHaveLength(1));

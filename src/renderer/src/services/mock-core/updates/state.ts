@@ -12,7 +12,8 @@ const VERSION = '9.9.9';
 const PAGE = 'https://example.com/koda/releases/v9.9.9';
 const STEP_MS = 250;
 const STEP_PCT = 10;
-const offer = { version: VERSION, notesUrl: PAGE, pageUrl: PAGE, sizeBytes: 196_018_991 } as const;
+const offer = { version: VERSION, notesUrl: PAGE, pageUrl: PAGE } as const;
+const sizeBytes = 196_018_991;
 
 /**
  * The updater of a browser: a build of the source, so it is off (AGENTS.md rule 12). A start makes it
@@ -54,7 +55,9 @@ export class MockUpdates {
     const checkedAt = this.kernel.iso();
     switch (start) {
       case 'available':
+        return { state: 'available', mode, ...offer, sizeBytes };
       case 'notify':
+        // A person downloads another file than the one of the feed, so main tells no size.
         return { state: 'available', mode, ...offer };
       case 'ready':
         return { state: 'ready', mode: 'install', version: VERSION };
@@ -63,7 +66,7 @@ export class MockUpdates {
       case 'stale':
         return { state: 'up-to-date', mode, checkedAt, stale: true };
       case 'rolled-back':
-        if (anyway) return { state: 'available', mode, ...offer };
+        if (anyway) return { state: 'available', mode, ...offer, sizeBytes };
         return { state: 'up-to-date', mode, checkedAt, rolledBack: VERSION };
       case 'up-to-date':
         return { state: 'up-to-date', mode, checkedAt };
