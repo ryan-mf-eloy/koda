@@ -37,6 +37,7 @@ export function hostServer(home: string, log?: string): string {
 }
 
 const DIGEST = `sha256:${'a'.repeat(64)}`;
+export const WHEEL_HASH = `sha256:${'b'.repeat(64)}`;
 export const NPM_INTEGRITY = `sha512-${Buffer.alloc(64, 1).toString('base64')}`;
 
 const LOCK = JSON.stringify({
@@ -64,7 +65,7 @@ export const uvProgram = (folder: string, version = '0.9.1') => `#!/bin/sh
 [ "$1" = --version ] && { echo 'uv ${version}'; exit 0; }
 echo "uv $* BY=$0" >> "${folder}/install-log"
 case "$1 $2" in
-  'pip compile') printf 'example==1.2.0 --hash=sha256:${'b'.repeat(64)}\\n' > requirements.txt ;;
+  'pip compile') printf 'example==1.2.0 --hash=${WHEEL_HASH}\\n' > requirements.txt ;;
   'venv .venv') /bin/mkdir -p .venv/bin ;;
   'pip install')
     printf '#!/bin/sh\\n${RUN} ${folder}/server.mjs "$@"\\n' > .venv/bin/example

@@ -2,80 +2,20 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { McpServerDraft } from '@koda/contracts/entities/mcp';
-import { describe, expect, it, onTestFinished } from 'vitest';
-import { realClock } from '../../kernel';
+import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { hostInstallers, hostServer } from '../../../../test/fixtures/m10-host-mcp';
 import { gone } from '../../../../test/fixtures/processes';
-import { call, done, withHostAgent } from './m10-host-agent-fixture';
+import { withHostAgent } from './m10-host-agent-fixture';
 import { during } from './m10-host-cli-fixture';
-import { POLL, turn } from './m4-fixture';
+import { installs, logOf, mcpOf, server, started, ticking, uses } from './m10-host-mcp-fixture';
+import { POLL } from './m4-fixture';
 
 /** Stdio MCP servers on an SSH host without a Core, in the composed Core (L15 §5.15). */
 
 const agentWithHost = withHostAgent(() => startFakeProviderServer([...defaultRoutes]));
 const namespaces = ['--unshare-all', '--ro-bind', '/', '/', '--proc', '/proc', 'true'];
 const able = process.platform === 'linux' && spawnSync('bwrap', namespaces).status === 0;
-type There = Awaited<ReturnType<typeof agentWithHost>>;
-interface Started {
-  pid: number;
-  args: string[];
-  cwd: string;
-  env: string[];
-  key: string;
-}
-const lines = (file: string) =>
-  existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
-const started = (s: There) =>
-  lines(join(s.home, 'mcp-log')).map((line) => JSON.parse(line) as Started);
-const installs = (s: There) => lines(join(s.home, 'install-log'));
-const mcpOf = (s: There) =>
-  join(s.home, '.koda/n', readdirSync(join(s.home, '.koda/n'))[0] ?? '', 'mcp');
-
-/** A server that a person reviewed and turned on. */
-async function server(s: There, draft: Partial<McpServerDraft>) {
-  const { mcp } = s.t.client;
-  const made = await during(
-    s,
-    mcp.createServer({
-      ...{ name: 'studio', transport: 'stdio', scope: { kind: 'workspace' }, hostId: s.id },
-      ...draft,
-    }),
-  );
-  const { id, configHash } = made.value;
-  await mcp.consent({ id, configHash });
-  const { value } = await during(s, mcp.previewTools({ id }));
-  await mcp.setEnabled({ id, enabled: true, toolsHash: value.toolsHash });
-  return { id, configHash, tool: value.tools[0]?.exposedName ?? '', summary: made.value };
-}
-/** The clock of the desktop goes on, so the supervisor on the host hears from it. */
-function ticking(s: There) {
-  let stop: () => void;
-  const tick = () => {
-    s.t.clock.advance(100);
-    stop = realClock.setTimer(50, tick);
-  };
-  tick();
-  onTestFinished(() => stop());
-}
-async function uses(s: There, tool: string, hostId: string | null = s.id) {
-  await s.t.load([turn([call(tool, {})]), done]);
-  const conversation = await s.t.client.conversations.create({
-    ...{ kind: 'session', title: 'Use it', agentIds: [s.agent.id] },
-    ...(hostId ? { hostId: s.id } : {}),
-  } as Parameters<typeof s.t.client.conversations.create>[0]);
-  const { runId } = await s.send(conversation.value.id, 'Look');
-  if (!runId) throw new Error('nothing started');
-  await expect
-    .poll(() => {
-      s.t.clock.advance(50);
-      return s.run(runId);
-    }, POLL)
-    .toMatchObject({ status: 'completed' });
-  return s.calls(runId);
-}
-
 describe.skipIf(process.platform === 'win32')('an MCP server on an SSH host', () => {
   it('L15 AC 33: a changed program asks for a new review, and its values stay out of the host', async () => {
     const s = await agentWithHost({ before: (home) => void hostServer(home) });
@@ -244,13 +184,6 @@ require('readline').createInterface({input:process.stdin}).on('line',(line)=>{co
   });
 });
 
-async function logOf(s: There, serverId: string) {
-  const frames = await s.t.client.mcp.logs({ serverId } as Parameters<
-    typeof s.t.client.mcp.logs
-  >[0]);
-  for await (const frame of frames) if (frame.type === 'items') return frame.items;
-  return [];
-}
 function spawnGrep(text: string, folder: string): string {
   try {
     return execFileSync('grep', ['-rl', text, folder], { encoding: 'utf8' });

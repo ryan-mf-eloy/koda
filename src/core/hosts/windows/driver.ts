@@ -15,6 +15,7 @@ import { createWindowsNative } from './native';
 import { discardWindowsJobs, inspectWindowsJobs, openWindowsHost } from './open-script';
 import { placeOf } from './places';
 import { createWindowsPrograms } from './programs';
+import { createServerFolders } from './servers';
 import { openWindowsTerminal } from './terminal';
 import { detachOf, traitsOf } from './traits';
 import { ask, attached, followed, requestOf, streaming, type WorkDeps } from './work';
@@ -166,6 +167,7 @@ export async function openWindowsDriver(
         ask: createFileQuestions(link, clock, tier),
       }),
       ...programs.folders,
+      servers: createServerFolders(words),
     },
     found,
     hook,

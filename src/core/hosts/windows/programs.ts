@@ -14,12 +14,12 @@ import { COMMON, FOLDERS, psList, psq } from './shell';
 
 const SCRIPT_MS = 60_000;
 
-type Words = (
+export type AskWords = (
   make: (mark: string) => string,
-  use: { timeoutMs: number; class?: 'control' },
+  use: { timeoutMs: number; class?: 'control'; signal?: AbortSignal },
 ) => Promise<string[]>;
 
-const say = (mark: string) =>
+export const say = (mark: string) =>
   `${COMMON}${FOLDERS}function Say([string]$words){ Put $Out (${psq(mark + ' ')}+$words+"\`n") }\n`;
 
 const makeFolder = (mark: string, path: string) => `${say(mark)}
@@ -32,7 +32,7 @@ Say 'ok'
 
 const eraseFolder = (mark: string, path: string) => `${say(mark)}
 $path=Native ${psq(placeOf(path))}
-Again { Remove-Tree $path }
+Again { Erase-Folder $path }
 Say 'ok'
 `;
 
@@ -71,7 +71,7 @@ Say 'none'
 
 export function createWindowsPrograms(deps: {
   link: Pick<HostLink, 'listen'>;
-  words: Words;
+  words: AskWords;
   files: Pick<HostFiles, 'create'>;
   run: string;
   idOf(id: string): string;

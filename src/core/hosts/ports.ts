@@ -201,6 +201,11 @@ export interface HostCommand {
   cwd: string;
   /** Added to what the host itself gives, and stronger than it. Values may be secret. */
   env: Readonly<Record<string, string>>;
+  /**
+   * More variables of the connection that the program gets as they are. Only for a Windows host,
+   * where a program gets none but the ones that Windows itself needs (L24b §5.30).
+   */
+  keep?: readonly string[];
   /** Lets it see the socket of a forwarded agent: only for Koda's own Git (L24b §5.2). */
   agent?: boolean;
   /**
@@ -300,11 +305,22 @@ export interface HostNative {
   erase(path: string): Promise<void>;
   /** Erases each `crd_…` in a folder that is not one of these. */
   sweep(folder: string, keep: readonly string[]): Promise<void>;
+  readonly servers: HostServerFolders;
   /** Who listens, and the parent and the name of each process. */
   listeners(): Promise<{
     sockets: { address: string; port: number; pid: number }[];
     processes: { pid: number; parent: number; name: string }[];
   }>;
+}
+
+/** The folders of MCP servers on a Windows host, all below `.koda` (L24b §5.34). */
+export interface HostServerFolders {
+  /** Makes each one that is not there. Rejects for a link. */
+  own(folders: readonly string[], signal?: AbortSignal): Promise<void>;
+  /** Erases each folder `<id>-…` two or three levels below there. */
+  drop(below: string, id: string, signal?: AbortSignal): Promise<void>;
+  /** Every file, folder and link below a folder in one number. */
+  digest(path: string): Promise<string>;
 }
 
 export interface HostTerminal extends HostChannel {

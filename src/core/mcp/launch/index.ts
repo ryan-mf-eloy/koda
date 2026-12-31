@@ -252,6 +252,7 @@ export {
   type HostSteps,
   type McpHostMachine,
   type RunScript,
+  windowsSteps,
 } from './remote';
 export { clearMcpReview } from './reset';
 export { executable as resolveLaunchExecutable } from './review';

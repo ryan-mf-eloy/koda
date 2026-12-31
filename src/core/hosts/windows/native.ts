@@ -35,7 +35,7 @@ export function createWindowsNative(deps: {
   files: Pick<HostFiles, 'stat'>;
   /** A channel of its own: a large folder may take minutes, and the other questions go on. */
   ask: AskFiles;
-}): Omit<HostNative, 'find' | 'folder' | 'erase' | 'sweep'> {
+}): Omit<HostNative, 'find' | 'folder' | 'erase' | 'sweep' | 'servers'> {
   const { link, clock, tier, files, ask } = deps;
   const two = async (op: 'copy' | 'move', from: string, to: string) => {
     await ask({ op, from: placeOf(from), to: placeOf(to) });

@@ -532,7 +532,7 @@
     "registry_unreachable": "The MCP registry is unavailable.",
     "resource_too_large": "The requested resource exceeds the size limit.",
     "runtime_download_failed": "The runtime download failed.",
-    "runtime_missing": "This server needs Node or uv. Install it in the list of MCP servers, or in the details of the host where the server runs.",
+    "runtime_missing": "This server needs Node, uv, or a Docker that runs Linux containers. Install Node or uv in the list of MCP servers, or in the details of the host where the server runs.",
     "runtime_verify_failed": "The downloaded runtime failed verification.",
     "sandbox_unavailable": "Isolation is unavailable for this server.",
     "spawn_failed": "The MCP process failed to start.",

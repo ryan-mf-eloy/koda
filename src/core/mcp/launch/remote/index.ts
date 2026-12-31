@@ -1,5 +1,6 @@
 import type { McpServerDraft } from '@koda/contracts/entities/mcp';
 import { KodaError } from '../../../kernel';
+import { batchArguments } from '../../../processes';
 import type { SecretRedactor } from '../../../secrets';
 import { failed } from '../package-pin';
 import { containerInvocation, imageReference, pullImage } from '../packages';
@@ -127,6 +128,9 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
         )
           throw new KodaError('mcp.consent_required');
         run.command = launch.command;
+        // The host writes the line for its batch file. A line break cannot be in one (L15 §5.1).
+        if (m.path.sep !== '/' && /\.(?:cmd|bat)$/i.test(run.command))
+          if (!batchArguments(run.command, args)) invalid();
         read.push(launch.command, ...pins.files.map(({ path }) => path));
       } else if (launch.kind === 'oci') {
         run.command = await engine(m, signal);
@@ -156,3 +160,4 @@ export function createHostLaunch(d: HostLaunchDeps): HostLaunch {
 }
 export type { HostServer, HostSteps, McpHostMachine } from './ports';
 export { posixSteps, type RunScript } from './posix';
+export { windowsSteps, type WindowsServerHost } from './windows';
