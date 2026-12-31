@@ -17,7 +17,7 @@ export function metadata(id: string) {
   return bundled.get(id) ?? fail('integrations.not_found');
 }
 /** Entries that are connected before the milestone of their row, as `READY_CONNECTORS` of the Core. */
-const READY: ReadonlySet<string> = new Set(['discord', 'telegram', 'whatsapp']);
+const READY: ReadonlySet<string> = new Set(['discord', 'telegram', 'webhook', 'whatsapp']);
 
 export type Entry = {
   view: IntegrationView;

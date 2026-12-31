@@ -53,7 +53,7 @@
     "local": "Repositório local",
     "ref": "Branch ou tag",
     "later": "Conecte esta fonte após criar o agente.",
-    "soon": "Conexão em breve.",
+    "unavailable": "Esta fonte não pode ser conectada aqui.",
     "auto": "Usar conhecimento automaticamente",
     "staged": "Pronto para adicionar ao criar",
     "stagedHint": "Se sair desta página, anexe os arquivos novamente ao retomar o rascunho.",
@@ -201,6 +201,9 @@
       "review": "Revisão"
     },
     "draftSaved": "Rascunho salvo",
+    "startOver": "Começar de novo",
+    "startOverTitle": "Começar de novo?",
+    "startOverBody": "O que você preencheu some. Isso não pode ser desfeito.",
     "stepOf": "Etapa {{current}} de {{total}}",
     "create": "Criar agente",
     "toastTitle": "{{name}} está pronto",

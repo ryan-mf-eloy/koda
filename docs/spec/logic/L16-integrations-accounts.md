@@ -559,7 +559,8 @@ milestone (M5 for the remote-MCP and token rows, M6 for the native connectors th
 M7 for the chat bridges); a row whose milestone has not arrived is listed with the dialog's
 "Coming in a later update" state and the "Add MCP server" alternative, never absent. In M7 a set of
 ready entries stands beside the milestone. Each bridge and the Webhooks entry join it when their own
-code is connected, and the mock uses the same set (R4132).
+code is connected, and the mock uses the same set (R4132). All four are in it (R5604), so no row says
+"Coming in a later update" any more; the state stays for a row that comes before its code.
 
 Apply delivery per path (R559). M5 owns local and remote MCP, including token-backed
 MCP, and the two native forge accounts above. Intercom's US MCP path and Vercel's

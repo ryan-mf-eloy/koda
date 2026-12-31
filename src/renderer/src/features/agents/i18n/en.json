@@ -53,7 +53,7 @@
     "local": "Local repository",
     "ref": "Branch or tag",
     "later": "Connect this source after creating the agent.",
-    "soon": "Connection setup coming soon.",
+    "unavailable": "This source cannot be connected here.",
     "auto": "Use knowledge automatically",
     "staged": "Ready to add when created",
     "stagedHint": "If you leave this page, attach files again when resuming the draft.",
@@ -201,6 +201,9 @@
       "review": "Review"
     },
     "draftSaved": "Draft saved",
+    "startOver": "Start over",
+    "startOverTitle": "Start over?",
+    "startOverBody": "What you filled in goes away. This can’t be undone.",
     "stepOf": "Step {{current}} of {{total}}",
     "create": "Create agent",
     "toastTitle": "{{name}} is ready",

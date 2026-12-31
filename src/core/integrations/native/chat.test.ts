@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createIntegrationCatalogue, READY_CONNECTORS } from '../catalogue';
+import { createIntegrationCatalogue, integrationViews, READY_CONNECTORS } from '../catalogue';
 import { fixture, github } from './fixture';
 import type { NativeContext } from './ports';
 
@@ -35,10 +35,18 @@ it('L16 AC 1 and R4132: the bridges are offered before the milestone of their ro
   expect((await reasons()).slice(0, 3)).toEqual([false, false, false]);
 });
 
+it('L16 AC 1: no entry of the catalogue waits for a later update', () => {
+  // As `compose/m5-connections.ts` makes it.
+  const catalogue = createIntegrationCatalogue({ delivery: 'm6', ready: READY_CONNECTORS });
+  const waits = integrationViews(catalogue, new Map()).filter(({ available }) => !available);
+  expect(waits.map(({ id }) => id)).toEqual([]);
+});
+
 it('L16 AC 32: every tool of a bridge that the catalogue lists has code behind it', () => {
   const { native } = fixture([]);
   const catalogue = createIntegrationCatalogue();
-  for (const id of READY_CONNECTORS)
+  // Webhooks are a link to a page, and give an agent no tool.
+  for (const id of [...READY_CONNECTORS].filter((one) => one !== 'webhook'))
     expect(
       native
         .definitions(id)

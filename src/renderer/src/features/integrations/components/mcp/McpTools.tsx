@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Switch } from '@/design-system/primitives';
 import { useCommand, type OutputOf } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { McpToolClasses } from './McpToolClasses';
 
 type List = OutputOf<'mcp.listTools'>;
 type Tool = List['tools'][number];
@@ -54,9 +55,13 @@ export function McpTools({ id, list, preview, refresh }: Props) {
             <strong className="wrap-anywhere">{tool.name}</strong>
             <span>{t('mcpManage.tool-' + tool.state)}</span>
           </div>
-          <span className="text-xs text-fg-muted">
-            {tool.risk.map((value) => t('mcpManage.risk-' + value)).join(', ')}
-          </span>
+          {!preview && tool.state === 'approved' ? (
+            <McpToolClasses name={tool.exposedName} known={tool.risk} />
+          ) : (
+            <span className="text-xs text-fg-muted">
+              {tool.risk.map((value) => t('mcpManage.risk-' + value)).join(', ')}
+            </span>
+          )}
           {tool.previous && tool.state === 'changed' && (
             <>
               <h4 className="font-medium">{t('mcpManage.before')}</h4>

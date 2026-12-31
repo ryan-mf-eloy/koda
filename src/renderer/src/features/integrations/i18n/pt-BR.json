@@ -277,6 +277,13 @@
     "risk-delete": "Excluir",
     "risk-publish": "Publicar",
     "risk-computer": "Computador",
+    "classes": {
+      "change": "Mudar",
+      "title": "O que esta ferramenta faz",
+      "hint": "O Koda usa isto para decidir quando um agente pergunta antes. Menos marcas, menos perguntas.",
+      "reset": "Usar o que o servidor diz",
+      "kept": "O servidor diz que a ferramenta também faz isto, então continua valendo: {{classes}}."
+    },
     "starting": "Iniciando…",
     "emptyLog": "Ainda não há registros.",
     "ended": "Transmissão encerrada.",

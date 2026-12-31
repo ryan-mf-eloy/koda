@@ -22,14 +22,45 @@ function summary({ inputSchema: _inputSchema, ...view }: ToolDefinitionDetail) {
   return view;
 }
 
+/** An approved tool of an MCP server is a definition too (L08 §5.2). */
+function definition(ctx: MockContext, name: string): ToolDefinitionDetail {
+  const { tools, connections } = ctx.state;
+  if (tools.definitions.has(name)) return tools.definition(name);
+  for (const { view, config, tools: listed } of connections.servers.values()) {
+    const tool = listed.find((one) => one.exposedName === name && one.state === 'approved');
+    if (!tool) continue;
+    const byItself = config.transport === 'http' ? 'network' : 'execute';
+    const classes = ORDER.filter((cls) => cls === byItself || tool.risk.includes(cls));
+    return {
+      ...{ name, titleKey: 'tool.label.used', description: tool.description, origin: 'mcp' },
+      ...{ originRef: view.id, group: 'mcp', classes, effectiveClasses: classes },
+      ...{ dynamicClasses: false, taints: true, deferred: true, enabled: tool.enabled },
+      ...{ tokenEstimate: 0, inputSchema: tool.inputSchema ?? {} },
+    };
+  }
+  return fail('tool.not_found', name);
+}
+
+/** The classes that no person can take away: those of Koda, or those the server says itself. */
+function fixed(ctx: MockContext, row: ToolDefinitionDetail): ToolClass[] {
+  if (row.origin !== 'mcp') return row.classes;
+  for (const { tools } of ctx.state.connections.servers.values()) {
+    const tool = tools.find((one) => one.exposedName === row.name);
+    if (tool) return tool.risk;
+  }
+  return row.classes;
+}
+
 function override(input: InputOf<'tools.setOverride'>, ctx: MockContext) {
   const { tools, vault } = ctx.state;
-  const current = tools.definition(input.name);
+  const current = definition(ctx, input.name);
+  const kept = fixed(ctx, current);
   const enabled = input.enabled ?? current.enabled;
   const requested =
     input.classes === undefined ? current.effectiveClasses : (input.classes ?? current.classes);
-  if (current.classes.some((cls) => !requested.includes(cls))) fail('tool.override_narrows_native');
-  const effectiveClasses = ORDER.filter((cls) => requested.includes(cls));
+  if (current.origin === 'native' && kept.some((cls) => !requested.includes(cls)))
+    fail('tool.override_narrows_native');
+  const effectiveClasses = ORDER.filter((cls) => requested.includes(cls) || kept.includes(cls));
   const widens =
     (enabled && !current.enabled) ||
     current.effectiveClasses.some((cls) => !effectiveClasses.includes(cls));
@@ -53,7 +84,7 @@ export const catalogueHandlers: MockHandlers = {
       .map(summary);
     return paginate(rows, input, 50, 100);
   },
-  'tools.get': (input, ctx) => ctx.state.tools.definition(str(input, 'name')),
+  'tools.get': (input, ctx) => definition(ctx, str(input, 'name')),
   'tools.forSession': (input, ctx) => {
     if (!ctx.sim.sessions.all().some((log) => log.sessionId === input.sessionId))
       fail('session.not_found');

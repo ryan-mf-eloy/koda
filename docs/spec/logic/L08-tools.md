@@ -432,7 +432,8 @@ definitions and permissions before exposure and dispatch (R765).
 MCP tool classes are derived by L15 §5.7 (annotations can only raise them) and integration tool
 classes come from the L16 catalogue; L08 stores the result in `tool_definitions.classes`. MCP and
 integration results always `taint` (they carry third-party content). The user corrects classes
-with `tools.setOverride` (§3.2).
+with `tools.setOverride` (§3.2): the review of an MCP server opens them for each tool, shows what the
+server itself said as fixed, and names what stayed when the Core kept a class (R5601).
 
 **Live discovery (R1230).** For a model step, skill load or search, join indexed
 MCP and integration names to the approved source for this agent and session.

@@ -141,7 +141,6 @@
     "cancelReply": "Cancel reply",
     "contextTooltip": "{{percent}} of context used · {{used}} of {{total}} tokens — click for details",
     "queuedNoSteer": "This model cannot be steered mid-reply, so your message was queued.",
-    "voiceSoon": "Dictation · coming soon",
     "unknownModel": "Choose an available model from the list.",
     "switching": "Switching model…",
     "summarising": "Summarising before switching…",

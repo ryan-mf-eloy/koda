@@ -141,7 +141,6 @@
     "cancelReply": "Cancelar resposta",
     "contextTooltip": "{{percent}} do contexto em uso · {{used}} de {{total}} tokens — clique para ver os detalhes",
     "queuedNoSteer": "Este modelo não aceita redirecionamento durante a resposta, então sua mensagem entrou na fila.",
-    "voiceSoon": "Ditado · em breve",
     "unknownModel": "Escolha um modelo disponível na lista.",
     "switching": "Trocando de modelo…",
     "summarising": "Resumindo antes de trocar…",

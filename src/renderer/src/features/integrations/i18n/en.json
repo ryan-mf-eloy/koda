@@ -277,6 +277,13 @@
     "risk-delete": "Delete",
     "risk-publish": "Publish",
     "risk-computer": "Computer",
+    "classes": {
+      "change": "Change",
+      "title": "What this tool does",
+      "hint": "Koda uses this to decide when an agent asks you first. Fewer marks mean fewer questions.",
+      "reset": "Use what the server says",
+      "kept": "The server says that the tool also does this, so it stays: {{classes}}."
+    },
     "starting": "Starting…",
     "emptyLog": "No log entries yet.",
     "ended": "Stream ended.",

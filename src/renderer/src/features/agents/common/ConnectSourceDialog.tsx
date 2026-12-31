@@ -47,7 +47,7 @@ export function ConnectSourceDialog(props: Props) {
             </Link>
           </Button>
         ) : (
-          <p>{t('indexing.soon')}</p>
+          <p>{t('indexing.unavailable')}</p>
         )
       ) : (
         source.accountIds.map((accountId) => (
