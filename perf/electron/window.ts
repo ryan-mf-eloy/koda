@@ -83,6 +83,13 @@ export interface Desk {
   place: Place;
 }
 
+/** An app whose agents still work asks before it quits, and nobody is there to answer. */
+async function ended(app: ElectronApplication): Promise<void> {
+  const child = app.process();
+  const late = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  await app.close().finally(() => clearTimeout(late));
+}
+
 /** The workspace of one file of measurements, and the windows on it. */
 export class PerfDesk {
   private readonly made: string[] = [];
@@ -119,7 +126,7 @@ export class PerfDesk {
   }
 
   async dispose(): Promise<void> {
-    await Promise.allSettled([...this.open].map((app) => app.close()));
+    await Promise.allSettled([...this.open].map(ended));
     for (const path of this.made) removeFolder(path);
   }
 }
