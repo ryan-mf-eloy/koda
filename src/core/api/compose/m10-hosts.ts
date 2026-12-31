@@ -46,6 +46,8 @@ export function buildHostLinks(
   deps: HostUseDeps & {
     secrets: Secrets;
     signing: Pick<CoveredSigning, 'remove'>;
+    /** Ends the MCP servers and the terminals on a host. Its folder is about to go (§5.23). */
+    endOn(hostId: string): Promise<void>;
   },
 ) {
   const { secrets, signing } = deps;
@@ -105,6 +107,11 @@ export function buildHostLinks(
     return [...others, ...trusts];
   }
 
+  /** These first, because they would start again when only their programs ended. */
+  async function endAll(link: HostLink, signal: AbortSignal): Promise<void> {
+    await deps.endOn(link.hostId);
+    await use.drivers.endAll(link, signal);
+  }
   const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
   const hasCore = (hostId: string) => rows.find(hostId)?.core_version != null;
   const { isThere, remove } = placeOverLink({
@@ -151,6 +158,7 @@ export function buildHostLinks(
         throw new KodaError('host.place_changed');
       await updates.cancel(hostId);
       if (row?.mode === 'remote-core' && row.core_version !== null) await cores.last(link, signal);
+      await endAll(link, signal);
       await remove(link, signal);
       use.drivers.renew(link);
     },
@@ -256,6 +264,7 @@ export function buildHostLinks(
     /** Without the last link: this computer keeps nothing of it either (L02 §5.11). */
     async removeNow(link: HostLink, signal: AbortSignal) {
       await updates.cancel(link.hostId);
+      await endAll(link, signal);
       await remove(link, signal);
     },
     /** Nobody uses the Core of this host again. Its row is about to go with the database. */

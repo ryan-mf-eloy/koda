@@ -234,6 +234,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     acquire: life.acquire,
     invalidate,
     stopAll: life.stopAll,
+    stopHost: life.stopHost,
     async close() {
       closing.abort();
       imports.clear();

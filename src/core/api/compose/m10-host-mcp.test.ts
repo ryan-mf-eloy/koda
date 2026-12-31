@@ -99,6 +99,23 @@ describe.skipIf(process.platform === 'win32')('an MCP server on an SSH host', ()
     expect(started(s)).toHaveLength(2);
   }, 60_000);
 
+  it('R5657: ends before Koda is taken off its host', async () => {
+    const s = await agentWithHost({ before: (home) => void hostServer(home) });
+    ticking(s);
+    const { tool } = await server(s, {
+      launch: { kind: 'binary', command: process.execPath },
+      args: [join(s.home, 'server.mjs')],
+    });
+    expect(await uses(s, tool)).toMatchObject([{ status: 'done' }]);
+    const [first] = started(s);
+    if (!first) throw new Error('nothing started');
+    // It works in the folder that goes, and Windows deletes no folder in use.
+    expect(first.cwd.startsWith(join(s.home, '.koda'))).toBe(true);
+    const { value } = await s.t.client.hosts.forget({ id: s.id });
+    expect(value).toMatchObject({ removed: true });
+    expect(await gone(first.pid)).toBe(true);
+  }, 60_000);
+
   it('L15 AC 33: a Python package and a container install on the host by their hashes', async () => {
     const s = await agentWithHost({ before: hostInstallers });
     ticking(s);

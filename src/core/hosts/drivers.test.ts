@@ -191,6 +191,15 @@ describe.skipIf(process.platform === 'win32')('the driver of a connection', () =
     expect(files()).toEqual([]);
   });
 
+  it('R5657: ends also what somebody waits for, before the folders of Koda go', async () => {
+    const driver = await drivers.of(id).driver();
+    const left = await job(driver, 'sleep 60');
+    const link = rig.links.current(id);
+    if (!link) throw new Error('no link');
+    await drivers.endAll(link, forever);
+    expect(await gone(left.pgid)).toBe(true);
+  });
+
   it('makes no folder on a host that was archived', async () => {
     served = false;
     await rig.links.need(id);

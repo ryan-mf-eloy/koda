@@ -4,6 +4,7 @@ import { get } from 'node:http';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { gone } from '../../../../test/fixtures/processes';
 import { shortFolder } from '../../../../test/fixtures/short-folder';
 import { desktopFixture, POLL } from './m4-fixture';
 import { statusWindow } from './m8-status-fixture';
@@ -112,6 +113,18 @@ describe.skipIf(process.platform === 'win32' || tmux('-V').status !== 0)(
       await expect.poll(() => file('after'), POLL).toBe(file('before'));
       await close(terminal);
       expect(tmux('has-session', '-t', `=koda-${terminal.id}`).status).not.toBe(0);
+    });
+
+    it('R5657: ends when Koda is taken off its host', async () => {
+      const { t, id, start, type, file, during } = await open();
+      const terminal = await start();
+      await type(terminal, 'echo $$ > shell');
+      await expect.poll(() => file('shell'), POLL).toMatch(/^\d+\n$/);
+      const { value } = await during(t.client.hosts.forget({ id }));
+      expect(value).toMatchObject({ removed: true });
+      expect(await gone(Number(file('shell')))).toBe(true);
+      expect(tmux('has-session', '-t', `=koda-${terminal.id}`).status).not.toBe(0);
+      expect(t.db.prepare('select count(*) from terminals').pluck().get()).toBe(0);
     });
 
     it('L24b §7: only the start by a person is in the log, with their name', async () => {

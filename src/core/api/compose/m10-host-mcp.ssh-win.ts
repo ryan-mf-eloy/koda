@@ -215,6 +215,7 @@ describe.runIf(hasWindowsBundle)('with the Core of a release', () => {
             }
             expect(errors).toEqual([]);
             await until(() => coreLinksOf(t.core).status(id).state).toBe('linked');
+            let left: boolean;
             try {
               const { folder, started } = tools();
               const { tool } = await person({ t, until }).approve({
@@ -249,8 +250,12 @@ describe.runIf(hasWindowsBundle)('with the Core of a release', () => {
               const body = JSON.stringify(server?.requests.at(-1)?.body);
               expect(body).toContain(`seen ${String(own?.pid)} `);
             } finally {
-              await client.hosts.forget({ id });
+              // A Core that stays would also be there for the next test.
+              const { removed, owed } = (await client.hosts.forget({ id })).value;
+              if (!removed) console.error(JSON.stringify(owed));
+              left = !removed;
             }
+            expect(left).toBe(false);
           });
         },
       );

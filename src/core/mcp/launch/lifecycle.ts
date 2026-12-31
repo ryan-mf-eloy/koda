@@ -12,6 +12,7 @@ import { launchPolicy } from './endpoint';
 type Reason = 'preview' | 'use';
 import { createDrafts, end, openSession, watchSession, type Session } from './session';
 interface Entry {
+  hostId: string | undefined;
   controller: AbortController;
   state: State;
   ready?: Session;
@@ -156,8 +157,8 @@ export function createLifecycle(d: Deps) {
       () => {},
     );
   }
-  function entry(failures: number[] = []): Entry {
-    return { controller: new AbortController(), state: { status: 'starting' }, failures };
+  function entry(hostId: string | undefined, failures: number[] = []): Entry {
+    return { hostId, controller: new AbortController(), state: { status: 'starting' }, failures };
   }
   function checkAvailable(e: Entry) {
     if (e.stopping || e.draining || (e.controller.signal.aborted && e.state.status !== 'error'))
@@ -169,7 +170,7 @@ export function createLifecycle(d: Deps) {
     let e = entries.get(id);
     if (e) checkAvailable(e);
     if (!e || (!e.pending && !e.ready)) {
-      const fresh = entry(e?.failures);
+      const fresh = entry(row.config.hostId, e?.failures);
       entries.set(id, fresh);
       e = fresh;
       fresh.pending = openSession(d, row, logs(row.id), fresh.controller, reason)
@@ -239,6 +240,10 @@ export function createLifecycle(d: Deps) {
   const stopAll = async () => {
     await Promise.all([drafts.stopAll(), ...[...entries.keys()].map(stop)]);
   };
+  async function stopHost(hostId: string) {
+    const on = [...entries].filter(([, e]) => e.hostId === hostId);
+    await Promise.all([drafts.stopHost(hostId), ...on.map(([id]) => stop(id))]);
+  }
   const logStream: McpLauncher['logs'] = ({ serverId, after }, caller) => {
     readServer(d, serverId);
     return logs(serverId).read(after, caller.signal);
@@ -247,6 +252,7 @@ export function createLifecycle(d: Deps) {
     acquire,
     stop,
     stopAll,
+    stopHost,
     stopRuntime,
     logs: logStream,
     state: (id: string) => entries.get(id)?.state,

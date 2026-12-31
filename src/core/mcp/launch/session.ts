@@ -108,7 +108,7 @@ export async function end(s: Session) {
   }
 }
 export function createDrafts(d: Deps) {
-  const pending = new Map<AbortController, Promise<unknown>>();
+  const pending = new Map<AbortController, { hostId?: string; result: Promise<unknown> }>();
   async function run(row: Server, controller: AbortController, preview?: Preview) {
     const logs = createLogs(d, row.id);
     try {
@@ -127,6 +127,10 @@ export function createDrafts(d: Deps) {
       logs.close();
     }
   }
+  async function stop(some: [AbortController, { result: Promise<unknown> }][]) {
+    for (const [controller] of some) controller.abort();
+    await Promise.allSettled(some.map(([, { result }]) => result));
+  }
   return {
     async start(row: Server, signal: AbortSignal, preview?: Preview) {
       if (signal.aborted) throw new KodaError('rpc.cancelled');
@@ -134,7 +138,8 @@ export function createDrafts(d: Deps) {
       const abort = () => controller.abort();
       signal.addEventListener('abort', abort, { once: true });
       const result = run(row, controller, preview);
-      pending.set(controller, result);
+      const { hostId } = row.config;
+      pending.set(controller, { ...(hostId ? { hostId } : {}), result });
       try {
         return await result;
       } finally {
@@ -142,9 +147,7 @@ export function createDrafts(d: Deps) {
         signal.removeEventListener('abort', abort);
       }
     },
-    async stopAll() {
-      for (const c of pending.keys()) c.abort();
-      await Promise.allSettled(pending.values());
-    },
+    stopAll: () => stop([...pending]),
+    stopHost: (hostId: string) => stop([...pending].filter(([, one]) => one.hostId === hostId)),
   };
 }

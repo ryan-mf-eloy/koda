@@ -127,6 +127,10 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     hostListeners: hostPorts.listeners,
     onPortsChanged: monitor.onPortsChanged,
     activeCount: runtime.activeCount,
+    async closeHost(hostId) {
+      const there = rows.list().filter((row) => row.hostId === hostId);
+      await Promise.allSettled(there.map(({ id }) => runtime.end(id, true)));
+    },
     close: runtime.shutdown,
     service: {
       listTerminals: ({ worktreeId }, caller) =>

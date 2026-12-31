@@ -109,6 +109,21 @@ export function createHostDrivers(deps: HostDriversDeps) {
     }
   }
 
+  /** Answers with what did not end. */
+  async function endEach(driver: HostDriver, alive: ({ id: string } & HostIdentity)[]) {
+    const stays = new Set<string>();
+    for (const { id, pgid, startTime } of alive) {
+      try {
+        await driver.stop({ pgid, startTime }, LEFT_GRACE_MS);
+      } catch (error) {
+        if (isLost(error)) throw error;
+        stays.add(id);
+        logger.warn('a process of a host did not end', { hostId: driver.hostId, id, error });
+      }
+    }
+    return stays;
+  }
+
   async function endLeft(driver: HostDriver, rows: ({ id: string } & HostIdentity)[]) {
     const jobs = driver.found.filter(({ id }) => !owned.has(id));
     const known = new Set(driver.found.map(({ id }) => id));
@@ -120,16 +135,7 @@ export function createHostDrivers(deps: HostDriversDeps) {
       ),
       ...others,
     ];
-    const stays = new Set<string>();
-    for (const { id, pgid, startTime } of alive) {
-      try {
-        await driver.stop({ pgid, startTime }, LEFT_GRACE_MS);
-      } catch (error) {
-        if (isLost(error)) throw error;
-        stays.add(id);
-        logger.warn('a process of a host did not end', { hostId: driver.hostId, id, error });
-      }
-    }
+    const stays = await endEach(driver, alive);
     for (const { id } of rows) if (!owned.has(id) && !stays.has(id)) processes.ended(id, null);
     await driver.discard(jobs.map(({ id }) => id).filter((id) => !stays.has(id)));
   }
@@ -233,6 +239,17 @@ export function createHostDrivers(deps: HostDriversDeps) {
     }),
     /** The driver of this link, also before anybody else may use the link. */
     on: open,
+    /** Ends what Koda still has there, before its folders go (§5.23). Its owner hears of the end. */
+    async endAll(link: HostLink, signal: AbortSignal): Promise<void> {
+      if (processes.open(link.hostId).length === 0) return;
+      try {
+        const driver = await open(link, signal);
+        await endEach(driver, processes.open(link.hostId));
+      } catch (error) {
+        if (signal.aborted || isLost(error)) throw error;
+        logger.info('host has no driver', { hostId: link.hostId, error });
+      }
+    },
     /** Everything of Koda on the host is gone, so its next work makes the folders again. */
     renew: (link: HostLink) => void opened.delete(link),
     /** Whoever still waits for a host gets `host.offline`. */

@@ -56,6 +56,8 @@ export interface TerminalSessions {
   /** Sampled from process ownership. Null means the sampler is unavailable. */
   ports(): readonly number[] | null;
   activeCount(): number;
+  /** Closes every tab of a host that Koda leaves (L24b §5.23). */
+  closeHost(hostId: string): Promise<void>;
   /** The running shells on this machine. */
   pids(): readonly number[];
   listeners(): readonly DomainEvents['ports.changed'][] | null;

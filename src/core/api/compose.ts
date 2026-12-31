@@ -757,6 +757,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     signing,
     procs: m3.procs,
     listeners: () => (codeLate.isSet() ? codeLate.get().terminals.hostListeners() : []),
+    async endOn(hostId) {
+      await connections.carried.launcher.stopHost(hostId);
+      if (codeLate.isSet()) await codeLate.get().terminals.closeHost(hostId);
+    },
   });
   hostLinksLate.set(hostLinks);
   // M10 (D1b): the screens of the hosts (L23 §5.11).

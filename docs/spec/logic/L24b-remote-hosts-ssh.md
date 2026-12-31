@@ -1880,8 +1880,8 @@ server (`<way>` = the first 10 hex digits of the SHA-256 of its origin) and not 
 The desktop opens it before the first `runs.start` that needs it, and again in step 7 of a reconnect,
 and closes it when no run at work there needs that server. Where the host's sshd refuses stream-local
 forwarding, or the path would be longer than a socket path may be, a TCP remote forward to a free
-port of the host's loopback takes its place. The desktop writes the port to `provider-<way>.port`, the
-host reads it only while the desktop is linked, and the host card says that other users of that host
+port of the host's loopback takes its place. A Windows host always gets the port (R5070, R5658). The
+desktop writes the port to `provider-<way>.port`, the host reads it only while the desktop is linked, and the host card says that other users of that host
 can reach the local model server while a run uses it. On a host the Core never asks a loopback address
 of a `local` connection itself: without a way the call fails with `provider.local_unreachable`. While the link is
 down those calls fail retryably and the fallback chain applies. Any other `local` URL must be
@@ -2411,8 +2411,9 @@ shared read-only. Two desktops at different versions therefore never update each
   warning in the log. Anything else (a rival desktop, a timeout, a lost link) leaves the cleanup
   owed to the next connect. A person waits at most 30 s for the answer; the sync goes on behind it. Only then does forget
   stop the host Core of this namespace (`hostlink.shutdown`,
-  else the pid file's group), kills leftover `processes` of the host, removes the boot service of
-  §5.33.5, deletes `~/.koda/n/<namespace>/` (with it the vault key and vault), and deletes what the
+  else the pid file's group), ends what the desktop itself still has there (its MCP servers, its
+  terminals with their tmux sessions, then leftover `processes` of the host, R5657), removes the boot
+  service of §5.33.5, deletes `~/.koda/n/<namespace>/` (with it the vault key and vault), and deletes what the
   desktops share. The folder of a namespace is its claim on that, and the first step of an install
   makes it: when another one is left, only the core versions that nobody names go (§5.13), and with the
   last one `core/`, `bin/`, `runtime/` and `desk/` go too. Nothing else in `~/.koda` is touched, no link

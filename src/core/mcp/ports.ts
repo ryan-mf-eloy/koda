@@ -91,6 +91,8 @@ export interface McpLauncher extends McpLaunchService {
   /** A config change or a stop invalidates held previews and leases. */
   invalidate(serverId: string): Promise<void>;
   stopAll(): Promise<void>;
+  /** Ends every server on this host, before Koda is taken off it (L24b §5.23). */
+  stopHost(hostId: string): Promise<void>;
   close(): Promise<void>;
 }
 
