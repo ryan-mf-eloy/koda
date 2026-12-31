@@ -583,7 +583,7 @@
     },
     "dataFolder": {
       "label": "Pasta de dados",
-      "description": "Suas conversas ficam neste computador."
+      "description": "Suas conversas ficam neste computador. O Koda criptografa apenas chaves e segredos. Ative a criptografia de disco do seu sistema para proteger o resto."
     },
     "remoteImages": {
       "label": "Hosts permitidos",

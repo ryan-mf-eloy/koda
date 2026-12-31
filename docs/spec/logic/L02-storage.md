@@ -1446,8 +1446,8 @@ agent is charged to the agent under §5.1 and remains visible in `cacheBytes` (R
 ## 7. Security
 
 - Database and blobs are **plaintext at rest**; only secrets are encrypted (L03). This is stated in
-  Settings → Privacy & data (key `settings.privacy.at_rest_note`); full-disk encryption is the
-  recommended control.
+  Settings → Privacy & data (in the row of the data folder, `rows.dataFolder.description`); full-disk
+  encryption is the recommended control.
 - Data dir mode 0700 / files 0600 on POSIX. File tools and sandboxes deny the whole data dir (L09
   §5.9); the run temp dir lives outside it (§5.1).
 - Exports carry no secrets, wrapped keys or device tokens, also not in free pages (§5.10), but may

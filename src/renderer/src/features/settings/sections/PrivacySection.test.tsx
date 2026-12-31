@@ -37,6 +37,9 @@ describe('Privacy and data (L26 §5.6)', () => {
     expect(screen.getByText(formatBytes(stats.totalBytes))).toBeInTheDocument();
     expect(screen.queryByText('486 MB')).not.toBeInTheDocument();
   });
+  it('L02 §7: says next to the data folder what is encrypted and what the person can do', () => {
+    expect(screen.getByText(/encrypts only keys and secrets\. .*disk encryption/)).toBeVisible();
+  });
   it('shows a default prefix and can revoke it from every window', async () => {
     const button = screen.getByRole('button', { name: /remove avatars.githubusercontent.com/i });
     expect(screen.getByText('avatars.githubusercontent.com/u/')).toBeInTheDocument();

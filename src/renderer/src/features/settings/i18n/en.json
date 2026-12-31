@@ -583,7 +583,7 @@
     },
     "dataFolder": {
       "label": "Data folder",
-      "description": "Your conversations are stored on this computer."
+      "description": "Your conversations are stored on this computer. Koda encrypts only keys and secrets. Turn on disk encryption in your system to protect the rest."
     },
     "remoteImages": {
       "label": "Allowed hosts",
