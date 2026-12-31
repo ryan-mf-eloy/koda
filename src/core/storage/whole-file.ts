@@ -9,9 +9,15 @@ export type WholeFile = <I, O>(definition: ReadDefinition<I, O>, input: I) => Pr
 export function createWholeFile(
   db: Pick<Db, 'conn'>,
   readers: Pick<ReaderPool, 'read'> | undefined,
+  /** The storage stops. The job is taken again at the next start. */
+  stopped: AbortSignal,
 ): WholeFile {
   return async (definition, input) =>
     readers
-      ? readers.read(definition, input, { timeoutMs: LIMIT_MS, background: true })
+      ? readers.read(definition, input, {
+          timeoutMs: LIMIT_MS,
+          background: true,
+          signal: stopped,
+        })
       : definition.run({ conn: db.conn, check: () => undefined }, input);
 }

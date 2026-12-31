@@ -127,7 +127,8 @@ export function createStorage(deps: StorageDeps): Storage {
     disk,
     ...opt('fault', deps.fault),
   });
-  const wholeFile = createWholeFile(db, deps.readers);
+  const stopping = new AbortController();
+  const wholeFile = createWholeFile(db, deps.readers, stopping.signal);
   const backups = createBackups({
     db,
     wholeFile,
@@ -192,6 +193,7 @@ export function createStorage(deps: StorageDeps): Storage {
   });
   const { accounting } = usage;
   const stopStorage = async () => {
+    stopping.abort();
     await Promise.all([runner.stop(), usage.stop()]);
   };
   const importDeps: ImportDeps = {
