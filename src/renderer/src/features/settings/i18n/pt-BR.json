@@ -333,7 +333,9 @@
     "owedHosts": "Ainda falta limpar",
     "vault": "Cofre",
     "securityLog": "Registro de segurança",
-    "trustedFolders": "Pastas confiáveis"
+    "trustedFolders": "Pastas confiáveis",
+    "providerNetwork": "Requisições",
+    "hostTimes": "Limites de tempo"
   },
   "rows": {
     "addAgents": {
@@ -957,6 +959,46 @@
     "logsFolder": {
       "label": "Pasta de registros",
       "description": "O que o Koda anotou sobre o próprio trabalho."
+    },
+    "maxRetries": {
+      "label": "Novas tentativas",
+      "description": "Quantas vezes o Koda tenta de novo quando um provedor está ocupado ou a rede falha."
+    },
+    "testTimeoutSeconds": {
+      "label": "Limite do teste de conexão",
+      "description": "Quanto tempo o Koda espera a resposta ao testar uma chave."
+    },
+    "catalogueRefreshHours": {
+      "label": "Atualizar a lista de modelos a cada",
+      "description": "Nomes, preços e limites dos modelos."
+    },
+    "maxOfflineHours": {
+      "label": "Pausar execuções em um host após",
+      "description": "Quando este computador fica ausente por esse tempo. Um host conectado recebe o novo valor na próxima conexão."
+    },
+    "coreIdleExitHours": {
+      "label": "Parar o Koda em um host após",
+      "description": "Quando o host está sem conexão e sem trabalho."
+    },
+    "sessionRetentionDays": {
+      "label": "Manter sessões encerradas em um host por",
+      "description": "A conversa continua neste computador."
+    },
+    "watchPollSeconds": {
+      "label": "Procurar arquivos alterados a cada",
+      "description": "Para hosts que não conseguem avisar sobre alterações."
+    },
+    "workspaceLimit": {
+      "label": "Limite de armazenamento do workspace",
+      "description": "No limite, envios e novos arquivos dos agentes são recusados. Nada é apagado."
+    },
+    "usageRetentionDays": {
+      "label": "Manter o uso detalhado por",
+      "description": "Requisições mais antigas ficam como totais por hora."
+    },
+    "catalogueNetwork": {
+      "label": "Atualizar a lista de modelos online",
+      "description": "O Koda lê uma lista pública de models.dev. Desligado, usa a lista que veio com esta versão."
     }
   },
   "options": {
@@ -1022,7 +1064,8 @@
     "escalateNow": "Na hora",
     "escalateAfter_one": "{{count}} minuto",
     "escalateAfter_other": "{{count}} minutos",
-    "dndAllDay": "O mesmo horário duas vezes significa o dia todo."
+    "dndAllDay": "O mesmo horário duas vezes significa o dia todo.",
+    "noLimit": "Sem limite"
   },
   "preview": {
     "used": "{{value}} usado",
@@ -1449,7 +1492,11 @@
     "milliseconds_one": "ms",
     "milliseconds_other": "ms",
     "days_one": "dia",
-    "days_other": "dias"
+    "days_other": "dias",
+    "hours_one": "hora",
+    "hours_other": "horas",
+    "retries_one": "tentativa",
+    "retries_other": "tentativas"
   },
   "number": {
     "range": "Digite um número de {{min}} a {{max}}.",

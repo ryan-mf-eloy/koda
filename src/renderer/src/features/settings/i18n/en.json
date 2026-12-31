@@ -333,7 +333,9 @@
     "owedHosts": "Still to clean up",
     "vault": "Vault",
     "securityLog": "Security log",
-    "trustedFolders": "Trusted folders"
+    "trustedFolders": "Trusted folders",
+    "providerNetwork": "Requests",
+    "hostTimes": "Time limits"
   },
   "rows": {
     "addAgents": {
@@ -957,6 +959,46 @@
     "logsFolder": {
       "label": "Logs folder",
       "description": "What Koda wrote down about its own work."
+    },
+    "maxRetries": {
+      "label": "Retries",
+      "description": "How many times Koda asks again when a provider is busy or the network fails."
+    },
+    "testTimeoutSeconds": {
+      "label": "Connection test limit",
+      "description": "How long Koda waits for an answer when it tests a key."
+    },
+    "catalogueRefreshHours": {
+      "label": "Refresh the model list every",
+      "description": "Names, prices and limits of the models."
+    },
+    "maxOfflineHours": {
+      "label": "Pause runs on a host after",
+      "description": "When this computer is away for this long. A connected host learns a new value at its next connection."
+    },
+    "coreIdleExitHours": {
+      "label": "Stop Koda on a host after",
+      "description": "When the host has no connection and no work."
+    },
+    "sessionRetentionDays": {
+      "label": "Keep closed sessions on a host for",
+      "description": "The conversation stays on this computer."
+    },
+    "watchPollSeconds": {
+      "label": "Look for changed files every",
+      "description": "For hosts that cannot report changes themselves."
+    },
+    "workspaceLimit": {
+      "label": "Workspace storage limit",
+      "description": "At the limit, uploads and new files of agents are refused. Nothing is deleted."
+    },
+    "usageRetentionDays": {
+      "label": "Keep detailed usage for",
+      "description": "Older requests are kept as hourly totals."
+    },
+    "catalogueNetwork": {
+      "label": "Refresh the model list online",
+      "description": "Koda reads a public list from models.dev. Off, it uses the list that came with this version."
     }
   },
   "options": {
@@ -1022,7 +1064,8 @@
     "escalateNow": "Right away",
     "escalateAfter_one": "{{count}} minute",
     "escalateAfter_other": "{{count}} minutes",
-    "dndAllDay": "The same time twice means all day."
+    "dndAllDay": "The same time twice means all day.",
+    "noLimit": "No limit"
   },
   "preview": {
     "used": "{{value}} used",
@@ -1449,7 +1492,11 @@
     "milliseconds_one": "ms",
     "milliseconds_other": "ms",
     "days_one": "day",
-    "days_other": "days"
+    "days_other": "days",
+    "hours_one": "hour",
+    "hours_other": "hours",
+    "retries_one": "retry",
+    "retries_other": "retries"
   },
   "number": {
     "range": "Enter a number from {{min}} to {{max}}.",
