@@ -65,10 +65,11 @@ function argumentsOf(words: readonly string[]): string[] {
 function waitFor(file: string, alive: () => boolean): string | undefined {
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (let waited = 0; waited < MOST_WAIT_MS && alive(); waited += 5) {
-    if (existsSync(file)) return readFileSync(file, 'utf8');
+    if (existsSync(file)) break;
     Atomics.wait(pause, 0, 0, 5);
   }
-  return undefined;
+  // A short program is over before anybody has looked.
+  return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
 }
 
 function runs(pid: number): boolean {
