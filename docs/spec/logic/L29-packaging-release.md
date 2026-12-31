@@ -86,17 +86,18 @@ type UpdateRecovery = {
 Every state but `off` can also have `stale: true` (the feed is genuine and more than 45 days old, §5.5)
 and `rolledBack: <version>` (§4.1: somebody went back from it and the feed still has it).
 
-| Error                  | Retryable | When                                                                                 |
-| ---------------------- | --------- | ------------------------------------------------------------------------------------ |
-| `update.off`           | no        | a build of the source code                                                           |
-| `update.network`       | yes       | the feed or the file did not answer, 404 aside (§4.1)                                |
-| `update.verify_failed` | no        | a wrong signature, hash, version or channel, or a feed older than an accepted one    |
-| `update.wrong_mode`    | no        | a notify-mode build was asked to download or to install                              |
-| `update.not_available` | no        | there is no offer                                                                    |
-| `update.not_ready`     | no        | the offer is not downloaded                                                          |
-| `update.no_recovery`   | no        | there is no copy from before the update, or it is not of the version in the question |
-| `app.runs_active`      | no        | runs would be stopped (`count`)                                                      |
-| `app.export_failed`    | yes       | the folder could not be written; nothing half-made stays                             |
+| Error                   | Retryable | When                                                                                                                          |
+| ----------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `update.off`            | no        | a build of the source code                                                                                                    |
+| `update.network`        | yes       | the feed or the file did not answer, 404 aside (§4.1)                                                                         |
+| `update.install_failed` | yes       | the checked version could not replace this one: rights, a full disk, or a file that another program holds; this version stays |
+| `update.verify_failed`  | no        | a wrong signature, hash, version or channel, or a feed older than an accepted one                                             |
+| `update.wrong_mode`     | no        | a notify-mode build was asked to download or to install                                                                       |
+| `update.not_available`  | no        | there is no offer                                                                                                             |
+| `update.not_ready`      | no        | the offer is not downloaded                                                                                                   |
+| `update.no_recovery`    | no        | there is no copy from before the update, or it is not of the version in the question                                          |
+| `app.runs_active`       | no        | runs would be stopped (`count`)                                                                                               |
+| `app.export_failed`     | yes       | the folder could not be written; nothing half-made stays                                                                      |
 
 Events, none of them stored: `update.available { version, mode }`, `update.downloaded { version }`,
 `update.failed { code }`, `app.started { version, previousVersion? }` (first launch after an update

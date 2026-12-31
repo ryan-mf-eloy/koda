@@ -766,6 +766,7 @@
     "runs_active": "Ainda há agentes trabalhando. Espere por eles ou pare-os primeiro."
   },
   "update": {
+    "install_failed": "O Koda não conseguiu instalar a versão nova. A versão que você tem continua funcionando. Tente de novo.",
     "network": "O Koda não conseguiu procurar atualizações. Verifique sua conexão e tente de novo.",
     "no_recovery": "Não há uma cópia dos seus dados de antes da última atualização.",
     "not_available": "Não há versão nova no momento.",
