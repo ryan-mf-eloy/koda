@@ -5,6 +5,7 @@
  * witness.exe away <ms>                                brings another desktop to the front for a while,
  *                                                      as a locked screen does
  * witness.exe rights <pipe>                            opens a pipe and says who may open it
+ * witness.exe at <x> <y>                               names the window at a point and the one in front
  */
 #include <windows.h>
 #include <windowsx.h>
@@ -73,23 +74,75 @@ static int away(DWORD ms) {
   return SwitchDesktop(before) ? 0 : 1;
 }
 
+static void say(const char *text) {
+  DWORD put = 0;
+  (void)WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, (DWORD)strlen(text), &put, NULL);
+}
+
+/*
+ * The other side lets a stranger go at once, and a pipe that is let go has no rights any more. The
+ * first question also loads a library, so it comes too late and the next one does not.
+ */
+static HANDLE known(const wchar_t *name, SECURITY_INFORMATION what, PSECURITY_DESCRIPTOR *about) {
+  for (int left = 50; left > 0; left--) {
+    HANDLE pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE | READ_CONTROL, 0, NULL, OPEN_EXISTING, 0, NULL);
+    if (pipe == INVALID_HANDLE_VALUE) {
+      if (GetLastError() != ERROR_PIPE_BUSY) return pipe;
+      (void)WaitNamedPipeW(name, 1000);
+      continue;
+    }
+    if (GetSecurityInfo(pipe, SE_KERNEL_OBJECT, what, NULL, NULL, NULL, NULL, about) == ERROR_SUCCESS) return pipe;
+    (void)CloseHandle(pipe);
+  }
+  return INVALID_HANDLE_VALUE;
+}
+
 static int rights(const wchar_t *name) {
   PSECURITY_DESCRIPTOR about = NULL;
   char *text = NULL;
-  DWORD put = 0;
   SECURITY_INFORMATION what = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
-  HANDLE pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE | READ_CONTROL, 0, NULL, OPEN_EXISTING, 0, NULL);
+  HANDLE pipe = known(name, what, &about);
   if (pipe == INVALID_HANDLE_VALUE ||
-      GetSecurityInfo(pipe, SE_KERNEL_OBJECT, what, NULL, NULL, NULL, NULL, &about) != ERROR_SUCCESS ||
       !ConvertSecurityDescriptorToStringSecurityDescriptorA(about, SDDL_REVISION_1, what, &text, NULL))
     return 1;
-  (void)WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, (DWORD)strlen(text), &put, NULL);
+  say(text);
   /* Another program than the one that is waited for says nothing here, and hears nothing. */
   char heard[64];
-  DWORD got = 0;
-  (void)WriteFile(pipe, "{\"id\":1,\"op\":\"displays\"}\n", 26, &put, NULL);
-  bool none = !ReadFile(pipe, heard, sizeof heard, &got, NULL) || got == 0;
-  (void)WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), none ? "\nnothing" : "\nheard", none ? 8 : 6, &put, NULL);
+  DWORD count = 0;
+  (void)WriteFile(pipe, "{\"id\":1,\"op\":\"displays\"}\n", 26, &count, NULL);
+  say(!ReadFile(pipe, heard, sizeof heard, &count, NULL) || count == 0 ? "\nnothing" : "\nheard");
+  return 0;
+}
+
+static void name_of(const char *what, HWND window) {
+  char kind[128] = "";
+  char title[128] = "";
+  char path[512] = "";
+  char line[900];
+  DWORD id = 0;
+  DWORD len = sizeof path;
+  RECT place = {0};
+  (void)GetClassNameA(window, kind, sizeof kind);
+  (void)GetWindowTextA(window, title, sizeof title);
+  (void)GetWindowRect(window, &place);
+  (void)GetWindowThreadProcessId(window, &id);
+  HANDLE of = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+  if (of == NULL || !QueryFullProcessImageNameA(of, 0, path, &len)) path[0] = 0;
+  if (of != NULL) (void)CloseHandle(of);
+  (void)snprintf(line, sizeof line, "%s: %s \"%s\" %s %ld,%ld-%ld,%ld\n", what, kind, title, path, place.left,
+                 place.top, place.right, place.bottom);
+  say(line);
+}
+
+static int at(POINT point) {
+  POINT cursor = {0};
+  char line[80];
+  (void)SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+  name_of("there", GetAncestor(WindowFromPoint(point), GA_ROOT));
+  name_of("in front", GetForegroundWindow());
+  (void)GetCursorPos(&cursor);
+  (void)snprintf(line, sizeof line, "cursor: %ld,%ld\n", cursor.x, cursor.y);
+  say(line);
   return 0;
 }
 
@@ -97,5 +150,6 @@ int wmain(int count, wchar_t **args) {
   if (count == 7 && wcscmp(args[1], L"window") == 0) return window(args);
   if (count == 3 && wcscmp(args[1], L"away") == 0) return away((DWORD)_wtoi(args[2]));
   if (count == 3 && wcscmp(args[1], L"rights") == 0) return rights(args[2]);
+  if (count == 4 && wcscmp(args[1], L"at") == 0) return at((POINT){_wtoi(args[2]), _wtoi(args[3])});
   return 64;
 }

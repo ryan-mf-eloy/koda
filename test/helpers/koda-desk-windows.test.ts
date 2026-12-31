@@ -94,7 +94,11 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
     // A click gives it the keyboard.
     const { host, driver } = await driven();
     await driver.click({ x: LEFT + 5, y: TOP + 5 }, 'left', 1);
-    await arrives('left-up 5 5');
+    await arrives('left-up 5 5').catch(async (error: unknown) => {
+      const point = [LEFT + 5, TOP + 5].map(String);
+      const { out } = await ended(kept(startFile(witness, ['at', ...point])));
+      throw new Error(`the click did not arrive\n${out}`, { cause: error });
+    });
     host.close();
     const before = read().length;
     const lines = () => read().slice(before).split('\n').filter(Boolean);
