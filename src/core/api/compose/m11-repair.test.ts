@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectionSchema } from '@koda/contracts/entities/storage';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { desktopFixture, turn, type Desktop } from './m4-fixture';
+import { desktopFixture, POLL, turn, type Desktop } from './m4-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
 
@@ -15,7 +15,7 @@ const HELD = {
 const held = (t: Desktop) =>
   Object.fromEntries(Object.entries(HELD).map(([name, sql]) => [name, t.db.prepare(sql).all()]));
 
-describe('L02 §2.4: every projection is built again by its owner', { timeout: 45_000 }, () => {
+describe('L02 §2.4: every projection is built again by its owner', () => {
   it('storage.rebuildProjections brings back what the screens read', async () => {
     const t = await desktop();
     const { conversationId } = await t.chat();
@@ -30,10 +30,8 @@ describe('L02 §2.4: every projection is built again by its owner', { timeout: 4
     await send('Make a note');
     await expect
       .poll(
-        () => (
-          t.clock.advance(1_000),
-          t.db.prepare('select count(*) from needs_you').pluck().get()
-        ),
+        () => (t.clock.advance(250), t.db.prepare('select count(*) from needs_you').pluck().get()),
+        POLL,
       )
       .toBe(1);
     await t.client.search.query({ q: 'plain' });

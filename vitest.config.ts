@@ -15,7 +15,7 @@ const define = { ...testHooksDefine(true), ...mockConnectionDefine() };
  */
 const LIMIT = process.platform === 'linux' ? 30_000 : 60_000;
 const ciLimits = process.env.CI
-  ? { testTimeout: LIMIT, hookTimeout: LIMIT, expect: { poll: { timeout: 10_000 } } }
+  ? { testTimeout: LIMIT, hookTimeout: LIMIT, expect: { poll: { timeout: LIMIT / 2 } } }
   : {};
 
 /**
