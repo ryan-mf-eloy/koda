@@ -26,10 +26,10 @@ person. A second in which the computer slept is no sample (R5361, R5362).
 
 In the repository:
 
-| Path                                         | Contents                                                                                                |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `perf/baselines/<runner-class>.json`         | last accepted value of every counter budget, per runner class (§5.1); changed only by a reviewed commit |
-| `perf/history/` (CI artifact, not committed) | the last 30 results of every timing budget per runner class, used by the trend alarm (§5.4)             |
+| Path                                               | Contents                                                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `perf/baselines/<runner-class>.json`               | last accepted value of every counter budget, per runner class (§5.1); changed only by a reviewed commit |
+| `perf-history.json` (a cache of CI, not committed) | the last 30 results of every timing budget per runner class, used by the trend alarm (§5.4)             |
 
 ## 3. Contract
 
@@ -56,14 +56,18 @@ Budgets are measured on named runner classes, not on personal machines, so every
 owner (the CI configuration in L29) and can be reproduced. The `ci-linux` runner class is the machine
 of the `linux-ci` tag (L28 §1).
 
-| Id         | Machine                                                                    | Use                                                                            |
-| ---------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `ci-linux` | GitHub-hosted `ubuntu-24.04` (4 vCPU, 16 GB), xvfb with software rendering | every perf run on `main` and the working branch: counter gates; timing reports |
-| `ref-mac`  | GitHub-hosted `macos-15` (Apple silicon, 3 vCPU, 7 GB)                     | release run: timing budgets measured with the raw values; counter gates        |
-| `ref-win`  | GitHub-hosted `windows-2025` (4 vCPU, 16 GB)                               | release run, same as `ref-mac`                                                 |
+| Id           | Machine                                                                    | Use                                                                                               |
+| ------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ci-linux`   | GitHub-hosted `ubuntu-24.04` (4 vCPU, 16 GB), xvfb with software rendering | every perf run on `main` and the working branch: counter gates; timing reports                    |
+| `hosted-mac` | GitHub-hosted `macos-15` (Apple silicon, 3 vCPU, 7 GB)                     | release run in the workflow: indicative timings; counter gates                                    |
+| `hosted-win` | GitHub-hosted `windows-2025` (4 vCPU, 16 GB)                               | release run in the workflow, same as `hosted-mac`                                                 |
+| `ref-mac`    | a Mac with Apple silicon that the maintainer names in M18                  | reference machine: a person runs `pnpm perf --runner ref-mac`; timing budgets with the raw values |
+| `ref-win`    | a computer with Windows 11 that the maintainer names in M18                | reference machine, same as `ref-mac`                                                              |
 
-Physical laptops are not part of any gate. A maintainer may run `pnpm perf` on their own machine
-and attach the result to manual checklist item M18 (L28 §9); that run is informative.
+A hosted runner shares its computer with others, so it is not a reference machine. The table of a run
+says in its first line on which machine it ran. Anywhere but on a reference machine its verdict for a
+time or for memory is "indicative", never "met" (R5510). No physical computer is a part of a CI gate:
+the result of a reference machine goes to manual checklist item M18 (L28 §9).
 
 The optional [local project panel test](../../../src/core/api/compose/m6-code-latency.test.ts)
 measures L20 §8 through the composed Core client with one test worker. It changes 1,000
@@ -160,10 +164,13 @@ screen. These have no fixed number; their budget is the committed baseline.
   and no recorded counter may exceed its committed baseline (`perf/baselines/<runner-class>.json`).
   Failure fails the job. Lowering or raising a baseline is a reviewed commit that updates the JSON.
 - **Timing report** (CI): `timing` and `memory` values are written to the job summary and to
-  `perf/history`; they never fail the job. **Trend alarm**: when the median of the last 10 runs of a
+  the history (`perf-history.json`, kept by a cache); they never fail the job. **Trend alarm**: when the median of the last 10 runs of a
   metric on `main` is more than 30 % worse than the median of the 10 runs before them, the job
-  posts a warning annotation and opens (or updates) one issue per metric labelled `perf-trend`.
-- **Release run**: the full suite on `ref-mac` and `ref-win` with the raw budgets; the result table
+  posts a warning annotation, and the job `perf-trend` opens (or updates) one issue per metric
+  labelled `perf-trend`. Only that job may write, and it runs nothing but `perf/issues.ts`.
+- **Release run**: the release workflow runs the full suite on `hosted-mac` and `hosted-win` and keeps
+  each result as an artifact of the run (`perf-hosted-mac`, `perf-hosted-win`); no other job waits for
+  it. A person adds `ref-mac` and `ref-win` where these computers exist. The result table
   (pass/miss per timing budget, value per memory budget) is attached to manual checklist item M18
   (L28 §9). A timing miss does not block by itself; the maintainer publishing the release records
   in M18 either the fix or the reason it ships.
@@ -243,8 +250,8 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     none of them.
 13. The memory report of B13 lists counted and not-counted processes on separate lines as defined
     in §5.2.
-14. The release workflow runs the suite on `ref-mac` and `ref-win` and attaches the result table to
-    the release checklist `[macos-ci]` `[windows-ci]`.
+14. The release workflow runs the suite on `hosted-mac` and `hosted-win` and attaches the result table,
+    which calls itself indicative, for the release checklist `[macos-ci]` `[windows-ci]`.
 
 ## 11. Open contract additions
 

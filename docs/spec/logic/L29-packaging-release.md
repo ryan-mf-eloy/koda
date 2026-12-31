@@ -626,7 +626,8 @@ cannot open a repository with SHA-256 object ids (R5475).
 
 Two steps of the plan are done by hand (R5483). The migration fixture `test/fixtures/db/v<schema>.sqlite`
 (L28) needs a pull request from a job that could then write to branches. The performance run on `ref-mac` and
-`ref-win` (L27 §5.4) needs two computers that the project does not have.
+`ref-win` (L27 §5.1) needs two computers that the project does not have. The job `perf` runs the same suite on
+hosted runners, and its table is indicative only (R5510).
 
 Minisign trusted comments: every `.minisig` except a feed's carries
 `koda <version> <arch|all> <file name>`; feeds carry the `koda-feed` comment of §5.5. So a

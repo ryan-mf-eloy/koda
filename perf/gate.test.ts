@@ -64,11 +64,34 @@ describe('the gate of a perf run', () => {
   });
 
   it('writes a table with the misses in it', () => {
-    const one = run({ rows: [row('B3.ready', 900, 20)] });
+    const one = run({
+      machine: 'linux x64',
+      rows: [row('B3.ready', 900, 20)],
+    });
     expect(RunSchema.parse(JSON.parse(JSON.stringify(one)))).toEqual(one);
     expect(table(one)).toContain(
-      '| B3.ready | Core ready after its process started, p95 | 900 | ≤ 400 ms | timing | 20 | **missed** |',
+      '| B3.ready | Core ready after its process started, p95 | 900 | ≤ 400 ms | timing | 20 | indicative: **over** |',
     );
+  });
+});
+
+describe('the table for the release checklist', () => {
+  it('L27 AC 14: says first where it ran, and gives a verdict only for a reference machine', () => {
+    const rows = [row('B3.ready', 300, 20), row('B2.p50', 900, 20), row('B9.nodes', 2_000, 1)];
+    const hosted = table(run({ runner: 'hosted-mac', machine: 'darwin 24 arm64', rows }));
+    expect(hosted.split('\n')[0]).toBe(
+      'Indicative: measured on hosted-mac (darwin 24 arm64), which is not a reference machine of L27 §5.1.',
+    );
+    expect(hosted.match(/timing .*$/gm)).toEqual([
+      'timing | 20 | indicative: within |',
+      'timing | 20 | indicative: **over** |',
+    ]);
+    // The number of rows of a list is the same on each computer.
+    expect(hosted).toContain('counter | 1 | met |');
+    const reference = table(run({ runner: 'ref-mac', machine: 'darwin 24 arm64', rows }));
+    expect(reference.split('\n')[0]).toContain('a reference machine of L27 §5.1');
+    expect(reference).toContain('timing | 20 | met |');
+    expect(reference).not.toMatch(/ndicative/);
   });
 });
 

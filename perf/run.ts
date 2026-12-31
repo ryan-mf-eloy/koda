@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
+import { arch, cpus, loadavg, release, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { BUDGETS, JOBS, RUN_JOBS, type Job } from './budgets.ts';
@@ -87,6 +87,7 @@ const file = resolve(out, 'rows.jsonl');
 const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
 const result: Run = RunSchema.parse({
   runner: values.runner,
+  machine: machine(),
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
   at,
   load,
@@ -129,6 +130,12 @@ for (const miss of misses) print(`Missed, reported only: ${miss}`);
 for (const failure of failures) console.error(`Failed: ${failure}`);
 if (!ran) console.error('Failed: a measurement ended with an error');
 process.exitCode = ran && failures.length === 0 ? 0 : 1;
+
+function machine(): string {
+  const [first, ...rest] = cpus();
+  const memory = `${String(Math.round(totalmem() / 2 ** 30))} GB`;
+  return `${process.platform} ${release()} ${arch()}, ${String(rest.length + 1)} x ${first?.model.trim() ?? 'unknown processor'}, ${memory}`;
+}
 
 function sorted(counters: Run['counters']): Run['counters'] {
   return Object.fromEntries(Object.entries(counters).toSorted(([a], [b]) => (a < b ? -1 : 1)));

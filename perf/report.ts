@@ -2,15 +2,32 @@ import { partOf } from './budgets.ts';
 import { met, type Run } from './result.ts';
 import type { Alarm } from './trend.ts';
 
+/** A computer that L27 §5.1 names. Its result is the verdict for M18, and any other only a sign. */
+const isReference = (runner: string) => runner.startsWith('ref-');
+
 /** The table for the summary of the job and for the checklist of a release (M18). */
 export function table(run: Run): string {
+  const reference = isReference(run.runner);
   const rows = run.rows.map((row) => {
     const part = partOf(row.id);
     const limit = `${part?.atLeast ? '≥' : '≤'} ${String(part?.limit)} ${row.unit}`;
-    const verdict = met(row) ? 'met' : '**missed**';
+    // A counter does not depend on the computer, so it is met or missed everywhere.
+    const verdict =
+      reference || row.kind === 'counter'
+        ? met(row)
+          ? 'met'
+          : '**missed**'
+        : met(row)
+          ? 'indicative: within'
+          : 'indicative: **over**';
     return `| ${row.id} | ${part?.what ?? ''} | ${String(row.value)} | ${limit} | ${row.kind} | ${String(row.n)} | ${verdict} |`;
   });
+  const where = reference
+    ? `Measured on ${run.runner}, a reference machine of L27 §5.1: ${run.machine}.`
+    : `Indicative: measured on ${run.runner} (${run.machine}), which is not a reference machine of L27 §5.1.`;
   return [
+    where,
+    '',
     `### Speed on ${run.runner}, ${run.commit.slice(0, 12)}`,
     '',
     `Load before the run: ${run.load === null ? 'unknown' : String(run.load)}.`,

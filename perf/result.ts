@@ -17,6 +17,8 @@ export type Row = z.infer<typeof RowSchema>;
 
 export const RunSchema = z.strictObject({
   runner: z.string().min(1),
+  /** The computer: its system, processor and memory. */
+  machine: z.string().default('unknown machine'),
   commit: z.string(),
   at: z.iso.datetime(),
   /** The load of the machine before the run, where the system tells one. */

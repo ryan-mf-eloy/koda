@@ -334,6 +334,35 @@ jobs:
       - *pack
       - *ship
 
+  # The budgets of L27 for the release checklist (M18). A hosted runner is no reference machine, and
+  # the first line of the table says so. No other job waits for this one.
+  perf:
+    needs: [check]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, runner: hosted-mac }
+          - { os: windows-2025, runner: hosted-win }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - run: node node_modules/electron/install.js
+      - run: pnpm perf --runner ${{ matrix.runner }}
+      - if: always()
+        uses: *upload
+        with:
+          name: perf-${{ matrix.runner }}
+          path: test-results/perf
+          if-no-files-found: error
+
   # The only job that writes to the repository. It builds nothing and runs no script of a package.
   release:
     needs: [check, bundles, package-linux, package-desktop]
