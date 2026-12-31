@@ -766,6 +766,7 @@
     "runs_active": "Agents are still working. Wait for them, or stop them first."
   },
   "update": {
+    "install_failed": "Koda could not install the new version. The version you have keeps working. Try again.",
     "network": "Koda could not check for updates. Look at your connection and try again.",
     "no_recovery": "There is no copy of your data from before the last update.",
     "not_available": "There is no new version at the moment.",
