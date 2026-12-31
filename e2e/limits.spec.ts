@@ -67,7 +67,8 @@ for (const [theme, lang] of [
     });
 
     test('L04 §9.1: a connection says how much it does at once', async ({ page }) => {
-      await page.goto(at('/providers?provider=openai'));
+      await page.goto(at('/providers'));
+      await page.getByRole('button', { name: 'OpenAI', exact: true }).press('Enter');
       const requests = page.getByLabel(text.requests, { exact: true });
       await requests.fill('99');
       await expect(page.getByText(text.number)).toBeVisible();
