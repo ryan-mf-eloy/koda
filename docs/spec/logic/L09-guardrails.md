@@ -1612,7 +1612,9 @@ credential on the same proxy and only the hosts in its consented configuration
   judged by itself and no site receives the proxy credentials. `CONNECT` and SOCKS are raw tunnels to
   the one host that was judged (R4510). A client has 10 s to say what it wants. After that both
   sides of a tunnel may be silent for as long as they like, and a client that ends its side first
-  still gets the answer (R4840).
+  still gets the answer (R4840). The status line and the headers of an answer are the site's: a reason
+  that is no plain text is left out, and an answer that cannot be passed on (a number below 200, an
+  upgrade, a header with a control character) is a `502`. The proxy for a browser does the same (R5746).
 - A listener for a browser gives a proof that the browser uses it: an address below `.invalid` with a
   random name, which it answers itself once and only for the credentials of that browser, without a
   request to the network (L23 §5.1, R5224).

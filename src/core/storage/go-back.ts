@@ -37,6 +37,26 @@ export function consumeRequest(layout: StorageLayout): void {
   fsyncDir(layout.root);
 }
 
+/** The current database gets this name. Main looks for it to know that a request was carried out. */
+const keptPath = (layout: StorageLayout, { leaving, requestedAt }: GoBack): string =>
+  join(layout.backups, `rolled-back-${leaving}-${stampOf(Date.parse(requestedAt))}.db`);
+
+/**
+ * Ends a request that failed (R5747), with the copy that it made: main would tell the person that the
+ * earlier data are back. After the commit point nothing failed, and the next start goes on from there.
+ */
+export function abandonGoBack(layout: StorageLayout): void {
+  if (existsSync(layout.replaceMarker)) return;
+  const request = readRequest(layout);
+  try {
+    if (request === undefined || request === 'invalid' || request.op !== 'go-back') return;
+    const kept = keptPath(layout, request);
+    for (const path of [kept, `${kept}-wal`]) rmSync(path, { force: true });
+  } finally {
+    consumeRequest(layout);
+  }
+}
+
 function isDone(layout: StorageLayout, request: GoBack): boolean {
   const raw = readAvailable(layout.db, (conn) =>
     conn.prepare('select value from kernel_meta where key = ?').pluck().get(DONE),
@@ -64,8 +84,6 @@ export function stageGoBack(
   const free = (deps.freeDiskBytes ?? defaultFreeDiskBytes)(layout.root);
   if (free !== undefined && free < needed)
     throw new KodaError('storage.disk_full', { params: { needed, free } });
-  const stamp = stampOf(Date.parse(request.requestedAt));
-  keepCurrent(layout, join(layout.backups, `rolled-back-${request.leaving}-${stamp}.db`));
   stageNext(layout, source);
   const conn = new Database(layout.next, { fileMustExist: true });
   try {
@@ -77,6 +95,7 @@ export function stageGoBack(
   } finally {
     conn.close();
   }
+  keepCurrent(layout, keptPath(layout, request));
   deps.logger.info('go back staged', { leaving: request.leaving });
   return true;
 }

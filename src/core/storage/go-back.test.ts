@@ -139,6 +139,43 @@ it('L29 AC 14: a cut at every step of going back leaves data that starts, and no
   }
 });
 
+const kept = (dir = data.path) => names(dir).filter((name) => name.startsWith('rolled-back-'));
+
+it('L29 AC 14: a failure at any step ends the request without a trace, or the next start ends it', () => {
+  ask(updated());
+  const tries = tempDir();
+  onTestFinished(() => tries.cleanup());
+  const outcomes: string[] = [];
+  // Past the last step nothing fails, and the first start says so.
+  for (let index = 0, over = false; !over; index += 1) {
+    const dir = join(tries.path, String(index));
+    cpSync(data.path, dir, { recursive: true });
+    let left = index;
+    over = true;
+    watch.before = (step) => {
+      if (left-- > 0) return;
+      watch.before = undefined;
+      over = false;
+      throw Object.assign(new Error(`failed ${index} ${step}`), { code: 'EIO' });
+    };
+    expect(() => start('2.0.0', dir)).toThrow();
+    watch.before = undefined;
+    for (const name of readdirSync(dir)) if (name.includes('lock')) rmSync(join(dir, name));
+    const at = `failure ${index}`;
+    if (requested(dir)) {
+      outcomes.push('goes on');
+      expect(() => start('2.0.0', dir), at).toThrow(WentBack);
+      expect(kept(dir), at).toHaveLength(1);
+      expect(theme('1.0.0', dir), at).toBe('dark');
+    } else {
+      outcomes.push('ended');
+      expect(kept(dir), at).toEqual([]);
+      expect(theme('2.0.0', dir), at).toBe('light');
+    }
+  }
+  expect(new Set(outcomes)).toEqual(new Set(['goes on', 'ended']));
+});
+
 it('R5668: main learns that a restore copies databases, and when it is over', () => {
   ask(updated());
   said = [];
@@ -177,6 +214,8 @@ it.each([
   ask({ ...request, backup });
   expect(() => start('2.0.0')).toThrow(code);
   expect(requested()).toBe(false);
+  // Main takes such a copy as the sign that the earlier data are back.
+  expect(kept()).toEqual([]);
   expect(theme('2.0.0')).toBe('light');
 });
 

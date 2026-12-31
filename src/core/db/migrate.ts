@@ -5,9 +5,10 @@ import { KodaError, toIso, type Clock, type Logger } from '../kernel';
 import type { Migration } from './migrations';
 import type { Db, WriteTx } from './ports';
 import {
-  dropOldPreUpdates,
+  dropEarlierAttempts,
   dropPreUpdatesOfAnother,
   durableCopy,
+  keepOnePreUpdate,
   preUpdatePath,
   versionBefore,
 } from './pre-update';
@@ -118,7 +119,7 @@ function backup(
         });
   if (update !== undefined && updateBackupDir !== undefined) {
     durableCopy(db, update);
-    dropOldPreUpdates(updateBackupDir, basename(update), true);
+    dropEarlierAttempts(updateBackupDir, basename(update));
     return update;
   }
   const version = appVersion.replace(/[^A-Za-z0-9.+-]/g, '_');
@@ -169,6 +170,7 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
     return { applied: [], head: currentHead, backupPath: null };
   }
 
+  const from = versionBefore(db, applied);
   let backupPath: string | null = null;
   if (currentHead !== null && options.dbFile !== ':memory:') {
     options.onStep?.({ phase: 'backup' });
@@ -214,6 +216,6 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
     options.logger.info('migration applied', { id: migration.id });
     names.push(migration.id);
   }
-  if (options.updateBackupDir !== undefined) dropOldPreUpdates(options.updateBackupDir);
+  if (options.updateBackupDir !== undefined) keepOnePreUpdate(options.updateBackupDir, from);
   return { applied: names, head: names.at(-1) ?? currentHead, backupPath };
 }

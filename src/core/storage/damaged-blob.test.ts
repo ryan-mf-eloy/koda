@@ -106,7 +106,10 @@ it(
   },
 );
 
-it('L02 §4.1: an import puts the right bytes in the place of a damaged file', async () => {
+it.each([
+  ['that is known to be damaged', 'corrupt'],
+  ['whose damage nobody has seen', 'ok'],
+])('L02 §4.1: an import puts the right bytes in the place of a file %s', async (_, known) => {
   const t = migratedTestDb();
   ends.push(() => t.close());
   const layout = storageLayout(t.dir);
@@ -116,7 +119,8 @@ it('L02 §4.1: an import puts the right bytes in the place of a damaged file', a
   const { id } = await blobs.put(good, { kind: 'upload', id: 'u1' });
   const path = blobPath(layout, id.slice(4));
   writeFileSync(path, 'bit rot');
-  expect(await blobs.verify(id)).toBe('corrupt');
+  if (known === 'corrupt') expect(await blobs.verify(id)).toBe('corrupt');
+  expect(blobs.info(id)?.status).toBe(known);
   await blobs.putFile(Readable.from([good]), id);
   expect(`blb_${hashOf(readFileSync(path))}`).toBe(id);
 });

@@ -41,7 +41,12 @@ export const openUrl: Open = async (url, signal) => {
     });
     request.on('response', (response) => {
       const status = response.statusCode;
-      resolve({ status, body: until(response as unknown as Readable, () => request.abort()) });
+      // For as long as nobody reads it. Without a listener an error of it would end main (R5751).
+      const body = response as unknown as Readable;
+      body.on('error', () => undefined);
+      resolve({ status, body: status === 200 ? until(body, () => request.abort()) : nothing() });
+      // Every other answer is refused by its number, and its body would keep the connection.
+      if (status !== 200) request.abort();
     });
     request.end();
   });

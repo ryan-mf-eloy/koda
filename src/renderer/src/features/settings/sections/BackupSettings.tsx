@@ -28,7 +28,7 @@ export function useStorageJob(success: string) {
         toast({ title: t('toasts.storageFailed'), tone: 'danger' });
         return false;
       }
-      // An export says how many files of the store were damaged (L02 §5.10).
+      // An export says how many files it left out (L02 §5.10).
       if (end.progress?.phase === 'left_out')
         toast({
           title: success,

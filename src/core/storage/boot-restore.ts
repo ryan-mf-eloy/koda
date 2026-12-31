@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import type { Clock, IdGenerator, Logger } from '../kernel';
 import { stampOf, scanBackups } from './backups';
-import { consumeRequest, readRequest, stageGoBack } from './go-back';
+import { abandonGoBack, consumeRequest, readRequest, stageGoBack } from './go-back';
 import type { StorageLayout } from './layout';
 import { stageNext, writeMarker } from './replace';
 import { keepCurrent, readAvailable, readInstanceId } from './restore-files';
@@ -43,7 +43,7 @@ export function stageRestoreRequest(
       const now = deps.clock.now();
       return stageGoBack(layout, request, { ...deps, now }) ? staged(true, instanceId) : undefined;
     } catch (error) {
-      consumeRequest(layout);
+      abandonGoBack(layout);
       throw error;
     }
   }

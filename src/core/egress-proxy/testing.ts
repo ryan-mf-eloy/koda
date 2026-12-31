@@ -82,6 +82,10 @@ export async function keepingSite(): ReturnType<typeof fakeUpstream> {
   });
 }
 
+/** A site on loopback that writes exactly these bytes after each piece it gets. */
+export const rawSite = (answer: string): ReturnType<typeof fakeUpstream> =>
+  upstreamOn((socket) => socket.write(Buffer.from(answer, 'latin1')));
+
 /** Every allowed host is dialled at the fake upstream; `dialled` records the destinations. */
 export function loopbackDialer(upstreamPort: number): EgressDialer & { dialled: string[] } {
   const dialled: string[] = [];

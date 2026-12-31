@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  type Dirent,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import Database from 'better-sqlite3';
@@ -150,12 +151,23 @@ export async function buildExportDb(
   return file;
 }
 
-function* workspaceFiles(root: string, base: string): Generator<{ file: string; rel: string }> {
-  if (!existsSync(root)) return;
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
+/** An agent can delete what is listed here at any time. A folder that is there but closed is told. */
+function* workspaceFiles(
+  root: string,
+  base: string,
+  unread: Set<string>,
+): Generator<{ file: string; rel: string }> {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(root, { withFileTypes: true });
+  } catch {
+    if (existsSync(root)) unread.add(root);
+    return;
+  }
+  for (const entry of entries) {
     const file = join(root, entry.name);
     if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) yield* workspaceFiles(file, base);
+    if (entry.isDirectory()) yield* workspaceFiles(file, base, unread);
     else if (entry.isFile()) yield { file, rel: relative(base, file).split(sep).join('/') };
   }
 }
@@ -176,8 +188,9 @@ export interface ExportDeps {
 
 /**
  * The `storage.export` job (L02 §5.10): writes `dest` and returns its size. A damaged file of the
- * store stays out of the archive, because no import takes one with it (R5719). The last progress of
- * the job, `left_out`, says how many there were.
+ * store stays out of the archive, because no import takes one with it (R5719), and so does a file of
+ * an agent that cannot be read (R5749). The last progress of the job, `left_out`, says how many there
+ * were.
  */
 export async function runExport(
   deps: ExportDeps,
@@ -219,10 +232,11 @@ export async function runExport(
       const name = `blobs/sha256/${hex.slice(0, 2)}/${hex.slice(2, 4)}/${hex}`;
       sources.push({ name, file, sha256: hex });
     }
+    const unread = new Set<string>();
     if (args.includeWorkspaceFiles) {
       const agents = join(await deps.workspaceFolder(), 'agents');
-      for (const { file, rel } of workspaceFiles(agents, agents)) {
-        sources.push({ name: `workspace/agents/${rel}`, file });
+      for (const { file, rel } of workspaceFiles(agents, agents, unread)) {
+        sources.push({ name: `workspace/agents/${rel}`, file, mayBeGone: true });
       }
     }
     ctx.setProgress({ done: 0, total: sources.length, phase: 'writing' });
@@ -233,9 +247,11 @@ export async function runExport(
     let damaged: string[] = [];
     await writeZip(part, sources, (written) => {
       const names = new Set(written.map(({ name }) => name));
-      damaged = sources.flatMap(({ name, sha256 }) =>
-        sha256 === undefined || names.has(name) ? [] : [`blb_${sha256}`],
-      );
+      const out = sources.filter(({ name }) => !names.has(name));
+      damaged = out.flatMap(({ sha256 }) => (sha256 === undefined ? [] : [`blb_${sha256}`]));
+      // One that an agent deleted meanwhile is not missing.
+      for (const { file, mayBeGone } of out)
+        if (mayBeGone && file !== undefined && existsSync(file)) unread.add(file);
       const manifest: ArchiveManifest = {
         format: 1,
         appVersion: deps.appVersion,
@@ -251,8 +267,8 @@ export async function runExport(
     fsyncDir(dirname(args.dest));
     // The archive is whole without them. One that cannot be looked at now keeps its state.
     for (const id of damaged) await deps.blobs.verify(id).catch(() => undefined);
-    if (damaged.length > 0)
-      ctx.setProgress({ done: damaged.length, total: sources.length, phase: 'left_out' });
+    const leftOut = damaged.length + unread.size;
+    if (leftOut > 0) ctx.setProgress({ done: leftOut, total: sources.length, phase: 'left_out' });
     return statSync(args.dest).size;
   } finally {
     rmSync(part, { force: true });

@@ -92,16 +92,19 @@ export function createBlobStore(deps: {
 
   const tmpPath = () => join(layout.blobsTmp, ids.ulid());
 
-  /** Under the mutex: moves a verified temp file into place unless an `ok` copy is there. */
+  /** Under the mutex: moves a verified temp file into place. */
   async function place(hex: string, tmp: string): Promise<void> {
     const final = blobPath(layout, hex);
-    const row = getRaw.get(`blb_${hex}`) as Raw | undefined;
-    if (existsSync(final) && row?.status === 'ok') {
-      rmSync(tmp, { force: true });
-      return;
-    }
     mkdirSync(dirname(final), { recursive: true, mode: 0o700 });
-    renameSync(tmp, final);
+    try {
+      renameSync(tmp, final);
+    } catch (error) {
+      // Windows does not replace a file that is being read. It may stay when its bytes are right.
+      const right = existsSync(final) && (await hashOf(final)) === hex;
+      rmSync(tmp, { force: true });
+      if (right) return;
+      throw error;
+    }
     fsyncDir(dirname(final));
     await fault('blob.afterRename');
   }
@@ -126,7 +129,9 @@ export function createBlobStore(deps: {
       const { hex, size } = written;
       const id = `blb_${hex}`;
       await mutex.run(hex, async () => {
-        await place(hex, tmp);
+        const row = getRaw.get(id) as Raw | undefined;
+        if (existsSync(blobPath(layout, hex)) && row?.status === 'ok') rmSync(tmp, { force: true });
+        else await place(hex, tmp);
         db.write((tx) => {
           insertBlob.run(id, size, options.mime ?? 'application/octet-stream', clock.now());
           insertRef.run(id, owner.kind, owner.id, clock.now());
@@ -148,6 +153,7 @@ export function createBlobStore(deps: {
           detail: expectedId,
         });
       }
+      // Also over a file that counts as whole: nobody has looked at it since the disk took it (R5750).
       await mutex.run(hex, () => place(hex, tmp));
     },
     addRef(_tx, blobId, owner) {

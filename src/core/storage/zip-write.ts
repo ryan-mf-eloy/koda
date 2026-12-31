@@ -25,6 +25,8 @@ export interface ZipSource {
   mode?: number;
   /** What the bytes have to be. An entry with others, or one that cannot be read, is left out. */
   sha256?: string;
+  /** A file that others may delete meanwhile. One that cannot be read is left out (R5749). */
+  mayBeGone?: boolean;
 }
 
 /** What was actually written for one entry: its name, SHA-256 and size. */
@@ -85,7 +87,7 @@ function centralEntry(w: Written): Buffer {
  * Writes `entries` to `dest` (created exclusively), fsyncs it and returns its size. `last`, when
  * given, builds one more entry from the hashes and sizes of the bytes just written, so a manifest
  * describes exactly what the archive holds even if a source file changed meanwhile. A source that
- * is not what its `sha256` says is in neither.
+ * is not what its `sha256` says, or that may be gone and is, is in neither.
  */
 export async function writeZip(
   dest: string,
@@ -117,7 +119,7 @@ export async function writeZip(
       try {
         yield* createReadStream(entry.file) as AsyncIterable<Uint8Array>;
       } catch (error) {
-        if (entry.sha256 === undefined) throw error;
+        if (entry.sha256 === undefined && !entry.mayBeGone) throw error;
         unread = true;
       }
     }

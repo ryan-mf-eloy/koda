@@ -52,7 +52,7 @@ function world() {
     }
   };
   const copies = () => readdirSync(backups).filter((name) => name.endsWith('.db'));
-  return { run, copies, backups, file };
+  return { run, copies, backups, file, clock: kernel.clock };
 }
 
 it('L29 AC 14: an update keeps one copy from before it, with the version that a person had', () => {
@@ -100,6 +100,21 @@ it('L29 AC 14: an update that is cut between two migrations keeps the copy from 
   expect(() => run('2.0.0', broken)).toThrow('db.migration_failed');
   run('2.0.0', [next(1), next(2)]);
   expect(copies()).toEqual(before);
+});
+
+it.each([
+  ['in one start', []],
+  ['after a start that was cut', [next(2), next(3, 'CREATE NONSENSE;')]],
+])('L02 §5.8: the copy of this update stays when the clock was ahead before it, %s', (_, cut) => {
+  const { run, copies, clock } = world();
+  run('1.0.0', []);
+  clock.advance(24 * 3_600_000);
+  run('1.1.0', [next(1)]);
+  expect(copies()).toEqual([expect.stringMatching(/^pre-update-1\.0\.0-/)]);
+  clock.set(clock.now() - 23 * 3_600_000);
+  if (cut.length > 0) expect(() => run('1.2.0', [next(1), ...cut])).toThrow('db.migration_failed');
+  run('1.2.0', [next(1), next(2), next(3)]);
+  expect(copies()).toEqual([expect.stringMatching(/^pre-update-1\.1\.0-/)]);
 });
 
 it('L02 §5.8: an attempt that fails at its first migration leaves one copy, not one for each', () => {

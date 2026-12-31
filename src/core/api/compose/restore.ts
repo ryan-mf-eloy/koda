@@ -8,7 +8,7 @@ import { restoreSeal } from '../../remote';
 import { providersImportSanitizer } from '../../providers';
 import { createCoveredSanitizer, createSecretsRegistry, prepareBootSeal } from '../../secrets';
 import {
-  consumeRequest,
+  abandonGoBack,
   temporaryContentSanitizer,
   sealLocalRestore,
   sealReplacement,
@@ -70,7 +70,7 @@ export function bootRestore(layout: StorageLayout, ports: CorePorts, known: Read
   }
   /** A copy that cannot be sealed now cannot be sealed at the next start either. */
   const ending = (error: unknown): never => {
-    if (goBack) consumeRequest(layout);
+    if (goBack) abandonGoBack(layout);
     throw error;
   };
   async function desktop() {

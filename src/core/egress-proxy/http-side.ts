@@ -2,6 +2,7 @@ import { createServer, request, type IncomingMessage, type ServerResponse } from
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { basicToken, httpResponse, keptHeaders, parseAuthority, refusal } from './http-head';
+import { passReply } from './pass-reply';
 
 /**
  * The HTTP half of the proxy (L09 §5.11). Node parses what the client sends. A plain request is
@@ -62,16 +63,7 @@ export function createHttpSide<S>(deps: HttpSideDeps<S>): { accept(client: Socke
         ...[...framing(message), 'Connection', 'close'],
       ],
     });
-    upstream.once('response', (reply) => {
-      answer.sendDate = false;
-      answer.writeHead(reply.statusCode ?? 502, reply.statusMessage, keptHeaders(reply));
-      reply.once('error', () => answer.destroy());
-      reply.pipe(answer);
-    });
-    upstream.once('error', () =>
-      answer.headersSent ? answer.destroy() : refuse(502, 'upstream_unreachable'),
-    );
-    answer.once('close', () => upstream.destroy());
+    passReply(upstream, answer, () => refuse(502, 'upstream_unreachable'));
     message.pipe(upstream);
   }
 

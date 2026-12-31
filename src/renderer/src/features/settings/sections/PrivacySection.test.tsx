@@ -67,7 +67,7 @@ describe('Privacy and data (L26 §5.6)', () => {
       includeWorkspaceFiles: false,
     });
   });
-  it('L02 §5.10: says how many damaged files an export had to leave out', async () => {
+  it('L02 §5.10: says how many files an export had to leave out', async () => {
     // The mock has no save dialog, so its job is that of a backup.
     const { storageJobs } = harness.core.state;
     const { value } = await harness.client.storage.backup({});
@@ -80,7 +80,7 @@ describe('Privacy and data (L26 §5.6)', () => {
     expect(useToasts.getState().toasts.at(-1)).toMatchObject({
       tone: 'warning',
       title: 'Your data is ready',
-      description: '2 damaged files are not in it. They cannot be opened here either.',
+      description: '2 files are not in it, because they are damaged or could not be read.',
     });
   });
   it('only reports a successful backup after following the job and lists the new backup', async () => {

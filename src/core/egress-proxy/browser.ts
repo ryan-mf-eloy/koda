@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream';
 import { ownListener, type Logger } from '../kernel';
 import { judgeAddress } from './browser-address';
 import { httpResponse, keptHeaders, parseAuthority } from './http-head';
+import { passReply } from './pass-reply';
 import type {
   BrowserDialer,
   BrowserEgress,
@@ -141,13 +142,7 @@ async function openBrowser(
       headers: ['Host', url.host, ...keptHeaders(message, ['host']), 'Connection', 'close'],
       maxHeaderSize: 256 * 1024,
     });
-    upstream.once('response', (reply) => {
-      answer.writeHead(reply.statusCode ?? 502, reply.statusMessage, keptHeaders(reply));
-      reply.once('error', () => answer.destroy());
-      reply.pipe(answer);
-    });
-    upstream.once('error', () => (answer.headersSent ? answer.destroy() : plain(502)));
-    answer.once('close', () => upstream.destroy());
+    passReply(upstream, answer, () => plain(502));
     message.pipe(upstream);
   }
 

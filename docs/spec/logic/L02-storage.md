@@ -893,7 +893,8 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 - Write: stream into `blobs/.tmp/<ulid>` while hashing SHA-256; `fsync`; then, under the mutex: if
   the final path exists and the row is `ok`, delete the temp file; otherwise (no file, or a row in
   `corrupt`/`missing`) `rename` the temp file into `blobs/sha256/<h[0..2]>/<h[2..4]>/<h>` and set
-  `status = 'ok'`; then insert the `blobs` row (or no-op) and the `blob_refs` row in one
+  `status = 'ok'` (an import renames in either case: the damage of a file can be there before a check
+  finds it, and the bytes of the archive have just been checked, R5750); then insert the `blobs` row (or no-op) and the `blob_refs` row in one
   transaction. M4 allows the upload owner to bind the verified blob synchronously in that
   same transaction.
   Check the caller's byte limit while streaming and any expected blob ID before the rename.
@@ -1000,7 +1001,9 @@ profile path at boot without trusting a path from a marker (R1312).
   copy of the half-migrated database in the place of the one that the person's version can open
   (R5717). The first start of a version that has no migration to run writes no copy and
   deletes the one of the update before it: the version that the person had opens the same database, and
-  "Go back" would otherwise offer data from two updates ago (R5710). A restored or imported database has no `app.version`, so its next migration is no
+  "Go back" would otherwise offer data from two updates ago (R5710). Which copy an update keeps is
+  decided by the version in its name, because the clock can have gone back since the update before
+  (R5748). A restored or imported database has no `app.version`, so its next migration is no
   update and does not touch the copy. `storage.migrated` is written in the transaction of the last
   migration, never for a database that this start created (R5451).
   L29's guided recovery restores the copy at the start of a Core (`koda.restore-request.json` with
@@ -1010,8 +1013,9 @@ profile path at boot without trusting a path from a marker (R1312).
   is followed by the same steps again: `<ts>` is the time of the request, and the restored database
   carries a mark of the request (`goBack.request`). The version that is left finds that mark at every
   later start and ends with exit code 76 before it opens the database, until another version starts or
-  the person decides to keep it (R5452). A copy that is gone or damaged, or a full disk, ends the
-  request with its error and leaves the database as it was.
+  the person decides to keep it (R5452). A copy that is gone or damaged, a full disk, or a failure of
+  any other step before the commit point ends the request with its error, leaves the database as it was
+  and removes the `rolled-back-` copy of this request: main reads that name as "it is done" (R5747).
 - Restore runs the replacement of §4.4 with the chosen backup as the source: the current database
   is kept as `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, a new
   `data.epoch` is sealed into it, and it is renamed over `koda.db` after the WAL and SHM files are
@@ -1067,8 +1071,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   cannot leave an archive whose manifest disagrees with its contents (readers find the manifest
   by name, not position). A blob whose bytes are not those of its name, or that the disk does not give
   back, stays out of the archive, because the import would refuse it whole. Its row becomes `corrupt`,
-  the job ends `done` with the last progress `{ done: <blobs left out>, total, phase: 'left_out' }`,
-  and the screen says how many files are not in it (R5719).
+  the job ends `done` with the last progress `{ done: <files left out>, total, phase: 'left_out' }`,
+  and the screen says how many files are not in it (R5719). A file of an agent that cannot be read
+  stays out and counts in the same way. One that the agent deleted since the list was made is not
+  missing, and does not count (R5749). The database has no such exception: without it the job fails.
   M1 (P3): `yazl`/`yauzl` are not in the dependency set yet, so the module carries a minimal zip
   codec of its own: the writer stores entries uncompressed (data descriptors, UTF-8 names, Unix
   modes; no ZIP64, so an archive over 4 GiB or 65 535 entries fails `export.invalid_archive`), the
@@ -1285,6 +1291,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
 outcome is recorded in `results` and shown to the user after the restart; a failure does not stop
 the wipe. The command returns after step 8 and the Core restarts.
 
+0. Commit: a marker beside the database says that a wipe began, so a cut at any later step is followed
+   by the rest of it at the next start. On a full disk `tmp/`, `cache/` and `blobs/.tmp/` go first,
+   to make room for it. When that is not enough the command fails with `storage.disk_full`, and
+   nothing else was deleted or revoked (R5752).
 1. End the work of this computer as a quit does: the scheduler, automations, bridges and task sync
    stop, a run in progress is interrupted (5 s to put its state away), and its jobs, pages, CLIs,
    terminals and MCP servers end. The remote server and the host links stay: steps 3 and 4 need

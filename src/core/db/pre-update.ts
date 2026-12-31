@@ -86,21 +86,30 @@ export function hasCopyBeforeCut(dir: string, { from, applied }: Step): boolean 
   });
 }
 
+/** Before an update, the copies of attempts that failed go: they hold the same data as `made`. */
+export function dropEarlierAttempts(dir: string, made: string): void {
+  for (const name of preUpdates(dir))
+    if (name !== made && name.slice(0, -STAMP) === made.slice(0, -STAMP))
+      rmSync(join(dir, name), { force: true });
+}
+
 /**
- * One copy stays: `keep`, or else the newest. With `onlySame`, only the copies from the version of
- * `keep` go. They are left by attempts that failed, and hold the same data.
+ * After an update one copy stays, the one from before it: that of version `from`. The time in a name
+ * is what the clock said, and the clock can have gone back since an earlier update (R5748).
  */
-export function dropOldPreUpdates(dir: string, keep?: string, onlySame = false): void {
-  if (!existsSync(dir)) return;
-  const names = readdirSync(dir)
+export function keepOnePreUpdate(dir: string, from: string | undefined): void {
+  const names = preUpdates(dir);
+  const own = names.filter((name) => name.slice(0, -STAMP) === `pre-update-${from}`);
+  const stays = own.at(-1) ?? names.at(-1);
+  for (const name of names) if (name !== stays) rmSync(join(dir, name), { force: true });
+}
+
+/** From the oldest to the newest name. */
+function preUpdates(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
     .filter((name) => PreUpdateBackupSchema.safeParse(name).success)
     .sort((a, b) => a.slice(-STAMP).localeCompare(b.slice(-STAMP)));
-  const stays = keep ?? names.at(-1);
-  for (const name of names) {
-    if (name === stays) continue;
-    if (onlySame && name.slice(0, -STAMP) !== stays?.slice(0, -STAMP)) continue;
-    rmSync(join(dir, name), { force: true });
-  }
 }
 
 /**

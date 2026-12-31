@@ -134,12 +134,28 @@ export async function runWipe(deps: WipeDeps, options: WipeOptions): Promise<Wip
   return deps.guard.run('wipe', () => wipeSteps(deps, options));
 }
 
+/**
+ * A person can delete everything because the disk is full. Then what Koda makes again by itself goes
+ * first, and gives the block that the marker needs (R5752).
+ */
+function commitWipe(layout: StorageLayout): void {
+  const start = () => writeMarker(layout, { op: 'wipe', phase: 'started', results: [] });
+  try {
+    start();
+  } catch (error) {
+    if (asKodaError(error).code !== 'storage.disk_full') throw error;
+    for (const dir of [layout.tmp, layout.cache, layout.blobsTmp])
+      attempt('delete', dir, () => rmSync(dir, { recursive: true, force: true }));
+    start();
+  }
+}
+
 async function wipeSteps(deps: WipeDeps, options: WipeOptions): Promise<WipeStepResult[]> {
   const { participants: p, layout } = deps;
   const fault = async (point: string) => deps.fault?.(point);
   // The commit point comes first: from here a restart finishes the deletions and drops the
   // database whatever happens below (L02 §5.11 M1).
-  writeMarker(layout, { op: 'wipe', phase: 'started', results: [] });
+  commitWipe(layout);
   const results: WipeStepResult[] = [];
   if (p.stopWork)
     results.push(

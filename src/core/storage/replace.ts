@@ -52,12 +52,18 @@ function fsyncFile(path: string): void {
   }
 }
 
-/** Writes `marker` atomically (temp + fsync + rename + directory fsync). */
+/** Writes `marker` atomically (temp + fsync + rename + directory fsync). `storage.disk_full`. */
 export function writeMarker(layout: StorageLayout, marker: ReplaceMarker): void {
   const tmp = `${layout.replaceMarker}.tmp`;
-  writeFileSync(tmp, JSON.stringify(marker), { mode: 0o600 });
-  fsyncFile(tmp);
-  renameSync(tmp, layout.replaceMarker);
+  try {
+    writeFileSync(tmp, JSON.stringify(marker), { mode: 0o600 });
+    fsyncFile(tmp);
+    renameSync(tmp, layout.replaceMarker);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    if ((error as { code?: unknown }).code === 'ENOSPC') throw new KodaError('storage.disk_full');
+    throw error;
+  }
   fsyncDir(layout.root);
 }
 
