@@ -43,6 +43,30 @@ describe('L10 §4.2: private creation drafts through the data layer', () => {
     await runCommand('agents.discardDraft', { id });
     expect(await read()).toBeNull();
   });
+  it('starts over: the draft goes, and the empty form is none until it changes', async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    await save('Yesterday');
+    const resume = vi.fn(() => true);
+    const page = renderHook(({ value }) => useCreateAgent(value, 'start', resume), {
+      wrapper,
+      initialProps: { value: form },
+    });
+    expect(page.result.current.hasDraft).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(page.result.current.hasDraft).toBe(true);
+
+    const next = { form: { ...form, name: '' }, step: 'start' as const };
+    await act(async () => expect(await page.result.current.discard(next)).toBe(true));
+    page.rerender({ value: next.form });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAFT_IDLE_MS + 1));
+    expect(page.result.current.hasDraft).toBe(false);
+    expect(await read()).toBeNull();
+
+    page.rerender({ value: { ...form, name: 'Today' } });
+    await act(async () => vi.advanceTimersByTimeAsync(DRAFT_IDLE_MS + 1));
+    expect(page.result.current.hasDraft).toBe(true);
+    expect((await read())?.form.name).toBe('Today');
+  });
   it('waits for queued writes before reading on re-entry', async () => {
     await vi.advanceTimersByTimeAsync(0);
     const first = save('Drafty');

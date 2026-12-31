@@ -32,6 +32,7 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
   const initial = useRef({ form, step });
   const pending = useRef<Promise<void> | undefined>(undefined);
   const [saved, setSaved] = useState<{ form: CreationForm; step: CreationStep } | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (stopped || (form === initial.current.form && step === initial.current.step)) return;
     const timer = window.setTimeout(() => {
@@ -46,6 +47,7 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
       }).then(
         (saved) => {
           draftIdRef.current = saved.id;
+          setOpen(true);
           setSaved({ form, step });
         },
         // A draft is a convenience: a refused one is not worth a message.
@@ -54,7 +56,23 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
     }, DRAFT_IDLE_MS);
     return () => window.clearTimeout(timer);
   }, [form, step, stopped]);
-  return { draftIdRef, pending, draftSaved: saved?.form === form && saved.step === step };
+  /** Forgets the draft. `next` is what the page shows then, and is no draft until it changes. */
+  const discard = async (next: { form: CreationForm; step: CreationStep }) => {
+    await pending.current;
+    const id = draftIdRef.current;
+    if (id && !(await runCommand('agents.discardDraft', { id }).catch(() => undefined)))
+      return false;
+    draftIdRef.current = undefined;
+    initial.current = next;
+    setOpen(false);
+    return true;
+  };
+  return {
+    ...{ draftIdRef, pending, discard, setOpen },
+    /** There is a draft to go back to, also one of an earlier visit. */
+    hasDraft: open,
+    draftSaved: saved?.form === form && saved.step === step,
+  };
 }
 
 /**
@@ -64,17 +82,22 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
 function useResumeDraft(
   draftIdRef: RefObject<DraftId | undefined>,
   resume: ((draft: CoreAgentDraft) => boolean) | undefined,
+  onResumed: () => void,
 ) {
   const resumeRef = useRef(resume);
+  const resumed = useRef(onResumed);
   useEffect(() => {
     resumeRef.current = resume;
+    resumed.current = onResumed;
   });
   useEffect(() => {
     if (!resumeRef.current) return;
     let live = true;
     void readQuery('agents.draft', {}).then(
       (draft) => {
-        if (live && draft && resumeRef.current?.(draft)) draftIdRef.current = draft.id;
+        if (!live || !draft || !resumeRef.current?.(draft)) return;
+        draftIdRef.current = draft.id;
+        resumed.current();
       },
       // No draft to resume is the same as none.
       () => undefined,
@@ -100,7 +123,7 @@ export function useCreateAgent(
   const [busy, setBusy] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const { draftIdRef, pending, draftSaved } = useDraftAutosave(
+  const { draftIdRef, pending, draftSaved, hasDraft, discard, setOpen } = useDraftAutosave(
     form,
     step,
     busy || created !== null,
@@ -140,7 +163,7 @@ export function useCreateAgent(
     );
   };
 
-  useResumeDraft(draftIdRef, resume);
+  useResumeDraft(draftIdRef, resume, () => setOpen(true));
 
-  return { create, created, busy, draftSaved };
+  return { create, created, busy, draftSaved, hasDraft, discard };
 }

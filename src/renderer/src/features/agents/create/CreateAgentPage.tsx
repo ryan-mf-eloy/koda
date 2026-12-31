@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
+  ConfirmDialog,
   Button,
   IconButton,
   Page,
@@ -68,7 +69,18 @@ export function CreateAgentPage() {
     setVisited(visitedUpTo(draft.step));
     return true;
   };
-  const { create, created, draftSaved } = useCreateAgent(form, step, resume);
+  const { create, created, draftSaved, hasDraft, discard } = useCreateAgent(form, step, resume);
+  const [startingOver, setStartingOver] = useState(false);
+  const startOver = async () => {
+    const next = { form: emptyForm(randomMascot(`new-${Date.now()}`)), step: 'start' as const };
+    if (!(await discard(next))) return;
+    viewport.current?.scrollTo({ top: 0 });
+    setForm(next.form);
+    setStep(next.step);
+    setVisited(new Set(['start']));
+    setShowErrors(false);
+    setSaveAsTemplate(false);
+  };
   const seed = useSkillSeeder();
   const { reaction, signal } = useCreationReactions(form);
 
@@ -130,9 +142,16 @@ export function CreateAgentPage() {
         title={t('create.title')}
         icon={<Bot strokeWidth={1.75} />}
         actions={
-          <IconButton label={t('common:actions.close')} onClick={() => navigate('/agents')}>
-            <X strokeWidth={1.75} />
-          </IconButton>
+          <>
+            {hasDraft && !created && (
+              <Button variant="ghost" size="sm" onClick={() => setStartingOver(true)}>
+                {t('create.startOver')}
+              </Button>
+            )}
+            <IconButton label={t('common:actions.close')} onClick={() => navigate('/agents')}>
+              <X strokeWidth={1.75} />
+            </IconButton>
+          </>
         }
       />
       <PageBody maxWidth="lg" className="flex flex-col gap-8 pb-0" viewportRef={viewport}>
@@ -197,6 +216,16 @@ export function CreateAgentPage() {
         </div>
       </PageBody>
       {created ? <CreateSuccess agent={created} /> : null}
+      <ConfirmDialog
+        open={startingOver}
+        onOpenChange={setStartingOver}
+        title={t('create.startOverTitle')}
+        description={t('create.startOverBody')}
+        confirmLabel={t('create.startOver')}
+        cancelLabel={t('common:actions.cancel')}
+        tone="danger"
+        onConfirm={startOver}
+      />
     </Page>
   );
 }
