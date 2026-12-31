@@ -750,9 +750,8 @@ R3282). SSH commit signing can still use its expressly granted socket. The Core 
 whose name matches the secret pattern of §5.3 is refused with `env.secret_name` (use an MCP or
 integration instead). This is the primary control against `env` dumping secrets into a transcript.
 Redaction (§5.6) is a second, best-effort layer.
-The Windows batch adapter alone emits transient numbered argument slots
-for the fixed command template in L15 §5.1 (R1422). A server declaration
-cannot provide those names or any case variant.
+The arguments of a batch file on Windows are on its line, as those of any program are (L15 §5.1,
+R5353). No variable of Koda carries them.
 
 A variable of a `shell` call never changes which program runs: `PATH`, `LD_*`, `GIT_*` other than
 author and committer, `BASH_ENV` and similar names are left out, like the names that are never

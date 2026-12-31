@@ -26,6 +26,16 @@ it(
     await hosts.trust(id, { hostKey: { fingerprint } });
     const { value } = await t.client.hosts.test({ target: { id } });
     expect(value.steps.filter(({ ok }) => !ok)).toEqual([]);
+    // What the host can do is found out after the test of its connection.
+    await expect
+      .poll(
+        async () => {
+          t.clock.advance(0);
+          return (await t.client.hosts.get({ id })).capabilities;
+        },
+        { timeout: 120_000, interval: 200 },
+      )
+      .toBeDefined();
     const { platform, capabilities } = await t.client.hosts.get({ id });
     expect(platform).toBe('windows');
     expect(capabilities).toMatchObject({

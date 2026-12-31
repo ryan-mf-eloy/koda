@@ -1,4 +1,4 @@
-import { publishEvent } from '../../db';
+import { publishEvent, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { Caller, RegistryDeps } from './deps';
 import { entity } from './edit';
@@ -11,11 +11,14 @@ export function createTrust(deps: RegistryDeps) {
 
   return {
     /** Only the key that this host showed last, so that a yes is for what was on the screen. */
-    key({ id, sha256 }: { id: string; sha256: string }, { principal }: Caller): void {
+    async key(
+      { id, sha256 }: { id: string; sha256: string },
+      { principal }: Caller,
+    ): Promise<void> {
       const row = rows.get(id);
       const shown = links.shown(id);
       if (shown?.sha256 !== sha256) throw new KodaError('host.key_mismatch_unconfirmed');
-      db.write((tx) => {
+      const commit = (tx: WriteTx) => {
         rows.update(tx, id, {
           host_key_alg: shown.alg,
           host_key_sha256: sha256,
@@ -23,7 +26,11 @@ export function createTrust(deps: RegistryDeps) {
         });
         publishEvent(deps, tx, 'host.key_trusted', principal, { hostId: row.id }, entity(id));
         hostChanged(deps, tx, id);
-      });
+      };
+      // Another key is another machine, and what was accepted was for the one before (R5352).
+      const another = row.host_key_sha256 !== null && row.host_key_sha256 !== sha256;
+      if (another && deps.forgetting) await deps.forgetting(id, commit);
+      else db.write(commit);
       links.trusted(id);
     },
 

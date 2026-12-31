@@ -5,7 +5,7 @@ import { WorktreeNameSchema } from '@koda/contracts/entities/code';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import type { Catalog } from './catalog';
-import { commands, pathsOf } from './shared';
+import { commands, pathsOf, placeOf } from './shared';
 import { reserveCheckout } from './reservation';
 import { script, share, transition } from './scripts';
 import { base, resolveRef } from './start';
@@ -35,10 +35,10 @@ export function creation(
               : d.worktreePath,
             slug(r.name) || repoId,
           );
-        const parent = parentOf();
-        const path = join(parent, name);
-        if (!d.allowed(path) || (await d.workspace.realpath(path)) !== path)
-          throw new KodaError('code.path_denied');
+        const wanted = parentOf();
+        const parent = await placeOf(d, wanted);
+        const path = await placeOf(d, join(parent, name));
+        if (!d.allowed(path)) throw new KodaError('code.path_denied');
         if (await d.workspace.lstat(path)) throw new KodaError('worktree.name_taken');
         const id = reserveCheckout(d, c, r, input, plan, path);
         try {
@@ -49,7 +49,7 @@ export function creation(
               pending.state !== 'creating' ||
               pending.path !== path ||
               pending.repo_id !== repoId ||
-              parentOf() !== parent ||
+              parentOf() !== wanted ||
               !c.trusted(c.row(repoId))
             )
               throw new KodaError('code.path_denied');
@@ -66,7 +66,7 @@ export function creation(
               throw new KodaError('git.ref_not_found');
             if (c.busy(id)) throw new KodaError('worktree.sessions_running');
           }
-          if (parentOf() !== parent || !c.trusted(c.row(repoId)))
+          if (parentOf() !== wanted || !c.trusted(c.row(repoId)))
             throw new KodaError('code.path_denied');
           await run(
             restore

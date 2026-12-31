@@ -37,7 +37,9 @@ const PORTS = `function Get-NetTCPConnection { param([string]$State,$ErrorAction
 function Get-CimInstance { param($ClassName,$Property) [pscustomobject]@{ProcessId=[uint32]77;ParentProcessId=[uint32]70;Name='node.exe'}; [pscustomobject]@{ProcessId=[uint32]70;ParentProcessId=[uint32]4;Name='cmd.exe'} }
 `;
 const DOOR = `function Open-Door([string]$name){ New-Object IO.Pipes.NamedPipeServerStream $name,'InOut',1,'Byte','Asynchronous' }
-function By-Task([string]$name,[string]$line){ & /bin/sh -c ('setsid pwsh '+$line.Replace('-WindowStyle Hidden ','')+' </dev/null >/dev/null 2>&1 &') }
+function By-Leaving([string]$name,[string]$line){ throw 'koda-denied' }
+function By-Task([string]$name,[string]$line){ if($env:KODA_TEST_STAYS){ throw 'koda-denied' }; & /bin/sh -c ('setsid pwsh '+$line.Replace('-WindowStyle Hidden ','')+' </dev/null >/dev/null 2>&1 &') }
+function Is-Gone([int]$id,[string]$name){ $false }
 function End-Task([string]$name){}
 function By-Wmi([string]$name,[string]$line){ throw 'koda-not_detachable' }
 $r=ConvertFrom-Json (Read-Text $kodaIn)

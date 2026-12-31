@@ -167,6 +167,11 @@
     "send": "Send",
     "failed": "The host no longer waits for this answer. Connect again."
   },
+  "sync": {
+    "last": "Last sync:",
+    "never": "This computer never read what the host did.",
+    "lost": "Runs since the last sync will not appear here, and events that the host has handled may fire again."
+  },
   "remove": {
     "archive": "Remove host",
     "archiveTitle": "Remove {{name}}?",
@@ -330,6 +335,33 @@
     "webhookBaseInvalid": "Enter an address that starts with https.",
     "devicePath": "Let my devices answer this host",
     "devicePathHint": "A paired phone can approve what {{name}} waits for, also while this computer is off.",
+    "boot": {
+      "label": "Start with the host",
+      "hint": "Koda starts again by itself when {{name}} restarts. Without this it waits for this computer.",
+      "show": "Show what is written there",
+      "hide": "Hide what is written there",
+      "commands": "Commands that run after that",
+      "unknown": "Koda shows what it writes there once {{name}} is connected.",
+      "admin": "It starts only when you sign in to {{name}}. An administrator there can change that with this command:",
+      "copy": "Copy",
+      "copied": "Command copied",
+      "notCopied": "The command could not be copied",
+      "state": {
+        "none": "No",
+        "requested": "When it connects",
+        "failed": "Could not be set up",
+        "atBoot": "Yes",
+        "atLogin": "When you sign in there",
+        "removing": "Is removed when it connects"
+      },
+      "step": {
+        "no_manager": "{{name}} has no service manager for your account, so nothing starts Koda there after a restart.",
+        "not_enabled": "{{name}} did not accept the service.",
+        "not_ours": "A file with the name of the service is already there and is not from Koda. Koda left it alone.",
+        "unsupported": "Koda does not know how to start with the system of {{name}}.",
+        "failed": "The service could not be written on {{name}}. Save the settings again to try once more."
+      }
+    },
     "noRelay": "This needs a relay. Enter its address in Remote access.",
     "vaultRefs": "Stored credentials",
     "lastSync": "Last connected",
@@ -366,6 +398,7 @@
     "automations": "Automations that may still run there",
     "credentials": "Credentials that are still there",
     "grants": "Access that was given to it",
+    "since": "waiting since",
     "change": "Change it at the service",
     "revokeThere": "End it at the service",
     "waiting_one": "{{count}} stop or pause has not reached it",
@@ -379,6 +412,14 @@
     "nothingLeft": "Nothing of yours is left there that you have to change.",
     "notRevoked_one": "{{count}} access could not be ended yet. Koda keeps it in the list of the integration.",
     "notRevoked_other": "{{count}} could not be ended yet. Koda keeps them in the list of the integration."
+  },
+  "wipe": {
+    "title": "Hosts that do not answer",
+    "checking": "Checking your hosts…",
+    "text": "These hosts do not answer now, so Koda cannot clean them. After this, nothing here remembers them.",
+    "left": "Data is still on {{name}}. Delete the folder ~/.koda there by hand.",
+    "save": "Save this list",
+    "file": "koda-hosts.txt"
   },
   "mode": {
     "agentless": "Over SSH only",

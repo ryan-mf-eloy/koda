@@ -4,7 +4,7 @@ import { expect, it, vi, onTestFinished } from 'vitest';
 import { desktop } from '../../../../test/fixtures/mcp-launch/testing';
 import { harness } from '../../../../test/fixtures/mcp-launch/harness';
 import { createMcpLauncher, createMcpDialer, managedRuntimePin } from '../../mcp';
-import { batchInvocation, type SpawnRequest } from '../../processes';
+import type { SpawnRequest } from '../../processes';
 import { realClock } from '../../kernel';
 import { buildProcesses } from './processes';
 import { buildMcpPlatform, runtimeTarget, checkMcpEnvironment } from './m5-platform';
@@ -133,15 +133,7 @@ const base: SpawnRequest = {
   cwd: process.cwd(),
   sandboxed: false,
 };
-it('L15 AC 2, L15 AC 3: reserves Windows slots for the generated batch template', () => {
-  const batch = {
-    ...base,
-    command: 'C:\\Windows\\System32\\cmd.exe',
-    ...batchInvocation('C:\\fixture.cmd', ['%PATH% & echo']),
-  };
-  expect(() => checkMcpEnvironment(batch, 'win32')).not.toThrow();
-  expect(() => checkMcpEnvironment(batch, 'linux')).toThrow();
-  expect(() => checkMcpEnvironment({ ...batch, args: ['/c', 'other'] }, 'win32')).toThrow();
+it('L15 AC 2, L15 AC 3: keeps the names of Koda and of the loaders from a server', () => {
   for (const name of [
     'node_options',
     'Koda_arg_0',

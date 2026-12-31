@@ -93,6 +93,15 @@ export async function contained(d: ProjectsDeps, root: string, path: string) {
   if ((await d.workspace.realpath(file)) !== file) throw new KodaError('code.path_denied');
   return file;
 }
+/**
+ * The same place, in the letters that its disk has for it. Two names that differ only in those are
+ * one folder on most disks of macOS and Windows (R5356). A link on the way leads somewhere else.
+ */
+export async function placeOf({ workspace }: Pick<ProjectsDeps, 'workspace'>, path: string) {
+  const real = await workspace.realpath(path);
+  if (real.toLowerCase() !== path.toLowerCase()) throw new KodaError('code.path_denied');
+  return real;
+}
 /** The answers for many files, a few at a time and in their order. */
 export async function inGroups<T, R>(items: readonly T[], ask: (item: T) => Promise<R>, size = 32) {
   const answers: R[] = [];

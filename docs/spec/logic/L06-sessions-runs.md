@@ -237,7 +237,7 @@ PK `(message_id, emoji, actor)`.
 
 The process supervisor recognises the fixed Windows batch invocation of L15 §5.1.
 No caller gets a general option to turn off argument escaping. Process records
-contain only the command digest, never the argument environment (R753).
+contain only the command digest, never the arguments (R753).
 
 `processes` — every child the Core spawns for a run, tool, MCP server, runtime, terminal or browser:
 `id` (`prc_`), `owner` (`tool` \| `runtime` \| `mcp` \| `terminal` \| `browser` \| `git` \| `embedder`

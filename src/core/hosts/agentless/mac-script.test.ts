@@ -139,6 +139,22 @@ describe.skipIf(process.platform === 'win32')('the profile of a Mac host (L24b Â
     expect(says(profile, 'file-write-unlink', join(work, 'other'))).toBe('allow');
   });
 
+  it('R5345: closes the other names of a denied file, and holds the ways to it', () => {
+    file(join(work, 'deep/keys/a'));
+    mkdirSync(join(work, 'sub'));
+    linkSync(join(work, 'deep/keys/a'), join(work, 'sub/again'));
+    symlinkSync('deep', join(work, 'link'));
+    const denied = [...fence.denied, join(work, 'link/keys'), join(work, 'none/keys')];
+    const { profile } = run('exit 0', { fence: { ...fence, denied } });
+    expect(says(profile, 'file-read-data', join(work, 'sub/again'))).toBe('deny');
+    expect(says(profile, 'file-write-data', join(work, 'sub/again'))).toBe('deny');
+    expect(says(profile, 'file-read-data', join(work, 'sub/other'))).toBe('allow');
+    // A rule knows a path and not the file, so nothing on the way may get another name.
+    for (const name of ['deep', 'link', 'none', 'sub', 'sub/again'])
+      expect(says(profile, 'file-write-unlink', join(work, name)), name).toBe('deny');
+    expect(says(profile, 'file-write-unlink', join(work, 'sub/other'))).toBe('allow');
+  });
+
   it('L09 AC 35: holds what Git reads its commands from', () => {
     const git = join(work, 'sub/.git');
     for (const name of ['HEAD', 'config', 'hooks/pre-commit', 'objects/a']) file(join(git, name));

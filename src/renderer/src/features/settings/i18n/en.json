@@ -1487,7 +1487,14 @@
         "allow": "Allowed",
         "ask": "Asked",
         "deny": "Blocked"
-      }
+      },
+      "export": "Export as CSV",
+      "exported": "Exported {{file}}",
+      "exportFailed": "The file could not be saved. Try again.",
+      "rows_one": "{{count}} decision",
+      "rows_other": "{{count}} decisions",
+      "newest_one": "Only the newest {{count}} decision is in the file.",
+      "newest_other": "Only the newest {{count}} decisions are in the file."
     }
   },
   "agentSettings": {

@@ -27,6 +27,7 @@ export type {
   LinkStatus,
   OpenForward,
 } from './ports';
+export { createRemoteWipe } from './cleanup';
 export {
   createHostDrivers,
   type HostDrivers,
@@ -51,6 +52,7 @@ export {
   type McpCall,
   type McpOwner,
 } from './home';
+export { type BootAccess } from './autonomy';
 export { createInstalls, type Built, type HostInstallsModule, type InstallsDeps } from './installs';
 export {
   createFills,
@@ -92,7 +94,7 @@ export {
   type SyncRows,
   openLocalWay,
 } from './link';
-export { createCommittedSpend } from './ledger';
+export { createCommittedSpend, createEnvelopeSpend } from './ledger';
 export {
   createAutonomy,
   type AutonomyDeps,

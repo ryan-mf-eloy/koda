@@ -106,8 +106,8 @@ export function createHostRegistry(deps: RegistryDeps) {
     async test({ target }, caller) {
       return { value: await test(target, caller), changeSeq: deps.feed.head() };
     },
-    trustKey(input, caller) {
-      trust.key(input, caller);
+    async trustKey(input, caller) {
+      await trust.key(input, caller);
       return answer(input.id, caller);
     },
     async confirmProxyCommand(input, caller) {

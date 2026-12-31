@@ -27,6 +27,8 @@ export interface MockHost extends Settings {
   runs: number;
   /** "Run on its own" is on. */
   autonomyOn: boolean;
+  /** Koda starts together with the host. */
+  boot?: 'none' | 'requested' | 'installed' | 'failed';
   /** `remote-core`: a Koda of its own works there, and conversations here are copies. */
   mode: NonNullable<HostView['mode']>;
   /** The Koda there (L24b §4.3). */

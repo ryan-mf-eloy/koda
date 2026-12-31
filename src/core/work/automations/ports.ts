@@ -207,6 +207,8 @@ export interface Elsewhere {
    * away is still fired here, so the caller names its `seq`.
    */
   fires(automationId: string, eventSeq?: number): boolean;
+  /** No other place fires it either, and this one will again soon. A webhook is to come back then. */
+  waits?(automationId: string): boolean;
   /** In the transaction of every change of the automation or of one of its runs, or before its row goes. */
   changed(tx: WriteTx, automationId: string, op: 'upsert' | 'delete'): void;
   /** Run now and test of an automation that it fires. */

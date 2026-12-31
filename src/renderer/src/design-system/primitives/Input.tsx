@@ -82,7 +82,7 @@ export function Input({
     <div
       className={cn(
         controlFrame({ invalid: isInvalid }),
-        'flex items-center',
+        'flex min-w-0 items-center',
         controlSize[size],
         containerClassName,
       )}

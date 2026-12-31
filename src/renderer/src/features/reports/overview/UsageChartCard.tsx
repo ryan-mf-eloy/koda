@@ -29,14 +29,14 @@ export function UsageChartCard({ report, animationKey }: UsageChartCardProps) {
 
   return (
     <Card>
-      <CardHeader className="items-center">
+      <CardHeader className="flex-wrap items-center">
         <div className="min-w-0">
           <CardTitle>{t('usage.title')}</CardTitle>
           <CardDescription className="tabular">
             {t(`usage.total.${metric}`, { value: total })}
           </CardDescription>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex max-w-full min-w-0 items-center gap-4">
           <ChartLegend
             items={series.map((s) => ({ name: s.name, color: s.color }))}
             className="hidden lg:flex"

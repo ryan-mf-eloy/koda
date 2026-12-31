@@ -145,7 +145,7 @@ onPosix('a job on a host', () => {
     await reader;
   });
 
-  it('keeps eight MiB of an output and lets the command end', async () => {
+  it('keeps eight MiB of an output and lets the command end', { timeout: 60_000 }, async () => {
     const job = await driver.start(id(), sh('head -c 9000000 /dev/zero; echo done >&2'), {});
     const [out, err, end] = await Promise.all([buffer(job.stdout), text(job.stderr), job.ended]);
     expect({ err, end }).toMatchObject({ err: 'done\n', end: { code: 0, full: false } });

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static wchar_t *inside(const wchar_t *folder, const wchar_t *name) {
+wchar_t *tree_inside(const wchar_t *folder, const wchar_t *name) {
   size_t len = wcslen(folder);
   wchar_t *out = malloc((len + wcslen(name) + 2) * sizeof *out);
   if (out == NULL) {
@@ -18,7 +18,7 @@ static wchar_t *inside(const wchar_t *folder, const wchar_t *name) {
 
 bool tree_list(const wchar_t *folder, bool (*each)(const WIN32_FIND_DATAW *entry, void *given), void *given) {
   WIN32_FIND_DATAW entry;
-  wchar_t *all = inside(folder, L"*");
+  wchar_t *all = tree_inside(folder, L"*");
   if (all == NULL) return false;
   HANDLE found = FindFirstFileExW(all, FindExInfoBasic, &entry, FindExSearchNameMatch, NULL, 0);
   free(all);
@@ -43,8 +43,8 @@ static bool copy_one(const wchar_t *from, const wchar_t *to, int64_t *count);
 
 static bool copy_entry(const WIN32_FIND_DATAW *entry, void *given) {
   const struct pair *p = given;
-  wchar_t *from = inside(p->from, entry->cFileName);
-  wchar_t *to = inside(p->to, entry->cFileName);
+  wchar_t *from = tree_inside(p->from, entry->cFileName);
+  wchar_t *to = tree_inside(p->to, entry->cFileName);
   bool good = from != NULL && to != NULL && copy_one(from, to, p->count);
   DWORD code = GetLastError();
   free(from);
@@ -134,7 +134,7 @@ bool tree_copy(const wchar_t *from, const wchar_t *to, int64_t *count) {
 }
 
 static bool remove_entry(const WIN32_FIND_DATAW *entry, void *given) {
-  wchar_t *path = inside(given, entry->cFileName);
+  wchar_t *path = tree_inside(given, entry->cFileName);
   bool good = path != NULL && tree_remove(path);
   DWORD code = GetLastError();
   free(path);

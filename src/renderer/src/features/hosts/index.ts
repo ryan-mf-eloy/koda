@@ -10,6 +10,7 @@ export const hostsFeature: FeatureManifest = {
 
 export { AddHostButton, HostList, type HostAutonomySlots } from './components/HostList';
 export { HostName } from './components/HostName';
+export { LastSync } from './components/LastSync';
 export { HostDot } from './components/HostDot';
 export { useMetricsText } from './components/HostMetricsLine';
 export { HostFolderField } from './components/HostFolderField';

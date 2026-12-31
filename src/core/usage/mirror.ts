@@ -159,7 +159,7 @@ export function createMirror(deps: MirrorDeps): UsageLedger['mirror'] {
         outcome.refused += 1;
         continue;
       }
-      const run = sources?.run(hostId, parsed.data.runId);
+      const run = sources?.run(hostId, parsed.data.runId, parsed.data.automationRunId);
       if (run) outcome.recorded += store(tx, hostId, parsed.data, run) ? 1 : 0;
       else if (last) outcome.refused += 1;
       else outcome.unknown += 1;

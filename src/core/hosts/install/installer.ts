@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import { KodaError, type IdGenerator } from '../../kernel';
+import { installBoot, removeBootScript } from './boot';
 import { createCoreInstall } from './core-install';
 import { createHelperInstall } from './helper-install';
 import { createRuntimeInstall } from './runtime-install';
@@ -60,8 +61,12 @@ export function createHostRemoval({ ids }: Pick<InstallerDeps, 'ids'>) {
     const answer = await run(host, 'inspect', scriptsOf(host).prune, signal, { minutes: 5 });
     return { removed: 'words' in answer ? answer.words.split(' ').filter(Boolean) : [] };
   };
+  const removeBoot = async (host: RemovalHost, signal: AbortSignal): Promise<void> => {
+    await run(host, 'boot', removeBootScript(isWindows(host), host.namespace), signal);
+  };
   return {
     pruneCores,
+    removeBoot,
     async stopCore(host: RemovalHost, signal: AbortSignal): Promise<{ running: boolean }> {
       const script = scriptsOf(host).stop(NamespaceSchema.parse(host.namespace));
       const answer = await run(host, 'stop', script, signal);
@@ -153,6 +158,8 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
       const script = scriptsOf(host).record(checked(host).namespace, known, temporary);
       await run(host, 'place', script, signal);
     },
+    installBoot: (host, place, signal) => installBoot(run, checked(host), place, signal),
+    removeBoot: (host, signal) => removal.removeBoot(checked(host), signal),
     pruneCores: (host, signal) => removal.pruneCores(checked(host), signal),
     removeNamespace: (host, signal) => removal.removeNamespace(checked(host), signal),
   };

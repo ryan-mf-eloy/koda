@@ -46,7 +46,17 @@ export function HostsPopover({ online, total, autonomous, now }: HostsPopoverPro
     >
       <ListState query={query} empty={undefined} />
       {(hosts ?? []).map((host) => (
-        <HostLine key={host.id} host={host} now={now} own={own(away.get(host.id))} />
+        <HostLine
+          key={host.id}
+          host={host}
+          now={now}
+          own={own(away.get(host.id))}
+          onRaise={
+            away.get(host.id)?.state === 'paused-envelope'
+              ? () => void navigate('/settings/hosts')
+              : undefined
+          }
+        />
       ))}
       <Button
         size="sm"
@@ -61,7 +71,18 @@ export function HostsPopover({ online, total, autonomous, now }: HostsPopoverPro
 }
 
 /** What the host runs now, or when it was last seen. */
-function HostLine({ host, now, own }: { host: HostView; now: number; own: string | null }) {
+function HostLine({
+  host,
+  now,
+  own,
+  onRaise,
+}: {
+  host: HostView;
+  now: number;
+  own: string | null;
+  /** Its share of the budgets is used up. The person changes it in Settings. */
+  onRaise: (() => void) | undefined;
+}) {
   const { t } = useTranslation('statusbar');
   const dates = useDates();
   const metrics = useMetricsText(host.metrics);
@@ -87,6 +108,17 @@ function HostLine({ host, now, own }: { host: HostView; now: number; own: string
         ) : null}
         {line ? <span className="text-2xs text-fg-secondary">{line}</span> : null}
         {own ? <span className="text-2xs text-fg-secondary">{own}</span> : null}
+        {onRaise ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="self-start"
+            aria-label={t('hosts.raiseLabel', { name: host.name })}
+            onClick={onRaise}
+          >
+            {t('hosts.raise')}
+          </Button>
+        ) : null}
       </span>
       <span className="shrink-0 text-2xs text-fg-muted">{t(`hosts:state.${hostState(host)}`)}</span>
     </div>

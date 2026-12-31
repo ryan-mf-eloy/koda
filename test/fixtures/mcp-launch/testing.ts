@@ -31,7 +31,7 @@ export function launchTestDb() {
     ...kernel,
     bootId: kernel.ids.ulid(),
     envPolicy: {
-      isAllowedName: (name) => !isNeverPassed(name.toUpperCase()) || /^KODA_ARG_[0-9]+$/.test(name),
+      isAllowedName: (name) => !isNeverPassed(name.toUpperCase()),
     },
   });
   return {

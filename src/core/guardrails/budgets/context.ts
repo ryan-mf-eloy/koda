@@ -32,7 +32,15 @@ export interface BudgetsDeps {
    * What the runs on hosts may still spend of a budget (§5.13 "Host runs"), without the tree of
    * the run that asks. It counts in every check and in no figure that a person sees.
    */
-  committed?: (subject: { agentId?: string; exceptRoot?: string }) => number;
+  committed?: (subject: {
+    agentId?: string;
+    exceptRoot?: string;
+    /** The budget that asks. A host that runs on its own may spend a share of it. */
+    limitMicroUsd: number;
+    /** `YYYY-MM-DD` or `YYYY-MM`, in `zone`. */
+    period: string;
+    zone: string;
+  }) => number;
   /**
    * M's verified read of a stored `budgets` row (L03 §5.14, adv-m3 tools #2): MAC and version, else
    * the narrower of found, default and the last verified value. Absent in tests without a row MAC.
@@ -94,7 +102,11 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
       const found = totals(row, subject);
       if (!found || row.scope === 'run' || !deps.committed) return found;
       const agentId = row.scope === 'agent-day' ? (row.agentId ?? subject.agentId) : undefined;
+      const zone = deps.zone.zone();
+      const day = localDay(deps.clock.now(), zone);
       const more = deps.committed({
+        ...{ limitMicroUsd: row.limitMicroUsd, zone },
+        period: row.scope === 'agent-day' ? day : day.slice(0, 7),
         ...(agentId === undefined ? {} : { agentId }),
         ...(subject.rootRunId === undefined ? {} : { exceptRoot: subject.rootRunId }),
       });

@@ -1,0 +1,45 @@
+import { copyFileSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect } from 'vitest';
+import { firedBy, type Pair, pass } from './m10-autonomy-fixture';
+
+/** A host that is alone, and what the desktop knows of it afterwards. */
+
+/** The runs that the host really started. */
+export const startedBy = (h: Pair, id: string) =>
+  firedBy(h, id).filter(({ run_id: runId }) => runId !== null);
+
+export const automationHere = (h: Pair, id: string) =>
+  h.t.db.prepare('select enabled, paused_reason from automations where id = ?').get(id) as {
+    enabled: number;
+    paused_reason: string | null;
+  };
+
+/** Hours of the host alone in which nothing may start. */
+export async function quiet(h: Pair, id: string, ms: number): Promise<void> {
+  const known = startedBy(h, id).length;
+  await pass(h, ms);
+  await new Promise((done) => setImmediate(done));
+  expect(startedBy(h, id)).toHaveLength(known);
+}
+
+/** The host is put back to an older copy of its database. Nothing of it runs in between. */
+export async function putBack(h: Pair, older: string): Promise<void> {
+  h.p.kill();
+  await h.away();
+  const db = join(h.p.space, 'data/koda.db');
+  for (const more of ['', '-wal', '-shm']) if (existsSync(`${db}${more}`)) rmSync(`${db}${more}`);
+  copyFileSync(older, db);
+}
+
+/** Hours go by on both computers in steps that a link lives through. */
+export async function linked(h: Pair, ms: number): Promise<void> {
+  const session = h.p.cores().current(h.p.id);
+  for (let left = ms; left > 0; left -= 10_000) {
+    h.t.clock.advance(10_000);
+    await pass(h, 10_000, 10_000);
+    for (let i = 0; i < 4; i += 1) await new Promise((done) => setImmediate(done));
+  }
+  // It is the one of the beginning, not another one after a jump.
+  expect(h.p.cores().current(h.p.id)).toBe(session);
+}

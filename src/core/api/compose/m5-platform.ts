@@ -3,12 +3,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { McpDraftSchema, McpScopeSchema } from '@koda/contracts/entities/mcp';
 import { KodaError } from '../../kernel';
 import type { McpLauncherDeps, RuntimeTarget } from '../../mcp';
-import {
-  createProcesses,
-  isBatchInvocation,
-  type SpawnRequest,
-  type ProcessSpawner,
-} from '../../processes';
+import { createProcesses, type SpawnRequest, type ProcessSpawner } from '../../processes';
 import {
   BASE_ENV,
   PLATFORM_ENV,
@@ -53,7 +48,6 @@ function invalid(): never {
   throw new KodaError('mcp.invalid_config');
 }
 const field = McpDraftSchema.shape.env.unwrap().element.shape.key;
-const slot = /^KODA_ARG_[0-9]+$/;
 function forbidden(name: string) {
   const upper = name.toUpperCase();
   return (
@@ -79,9 +73,7 @@ function allowedNames(request: SpawnRequest, platform: string) {
 export function checkMcpEnvironment(request: SpawnRequest, platform: string) {
   if (request.owner !== 'mcp' || request.runId !== null || request.stepId !== null) invalid();
   const allowed = allowedNames(request, platform);
-  const batch = platform === 'win32' && isBatchInvocation(request);
   for (const key of Object.keys(request.env)) {
-    if (batch && slot.test(key)) continue;
     if (!allowed.has(key) || forbidden(key)) invalid();
   }
 }
@@ -92,7 +84,7 @@ function mcpSpawner(k: Kernel, area: ProcessesArea): ProcessSpawner {
     clock: k.clock,
     bootId: k.facts.bootId,
     logger: k.logger.child({ module: 'mcp' }),
-    envPolicy: { isAllowedName: (name) => !forbidden(name) || slot.test(name) },
+    envPolicy: { isAllowedName: (name) => !forbidden(name) },
     disclaim: k.ports.disclaim,
     winsup: k.ports.winsup,
   });

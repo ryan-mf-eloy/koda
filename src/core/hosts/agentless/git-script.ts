@@ -1,4 +1,5 @@
 import { q } from '../install/shell';
+import { MANY } from './denied-script';
 
 /**
  * The names of Git on a host that a confined command may not make its own (L09 §5.9, §5.10). It is
@@ -13,15 +14,18 @@ const NAMES = 'config config.worktree hooks info commondir gitdir';
 
 /**
  * Moves one entry into a new folder beside it. The folder is entered first and compared by its own
- * name, so a link that was put into the path meanwhile leads nowhere. Nothing is deleted.
+ * name, so a link that was put into the path meanwhile leads nowhere. Nothing is deleted. A second
+ * argument is where a link in that place led, which is made again.
  */
 const ISOLATE = `k_dir=\${1%/*}
 cd -P -- "\${k_dir:-/}" 2> /dev/null || exit 0
 [ "$(pwd -P; printf x)" = "$k_dir
 x" ] || exit 0
 k_name=./\${1##*/}
-[ -e "$k_name" ] || [ -h "$k_name" ] || exit 0
-k_to=$(mktemp -d ./.koda-quarantine-XXXXXX) && mv -- "$k_name" "$k_to/metadata"
+if [ -e "$k_name" ] || [ -h "$k_name" ]; then
+  k_to=$(mktemp -d ./.koda-quarantine-XXXXXX) && mv -- "$k_name" "$k_to/metadata" || exit 0
+fi
+[ -z "$2" ] || ln -sn -- "$2" "$k_name"
 `;
 
 /**
@@ -66,7 +70,8 @@ k_uid=$(id -u)
 k_after=
 k_isolate=${q(ISOLATE)}
 k_passive=${q(PASSIVE)}
-${FRESH}isolate() { /bin/sh -c "$k_isolate" koda "$1" < /dev/null > /dev/null 2>&1; }
+k_many=${q(MANY)}
+${FRESH}isolate() { /bin/sh -c "$k_isolate" koda "$@" < /dev/null > /dev/null 2>&1; }
 below() {
   while IFS= read -r k_at; do
     case $1 in "$k_at"/*) return 0 ;; esac
@@ -110,10 +115,21 @@ named() (
 # All of it: D a folder of Git, P a protected entry, L and T a link and where it leads. A name that
 # takes two lines cannot be told apart from two names, and a closed folder of the user can be opened.
 listed() {
+  if [ -n "$k_after" ]; then set -- -path '*/.git/objects' -prune
+  # The same walk says before the command which files have more than one name. Where the program
+  # cannot write their lines itself, another one does, which takes three times as long.
+  elif find "$k_box" -prune -printf '' 2> /dev/null; then
+    set -- -type f -links +1 \\( -path "*$k_nl*" -fprintf "$k_box/many.odd" '%i odd\\n' \\
+      -o -fprintf "$k_box/many.even" '%i %p\\n' \\) ! -name '*'
+  else set -- -type f -links +1 -exec /bin/sh -c "$k_many" koda "$k_box/many" {} + ! -name '*'
+  fi
   while IFS= read -r k_at; do
-    LC_ALL=C find "$k_at" -path '*/.git/objects' -prune \\
+    LC_ALL=C find "$k_at" "$@" \\
       -o -type d -user "$k_uid" ! -perm -500 -exec printf 'odd\\n' \\; \\
       -o -name '.[gG][iI][tT]' \\( -path "*$k_nl*" -exec printf 'odd\\n' \\; -o -print \\) 2> /dev/null
+    [ ! -f "$k_box/many.odd" ] || {
+      cat "$k_box/many.odd" "$k_box/many.even" >> "$k_box/many" && rm "$k_box/many.odd" "$k_box/many.even"
+    }
   done < "$k_box/w" | LC_ALL=C sort -u | while IFS= read -r k_p; do
     case $k_p in /*) ;; *) printf 'odd\\n'; continue ;; esac
     if [ -h "$k_p" ]; then entry "$k_p"
@@ -147,6 +163,10 @@ glance() {
   while IFS= read -r k_p && IFS= read -r k_t; do
     [ "$(readlink "\${k_p#L }")" = "\${k_t#T }" ] || isolate "\${k_p#L }"
   done < "$k_box/links"
+  # What leads to a denied path leads there again (R5346).
+  while IFS= read -r k_p && IFS= read -r k_t; do
+    [ "$(readlink "\${k_p#L }")" = "\${k_t#T }" ] || isolate "\${k_p#L }" "\${k_t#T }"
+  done < "$k_box/ways"
 }
 # After the command, and after one whose own shell could not do it.
 finish() {

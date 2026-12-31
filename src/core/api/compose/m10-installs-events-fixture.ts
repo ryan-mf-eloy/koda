@@ -150,8 +150,11 @@ export async function gitHubPair(start: Start) {
 }
 
 /** A webhook automation with an address on each computer. Here both are in one container. */
-export async function webhookPair(start: Start) {
-  const h = await mirrorPair(start)();
+export async function webhookPair(
+  start: Start,
+  options: Parameters<ReturnType<typeof mirrorPair>>[0] = {},
+) {
+  const h = await mirrorPair(start)(options);
   const { t } = h;
   const [here, there] = [await freePort(), await freePort()];
   await t.client.settings.set({ key: 'automations.webhookPort', value: here });
@@ -162,11 +165,15 @@ export async function webhookPair(start: Start) {
   } as never);
   t.dialogs.confirmed = true;
   const { secret } = (await t.client.automations.revealWebhookSecret({ id: value.id })).value;
-  replaced(h, 'autonomy', 'set', (honest, input) => {
-    const asked = input as { webhookBind?: object };
-    return honest({ ...asked, webhookBind: { ...asked.webhookBind, port: there } });
-  });
-  await optIn(h, { webhookBase: 'https://host.example.com' });
+  /** For each new Core of the host: its listener gets a port that nobody else has. */
+  const listen = async () => {
+    replaced(h, 'autonomy', 'set', (honest, input) => {
+      const asked = input as { webhookBind?: object };
+      return honest({ ...asked, webhookBind: { ...asked.webhookBind, port: there } });
+    });
+    await optIn(h, { webhookBase: 'https://host.example.com' });
+  };
+  await listen();
   const url = async () => (await t.client.automations.get({ id: value.id })).webhook?.url ?? '';
   /** What a sender outside of Koda posts. */
   async function send(port: number, address: string, delivery: string) {
@@ -191,5 +198,5 @@ export async function webhookPair(start: Start) {
       ({ status }) => status !== 404,
       () => false,
     );
-  return { h, id: value.id, url, here, there, send, takes };
+  return { h, id: value.id, url, here, there, listen, send, takes };
 }

@@ -14,6 +14,7 @@ import { isKodaError } from '../../kernel';
 import { providerNetOf, type NetPeer } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { CoveredSigning } from './covered';
+import { keyPageOf } from './m10-cleanup';
 import { policySnapshots } from './m10-autonomy-policy';
 import { keepHosts } from './m10-host-keep';
 import type { HostLinks } from './m10-hosts';
@@ -124,9 +125,10 @@ export function desktopAutonomy(
     grants: { of: (hostId) => grants.ofHost(hostId).map(grantOf), revoke: grants.revokeHost },
     vendorOf(ref) {
       const brand = connectionOf(ref)?.brand;
-      return brand === undefined ? undefined : { vendor: brand };
+      return brand === undefined ? undefined : keyPageOf(brand);
     },
     room: rooms.room,
+    boot: links.boot,
     giveUp(tx, { id }) {
       store.deleteOwned(tx, 'host', id, 'local-desktop');
       rows.update(tx, id, { core_state: 'none', core_version: null });
@@ -209,7 +211,11 @@ export function desktopAutonomy(
               return answer;
             },
           }),
-          autonomyStatus: ({ id }) => services.status(id),
+          async autonomyStatus({ id }, { principal }) {
+            const status = services.status(id);
+            const boot = principal === 'local-desktop' ? await services.boot(id) : undefined;
+            return boot ? { ...status, boot } : status;
+          },
           owed: ({ id }) => services.owed(id),
           async abandon({ id }, caller) {
             const value = await services.abandon(id, caller);

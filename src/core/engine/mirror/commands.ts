@@ -49,10 +49,22 @@ export function stopOnHost(ctx: EngineCtx, tx: WriteTx, runId: string, by: Ended
   return true;
 }
 
+/** A run that the kill switch paused before the host had it waits here, and goes on from here. */
+function release(ctx: EngineCtx, runId: string, principal: Principal): boolean {
+  return ctx.db.write((tx) => {
+    if (!ctx.hosts?.release(tx, runId)) return false;
+    // While the switch is on nothing becomes `queued` (L06 §4.1, R90).
+    if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
+    const at = ctx.clock.now();
+    return moveMirrored(ctx, tx, requireRun(tx, runId), { to: 'queued', at, principal });
+  });
+}
+
 export function controlOnHost(
   ctx: EngineCtx,
   runId: string,
   action: 'pause' | 'resume' | 'promote',
+  principal: Principal,
 ) {
   const mirror = mirrorOfRun(ctx.db, runId);
   if (!mirror) return;
@@ -61,7 +73,8 @@ export function controlOnHost(
     const { status } = requireRun(ctx.db, runId);
     if (TERMINAL.has(status) || (action === 'promote' && status !== 'queued'))
       throw new KodaError('run.invalid_transition', { params: { state: status, event: action } });
-    await hostFor(ctx, mirror.host_id, action, 'up').control(runId, action);
+    const here = action === 'resume' && status === 'paused' && release(ctx, runId, principal);
+    if (!here) await hostFor(ctx, mirror.host_id, action, 'up').control(runId, action);
     return ctx.db.write((tx) => {
       const row = requireRun(tx, runId);
       // The order of the queue is not in the log. A run that joined the one before it ends there.

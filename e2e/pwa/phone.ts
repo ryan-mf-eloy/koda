@@ -56,7 +56,8 @@ export async function pair(page: Page, desktop: KodaClient, options: PairOptions
   return device;
 }
 
-export const sidebarButton = (page: Page) => page.getByRole('button', { name: 'Toggle sidebar' });
+export const sidebarButton = (page: Page) =>
+  page.getByRole('button', { name: /^(Toggle sidebar|Mostrar ou esconder a barra lateral)$/ });
 
 /** The app is there and talks to the Core. */
 export async function ready(page: Page): Promise<void> {

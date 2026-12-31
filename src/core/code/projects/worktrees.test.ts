@@ -37,6 +37,32 @@ describe.each(['sha1', 'sha256'] as const)('%s projects', (format) => {
     );
   });
 
+  // A link stands for a disk that does not tell the two names apart, as those of macOS and Windows.
+  it.skipIf(process.platform === 'win32')(
+    'L20 §5.4, R5356: a folder that the disk writes in other letters is that folder, and no other',
+    async ({ onTestFinished }) => {
+      const { api, t, repoId, approve, deps } = await setup(
+        migratedTestDb(),
+        format,
+        onTestFinished,
+      );
+      await approve();
+      const trees = join(t.dir, 'trees');
+      await mkdir(trees, { recursive: true });
+      for (const name of ['Trees', 'elsewhere']) await symlink(trees, join(t.dir, name));
+      const at = (name: string, issue: number) => {
+        deps.worktreePath = join(t.dir, name);
+        return api.createWorktree({ repoId, from: { issue } }, caller);
+      };
+      const { value } = await at('Trees', 1);
+      const { path } = t.db.conn
+        .prepare('select path from worktrees where id = ?')
+        .get(value.id) as { path: string };
+      expect(path.startsWith(trees + '/')).toBe(true);
+      await expect(at('elsewhere', 2)).rejects.toMatchObject({ code: 'code.path_denied' });
+    },
+  );
+
   it('L20 AC 4 / L20 AC 5 / L20 AC 32 / L20 AC 39: issue branch, bounded includes, confined links, approved scripts and dirty removal', async ({
     onTestFinished,
   }) => {

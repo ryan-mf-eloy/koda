@@ -51,6 +51,10 @@ function Remove-Tree([string]$path){
     [IO.File]::Delete($path)
   }
 }
+# Something may hold a file for a moment: a scanner, or a program that is about to end.
+function Again([scriptblock]$work){
+  for($try=1;;$try++){ try{ & $work; return }catch{ if($try -ge 10){ throw }; Start-Sleep -Milliseconds 300 } }
+}
 function Why($failure){
   $words="$failure"
   if($words -match '^koda-(\\w+)$'){ return $Matches[1] }

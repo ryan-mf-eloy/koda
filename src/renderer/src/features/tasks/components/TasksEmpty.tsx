@@ -52,7 +52,7 @@ export function TasksEmpty({ kind, lead, onCreate, onClearFilters }: TasksEmptyP
       title={t('empty.title')}
       description={lead ? t('empty.hint', { name: lead.name }) : t('empty.hintNoLead')}
       action={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2">
           <Button variant="primary" icon={<Plus strokeWidth={1.75} />} onClick={onCreate}>
             {t('empty.create')}
           </Button>

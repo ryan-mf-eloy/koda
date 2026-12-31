@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { MessageChannelMain, utilityProcess } from 'electron';
 import { selectBaseEnvironment } from '@koda/contracts/security/child-env';
@@ -166,3 +167,52 @@ export const driverStep: Step = {
       driver.post({ type: 'releaseAll' });
     }),
 };
+
+/** How every client of a session bus begins. */
+const HELLO = '\0AUTH EXTERNAL ';
+
+/**
+ * On Wayland the driver speaks to the desktop over the session bus. No build machine has such a
+ * desktop, so a socket of our own is the bus: the first words of the driver show that this half of
+ * it is in the package and runs (R5408).
+ */
+export const waylandStep = (folder: string): Step => ({
+  name: 'computer-driver-wayland',
+  run: async () => {
+    const path = join(folder, 'bus');
+    const bus = createServer();
+    await new Promise<void>((resolve, reject) => {
+      bus.once('error', reject);
+      bus.listen(path, resolve);
+    });
+    let driver: ReturnType<typeof forkDriver> | undefined;
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        bus.once('connection', (socket) => {
+          let words = '';
+          socket.once('error', reject);
+          socket.on('data', (some) => {
+            words += some.toString('latin1');
+            // They can come one after another.
+            if (HELLO.startsWith(words)) return;
+            socket.destroy();
+            if (words.startsWith(HELLO)) resolve('asked the bus');
+            else reject(new Error(`the driver said ${JSON.stringify(words.slice(0, 40))}`));
+          });
+        });
+        driver = forkDriver(
+          { message: () => undefined, exit: () => reject(new Error('the driver ended')) },
+          {
+            ...process.env,
+            XDG_SESSION_TYPE: 'wayland',
+            DBUS_SESSION_BUS_ADDRESS: `unix:path=${path}`,
+          },
+        );
+        driver.post({ type: 'selfTest', id: 1 });
+      });
+    } finally {
+      driver?.kill();
+      bus.close();
+    }
+  },
+});

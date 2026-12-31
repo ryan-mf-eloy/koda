@@ -306,6 +306,21 @@ describe('retention (L02 §5.7)', () => {
     t.close();
   });
 
+  it('R4577: forgets a command on a host after 90 days and any other audit event after 365', () => {
+    const t = migratedTestDb();
+    const events = createEventStore({ db: t.db, clock: t.clock, ids: t.ids });
+    for (const name of ['host.exec', 'host.archived'])
+      t.db.write((tx) => events.append(tx, { name, principal: 'system', audit: true }));
+    const left = () => t.db.conn.prepare('select name from events order by seq').pluck().all();
+    t.clock.advance(RETENTION.hostExecMs);
+    pruneKernelTables(t.db, t.clock.now());
+    expect(left()).toEqual(['host.exec', 'host.archived']);
+    t.clock.advance(1);
+    pruneKernelTables(t.db, t.clock.now());
+    expect(left()).toEqual(['host.archived']);
+    t.close();
+  });
+
   it('L18 §2.4: keeps every event the slowest durable consumer has not read', () => {
     const t = migratedTestDb();
     const events = createEventStore({ db: t.db, clock: t.clock, ids: t.ids });

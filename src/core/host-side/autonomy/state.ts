@@ -73,6 +73,10 @@ export function createAutonomyState(db: Db) {
     },
     /** The versions of both sides differ, so the desktop could not tell it to stop (§5.22). */
     quiesced: () => read.get('quiesced') === '1',
+    /** A desktop of the right version said what it wants of each install. */
+    understood(): void {
+      if (read.get('quiesced') === '1') db.write(() => write.run('quiesced', '0'));
+    },
     /** Every install that the desktop did not take away. */
     installs: () => all.all(),
     install: (automationId: string) => one.get(automationId),

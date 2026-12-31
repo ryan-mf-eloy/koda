@@ -11,6 +11,7 @@ import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
 import { hasUnknownStep, NON_TERMINAL_SQL, requireRun } from '../runs/rows';
 import { closeSession } from '../sessions/sessions';
+import { forgetSession } from './forget';
 import { seedHistory, type HistoryMessage } from './history';
 import { pageOfLog, type LogPage, type PageFiles } from './page';
 import { appendGiven, startGivenRun, type GivenRun } from './start';
@@ -76,6 +77,9 @@ export function createGivenRuns(
       for (const runId of live) commands.stop({ runId }, principal, tx);
       closeSession(ctx, tx, sessionId, principal);
     },
+
+    /** The rows of a session that the desktop has and that nobody works in any more. */
+    forget: (tx: WriteTx, sessionId: string) => forgetSession(ctx, tx, sessionId),
 
     /** What the desktop answered to a write that waited (L24b §5.19). It is this host's to write. */
     deferredResult(

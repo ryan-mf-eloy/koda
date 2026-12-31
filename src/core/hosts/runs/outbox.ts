@@ -53,7 +53,7 @@ function placeInTree(tx: WriteTx, hostId: string, runId: string) {
 export function createOutbox(
   deps: Pick<
     HostRunsDeps,
-    'db' | 'clock' | 'ids' | 'cores' | 'files' | 'blobs' | 'meet' | 'completed'
+    'db' | 'clock' | 'ids' | 'cores' | 'files' | 'blobs' | 'meet' | 'completed' | 'over'
   >,
   owed: Owed,
   work: HostWork,
@@ -72,19 +72,21 @@ export function createOutbox(
   }
 
   /** The row is over. Nothing of the run is sent any more. */
-  function end(tx: WriteTx, row: Pick<HostRunRow, 'run_id' | 'host_id'>): void {
+  function end(tx: WriteTx, row: Pick<HostRunRow, 'run_id' | 'host_id'>, stopped = true): void {
     const { state, input_json: words } = hostRun(tx, row.run_id) ?? {};
     // The words that a cut left are still the user's (see `cut`).
-    if (state === 'tombstoned' && words) return over(tx, row, { state: 'rejected' });
+    if (state === 'tombstoned' && words) return over(tx, row, { state: 'rejected' }, stopped);
     files.drop(tx, row.run_id);
-    over(tx, row, { state: 'ended', input_json: null });
+    over(tx, row, { state: 'ended', input_json: null }, stopped);
   }
 
   function over(
     tx: WriteTx,
     row: Pick<HostRunRow, 'run_id' | 'host_id'>,
     patch: { state: 'ended' | 'rejected'; input_json?: null },
+    stopped = true,
   ): void {
+    deps.over?.(tx, row.run_id, stopped);
     patchHostRun(tx, row.run_id, { ...patch, pending_control: null, ended_at: clock.now() });
     dropBundle(tx, row.run_id);
     tx.afterCommit(() => work.dispatch(row.host_id));
@@ -92,6 +94,7 @@ export function createOutbox(
 
   /** The host may have the run, so it has to hear of its end (L24b §4.6 rule 2). */
   function bury(tx: WriteTx, row: Pick<HostRunRow, 'run_id' | 'host_id'>): void {
+    deps.over?.(tx, row.run_id, true);
     patchHostRun(tx, row.run_id, {
       state: 'tombstoned',
       pending_control: 'stop',
@@ -111,13 +114,27 @@ export function createOutbox(
   function cut(tx: WriteTx, row: HostRunRow, there: boolean): void {
     if (!row.input_json) return there ? bury(tx, row) : end(tx, row);
     if (!there) return over(tx, row, { state: 'rejected' });
+    deps.over?.(tx, row.run_id, true);
     patchHostRun(tx, row.run_id, { state: 'tombstoned', pending_control: 'stop' });
     tx.afterCommit(() => work.dispatch(row.host_id));
   }
 
+  function go(hostId: string): void {
+    if (cores.current(hostId)) work.dispatch(hostId);
+    else deps.meet(hostId);
+  }
+
   const port: Pick<
     HostRuns,
-    'send' | 'pendingInputs' | 'deleting' | 'stop' | 'delete' | 'closed' | 'shown' | 'moved'
+    | 'send'
+    | 'release'
+    | 'pendingInputs'
+    | 'deleting'
+    | 'stop'
+    | 'delete'
+    | 'closed'
+    | 'shown'
+    | 'moved'
   > = {
     send(tx, { runId, hostId, sessionId, input }) {
       addHostRun(tx, {
@@ -126,10 +143,17 @@ export function createOutbox(
         ...{ input_json: JSON.stringify(input), created_at: clock.now() },
         ...{ dispatched_at: null, ended_at: null },
       });
+      tx.afterCommit(() => go(hostId));
+    },
+
+    release(tx, runId) {
+      const row = hostRun(tx, runId);
+      if (row?.state !== 'outbox') return false;
       tx.afterCommit(() => {
-        if (cores.current(hostId)) work.dispatch(hostId);
-        else deps.meet(hostId);
+        work.dispatch(row.host_id);
+        go(row.host_id);
       });
+      return true;
     },
 
     pendingInputs(sessionId) {
@@ -167,6 +191,8 @@ export function createOutbox(
         bury(tx, row);
         return 'cancelled';
       }
+      // What the run waits for here is answered before the host hears of the stop.
+      deps.over?.(tx, runId, true);
       patchHostRun(tx, runId, { pending_control: 'stop' });
       tx.afterCommit(() => work.deliver(row.host_id));
       return 'asked';
@@ -230,7 +256,7 @@ export function createOutbox(
       if (!TERMINAL.has(to)) return;
       const row = hostRun(tx, runId);
       if (!row || row.state === 'ended' || row.state === 'rejected') return;
-      end(tx, row);
+      end(tx, row, to === 'cancelled');
       if (to === 'completed') tx.afterCommit(() => deps.completed?.(runId));
     },
   };

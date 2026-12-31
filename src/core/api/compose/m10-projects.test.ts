@@ -120,7 +120,7 @@ describe.skipIf(process.platform === 'win32')(
       const { code, ready, home } = await hostProject();
       const { repoId } = await ready();
       const { value } = await code.createWorktree({ repoId, from: { ref: 'main' }, name: 'topic' });
-      const path = join(home, 'Koda', 'worktrees', 'app', 'topic');
+      const path = join(home, 'koda', 'worktrees', 'app', 'topic');
       expect(readFileSync(join(path, 'one.txt'), 'utf8')).toBe('one\ntwo\n');
       writeFileSync(join(path, 'one.txt'), 'changed\n');
       expect((await code.sourceControl({ worktreeId: value.id })).changes).toMatchObject([

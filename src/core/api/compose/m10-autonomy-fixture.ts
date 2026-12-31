@@ -106,6 +106,24 @@ export async function together(h: Pair, ms: number, step = HOUR / 4): Promise<vo
   }
 }
 
+/**
+ * The next full hour comes on both, and the link is there all the time: a jump of more than 45 s
+ * ends it, so the last minutes go by in small steps.
+ */
+export async function onTheHour(h: Pair, automationId: string) {
+  const both = (ms: number) => {
+    h.t.clock.advance(ms);
+    h.p.host.clock.advance(ms);
+  };
+  const slowly = { timeout: 30_000, interval: 20 };
+  const before = firedBy(h, automationId).length;
+  both(Math.max(0, HOUR - (h.p.host.clock.now() % HOUR) - 5 * 60_000));
+  await expect.poll(() => (both(1_000), h.p.link().state), slowly).toBe('linked');
+  const over = () => firedBy(h, automationId).filter(({ status }) => status === 'success').length;
+  await expect.poll(() => (both(2_000), over()), slowly).toBeGreaterThan(before);
+  return firedBy(h, automationId);
+}
+
 export const firedBy = (h: Pair, automationId: string) =>
   h.host
     .prepare(

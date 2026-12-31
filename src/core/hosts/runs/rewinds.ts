@@ -1,4 +1,4 @@
-import { KodaError } from '../../kernel';
+import { asKodaError, KodaError } from '../../kernel';
 import { BadAnswer } from '../../link';
 import type { Principal } from '@koda/contracts/principal';
 import type { HostRuns, MirrorRewind } from '../../engine';
@@ -15,14 +15,23 @@ import type { Settling } from './settle';
  * A host goes back in one of its sessions (L24b §5.24). It writes files and opens its next session
  * before this desktop hears of it, so what was asked is noted first. A link that breaks in between
  * leaves the note: with the next link the old log says whether the host did it, and then this
- * desktop asks for the name of the next session. Nothing goes back that had not done so already.
+ * desktop asks for the name of the next session. A log that does not say so may only be early, so
+ * the host is asked whether it is still at it (R5334). Nothing goes back that had not begun.
  */
 export function createRewinds(
-  { db, cores, mirrors }: Pick<HostRunsDeps, 'db' | 'cores' | 'mirrors'>,
+  {
+    db,
+    ids,
+    cores,
+    mirrors,
+    logger,
+  }: Pick<HostRunsDeps, 'db' | 'ids' | 'cores' | 'mirrors' | 'logger'>,
   { owed, pull, settling }: { owed: Owed; pull: Pull; settling: Settling },
 ) {
   /** Asked on this link. The command that did it goes on from the answer. */
   const asked = new Map<string, CoreSession>();
+  /** The host is asked on this link whether it is still at it. */
+  const waited = new Map<string, CoreSession>();
   const turns = createKeyedMutex();
   const last = db.conn
     .prepare(
@@ -36,14 +45,50 @@ export function createRewinds(
   const drop = (hostId: string, sessionId: string) =>
     db.write((tx) => owed.rewound(tx, hostId, sessionId));
 
-  const ask = (session: CoreSession, hostSessionId: string, note: OwedRewind) =>
+  const ask = (
+    session: CoreSession,
+    hostSessionId: string,
+    note: OwedRewind,
+    toMessageId = note.messageId,
+  ) =>
     session.call.hostlink.sessions.rewind({
-      ...{ hostSessionId, toMessageId: note.messageId, files: note.files },
+      ...{ hostSessionId, toMessageId, files: note.files },
       // Asked again after a lost answer, it is the same one: the host goes back only once.
       controlId: `${ulidOf(note.session)}-${ulidOf(note.messageId)}`,
       ...(note.force === undefined ? {} : { force: note.force }),
       ...(note.digest === undefined ? {} : { expectedConflictDigest: note.digest }),
     });
+
+  /**
+   * The same request with a message that no session has. A host does one of a name at a time and
+   * keeps its answer: one that is at it says how that went, and any other refuses and does nothing.
+   */
+  async function wait(session: CoreSession, hostSessionId: string, note: OwedRewind) {
+    const { hostId } = session;
+    let did = false;
+    for (let open = true; open;) {
+      try {
+        await ask(session, hostSessionId, note, ids.next('msg') as typeof note.messageId);
+        did = true;
+        open = false;
+      } catch (error) {
+        if (session.signal.aborted) return;
+        // It writes many files, so it is asked once more.
+        open = asKodaError(error).code === 'rpc.timeout';
+        if (!open && isTransport(error)) return;
+      }
+    }
+    await pull.toHead(session, note.session);
+    await turns.run(note.session, async () => {
+      if (!noteOf(hostId, note.session)) return;
+      if (last.get(note.session) === 'rewind') return settle(session, note);
+      db.write((tx) => {
+        // Its answer and its log say two things.
+        if (did) settling.cut(tx, note.session, 'invalid_page');
+        owed.rewound(tx, hostId, note.session);
+      });
+    });
+  }
 
   async function settle(session: CoreSession, note: OwedRewind): Promise<void> {
     const { hostId } = session;
@@ -51,8 +96,17 @@ export function createRewinds(
     const mirror = mirrorRow(db, note.session);
     if (!mirror?.mirror_of || mirror.sync_state === 'detached') return drop(hostId, note.session);
     if (last.get(mirror.id) !== 'rewind') {
-      // The host has not gone back. It may still be at it, so its log is looked at again.
-      return db.write((tx) => owed.rewind(tx, hostId, { ...note, looked: true }));
+      if (waited.get(note.session) === session) return;
+      waited.set(note.session, session);
+      // Nobody waits for this: the rest of the link goes on.
+      void wait(session, mirror.mirror_of, note)
+        .catch((error: unknown) => {
+          if (!isTransport(error)) logger.warn('a rewind on a host is open', { hostId, error });
+        })
+        .finally(() => {
+          if (waited.get(note.session) === session) waited.delete(note.session);
+        });
+      return;
     }
     try {
       const { newHostSessionId: hostSessionId } = await ask(session, mirror.mirror_of, note);
@@ -109,7 +163,7 @@ export function createRewinds(
     goingBack(sessionId) {
       const mirror = mirrorRow(db, sessionId);
       const note = mirror && noteOf(mirror.host_id, sessionId);
-      return !!note && !note.looked && !asked.has(sessionId);
+      return !!note && !asked.has(sessionId);
     },
   };
 

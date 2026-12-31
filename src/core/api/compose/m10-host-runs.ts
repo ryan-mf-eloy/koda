@@ -93,16 +93,16 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
 
   const reach: HostRuns['reach'] = async ({ id, hostId }, signal) => {
     const source = drivers.of(hostId);
-    for (;;) {
+    for (let silent = 0; ;) {
       if (!servesWork(rows.find(hostId))) throw new KodaError('host.not_found');
-      if (
-        await links.need(hostId, signal).then(
-          () => true,
-          () => false,
-        )
-      )
-        return source.driver(signal);
+      const there = await meet(hostId, signal).then(
+        () => ready(hostId),
+        () => false,
+      );
+      if (there) return source.driver(signal);
       if (signal.aborted) throw new KodaError('rpc.cancelled');
+      if (links.status(hostId).state === 'online' && (silent += 1) > 1)
+        throw new KodaError('host.offline');
       holdRun(id);
       await source.whenUp(signal);
       if ((await runner.driver.untilRunning(id, signal)) !== 'running')
@@ -116,9 +116,10 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     links.status(hostId).state === 'online' && !!rows.find(hostId)?.capabilities?.folders;
 
   /** The first time, Koda also has to learn where the folders of the host are. */
-  async function meet(hostId: string): Promise<void> {
-    if (rows.find(hostId)?.capabilities?.folders) await links.need(hostId);
-    else await hosts.probe(hostId);
+  async function meet(hostId: string, signal?: AbortSignal): Promise<void> {
+    // The connection comes first: it can find that the host is not where it was (R5349).
+    await links.need(hostId, signal);
+    if (!rows.find(hostId)?.capabilities?.folders) await hosts.probe(hostId);
   }
 
   /** The driver of a host for work without a run, however long it takes until the host is there. */
@@ -133,7 +134,7 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
   async function untilUp(hostId: string, signal: AbortSignal): Promise<HostDriver> {
     for (let silent = 0; ;) {
       if (!servesWork(rows.find(hostId))) throw new KodaError('host.not_found');
-      const there = await meet(hostId).then(
+      const there = await meet(hostId, signal).then(
         () => ready(hostId),
         () => false,
       );

@@ -270,6 +270,14 @@ const stringList = (value: unknown): string[] =>
 const platformOf = (): DenyPlatform =>
   process.platform === 'darwin' || process.platform === 'win32' ? process.platform : 'linux';
 
+interface DenylistInput {
+  home: string;
+  platform: DenyPlatform;
+  dataDir: string;
+  extra: () => string[];
+  env?: DenyEnv;
+}
+
 /**
  * G's built-in denylist plus `guardrails.denylistExtra` (L09 §5.9): the file tools' checks and
  * P's sandbox profile read the same list (security rule 1, "the denylist applies … inside the
@@ -279,20 +287,29 @@ const platformOf = (): DenyPlatform =>
 export const addedDenyEntries = (k: Pick<Kernel, 'settings'>) => (): string[] =>
   stringList(k.settings.get('guardrails.denylistExtra'));
 
-export function machineDenylist(k: Kernel): () => string[] {
-  return denylistOf({
-    home: k.ports.osUser.homeDir ?? homedir(),
-    platform: platformOf(),
-    dataDir: k.config.dataDir,
-    extra: addedDenyEntries(k),
-    // Redirected configuration roots (adv-m3 guardrails #25).
-    env: {
-      XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
-      XDG_DATA_HOME: process.env['XDG_DATA_HOME'],
-      APPDATA: process.env['APPDATA'],
-      LOCALAPPDATA: process.env['LOCALAPPDATA'],
-    },
-  });
+const homeOf = (k: Kernel) => k.ports.osUser.homeDir ?? homedir();
+const thisMachine = (k: Kernel, home: string): DenylistInput => ({
+  home,
+  platform: platformOf(),
+  dataDir: k.config.dataDir,
+  extra: addedDenyEntries(k),
+  // Redirected configuration roots (adv-m3 guardrails #25).
+  env: {
+    XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
+    XDG_DATA_HOME: process.env['XDG_DATA_HOME'],
+    APPDATA: process.env['APPDATA'],
+    LOCALAPPDATA: process.env['LOCALAPPDATA'],
+  },
+});
+
+export const machineDenylist = (k: Kernel): (() => string[]) =>
+  denylistOf(thisMachine(k, homeOf(k)));
+
+/** The same entries before a link was followed: the sandbox holds the links in them (R5346). */
+export function writtenDenylist(k: Kernel, home = homeOf(k)): () => string[] {
+  const { platform, dataDir, env, extra } = thisMachine(k, home);
+  const builtIn = builtInDenylist(home, platform, dataDir, env);
+  return () => [...builtIn, ...expandDenyEntries(extra(), home)];
 }
 
 /**
@@ -301,13 +318,7 @@ export function machineDenylist(k: Kernel): () => string[] {
  * at its new target at once. Resolving the ~50 built-in entries costs about 0.6 ms (measured at
  * M3 closing), far below a tool decision; a cache would reopen the window it closes (R127).
  */
-export function denylistOf(input: {
-  home: string;
-  platform: DenyPlatform;
-  dataDir: string;
-  extra: () => string[];
-  env?: DenyEnv;
-}): () => string[] {
+export function denylistOf(input: DenylistInput): () => string[] {
   const builtIn = builtInDenylist(input.home, input.platform, input.dataDir, input.env ?? {});
   // User entries are realpathed like the built-in ones (§5.9 step 3 compares realpaths): an
   // entry under a symlinked or short-named ancestor would otherwise never match.

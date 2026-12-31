@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream';
+import type { BootPlace, BootState } from './boot';
 import type { CoreBundles, HostHelpers, HostTarget, PinnedFile } from '@koda/contracts/host-builds';
 import type { BundleTarget } from './target';
 
@@ -68,6 +69,7 @@ export type InstallStep =
   | 'place'
   | 'start'
   | 'stop'
+  | 'boot'
   | 'remove';
 
 export interface InstallOptions {
@@ -138,6 +140,13 @@ export interface HostInstaller {
   corePort(host: InstallHost, signal: AbortSignal): Promise<number | undefined>;
   /** Ends the group of `run/core.pid`, when that process is still the one that wrote it. */
   stopCore(host: InstallHost, signal: AbortSignal): Promise<{ running: boolean }>;
+  /**
+   * The Core starts with the host from now on, or with the login of its user. Nothing starts now.
+   * `host.boot_service_failed` with the system and the step.
+   */
+  installBoot(host: InstallHost, place: BootPlace, signal: AbortSignal): Promise<BootState>;
+  /** Takes that back. Fine when it was never there. */
+  removeBoot(host: InstallHost, signal: AbortSignal): Promise<void>;
   /** Names the version that runs now, and keeps the one before it (`core-version`, L24b §2.6). */
   recordVersion(host: InstallHost, version: string, signal: AbortSignal): Promise<void>;
   /** Deletes the versions that no namespace names, once they are a day old. */

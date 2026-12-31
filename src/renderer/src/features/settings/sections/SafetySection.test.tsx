@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
-import { TooltipProvider } from '@/design-system/primitives';
-import { wrapClient } from '@/services/data/test-harness';
+import type { DecisionAuditRow } from '@koda/contracts/entities/guardrails';
+import { TooltipProvider, useToasts } from '@/design-system/primitives';
+import { fixtureId, wrapClient } from '@/services/data/test-harness';
 import { setupSection } from './settings-test';
 import { SafetySection } from './SafetySection';
 
@@ -290,6 +291,42 @@ describe('Settings → Permissions & safety: limits, sandbox and the rest', () =
       expect(inputs(h, 'settings.set')).toMatchObject([
         { key: 'guardrails.auditRetentionDays', value: 30 },
       ]),
+    );
+  });
+
+  it('L09 §9 (R5411): saves the whole decision log as a table', async () => {
+    const saved: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved.push(blob as Blob);
+      return 'blob:koda';
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue();
+    const h = await open();
+    const row = {
+      ...{ at: '2026-12-30T10:00:00.000Z', stepId: null, ruleId: null, approvalId: null },
+      ...{ runId: fixtureId('run', 'one'), agentId: fixtureId('agt', 'nova'), principal: 'user' },
+      ...{ classes: ['write', 'network'], effectiveMode: 'auto-edit', taintState: 'clean' },
+      ...{ unattended: true, decision: 'deny', reasonCodes: ['mode'], toolName: '=run' },
+    } as const;
+    // More than one page of them.
+    const rows = Array.from({ length: 130 }, (_, n) => ({ ...row, id: 130 - n }));
+    h.core.state.policy.audit.push(...(rows as unknown as DecisionAuditRow[]));
+    await h.user.click(await screen.findByRole('button', { name: 'Open' }));
+    const log = await screen.findByRole('dialog', { name: 'Decision log' });
+    await h.user.click(await within(log).findByRole('button', { name: 'Export as CSV' }));
+    await waitFor(() =>
+      expect(useToasts.getState().toasts.at(-1)).toMatchObject({
+        ...{ title: 'Exported koda-decisions.csv', description: '130 decisions' },
+      }),
+    );
+    expect(click).toHaveBeenCalledOnce();
+    const lines = (await saved[0]!.text()).trimEnd().split('\r\n');
+    expect(lines).toHaveLength(131);
+    expect(lines[0]).toBe(
+      'id,time,decision,reasons,tool,classes,mode,taint,unattended,principal,agent_id,run_id,step_id,rule_id,approval_id',
+    );
+    expect(lines[130]).toBe(
+      `1,2026-12-30T10:00:00.000Z,deny,mode,'=run,write network,auto-edit,clean,true,user,${row.agentId},${row.runId},,,`,
     );
   });
 });

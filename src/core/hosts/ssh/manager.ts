@@ -68,6 +68,10 @@ export function createConnections(deps: {
   /** Never leaves a rejection without a listener: nobody may wait for an attempt of a timer. */
   function start(entry: Entry, event: LinkEvent, ask?: AskAbout): Promise<HostLink> {
     clearTimers(entry);
+    entry.running?.abort.abort();
+    // Nothing that comes after this one could close it.
+    entry.up?.end();
+    entry.up = undefined;
     const abort = new AbortController();
     book.step(entry, event, { via: null });
     const promise = attempt(entry, abort.signal, ask).finally(() => {
@@ -120,7 +124,8 @@ export function createConnections(deps: {
         if (signal.aborted) throw new KodaError('host.offline');
       } catch (error) {
         up.end();
-        throw asFailure(error);
+        // Whoever ended the attempt has already put the entry in its state.
+        throw signal.aborted ? new KodaError('host.offline') : asFailure(error);
       }
       entry.up = up;
       const known = records.get(entry.id)?.platform;
@@ -134,7 +139,9 @@ export function createConnections(deps: {
       watchUse(entry);
       return up.link;
     } catch (error) {
-      if (error instanceof LinkFailure) failed(entry, error);
+      // Only the attempt of the entry may move it. Another one can already run.
+      const mine = entry.running?.abort.signal === signal;
+      if (error instanceof LinkFailure && mine) failed(entry, error);
       throw error;
     }
   }

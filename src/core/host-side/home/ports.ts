@@ -75,6 +75,8 @@ export interface HostHomeDeps {
   ): void;
   /** The end of a worker that runs here; undefined while it goes on or has not arrived. */
   workerHere(workerRunId: string): WorkerEnd | undefined;
+  /** The desktop stopped the run, or the one at the root of its tree. */
+  toldToStop(runId: string): boolean;
   /** How long a run waits for its desktop (L09 §5.8.1). */
   patienceMs(): number;
 }

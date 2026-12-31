@@ -3,10 +3,11 @@ import { COMMON, psq } from '../shell';
 import { PREPARE, REQUEST } from './common';
 
 /**
- * A command that outlives its connection, without a program of Koda (L24b §5.30, tier 2). A one-shot
- * scheduled task of this user starts a PowerShell outside the job of the connection. The action of
- * the task holds the name of a pipe and nothing else. The script and the variables go once over
- * that pipe, which only this user may open and which takes one connection.
+ * A command that outlives its connection, without a program of Koda (L24b §5.30, tier 2). A second
+ * PowerShell starts outside the job of the connection: the server lets a process leave that job, and
+ * where it does not, a one-shot scheduled task of this user or WMI starts it. Its command line holds
+ * the name of a pipe and nothing else. The script and the variables go once over that pipe, which
+ * only this user may open and which takes one connection.
  */
 
 /** The process of the task. It keeps the files of the command and writes how it ended. */
@@ -69,7 +70,7 @@ if($full){ $words+=' full' }
 Put-File "$at.status" "$words\`n"
 `;
 
-/** What the action of the task runs. `NAME` is the only thing that differs from task to task. */
+/** What the second PowerShell runs. `NAME` is the only thing that differs from one to another. */
 const TASK = `${POWERSHELL_START}$ErrorActionPreference='Stop'
 $kodaIn=New-Object IO.Pipes.NamedPipeClientStream '.','NAME','InOut'
 $kodaIn.Connect(20000)
@@ -84,7 +85,14 @@ if($hash -ne $parts[2]){exit 97}
 & ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString($bytes)))
 `;
 
-/** The functions that start the process. A test replaces them where Windows is missing. */
+/**
+ * The functions that start the process. A test replaces them where Windows is missing. PowerShell has
+ * no word for `CREATE_BREAKAWAY_FROM_JOB`, so `CreateProcessW` is called itself. The two blocks of
+ * bytes are `STARTUPINFOW` and `PROCESS_INFORMATION` of a 64-bit Windows.
+ *
+ * `Is-Gone` says when a way has failed for good, so that nobody waits for a process that never
+ * comes: a user without the right to log on as a batch job gets a task, and the task does not run.
+ */
 export const LEAVE = `function Open-Door([string]$name){
   $rules=New-Object IO.Pipes.PipeSecurity
   $me=New-Object Security.Principal.SecurityIdentifier (Own-Sid)
@@ -93,17 +101,46 @@ export const LEAVE = `function Open-Door([string]$name){
   $rules.AddAccessRule((New-Object IO.Pipes.PipeAccessRule $me,'FullControl','Allow'))
   New-Object IO.Pipes.NamedPipeServerStream $name,'InOut',1,'Byte','Asynchronous',0,0,$rules
 }
+function Is-Gone([int]$id,[string]$name){
+  if($id){ return -not (Started $id) }
+  # Not yet run, running or in the queue: every other result is the end of the task.
+  (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -notin 267011,267009,267045
+}
+function By-Leaving([string]$name,[string]$line){
+  $import=[Runtime.InteropServices.DllImportAttribute]
+  $module=[Reflection.Emit.AssemblyBuilder]::DefineDynamicAssembly((New-Object Reflection.AssemblyName 'Koda'),'Run').DefineDynamicModule('Koda')
+  $type=$module.DefineType('Koda.Start','Public,Class')
+  $takes=[type[]]@([IntPtr],[Text.StringBuilder],[IntPtr],[IntPtr],[bool],[uint32],[IntPtr],[IntPtr],[byte[]],[byte[]])
+  $call=$type.DefineMethod('CreateProcessW','Public,Static',[bool],$takes)
+  $fields=[Reflection.FieldInfo[]]@($import.GetField('CharSet'),$import.GetField('SetLastError'))
+  $given=[object[]]@([Runtime.InteropServices.CharSet]::Unicode,$true)
+  $from=$import.GetConstructor([type[]]@([string]))
+  $call.SetCustomAttribute([Reflection.Emit.CustomAttributeBuilder]::new($from,[object[]]@('kernel32.dll'),$fields,$given))
+  $start=$type.CreateType()
+  $info=New-Object byte[] 104
+  $info[0]=104
+  $made=New-Object byte[] 24
+  $words=New-Object Text.StringBuilder ('"'+[Diagnostics.Process]::GetCurrentProcess().MainModule.FileName+'" '+$line)
+  # CREATE_BREAKAWAY_FROM_JOB, CREATE_NO_WINDOW and CREATE_NEW_PROCESS_GROUP.
+  if(-not $start::CreateProcessW([IntPtr]::Zero,$words,[IntPtr]::Zero,[IntPtr]::Zero,$false,[uint32]0x09000200,[IntPtr]::Zero,[IntPtr]::Zero,$info,$made)){
+    throw (New-Object ComponentModel.Win32Exception ([Runtime.InteropServices.Marshal]::GetLastWin32Error()))
+  }
+  # Two handles come first. They go with this PowerShell, which ends soon.
+  [BitConverter]::ToInt32($made,16)
+}
 function By-Task([string]$name,[string]$line){
   $what=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $line
   $who=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType S4U
   $how=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
   $null=Register-ScheduledTask -TaskName $name -Action $what -Principal $who -Settings $how
   Start-ScheduledTask -TaskName $name
+  0
 }
 function End-Task([string]$name){ try{ Unregister-ScheduledTask -TaskName $name -Confirm:$false }catch{} }
 function By-Wmi([string]$name,[string]$line){
   $made=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine="powershell.exe $line"}
-  if($made.ReturnValue -ne 0){ throw 'koda-not_detachable' }
+  if($made.ReturnValue -ne 0){ throw "koda-wmi_$($made.ReturnValue)" }
+  $made.ProcessId
 }
 `;
 
@@ -118,15 +155,26 @@ $line='-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy B
 try{ $door=Open-Door $name }catch{ Refuse 'exists' }
 $coming=$door.WaitForConnectionAsync()
 $via=''
-foreach($way in 'scheduled-task','wmi'){
+$tried=@()
+# The desktop waits for thirty seconds.
+$waited=[Diagnostics.Stopwatch]::StartNew()
+foreach($way in 'breakaway','scheduled-task','wmi'){
   try{
-    if($way -eq 'wmi'){ By-Wmi $name $line }else{ By-Task $name $line }
-    if($coming.Wait(20000)){ $via=$way }
-  }catch{}
-  End-Task $name
+    $id=switch($way){ 'breakaway'{ By-Leaving $name $line } 'scheduled-task'{ By-Task $name $line } 'wmi'{ By-Wmi $name $line } }
+    while(-not $coming.Wait(200)){
+      if(Is-Gone $id $name){ throw 'koda-gone' }
+      if($waited.ElapsedMilliseconds -ge 22000){ throw 'koda-late' }
+    }
+    $via=$way
+  }catch{ $tried+=$way+' '+(Word $_) }
+  if($way -eq 'scheduled-task'){ End-Task $name }
   if($via){ break }
 }
-if(-not $via){ $door.Dispose(); Refuse 'not_detachable' }
+if(-not $via){
+  $door.Dispose()
+  if(-not $r.mark){ Answer @{error='not_detachable';code=0;tried=[string[]]$tried}; exit 1 }
+  Refuse 'not_detachable'
+}
 Put $door ${psq(windowsLine(JOB))}
 Put $door ($sent+"\`n")
 $said=Read-Text $door

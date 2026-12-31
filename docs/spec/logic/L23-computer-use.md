@@ -493,6 +493,8 @@ drag(from, to); scroll(p, dx, dy); type(text, perCharDelayMs); key(chord); relea
 - The driver runs in a dedicated Electron `utilityProcess` ("computer-driver") that main starts on
   the Core's request and connects with a MessagePort. A native crash kills only that process; the
   session ends with `failed` and the run receives a tool error. Main also kills it to stop (§5.7).
+  A driver that lets its keys go at the end of a session serves nobody any more: a start or a
+  self-test in that moment waits for its end and gets a new one (R5299).
 - Screenshots on desktop are taken by main with `desktopCapturer.getSources({ types: ['screen'],
 thumbnailSize: physical size })` over the main bridge (L01), because the Core does not import
   Electron.
@@ -705,7 +707,8 @@ refused outright by the self-target rule (§5.7), not asked.
   3. main tells the Core (`computer.stopped { by: 'hotkey' | 'indicator' | 'kill-switch' }`, L01 bridge), which
      ends every computer session with `hotkey` / `stopped_by_user`;
   4. browser sessions: the Core closes their pages; if the Core has not acknowledged within 1 s,
-     main kills the reported browser process groups.
+     main kills the reported browser process groups. A browser that is still there 5 s after the
+     Core killed it is given up with its listener closed, so it reaches nothing (R5357).
      Budget: desktop input stops within 200 ms of the key press; browser sessions within 1 s.
      A second press during a stop is the same stop. A session that was stopped cannot show its sign
      again, and main starts no driver for a session without a sign (R4547). When main loses the

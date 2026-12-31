@@ -231,7 +231,10 @@ export interface HostOwedView {
   name: string;
   reachable: boolean;
   lastSeenAt: ISODate | null;
-  uninstalls: { automationId: ID; name: string }[];
+  /** Runs, spend and events of the host after this are not known here. */
+  lastSyncAt: ISODate | null;
+  /** `since`: when the host was to end it. Absent while nobody asked it to. */
+  uninstalls: { automationId: ID; name: string; since?: ISODate }[];
   vaultRefs: { ref: string; kind: string; vendor?: string; rotateUrl?: string }[];
   oauthGrants: {
     grantId: ID;
@@ -273,6 +276,19 @@ export interface HostAutonomyInstall {
 export interface HostAutonomyStatus {
   enabled: boolean;
   bootService: BootServiceState;
+  /**
+   * What the boot service writes there, byte for byte (L24b §5.33.5). Absent while nobody knows the
+   * folders of the host, and always for a paired device.
+   */
+  boot?: {
+    files: { path: string; text: string }[];
+    commands: string[];
+    /** Null: the host did not say yet. */
+    startsAt: 'boot' | 'login' | null;
+    /** What an administrator runs so that it starts with the host. */
+    adminCommand: string | null;
+    failedStep: string | null;
+  };
   installs: HostAutonomyInstall[];
   vaultRefs: number;
   /** What the host may spend by itself. `null` until autonomy was on once. */

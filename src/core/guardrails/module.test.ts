@@ -415,6 +415,8 @@ describe('guardrails policy over the database (L09)', () => {
     expect(g.taint.state(sessionId(2))).toBe('tainted');
     t.db.write((tx) => g.taint.seed(sessionId(3), sessionId(4), tx));
     expect(g.taint.state(sessionId(4))).toBe('clean');
+    // A list of tools is asked for before a session exists.
+    for (const none of ['', sessionId(99)]) expect(g.taint.state(none)).toBe('clean');
   });
 
   it('L09 AC 23: copies retain source provenance only on the same host and for equal content', () => {

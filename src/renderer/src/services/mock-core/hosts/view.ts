@@ -41,7 +41,13 @@ export function hostView(row: MockHost, kernel: MockKernel): HostView {
     coreState: row.core.state,
     ...(row.core.version ? { coreVersion: row.core.version } : {}),
     ...(row.mode === 'remote-core'
-      ? { autonomy: { enabled: row.autonomyOn, bootService: 'none' as const, installs: 0 } }
+      ? {
+          autonomy: {
+            enabled: row.autonomyOn,
+            bootService: row.boot ?? ('none' as const),
+            installs: 0,
+          },
+        }
       : {}),
     activeRuns: runs,
     ...(row.lastSeenAt ? { lastSeenAt: row.lastSeenAt } : {}),

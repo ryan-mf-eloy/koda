@@ -51,6 +51,8 @@ export interface AutonomyDeps {
     standing(): { installId: string; automationId: string; refs: string[] }[];
   };
   refresh: RefreshGrant;
+  /** The desktop said again what this host may spend. A run that waits for more looks again. */
+  moreToSpend(): void;
   /** An install that may fire again. Its schedule goes on from now. */
   wake(): void;
 }

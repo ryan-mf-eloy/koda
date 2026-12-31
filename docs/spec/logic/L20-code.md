@@ -728,8 +728,9 @@ endpoint. Visibility and active port status are driven by desktop focus and live
 terminal ownership. The Core stops project monitors, terminal sessions and remote
 polling before closing the account manager and storage (R3238).
 
-- Location: `<git.worktreePath>/<repo name>/<worktree name>` (default `~/Koda/worktrees`, on a host `<home of the host>/Koda/worktrees`, R4858) on
-  the project's host. Branch name: `<git.branchPrefix><slug>` (default prefix `koda/`); from an
+- Location: `<git.worktreePath>/<repo name>/<worktree name>` (default `~/Koda/worktrees`, on a host `<home of the host>/koda/worktrees`, R4858) on
+  the project's host. The names of folders that are there already are taken in the letters that the
+  disk has for them; any other difference is a link, and `code.path_denied` (R5356). Branch name: `<git.branchPrefix><slug>` (default prefix `koda/`); from an
   issue: `<prefix><number>-<slug of title, ≤ 40 chars>`; from a PR: the PR's head branch name when
   the PR's head repository is the base repository and no local branch of that name exists; else
   `<prefix>pr-<number>`. A PR is from a fork when its head repository differs from the base

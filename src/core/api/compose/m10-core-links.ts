@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import {
+  type BootAccess,
   createCoreLinks,
   createSyncRows,
   greet,
@@ -69,6 +70,12 @@ export function buildCoreLinks(
 
   const open = async (ssh: HostLink, signal: AbortSignal): Promise<InstallHost> =>
     installable(await use.drivers.on(ssh, signal));
+
+  const connected = (hostId: string): HostLink => {
+    const link = links.current(hostId);
+    if (!link) throw new KodaError('host.offline');
+    return link;
+  };
 
   /** Starts one version of the Core, and returns when this desktop reaches it. */
   async function startCore(ssh: HostLink, version: string, signal: AbortSignal): Promise<void> {
@@ -173,6 +180,20 @@ export function buildCoreLinks(
     /** The host as the installer sees it. */
     open,
     startCore,
+    /** The service that starts the Core with its host (§5.33.5). It needs a connection. */
+    boot: {
+      async place(hostId) {
+        const link = links.current(hostId);
+        if (!link) return undefined;
+        const driver = await use.drivers.on(link);
+        const { os, home, namespace, path } = driver;
+        return { ...{ os, home, namespace, path }, loopback: !sockets(hostId, driver) };
+      },
+      install: async (hostId, place, signal) =>
+        use.installer.installBoot(await open(connected(hostId), signal), place, signal),
+      remove: async (hostId, signal) =>
+        use.installer.removeBoot(await open(connected(hostId), signal), signal),
+    } satisfies BootAccess,
     /** A new token for the link. Gives what `data/link.key` of the host has to hold. */
     issueKey(hostId: string): Uint8Array {
       const row = rows.find(hostId);

@@ -5,7 +5,18 @@ import type { Db, WriteTx } from '../../db';
  * What the host was told last (`host_sync.autonomy_sent`). While there is something, the host may
  * still run on its own. It holds no rule and no amount, only a digest of them.
  */
-const Sent = z.object({ at: z.int(), digest: z.string(), roomRev: z.int().optional() });
+const Sent = z.object({
+  ...{ at: z.int(), digest: z.string(), roomRev: z.int().optional() },
+  /** Koda put something there that starts its Core, or was about to (§5.33.5). */
+  boot: z
+    .object({
+      digest: z.string(),
+      startsAt: z.enum(['boot', 'login']).optional(),
+      user: z.string().optional(),
+      failedStep: z.string().optional(),
+    })
+    .optional(),
+});
 export type SentAutonomy = z.infer<typeof Sent>;
 
 export function createSent(db: Db) {

@@ -4,8 +4,11 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { migratedTestDb } from '../../db/testing';
+import { realClock } from '../../kernel';
 import { tempDir } from '../../kernel/testing';
-import { installedChromium } from './chromium-fixture';
+import { actor, chromiumWorld, installedChromium, profile } from './chromium-fixture';
+import { loadChromium } from './vendor';
 
 /**
  * R4520: between the start of the browser and its row in `processes` nothing knows it. A Core that
@@ -61,4 +64,46 @@ describe.skipIf(executable === null || process.platform === 'win32')('a Core tha
     parent.kill('SIGKILL');
     await vi.waitFor(() => expect(pids.filter(alive)).toEqual([]), { timeout: 10_000 });
   });
+});
+
+describe.skipIf(executable === null)('a browser that nothing can end', () => {
+  it(
+    'R5357: is given up after a time, and takes nothing with it',
+    { timeout: 60_000 },
+    async () => {
+      let endIt: () => Promise<void> = () => Promise.resolve();
+      const started = async () => {
+        const chromium = await loadChromium();
+        return Object.assign(Object.create(chromium) as typeof chromium, {
+          async launchPersistentContext(
+            ...input: Parameters<typeof chromium.launchPersistentContext>
+          ) {
+            const context = await chromium.launchPersistentContext(...input);
+            const close = context.close.bind(context);
+            endIt = () => close();
+            return Object.assign(context, { close: () => new Promise<void>(() => undefined) });
+          },
+        });
+      };
+      // The number of the process is another program now, so it never looks ended.
+      const adopt = vi.fn(() => ({
+        processId: 'prc_1',
+        ended: () => undefined,
+        stop: () => new Promise<never>(() => undefined),
+      }));
+      const quick = {
+        ...realClock,
+        setTimer: (ms: number, fn: () => void) => realClock.setTimer(ms / 20, fn),
+      };
+      const w = chromiumWorld(migratedTestDb(), executable ?? '', {
+        ...{ chromium: started, registry: { adopt }, clock: quick },
+      });
+      const { signal } = new AbortController();
+      await w.engine.acquire({ actor: actor(1), profileId: profile(1), signal });
+      expect(adopt).toHaveBeenCalledOnce();
+      await w.close();
+      expect(w.reports.at(-1)).toMatchObject({ running: false });
+      await endIt();
+    },
+  );
 });
