@@ -125,11 +125,14 @@ macOS and Windows have `-unsigned` in their name. Steps 6 to 10 can come with a 
     phone shows stays unseen.
 
     Before the first release and after each change of a pinned runtime, start the pinned Node and uv on a plain
-    Debian. It needs Docker, and a folder with the archives that the job `bundles` of a release leaves in the
-    artifact `mirror`:
+    Debian. It needs Docker, and the archives of their vendors in one folder:
 
     ```bash
-    KODA_RUNTIME_ARCHIVES=<folder> pnpm test:ssh src/core/hosts/install/managed-runtimes
+    mkdir /tmp/koda-runtimes && cd /tmp/koda-runtimes
+    jq -r '.. | objects | select(.os? == "linux" and .arch? == "x64") | .url' \
+      <repository>/resources/managed-runtimes.json | xargs -n 1 curl -fLO
+    cd <repository>
+    KODA_RUNTIME_ARCHIVES=/tmp/koda-runtimes pnpm test:ssh src/core/hosts/install/managed-runtimes
     ```
 
 12. **Set the version** in `package.json` (`1.2.3`, or `1.2.3-beta.1` for the beta channel) and commit it to
@@ -169,7 +172,7 @@ macOS and Windows have `-unsigned` in their name. Steps 6 to 10 can come with a 
     ```
 
     Commit the file `koda.db` of that folder as `test/fixtures/db/v<schema>.sqlite`, where `<schema>` is the
-    schema that the command prints. _Without it:_ nothing tests the update from this version.
+    `schemaHead` that the command prints. _Without it:_ nothing tests the update from this version.
 
 ## Between releases
 
