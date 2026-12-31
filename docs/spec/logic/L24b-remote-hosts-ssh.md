@@ -1557,6 +1557,9 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   only on `hosts.forwards.open` ("Open" in the Ports popover): a local listener on `127.0.0.1`,
   preferring the same port number, else a free one. ≤ 32 forwards per host. Forwards close with the
   link and reopen on reconnect if they were open. Closing one deletes its row.
+  A phone shows the open ports of a host and can close one. It has no link and no form for them:
+  `127.0.0.1` there is the phone and not the computer. The screens of hosts say "your computer" on a
+  phone where they say "this computer" on the desktop (R5428).
 - **Forward targets (edge3#26).** `remoteHost` must be `127.0.0.1`, `::1` or `localhost`, and
   `remotePort` a port currently in L20's detected list for that host; that is `remote-allowed`.
   Any other address or port is accepted only from `local-desktop` directly, and from a device it is

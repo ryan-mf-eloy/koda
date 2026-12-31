@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Field, Select } from '@/design-system/primitives';
-import { LOCAL_HOST, useHosts } from '@/features/hosts';
+import { LOCAL_HOST, useHere, useHosts } from '@/features/hosts';
 import { coreEntityId } from '@/services';
 import { useProjects } from '@/services/code';
 
@@ -22,6 +22,7 @@ export interface TaskPlaceProps {
  */
 export function TaskPlace({ value, onChange }: TaskPlaceProps) {
   const { t } = useTranslation('hosts');
+  const here = useHere();
   const { hosts } = useHosts();
   const { data: projects } = useProjects();
   const hostOf = (id: string | undefined) =>
@@ -33,11 +34,11 @@ export function TaskPlace({ value, onChange }: TaskPlaceProps) {
         value={value || NONE}
         onValueChange={(id) => onChange(id === NONE ? '' : id)}
         options={[
-          { value: NONE, label: t('runOn.noProject'), description: t('thisComputer') },
+          { value: NONE, label: t('runOn.noProject'), description: t('thisComputer', here) },
           ...projects.map((project) => ({
             value: project.id,
             label: `${project.owner}/${project.name}`,
-            description: hostOf(project.hostId) ?? t('thisComputer'),
+            description: hostOf(project.hostId) ?? t('thisComputer', here),
           })),
         ]}
       />

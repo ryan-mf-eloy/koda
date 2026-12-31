@@ -2,12 +2,18 @@ import { ExternalLink, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, IconButton, Input } from '@/design-system/primitives';
-import { useCommand, useQuery, type HostView } from '@/services';
+import { useCommand, useDataLayer, useQuery, type HostView } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { useHere } from '../hooks/use-hosts';
 
-/** The ports of a host that this computer has open. Each one is reached from this computer only. */
+/**
+ * The ports of a host that this computer has open. Each one is reached from this computer only, so
+ * a phone shows them without a link and without the form: `127.0.0.1` there is the phone (R5428).
+ */
 export function ForwardsPanel({ host }: { host: HostView }) {
   const { t } = useTranslation('hosts');
+  const here = useHere();
+  const phone = useDataLayer().target === 'pwa';
   const hostId = host.id as `hst_${string}`;
   const { data } = useQuery('hosts.forwards.list', { hostId });
   const open = useCommand('hosts.forwards.open');
@@ -31,9 +37,12 @@ export function ForwardsPanel({ host }: { host: HostView }) {
               <li key={forward.id} className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-mono text-fg">{from}</span>
                 <span className="text-fg-muted">
-                  {t(`forwards.state.${forward.state}`, { port: forward.localPort })}
+                  {t(`forwards.state.${forward.state}`, {
+                    port: forward.localPort,
+                    ...here,
+                  })}
                 </span>
-                {forward.state === 'open' ? (
+                {forward.state === 'open' && !phone ? (
                   <Button
                     asChild
                     size="xs"
@@ -57,9 +66,9 @@ export function ForwardsPanel({ host }: { host: HostView }) {
           })}
         </ul>
       ) : (
-        <p className="text-xs text-fg-muted">{t('forwards.empty')}</p>
+        <p className="text-xs text-fg-muted">{t('forwards.empty', here)}</p>
       )}
-      {host.status === 'online' ? (
+      {host.status === 'online' && !phone ? (
         <form
           noValidate
           className="flex items-center gap-2"
