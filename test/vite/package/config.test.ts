@@ -45,6 +45,13 @@ it('L29 AC 2: has every format of the three systems, with the ids and names of L
   expect(nsis).toMatchObject({ perMachine: false, allowElevation: false });
 });
 
+it('R5782: the deb brings what the sandbox of commands uses, and says in one line what it is', () => {
+  const { deb } = configuration();
+  expect(deb?.recommends).toEqual(expect.arrayContaining(['bubblewrap', 'socat']));
+  expect(deb?.synopsis?.length).toBeGreaterThan(10);
+  expect(deb?.synopsis?.length).toBeLessThan(80);
+});
+
 it('L29 §5.5: a package has the settings of its updater, and no service and no token', () => {
   const { publish, detectUpdateChannel } = configuration();
   expect({ publish, detectUpdateChannel }).toEqual({

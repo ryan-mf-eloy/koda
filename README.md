@@ -248,8 +248,8 @@ More screens in [`docs/screenshots/`](docs/screenshots).
 | Linux       | The libraries of Ubuntu 22.04 or newer (glibc 2.35), x64 or ARM64 |
 | To build it | Node 22 or newer and pnpm 10 or newer                             |
 
-Commands of agents run in a sandbox on macOS and Linux. On Linux it needs `bubblewrap` and `socat`, and
-without them Koda refuses such commands until you decide otherwise in the settings. Ubuntu 23.10 and later
+Commands of agents run in a sandbox on macOS and Linux. On Linux it needs `bubblewrap` and `socat`, which
+`apt` installs with the `deb`. Without them Koda refuses such commands until you decide otherwise in the settings. Ubuntu 23.10 and later
 also want a profile, which the `deb` brings ([more](docs/linux-sandbox.md)). Windows has no sandbox for
 them: an approved command there has your own rights, and the card says so.
 

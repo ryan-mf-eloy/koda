@@ -86,6 +86,9 @@ const configuration = (): Configuration => ({
     afterInstall: `${linux}/after-install.tpl`,
     afterRemove: `${linux}/after-remove.tpl`,
     appArmorProfile: `${linux}/apparmor-profile.tpl`,
+    synopsis: 'Desktop workspace for a team of AI agents',
+    // `bubblewrap` and `socat` are the sandbox of commands (R5782). The last one is the default.
+    recommends: ['bubblewrap', 'socat', 'libappindicator3-1'],
     fpm: [`--before-remove=${linux}/before-remove.sh`],
   },
 });

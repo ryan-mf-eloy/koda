@@ -63,7 +63,7 @@ const OTHER_BUILDS = [
 ];
 
 /** Nothing reads these when the app runs. The files with a licence stay. */
-const NEVER_READ = ['**/*.{map,ts,mts,cts,mdx,h}', '**/node_modules/ai/docs/**'];
+const NEVER_READ = ['**/*.{map,ts,mts,cts,mdx,h}', '**/.env', '**/node_modules/ai/docs/**'];
 
 export const LEFT_OUT: string[] = [
   ...[...RENDERER_ONLY, ...BROUGHT].map((name) => `!**/node_modules/${name}/**`),

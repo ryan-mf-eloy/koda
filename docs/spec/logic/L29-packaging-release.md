@@ -207,7 +207,8 @@ guided restore (§5.5).
 - Linux AppArmor: on Ubuntu 24.04 and later, unprivileged user namespaces are restricted, and both
   Electron's sandbox and bubblewrap (L09 §5.10) need them. The `deb` installs
   `/etc/apparmor.d/dev.koda.app` granting `userns` to the installed binary and reloads it in
-  `postinst`. The AppImage cannot install a profile. The launcher that electron-builder writes into it
+  `postinst`. It recommends `bubblewrap` and `socat` too, so `apt` installs the sandbox of commands
+  with Koda (R5782). The AppImage cannot install a profile. The launcher that electron-builder writes into it
   used to add `--no-sandbox` when a test of user namespaces failed, so the renderer ran without the
   sandbox of Chromium and nobody was told. Koda changes that script (`patches/`, R5659). It asks
   `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` and whether its own process has a profile;

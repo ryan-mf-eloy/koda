@@ -53,7 +53,7 @@ open parts of the kernel in which attackers have found errors. Koda never change
 ## The sandbox of commands still does not start
 
 Settings → Permissions & safety shows the reason and has the same answer for each host. Install the two
-programs that it uses first:
+programs that it uses first. `apt` does it with the `deb`; the AppImage needs it by hand:
 
 ```bash
 sudo apt install bubblewrap socat
