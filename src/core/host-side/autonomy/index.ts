@@ -7,6 +7,7 @@ import { createGate } from './gate';
 import { createLending } from './lending';
 import { createSet } from './set';
 import { createAutonomyState } from './state';
+import { createTime } from './time';
 import { createTemplates } from './templates';
 
 export type {
@@ -25,9 +26,10 @@ export { refreshAtVendor } from './refresh';
 export function createHostAutonomy(deps: AutonomyDeps) {
   const { db, clock, vault } = deps;
   const state = createAutonomyState(db);
-  const gate = createGate({ clock, state });
+  const time = createTime({ clock, state });
+  const gate = createGate({ time, state });
   const lending = createLending(deps);
-  const clocks = createClocks(deps, { state, gate });
+  const clocks = createClocks(deps, { state, gate, time });
   const templates = createTemplates(deps, state);
   const carried = createCarried(deps);
   const alive = db.conn.prepare('select status from runs where id = ?').pluck();

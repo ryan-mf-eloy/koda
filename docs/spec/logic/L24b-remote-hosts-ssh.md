@@ -3286,6 +3286,17 @@ and changeable later from the desktop:
   after those puts lets the installs fire again (OAuth grants need `authorizeHost` again, §5.33.3). This holds even
   with the lease NULL, so a host the user lost track of does not keep credentials forever.
 
+**The clock of the host (R5438).** Both times are measured against the highest time that the host has
+seen since the desktop was here (`seen` in `autonomy_state`, written at every look and at least every
+hour). A clock that is set back gives no time back, and while the
+Core runs the time that really passes is added to it. At the next link of the desktop that time counts
+again from then. A clock can also be wrong for a moment, and what the orphan timer deletes does not
+come back. So a step of more than 25 hours between two looks, which is also what a host sees that was
+off for days, ends nothing for good before it has stood for 10 minutes: until then nothing is
+deleted, no run is paused and the time is not kept. An install whose lease is over by that clock
+fires nothing in these minutes, and gets its next time at the next hourly look. A wrong clock that stays for 10 minutes is taken as right, and then
+both can end early; the host cannot tell this from days that it was off.
+
 **5.33.9 Sync back.** At reconnect step 4 and, while linked, by the run-header rule (§5.16): runs of
 installed automations are pulled with `hostlink.automations.runsAfter` and inserted by L18 with
 `origin = 'host'` under its unique keys;
