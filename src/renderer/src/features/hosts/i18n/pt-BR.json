@@ -84,6 +84,10 @@
     "disk": "{{free}} livres no disco",
     "unknown": "Ainda não informado"
   },
+  "probe": {
+    "at": "Verificado",
+    "again": "Verificar host de novo"
+  },
   "facts": {
     "address": "Endereço",
     "connection": "Conexão",

@@ -1,13 +1,16 @@
 import { useEffect, useMemo } from 'react';
+import type { AgentStatus } from '@/design-system/primitives';
 import type { Agent, Conversation, Host, Repo } from '@/domain';
 import {
   defaultSidebarLayout,
+  legacyEntityId,
   useAgentViews,
   useConversationViews,
   useTaskCounts,
 } from '@/services';
 import { useProjects } from '@/services/code';
 import { useQuery } from '@/services';
+import { sessionStatuses } from '../lib/session-status';
 import type { Placement } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
 
@@ -17,6 +20,8 @@ export interface SidebarData {
   conversations: Map<string, Conversation>;
   repos: Map<string, Repo>;
   hosts: Map<string, Host>;
+  /** What the conversations with an open run do. Unknown until the Core answers. */
+  statuses?: Map<string, AgentStatus>;
   /** Unread inbox items, and tasks that wait for the user. Unknown until the Core answers. */
   unread?: number;
   needsYou?: number;
@@ -49,6 +54,7 @@ export function useSidebarData(): SidebarData {
   const conversations = useConversationViews();
   const repos = useProjects();
   const hosts = useQuery('code.listHosts', {});
+  const runs = useQuery('runs.listActive', {});
   const inbox = useQuery('inbox.counts', {});
   const tasks = useTaskCounts();
   const seed = useSidebarStore((state) => state.seed);
@@ -70,9 +76,19 @@ export function useSidebarData(): SidebarData {
       conversations: byId(conversations.data),
       repos: byId(repos.data),
       hosts: byId(hosts.data),
+      statuses: runs.data ? sessionStatuses(runs.data.items, legacyEntityId) : undefined,
       unread: inbox.data?.all,
       needsYou: tasks.data?.needsYou,
     }),
-    [ready, agents.data, conversations.data, repos.data, hosts.data, inbox.data, tasks.data],
+    [
+      ready,
+      agents.data,
+      conversations.data,
+      repos.data,
+      hosts.data,
+      runs.data,
+      inbox.data,
+      tasks.data,
+    ],
   );
 }

@@ -1530,6 +1530,9 @@ mode, detach method, ConPTY, Developer Mode, `Get-Command` for the same tools, a
 needs: a `streamlocal-forward@openssh.com` of a socket in `run/` and a `tcpip-forward` of
 `127.0.0.1:0`, each opened and closed at once (§5.31).
 
+The details of a host say when it was looked at, with a button that looks again (`hosts.probe`), for a
+person who has just installed Git or another tool there (R5606). A phone has no such button.
+
 An edit of the address, the port, the user, the alias, the jump host or the transport is a first
 connect to another place. The write that stores it also clears the answer of that host and of each host
 behind it, and the answer of a probe that still ran is dropped. The first script of each connection says

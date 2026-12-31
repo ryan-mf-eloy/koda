@@ -40,6 +40,8 @@ is prefixed with `#`.
 - Worktree row: status glyph (working/needs-you/done/failed/idle), name, `primary` tag, and on the
   second line the branch in mono. Right: `+36 −3` and a red dot when checks fail.
 - Under a worktree: its sessions (indented, 28px): status glyph, title, model slug in mono, time.
+  The glyph comes from the open runs of the session (`runs.listActive`, R5587): working, needs you,
+  waiting, or idle without one.
 
 **Selected** row: `bg-selected`. **Hover**: `bg-hover` and a trailing `⋯` button (Pin, Mark as
 read/unread, Mute, Move to section ▸, Open in new tab, Archive).

@@ -76,7 +76,8 @@
     "needs-you": "Needs you",
     "done": "Done",
     "failed": "Failed",
-    "idle": "Idle"
+    "idle": "Idle",
+    "queued": "Waiting"
   },
   "footer": {
     "integrations": "Integrations",

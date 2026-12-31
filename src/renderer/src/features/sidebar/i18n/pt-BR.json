@@ -76,7 +76,8 @@
     "needs-you": "Esperando você",
     "done": "Concluído",
     "failed": "Falhou",
-    "idle": "Parado"
+    "idle": "Parado",
+    "queued": "Aguardando"
   },
   "footer": {
     "integrations": "Integrações",

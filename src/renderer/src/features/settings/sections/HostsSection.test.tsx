@@ -54,6 +54,17 @@ it('names each difference of the limited Windows mode, and the shell supervisor 
   expect(small.getByText(/Forwarding is off on this host/)).toBeVisible();
 });
 
+it('R5606: says when a host was looked at, and looks again', async () => {
+  const h = await show();
+  fireEvent.click(screen.getByRole('button', { name: 'Details of mac-mini' }));
+  const mac = within(await row('mac-mini'));
+  expect(await mac.findByText(/^Checked/)).toBeVisible();
+  fireEvent.click(mac.getByRole('button', { name: 'Check host again' }));
+  await waitFor(() => expect(h.callsTo('hosts.probe')).toHaveLength(1));
+  await waitFor(() => expect(mac.getByRole('button', { name: 'Check host again' })).toBeEnabled());
+  expect(mac.queryByRole('alert')).toBeNull();
+});
+
 it('adds a host with its secrets in a secure form, never in the command', async () => {
   const h = await show();
   fireEvent.click(screen.getByRole('button', { name: 'Add host' }));
