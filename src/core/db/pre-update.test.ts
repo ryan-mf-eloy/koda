@@ -145,3 +145,28 @@ it('L02 §3: storage.migrated comes once, with the last migration, and never for
   expect(seen).toEqual([{ from: kernelInit.id, to: next(2).id, ms: 0 }]);
   expect(existsSync(file)).toBe(true);
 });
+
+it('L02 §5.8: the copy that the version of the person can open outlives the hotfix of a cut update', () => {
+  const heads = (hotfix: readonly Migration[]) => {
+    const { run, copies, backups } = world();
+    run('1.0.0', []);
+    expect(() => run('1.1.0', [next(1), next(2, 'CREATE NONSENSE;')])).toThrow(
+      'db.migration_failed',
+    );
+    run('1.1.1', hotfix);
+    return [
+      ...copies().map((name) => {
+        const copy = new Database(join(backups, name), { readonly: true });
+        const applied = copy.prepare('select id from schema_migrations order by id').pluck().all();
+        copy.close();
+        return [name.slice(0, 'pre-update-1.0.0'.length), applied];
+      }),
+      readdirSync(join(backups, 'pre-migrate')).length,
+    ];
+  };
+  const kept = ['pre-update-1.0.0', [kernelInit.id]];
+  // The second migration was repaired, and the database of this start is copied too.
+  expect(heads([next(1), next(2)])).toEqual([kept, 1]);
+  // The second migration was taken out, so this start has none to run.
+  expect(heads([next(1)])).toEqual([kept, 0]);
+});
