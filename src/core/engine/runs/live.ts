@@ -81,7 +81,8 @@ export function createToolFinishedRead(ctx: EngineCtx): SessionEventsRead {
                   json_extract(r.payload, '$.toolName') as tool_name,
                   json_extract(r.payload, '$.classes') as classes
              from session_events f
-             join session_events r on r.step_id = f.step_id and r.type = 'tool.requested'
+             join session_events r
+               on r.run_id = f.run_id and r.step_id = f.step_id and r.type = 'tool.requested'
             where f.run_id = ? and f.type = 'tool.finished'
             order by f.seq`,
         )
