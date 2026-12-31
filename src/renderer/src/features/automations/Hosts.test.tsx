@@ -111,6 +111,21 @@ describe('L18 §5.13.6: an automation on a host', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('R5572: promises nothing before the Core said for how long, and takes no yes', async () => {
+    let answer = () => {};
+    const waits = new Promise<void>((resolve) => (answer = resolve));
+    await open({ answers: { 'hosts.get': (view: never) => waits.then(() => view) } });
+    click(SWITCH, 'switch');
+    const shown = within(await dialog());
+    await advance(1_000);
+    expect(shown.queryByText(/runs it/)).toBeNull();
+    expect(shown.getByRole('button', { name: 'Run there' })).toBeDisabled();
+    answer();
+    await advance(500);
+    expect(shown.getByText(/runs it for up to 30 days without this computer/)).toBeInTheDocument();
+    expect(shown.getByRole('button', { name: 'Run there' })).toBeEnabled();
+  });
+
   it('names the account that has to be allowed, and goes on once it is', async () => {
     const h = await open({ accounts: true });
     click(SWITCH, 'switch');

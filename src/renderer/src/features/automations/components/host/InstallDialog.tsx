@@ -22,14 +22,14 @@ export function InstallDialog({ automation, host, onClose }: InstallDialogProps)
   const { id, name } = automation;
   const hostId = host.id as `hst_${string}`;
   const copies = useQuery('automations.hostCopies', { id, hostId });
-  const { data: detail } = useQuery('hosts.get', { id: hostId });
+  const { data: detail, error: unread } = useQuery('hosts.get', { id: hostId });
   const install = useCommand('automations.installOnHost');
   const confirm = async (all: HostCopies) => {
     const copyKnowledge = all.knowledge.some(({ onHosts }) => onHosts);
     if (await install.run({ id, hostId, copyKnowledge })) onClose();
   };
   const { data, error } = copies;
-  const failed = install.error ?? (data ? undefined : error);
+  const failed = install.error ?? (data && detail ? undefined : (error ?? unread));
   const days = detail?.maxOfflineDays;
   return (
     <Dialog
@@ -38,9 +38,12 @@ export function InstallDialog({ automation, host, onClose }: InstallDialogProps)
       busy={install.state === 'pending'}
       title={t('host_copies.title', { name, host: host.name })}
       description={
-        days
-          ? t('host_copies.lease', { host: host.name, count: days })
-          : t('host_copies.noLease', { host: host.name })
+        // How long it goes on there is a part of the yes, so nothing is said before it is known.
+        !detail
+          ? undefined
+          : days
+            ? t('host_copies.lease', { host: host.name, count: days })
+            : t('host_copies.noLease', { host: host.name })
       }
       closeLabel={t('common:actions.close')}
       footer={
@@ -50,7 +53,7 @@ export function InstallDialog({ automation, host, onClose }: InstallDialogProps)
           </Button>
           <Button
             variant="primary"
-            disabled={!data || data.refusal !== undefined}
+            disabled={!data || !detail || data.refusal !== undefined}
             loading={install.state === 'pending'}
             onClick={() => data && void confirm(data)}
           >
@@ -59,7 +62,7 @@ export function InstallDialog({ automation, host, onClose }: InstallDialogProps)
         </>
       }
     >
-      {data ? (
+      {data && detail ? (
         <HostCopiesList copies={data} host={host.name} />
       ) : failed ? null : (
         <Skeleton lines={4} />
