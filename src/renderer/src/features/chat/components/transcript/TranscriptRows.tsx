@@ -76,7 +76,14 @@ export function LiveRows({ messages, streamingId, hasEarlier, viewport }: LiveRo
     <div ref={list} className="flex flex-col gap-4 empty:hidden">
       {slots(items, far).map((slot) =>
         'spacer' in slot ? (
-          <div key={slot.spacer} aria-hidden style={{ height: slot.height }} />
+          // Its height is there in the same frame. The transition that reduced motion gives everything
+          // would end one later, and the rows would come and go for ever.
+          <div
+            key={slot.spacer}
+            aria-hidden
+            className="transition-none"
+            style={{ height: slot.height }}
+          />
         ) : (
           <div
             key={slot.row.key}

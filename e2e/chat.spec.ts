@@ -23,6 +23,22 @@ test.describe('a chat and its records', () => {
     ).toBe(true);
   });
 
+  test('L27 B9: a conversation at rest stands still with reduced motion', async ({ page }) => {
+    await page.goto('/#/chat/dm-nova');
+    await expect(page.locator('main [data-row]').last()).toBeVisible();
+    // Fifteen frames in a row with the same height and the same place. Before, no two were alike.
+    await page.waitForFunction(() => {
+      const view = document
+        .querySelector('main [role="log"]')
+        ?.closest('[data-radix-scroll-area-viewport]');
+      const seen = window as { still?: number; last?: string };
+      const now = `${String(view?.scrollTop)}/${String(view?.scrollHeight)}`;
+      seen.still = now === seen.last ? (seen.still ?? 0) + 1 : 0;
+      seen.last = now;
+      return seen.still >= 15;
+    });
+  });
+
   test('R5583: opens the record of a tool call', async ({ page }) => {
     await page.goto('/#/chat/dm-bolt');
     const composer = page.getByRole('main').getByRole('textbox').last();
