@@ -7,6 +7,7 @@ import { EVENT_CATALOGUE } from '@koda/contracts/events';
 import { resolveMeta } from '@koda/contracts/procedure-meta';
 import { meta, procedureMeta, type FeedFrame, type ProcedurePath } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { CHECKPOINT_EVERY_MS } from '../db/checkpoints';
 import { EXIT_CODES, exitCodeFor } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { createInProcessClient } from './client';
@@ -191,8 +192,9 @@ describe('boot stability (L01 §5.2 steps 6 and 12)', () => {
 describe('safe mode (L01 §5.3)', () => {
   it('L01 AC 5: a Core started in safe mode reports safeMode in hello and arms no timers', async () => {
     const t = core({ safeMode: true });
-    const before = t.clock.pendingTimers();
-    expect(before).toBe(0);
+    // What the start wrote is moved out of the log once (R5518), and nothing comes after that.
+    t.clock.advance(CHECKPOINT_EVERY_MS);
+    expect(t.clock.pendingTimers()).toBe(0);
     const hello = await createInProcessClient(t.core).system.hello(HELLO);
     expect(hello.safeMode).toBe(true);
     expect((await createInProcessClient(t.core).system.info({})).safeMode).toBe(true);

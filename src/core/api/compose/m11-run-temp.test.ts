@@ -112,6 +112,7 @@ it('L02 AC 1, §5.7: what a run left is removed a day after its end, never while
   t.db.prepare('update runs set ended_at = ended_at - ?').run(DAY + 1);
   await sweep();
   expect([existsSync(folder(first)), existsSync(folder(held, 'file'))]).toEqual([false, true]);
+  t.db.prepare("update processes set ended_at = 1 where id = 'prc_held'").run();
 });
 
 it('L02 §5.7, L08 §5.7: once a day the old logs, pictures and deleted files go; deleted artifacts have their own 30 days', async () => {
