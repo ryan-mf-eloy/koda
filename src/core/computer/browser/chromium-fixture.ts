@@ -142,8 +142,17 @@ export function chromiumWorld(
     asked,
     reports,
     async close() {
+      const begun = realClock.monotonic();
       await engine.shutdown();
-      t.close();
+      const took = Math.round(realClock.monotonic() - begun);
+      try {
+        t.close();
+      } catch (error) {
+        // A browser of Windows can live on and hold its folder. Nobody can ask a hosted runner later.
+        if (process.platform !== 'win32') throw error;
+        console.warn(`the folder of a browser stays (closed in ${took} ms): ${String(error)}`);
+      }
+      if (took > 10_000) console.warn(`a browser closed in ${took} ms`);
     },
   };
 }

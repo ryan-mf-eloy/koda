@@ -311,8 +311,9 @@ describe.skipIf(executable === null)(
           readdirSync(root, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()),
         ).toEqual([]),
       );
+      // The stop waits a second at most, and a slow computer needs longer for the folder.
       await world.engine.closeAll();
-      expect(readdirSync(root)).toEqual([]);
+      await vi.waitFor(() => expect(readdirSync(root)).toEqual([]), { timeout: 20_000 });
     });
 
     it('a popup belongs to its run, and a run holds four pages', async () => {

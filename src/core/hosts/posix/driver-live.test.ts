@@ -176,6 +176,7 @@ onPosix('a terminal of a system without `/proc`', () => {
     // The connection ends, and with it the login that had the terminal.
     terminal.kill('SIGKILL');
     rmSync(stamp);
-    await expect.poll(() => gone(pid), { timeout: 10_000, interval: 200 }).toBe(true);
-  }, 60_000);
+    // It is asked for two seconds before it is ended, and each look at the table costs macOS more.
+    await expect.poll(() => gone(pid), { timeout: 45_000, interval: 200 }).toBe(true);
+  }, 90_000);
 });

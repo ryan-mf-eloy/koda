@@ -146,14 +146,18 @@ describe.skipIf(process.platform === 'win32')('a host while its desktop is off',
   it('L24b AC 59: a link that stays up for longer than the lease renews it each day', async () => {
     const h = await pair();
     await optIn(h, { maxOfflineDays: 1 });
-    const { id } = await give(h, SIX_HOURS);
+    const { id } = await give(h);
     await h.load(texts(12));
     const lease = () =>
       Number(h.host.prepare('select lease_until from link_installs').pluck().get());
+    // 19 of the 24 hours are over. All of them would be thousands of steps of the clock.
+    h.host.prepare('update link_installs set lease_until = lease_until - ?').run(19 * HOUR);
+    h.t.db.prepare('update host_sync set reconciled_at = reconciled_at - ?').run(19 * HOUR);
     const first = lease();
-    await linked(h, 26 * HOUR);
+    await linked(h, 6 * HOUR);
+    expect(h.p.host.clock.now()).toBeGreaterThan(first);
     expect(lease() - first).toBeGreaterThanOrEqual(20 * HOUR);
-    await h.until(() => startedBy(h, id).length).toBeGreaterThanOrEqual(4);
+    await h.until(() => startedBy(h, id).length).toBeGreaterThanOrEqual(5);
     const { hostInstall } = await h.t.client.automations.get({ id: id as never });
     expect(hostInstall).toMatchObject({ state: 'installed', desired: 'installed' });
     expect(hostInstall?.observed).toBeUndefined();
