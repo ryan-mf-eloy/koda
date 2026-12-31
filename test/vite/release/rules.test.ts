@@ -6,7 +6,7 @@ import { readWorkflow, type Workflow } from '../../fixtures/release/workflow';
 
 /** What an attacker of the release would look for (L29 §5.7, §6). `ci.yml` has its own owner. */
 const root = resolve(import.meta.dirname, '../../..');
-const NAMES = ['release.yml', 'rollout.yml', 'pages.yml'] as const;
+const NAMES = ['release.yml', 'rollout.yml', 'pages.yml', 'integrations.yml'] as const;
 const source = (name: string) => readFileSync(join(root, '.github/workflows', name), 'utf8');
 const jobsOf = (workflow: Workflow) => Object.entries(workflow.jobs);
 const environmentOf = (job: Workflow['jobs'][string]) =>

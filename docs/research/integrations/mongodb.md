@@ -17,9 +17,10 @@ retention, hook counts and event cursors do not apply to that path.
 
 **Pin review.** The [registry observation](discovery.json) for
 [npm](https://registry.npmjs.org/mongodb-mcp-server/latest) matches the release
-catalogue version 3.6.0. The projection contains no digest. M11 must check the
-actual artifact against the catalogue integrity value.
+catalogue version 3.6.0. The projection contains no digest. On 2026-12-31
+`scripts/check-integration-packages.ts` downloaded the archive, and its hash is that of the catalogue.
+The job `integrations` repeats this every week.
 
-**Not verified.** No package was installed. Artifact integrity, database permissions, tool manifest and
+**Not verified.** No package was installed. Database permissions, tool manifest and
 effective server limits remain open. No account, installation or callback was exercised. This record
 alone cannot pass L16 AC 14.

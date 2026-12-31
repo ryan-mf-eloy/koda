@@ -1564,7 +1564,9 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
 14. The catalogue verification job (weekly and before each release, network) fetches each
     `m5-verify` endpoint's PRM/AS metadata or probe and asserts the documented auth path; a failing
     entry opens an issue, and the release catalogue switches its default to the next verified path
-    or marks it `verification: 'failed'`; it stays listed. `network`
+    or marks it `verification: 'failed'`; it stays listed. The switch is a file for review, and a person
+    takes it over (`docs/release.md`). The archives of npm and PyPI servers are downloaded and hashed
+    too. `network`
 15. Widening commands (`setAgentAccess` to `write`, `setScopeEnabled(true)`) with a `device:`
     principal fail with `rpc.forbidden` (`reason: 'local_only'`); narrowing ones succeed. `linux-ci`
 16. A connect of an MCP entry approves the previewed tool list; a later vendor description change
