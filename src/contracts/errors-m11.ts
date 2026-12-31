@@ -7,6 +7,8 @@ export const M11_ERROR_CATALOGUE = {
   'app.export_failed': yes,
   /** `params.count`: runs that would be stopped. */
   'app.runs_active': no,
+  /** The checked version could not replace this one: rights, or a file that another program holds. */
+  'update.install_failed': yes,
   /** The feed or a download did not answer. */
   'update.network': yes,
   /** There is no copy from before the update, or it is of another version than the one shown. */

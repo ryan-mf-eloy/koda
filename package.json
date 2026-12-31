@@ -96,6 +96,7 @@
     "crc-32": "1.2.2",
     "defuddle": "0.19.13",
     "drizzle-orm": "^0.45.4",
+    "electron-updater": "6.8.11",
     "exceljs": "4.4.0",
     "fast-xml-parser": "5.12.1",
     "file-type": "22.3.0",
