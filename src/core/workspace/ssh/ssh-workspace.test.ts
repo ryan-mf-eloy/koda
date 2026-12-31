@@ -83,6 +83,16 @@ describe.skipIf(process.platform === 'win32')('SshWorkspace: processes and ports
     return Buffer.concat(parts).toString();
   }
 
+  it('L24b AC 26: lets Git and a shell of the host work on what the file tools wrote', async () => {
+    const run = async (command: string, args: readonly string[]) =>
+      (await textOf((await f.ws.exec(command, args, opts())).output)).trim();
+    await f.ws.writeFileAtomic(join(f.root, 'one two.txt'), Buffer.from('first\n'), {});
+    await run('git', ['init', '-q', '-b', 'main', '.']);
+    expect(await run('git', ['status', '--porcelain'])).toBe('?? "one two.txt"');
+    expect(await run('git', ['add', '--', 'one two.txt'])).toBe('');
+    expect(await run('sh', ['-c', 'git ls-files && cat "one two.txt"'])).toBe('one two.txt\nfirst');
+  });
+
   it('gives a command its input, and says how it ended', async () => {
     const stdin = Buffer.from('in\n');
     const handle = await f.ws.exec('sh', ['-c', 'cat; pwd; echo no >&2; exit 3'], opts({ stdin }));
