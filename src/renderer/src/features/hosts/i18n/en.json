@@ -280,6 +280,12 @@
     "mode": "How Koda works there",
     "secretFailed": "The secrets could not be stored. Try again."
   },
+  "elsewhere": {
+    "both": "Also changed elsewhere since you opened this: {{fields}}. If you save, your version replaces it.",
+    "theirs": "Changed elsewhere since you opened this: {{fields}}. That change stays when you save.",
+    "variable": "variable {{name}}",
+    "moved": "The host changed a moment ago, so nothing was saved yet. Read the form again, then save."
+  },
   "invalid": {
     "any": "Correct the marked fields.",
     "name": "Give the host a name.",

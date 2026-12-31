@@ -4,6 +4,7 @@ import { Button, Dialog, Skeleton, toast } from '@/design-system/primitives';
 import { useQuery, type HostDetailView, type HostView } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useHostForm } from '../hooks/use-host-form';
+import { ChangedElsewhere } from './ChangedElsewhere';
 import { PlaceFields } from './PlaceFields';
 import { SignInFields } from './SignInFields';
 import { TestSteps } from './TestSteps';
@@ -106,14 +107,19 @@ function Form({ host, onClose }: { host: HostDetailView | undefined; onClose: ()
         <WayFields draft={draft} host={host} onChange={change} />
         <WorkFields draft={draft} errors={errors} host={host} onChange={change} />
         {testable ? null : <p className="text-xs text-fg-muted">{t('test.saveFirst')}</p>}
+        <ChangedElsewhere changes={form.elsewhere} moved={form.moved} />
         {errors.length > 0 ? (
           <p role="alert" className="text-xs text-danger">
             {t('invalid.any')}
           </p>
         ) : null}
-        {form.error || form.secretFailed ? (
+        {form.error || form.secretFailed || form.unread ? (
           <p role="alert" className="text-xs text-danger">
-            {form.error ? translateMessage(form.error.messageRef) : t('form.secretFailed')}
+            {form.unread
+              ? t('detailsFailed')
+              : form.error
+                ? translateMessage(form.error.messageRef)
+                : t('form.secretFailed')}
           </p>
         ) : null}
         {form.result ? <TestSteps result={form.result} /> : null}

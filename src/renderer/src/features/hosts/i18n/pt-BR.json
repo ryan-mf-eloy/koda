@@ -280,6 +280,12 @@
     "mode": "Como o Koda trabalha nesse host",
     "secretFailed": "Não foi possível guardar os segredos. Tente de novo."
   },
+  "elsewhere": {
+    "both": "Também mudou em outro lugar desde que você abriu isto: {{fields}}. Se você salvar, a sua versão substitui a outra.",
+    "theirs": "Mudou em outro lugar desde que você abriu isto: {{fields}}. Essa mudança continua quando você salvar.",
+    "variable": "variável {{name}}",
+    "moved": "O host mudou agora há pouco, então nada foi salvo ainda. Leia o formulário de novo e depois salve."
+  },
   "invalid": {
     "any": "Corrija os campos marcados.",
     "name": "Dê um nome ao host.",
