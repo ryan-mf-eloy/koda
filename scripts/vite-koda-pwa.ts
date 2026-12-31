@@ -20,8 +20,8 @@ const MANIFEST = {
   start_url: './',
   scope: './',
   display: 'standalone',
-  background_color: '#171717',
-  theme_color: '#171717',
+  background_color: '#161616',
+  theme_color: '#161616',
   icons: [
     { src: './icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
     ...[192, 512].map((size) => ({
@@ -91,7 +91,7 @@ export function kodaPwa(options: PwaOptions): Plugin {
             '<link rel="icon" href="./icon.svg" type="image/svg+xml" />\n' +
               '    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />\n' +
               '    <link rel="manifest" href="./manifest.webmanifest" />\n' +
-              '    <meta name="theme-color" content="#171717" />',
+              '    <meta name="theme-color" content="#161616" />',
           )
           .replace(/initial-scale=1\.0/, 'initial-scale=1.0, viewport-fit=cover'),
     },

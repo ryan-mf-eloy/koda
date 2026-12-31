@@ -25,22 +25,27 @@ describe('the pictures of the tray', () => {
     },
   );
 
-  it('draws white eyes on a ground, and shuts them for a pause', () => {
-    const eye = [10.5 / 32, 15.5 / 32] as const;
-    expect(dot(trayPicture('normal', 32, false), 32, ...eye)).toEqual([0xfa, 0xfa, 0xfa, 0xff]);
-    expect(dot(trayPicture('normal', 32, false), 32, 0.5, 0.2)).toEqual([0x17, 0x17, 0x17, 0xff]);
+  it('draws the bot of the icon with its eyes, and shuts them for a pause', () => {
+    const eye = [9.9 / 32, 13 / 32] as const;
+    const [blue = 0, green = 0, red = 0, alpha] = dot(
+      trayPicture('normal', 32, false),
+      ...([32, 0.5, 0.2] as const),
+    );
+    expect(dot(trayPicture('normal', 32, false), 32, ...eye)).toEqual([0xe5, 0xf1, 0xf7, 0xff]);
+    // Violet: more blue than red, and more red than green.
+    expect([blue > red, red > green, alpha]).toEqual([true, true, 0xff]);
     expect(dot(trayPicture('controlling', 32, false), 32, 0.5, 0.2)).toEqual([
       ...[0x26, 0x26, 0xc8, 0xff],
     ]);
     // Above the middle of the eye: open, and shut.
-    const above = [10.5 / 32, 12.9 / 32] as const;
-    expect(dot(trayPicture('normal', 32, false), 32, ...above)[0]).toBeGreaterThan(0x80);
-    expect(dot(trayPicture('paused', 32, false), 32, ...above)[0]).toBe(0x17);
+    const above = [9.9 / 32, 10 / 32] as const;
+    expect(dot(trayPicture('normal', 32, false), 32, ...above)[1]).toBe(0xf1);
+    expect(dot(trayPicture('paused', 32, false), 32, ...above)[1]).toBeLessThan(0xc0);
   });
 
   it('gives macOS only an alpha, with holes for the eyes', () => {
     const pixels = trayPicture('normal', 32, true);
-    expect(dot(pixels, 32, 10.5 / 32, 15.5 / 32)).toEqual([0, 0, 0, 0]);
+    expect(dot(pixels, 32, 9.9 / 32, 13 / 32)).toEqual([0, 0, 0, 0]);
     expect(dot(pixels, 32, 0.5, 0.2)).toEqual([0, 0, 0, 0xff]);
     expect(dot(pixels, 32, 0, 0)[3]).toBeLessThan(0x80);
   });

@@ -578,8 +578,8 @@ last three fields are absent when there is nothing to say.
 
 The release track and updater modes are L29's (§5.4, §5.5); L01 owns only the gate.
 
-**The tray** (R5622) is there on every system from the moment the app is ready. Its picture is the
-icon of Koda: with its eyes shut while the kill switch is on, and round and red while an agent
+**The tray** (R5622) is there on every system from the moment the app is ready. Its picture is the bot of the
+icon of Koda (R5776): with its eyes shut while the kill switch is on, and round and red while an agent
 controls this computer (L23 §5.7), whatever else is true. On a Mac the first two are template images.
 Main draws them itself. Its menu says how many runs work, here and on hosts, and how many wait for
 the person, which opens the inbox. Then: **Open Koda**; **Pause every agent**, which engages the kill
