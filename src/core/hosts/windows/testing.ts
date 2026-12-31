@@ -14,6 +14,7 @@ import {
   startProgram,
 } from '../../../../test/fake-windows';
 import type { HostBuilds } from '../install';
+import { SCHEDULER } from '../install/boot/windows';
 import type { HostDriver, HostLink } from '../ports';
 import { WINDOWS_COMMAND, windowsLine } from '../script';
 import { fakeLink } from '../ssh/testing';
@@ -45,6 +46,19 @@ function By-Wmi([string]$name,[string]$line){ throw 'koda-not_detachable' }
 $r=ConvertFrom-Json (Read-Text $kodaIn)
 $own=@{}`;
 
+/** The scheduler is one of Windows, so here it is the folder `tasks` of the profile. */
+const FAKE_SCHEDULER = `$tasks=Join-Path (Native $env:USERPROFILE) 'tasks'
+function Add-Task([string]$name,[string]$line,[string]$who,[bool]$atStart){
+  if($atStart -and (Test-Path (Join-Path (Native $env:USERPROFILE) 'no-s4u'))){ throw 'Access is denied.' }
+  $null=New-Item -ItemType Directory -Force $tasks
+  [IO.File]::WriteAllText((Join-Path $tasks $name),"$atStart|$who|$line")
+}
+function Find-Task([string]$name){ Get-Item -LiteralPath (Join-Path $tasks $name) -ErrorAction SilentlyContinue }
+function Starts-At-Boot([string]$name){ [IO.File]::ReadAllText((Join-Path $tasks $name)).StartsWith('True|') }
+function Drop-Task([string]$name){ [IO.File]::Delete((Join-Path $tasks $name)) }
+function Who-Am-I { 'PC\\ana' }
+`;
+
 /** The same script for this computer. A script in a script is changed as well. */
 function here(script: string, first: boolean): string {
   return (script.includes('Get-NetTCPConnection') ? PORTS : '')
@@ -57,6 +71,7 @@ function here(script: string, first: boolean): string {
       'function Wire([string]$path){ $path }',
       `function Wire([string]$path){ if($path.StartsWith('/')){ $path='Z:'+$path }; $path.Replace('/','\\') }`,
     )
+    .replace(SCHEDULER, () => FAKE_SCHEDULER)
     .replace(/function Own-Sid .*/, "function Own-Sid { 'S-1-5-21-1-1-1-1000' }")
     .replace(/function Started.*/, () => (first ? ASK : STAT))
     .replaceAll('Micros $child.StartTime', 'Started $child.Id')
