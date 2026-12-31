@@ -19,6 +19,22 @@ No blocker, three majors and one minor.
 What stays as it is: a version that is ready goes in although its release was stopped afterwards; there
 is one feed for each system; the date of a feed is the one of the draft.
 
+## Round 1, 11B: what leaves the computer
+
+No blocker, one major and two minors.
+
+| ID            | Failure before correction                                                                                                                                                                                                                                   | Correction and case                                                                                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 11B-1 · major | An import took over settings of the archive that open a way out: crash reports with the address of a stranger, the relay, the reach, the address of webhooks, the update channel, the folder of the workspace. Nobody was asked, and the report named none. | `001340d0` · R5725, R5726, R5727 · [`import-sanitizer.test.ts`](../../src/core/settings/import-sanitizer.test.ts), [`m11-import-settings.test.ts`](../../src/core/api/compose/m11-import-settings.test.ts), [`builtins.test.ts`](../../src/core/skills/builtins.test.ts) |
+| 11B-2 · minor | The diagnostics file kept a key with a quote, a backslash or a line break, when it had been saved after the line was written.                                                                                                                               | `5e00ce00` · R5728 · [`export.test.ts`](../../src/core/diagnostics/export.test.ts), [`redactor.test.ts`](../../src/core/secrets/redactor.test.ts)                                                                                                                        |
+| 11B-3 · minor | The mask of the home folder did not know the short name of Windows, nor the forms of Git Bash and WSL.                                                                                                                                                      | `b5ecbb37` · R5729 · [`mask.test.ts`](../../src/core/diagnostics/mask.test.ts)                                                                                                                                                                                           |
+
+The correction of 11B-1 found one more: L02 §5.10 said that an import takes the trust in the scripts of a skill away, and no step
+did it (R5727).
+
+What stays as it is: a line of the log keeps the message and the stack of an error, so the diagnostics file can name a folder
+outside the home folder, a host or an address. The dialog promises the saved keys and the home folder.
+
 ## Round 1, 11C: what an agent may do
 
 Three blockers, two majors and one minor.
