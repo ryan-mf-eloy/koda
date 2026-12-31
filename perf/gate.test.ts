@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUDGETS, RUN_JOBS } from './budgets';
 import { judge } from './gate';
-import { annotation, table } from './report';
+import { annotation, issueText, planIssues, table } from './report';
 import { collect, missing, row, RunSchema, type Run } from './result';
 import { addRun, alarms, HISTORY_MAX, type History } from './trend';
 
@@ -133,4 +133,19 @@ describe('the trend of a metric', () => {
     expect(alarms(fps)).toEqual([]);
     expect(alarms(fps, new Set(['B6.fps']))).toHaveLength(1);
   });
+});
+
+it('writes to the open issue of a metric and opens one for the others', () => {
+  const found = [
+    { id: 'B3.ready', before: 200, now: 270, by: 0.35 },
+    { id: 'B7.paint', before: 40, now: 60, by: 0.5 },
+  ];
+  const plan = planIssues(found, [{ number: 12, title: 'perf-trend: B7.paint' }]);
+  expect(plan.map(({ title, number }) => [title, number])).toEqual([
+    ['perf-trend: B3.ready', undefined],
+    ['perf-trend: B7.paint', 12],
+  ]);
+  expect(issueText({ id: 'B3.ready', before: 200, now: 270, by: 0.35 }, '7')).toContain(
+    '35 % worse',
+  );
 });

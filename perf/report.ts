@@ -30,3 +30,29 @@ export function table(run: Run): string {
 /** A warning on the page of the job. It fails nothing. */
 export const annotation = ({ id, before, now, by }: Alarm): string =>
   `::warning title=perf-trend ${id}::${id} is ${String(Math.round(by * 100))} % worse: median ${String(now)} after ${String(before)}`;
+
+export interface IssuePlan {
+  alarm: Alarm;
+  title: string;
+  /** The open issue of this metric. Undefined: there is none yet. */
+  number?: number;
+}
+
+/** One issue for each metric: the open one, or a new one. */
+export const planIssues = (
+  found: readonly Alarm[],
+  open: readonly { number: number; title: string }[],
+): IssuePlan[] =>
+  found.map((alarm) => {
+    const title = `perf-trend: ${alarm.id}`;
+    const issue = open.find((row) => row.title === title);
+    return { alarm, title, ...(issue ? { number: issue.number } : {}) };
+  });
+
+export const issueText = ({ id, before, now, by }: Alarm, run: string): string =>
+  [
+    `${id} (${partOf(id)?.what ?? 'unknown metric'}) is ${String(Math.round(by * 100))} % worse.`,
+    '',
+    `Median of the ten runs before: ${String(before)}. Median of the last ten: ${String(now)}.`,
+    `Run: ${run}.`,
+  ].join('\n');
