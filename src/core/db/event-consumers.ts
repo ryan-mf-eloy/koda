@@ -1,9 +1,9 @@
 import { parseEventPayload, type EventName, type EventPayload } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
-import { isKodaError, slice, type Clock } from '../kernel';
+import { slice, type Clock } from '../kernel';
 import type { Db, EventCursors, WriteTx } from './ports';
-import { attempt, mapDriverError } from './sqlite';
+import { attempt, isUnwritable } from './sqlite';
 
 const PAGE = 200;
 /** A handler that throws is tried this many times in all before its event is passed over. */
@@ -15,8 +15,6 @@ export const MAX_EVENT_ATTEMPTS = 3;
 export const RETRY_MS = 1_000;
 /** While nothing can be written the wait doubles up to this one. */
 const LONGEST_RETRY_MS = 30_000;
-/** The database takes no write now. That says nothing about the event (R5766). */
-const UNWRITABLE: ReadonlySet<string> = new Set(['storage.disk_full', 'db.busy']);
 
 /** A stored event whose payload matched the catalogue. */
 export type StoredEvent<N extends EventName = EventName> = {
@@ -159,8 +157,7 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
 
     /** The event at the head of the page failed. False: it is tried again later. */
     function failed(event: StoredEvent, error: unknown): boolean {
-      const cause = mapDriverError(error);
-      if (isKodaError(cause) && UNWRITABLE.has(cause.code)) return stay(cause);
+      if (isUnwritable(error)) return stay(error);
       attempts += 1;
       const fields = {
         consumer: name,

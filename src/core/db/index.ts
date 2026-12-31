@@ -10,7 +10,7 @@ export {
   type VectorLayout,
 } from './vector-schema';
 export { enableVectors, vectorAvailable } from './vectors';
-export { attempt, openDb, type OpenDbOptions } from './sqlite';
+export { attempt, isUnwritable, openDb, type OpenDbOptions } from './sqlite';
 export { writePersistently } from './persistent-write';
 export { writeInSlices, type SliceOptions } from './slices';
 export { READER_PRAGMAS } from './pragmas.ts';

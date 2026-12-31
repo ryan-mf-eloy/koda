@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Initiator, keyPairFrom, sasOf, type KeyPair } from '@koda/noise';
 import { FakeClock, KodaError, isKodaError } from '../kernel';
 import { settleOnClock } from '../kernel/testing';
-import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { prologueOf } from './greeting';
 import { testKey, tokenOf } from './testing';
 import {
@@ -252,6 +252,20 @@ describe('a paired device', () => {
     await turns();
     device.ws.resume();
     await device.ended;
+  });
+
+  it('L24 AC 10: a device ends a minute later when its end could not be written (R5769)', async () => {
+    const { phone, pair } = await start();
+    const key = testKey(5);
+    pair(key, 1);
+    const device = await connected(phone(key));
+    device.say('x');
+    await device.hear();
+    const room = fullDisk(t.db);
+    t.clock.advance(DAY);
+    room();
+    t.clock.advance(60_000);
+    expect(await device.hear()).toBe('{"refused":"expired"}');
   });
 
   it('L24 AC 10: the end of its time does the same, and renewing needs no pairing', async () => {

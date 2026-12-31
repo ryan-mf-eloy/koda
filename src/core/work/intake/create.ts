@@ -1,5 +1,5 @@
 import { createEventCursors, type WorkEvents, type WriteTx } from '../../db';
-import { asKodaError } from '../../kernel';
+import { inBackground, asKodaError } from '../../kernel';
 import { createCatalog } from './catalog';
 import { createDeliveries } from './delivery';
 import { createDispatch } from './dispatch';
@@ -135,9 +135,10 @@ export function createEventIntake(
     queueMicrotask(() => {
       queued = false;
       if (!open) return;
-      upkeep.run();
-      poller.refresh();
-      streams.refresh();
+      // A throw in a microtask would end the Core.
+      inBackground(logger, 'event subscriptions', upkeep.run);
+      inBackground(logger, 'event polls', poller.refresh);
+      inBackground(logger, 'event streams', streams.refresh);
       listener
         .sync()
         .catch((error: unknown) =>
@@ -154,9 +155,11 @@ export function createEventIntake(
         ),
       )
       .map(({ source }) => source);
-    db.write((tx) => pruneStore(tx.conn, clock.now(), unsigned));
-    recorder.sweep();
     cancelPrune = clock.setTimer(DAY, prune);
+    inBackground(logger, 'old deliveries', () => {
+      db.write((tx) => pruneStore(tx.conn, clock.now(), unsigned));
+      recorder.sweep();
+    });
   }
 
   return {

@@ -56,7 +56,7 @@ export interface HostLinkServer {
 
 export function createHostLinkServer(deps: HostLinkDeps): HostLinkServer {
   const { clock, logger, state, meta } = deps;
-  const slot = createSlot();
+  const slot = createSlot(logger);
   const open = new Set<WebSocket>();
   let stopped = false;
   let cancelIdle: CancelTimer = () => undefined;
@@ -89,7 +89,7 @@ export function createHostLinkServer(deps: HostLinkDeps): HostLinkServer {
   slot.onFree(watchIdle);
   watchIdle();
   const offline = createOfflineLimit({
-    ...{ clock, state, pause: deps.pauseOffline },
+    ...{ clock, state, logger, pause: deps.pauseOffline },
     linked: () => slot.live() !== undefined,
   });
   slot.onFree(offline.watch);

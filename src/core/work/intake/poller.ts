@@ -1,4 +1,4 @@
-import { asKodaError, type CancelTimer } from '../../kernel';
+import { asKodaError, inBackground, type CancelTimer } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { Interest, Interests } from './interest';
 import type { Jobs } from './jobs';
@@ -35,6 +35,8 @@ export interface PollerDeps extends Pick<
 export function createPoller(deps: PollerDeps) {
   const { db, clock, interests, jobs, settings } = deps;
   const inFlight = new Map<string, Promise<void>>();
+  /** Not before this time, whatever the row says. Only for a row that could not be stored. */
+  const held = new Map<string, number>();
   let abort = new AbortController();
   let cancel: CancelTimer | undefined;
   let open = false;
@@ -198,12 +200,15 @@ export function createPoller(deps: PollerDeps) {
         const current = row(resourceOf(poll));
         if (current && !signal.aborted) await one(current, signal);
       })
-      .catch((error: unknown) =>
-        deps.logger.warn('event poll stopped', { code: asKodaError(error).code }),
-      )
+      .then(() => void held.delete(key))
+      .catch((error: unknown) => {
+        // The time of the next poll could not be stored. Without a wait it would run again at once.
+        held.set(key, clock.now() + MINUTE);
+        deps.logger.warn('event poll stopped', { code: asKodaError(error).code });
+      })
       .finally(() => {
         inFlight.delete(key);
-        arm();
+        inBackground(deps.logger, 'event polls', arm);
       });
     inFlight.set(key, work);
   }
@@ -216,11 +221,10 @@ export function createPoller(deps: PollerDeps) {
     const waiting = rows().filter(
       (poll) => !inFlight.has(resourceKey(resourceOf(poll))) && pollable(poll),
     );
-    for (const poll of waiting) if (poll.next_poll_at <= now) launch(poll);
-    const next = Math.min(
-      ...waiting.map((poll) => poll.next_poll_at).filter((due) => due > now),
-      Infinity,
-    );
+    const dueOf = (poll: PollRow) =>
+      Math.max(poll.next_poll_at, held.get(resourceKey(resourceOf(poll))) ?? 0);
+    for (const poll of waiting) if (dueOf(poll) <= now) launch(poll);
+    const next = Math.min(...waiting.map(dueOf).filter((due) => due > now), Infinity);
     if (Number.isFinite(next)) cancel = clock.setTimer(Math.min(next - now, MAX_BACKOFF), arm);
   }
 

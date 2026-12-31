@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { migratedTestDb, seedToolRun } from '../db/testing';
+import { fullDisk, migratedTestDb, seedToolRun } from '../db/testing';
 import { KnowledgeIdSchema } from '@koda/contracts/entities/knowledge';
 import { KodaError } from '../kernel';
 import { createSyncStatus } from '../status';
@@ -44,6 +44,30 @@ it('L22 §5.6: syncs links and folders on request, never an upload or a paused i
   expect(status(paused)).toBe('paused');
   await h.drain();
   expect([status(page), status(failed)]).toEqual(['indexed', 'indexed']);
+});
+
+it('R5769: a source is synced at its time after a minute in which nothing could be written', async () => {
+  const t = migratedTestDb();
+  const run = seedToolRun(t);
+  const h = harness(t, run, end);
+  const k = createKnowledge(h.d);
+  end.push(k.close);
+  await h.model();
+  const url = 'https://example.test/page';
+  const { id } = (await k.service.addLink({ agentId: run.agentId, url }, caller)).value;
+  await h.drain();
+  k.start();
+  t.db.conn.prepare('update knowledge_items set next_sync_at = 1 where id = ?').run(id);
+  const status = t.db.conn.prepare('select status from knowledge_items where id = ?').pluck();
+  const room = fullDisk(t.db);
+  expect(() => t.clock.advance(120_000)).toThrow(
+    expect.objectContaining({ code: 'storage.disk_full' }),
+  );
+  room();
+  expect(status.get(id)).toBe('indexed');
+  t.clock.advance(60_000);
+  expect(status.get(id)).toBe('syncing');
+  await h.drain();
 });
 
 describe('an uploaded file is no source that syncs (R4669)', () => {

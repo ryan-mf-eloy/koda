@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb } from '../../db/testing';
+import { fullDisk, migratedTestDb } from '../../db/testing';
 import { PRV_A, PRV_B, engineHarness, type EngineHarness } from '../runs/testing';
 import { PASS_INTERVAL_MS, orderHeads } from './scheduler';
 
@@ -148,6 +148,26 @@ describe('queue and scheduler (L06 §5.3, §5.4)', () => {
         .prepare("update runs set status = 'completed', ended_at = 1 where id = ?")
         .run(a.runId),
     );
+    h.clock.advance(PASS_INTERVAL_MS);
+    expect(h.status(b.runId)).toBe('running');
+  });
+
+  it('R5769: a pass that cannot write is not the last one', () => {
+    const { agentId, conversationId } = h.addAgent('Ada', { taskLimit: 1 });
+    const a = h.send(conversationId, 'a');
+    const b = h.send(h.extraConversation(agentId), 'b');
+    h.core.scheduler.start();
+    // What the sends asked for, so only the pass of every 5 s is left.
+    h.clock.advance(1);
+    h.db.conn
+      .prepare("update runs set status = 'completed', ended_at = 1 where id = ?")
+      .run(a.runId);
+    const room = fullDisk(h.db);
+    // The real clock takes what a timer throws to the log (R5767).
+    expect(() => h.clock.advance(PASS_INTERVAL_MS)).toThrow(
+      expect.objectContaining({ code: 'storage.disk_full' }),
+    );
+    room();
     h.clock.advance(PASS_INTERVAL_MS);
     expect(h.status(b.runId)).toBe('running');
   });

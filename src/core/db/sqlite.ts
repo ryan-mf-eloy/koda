@@ -1,6 +1,6 @@
 import { chmodSync } from 'node:fs';
 import Database from 'better-sqlite3';
-import { KodaError, type Clock, type Logger } from '../kernel';
+import { isKodaError, KodaError, type Clock, type Logger } from '../kernel';
 import { WRITER_PRAGMAS } from './pragmas.ts';
 import { enableVectors } from './vectors';
 import type { Db, DbObserver, WriteBatchesOptions, WriteTx } from './ports';
@@ -28,11 +28,20 @@ function sqliteCode(error: unknown): string | undefined {
 }
 
 /** Maps the driver's busy and full errors to their catalogued codes (L02 §3.1). */
-export function mapDriverError(error: unknown): unknown {
+function mapDriverError(error: unknown): unknown {
   const code = sqliteCode(error);
   if (code?.startsWith('SQLITE_BUSY')) return new KodaError('db.busy', { detail: code });
   if (code === 'SQLITE_FULL') return new KodaError('storage.disk_full', { detail: code });
   return error;
+}
+
+/**
+ * The database takes no write now: the disk is full, or another program holds the file. It says
+ * nothing about what was to be written, so the same write can succeed later (R5766).
+ */
+export function isUnwritable(error: unknown): boolean {
+  const cause = mapDriverError(error);
+  return isKodaError(cause) && (cause.code === 'storage.disk_full' || cause.code === 'db.busy');
 }
 
 interface Hook {

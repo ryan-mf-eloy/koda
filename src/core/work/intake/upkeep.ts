@@ -1,4 +1,4 @@
-import { asKodaError, type CancelTimer } from '../../kernel';
+import { inBackground, asKodaError, type CancelTimer } from '../../kernel';
 import type { Interests } from './interest';
 import type { Notes } from './notes';
 import type { EventIntakeDeps } from './ports';
@@ -94,12 +94,15 @@ export function createUpkeep(
     cancel = undefined;
     if (!open) return;
     const rows = states.all();
-    for (const row of rows) {
-      if (account(row)) vendorCopy(row);
-      age(row);
-    }
-    deps.others.follow(call);
-    const left = deps.leftovers.follow(call);
+    const step = (work: () => void) => inBackground(deps.logger, 'event subscriptions', work);
+    for (const row of rows)
+      step(() => {
+        if (account(row)) vendorCopy(row);
+        age(row);
+      });
+    step(() => deps.others.follow(call));
+    let left = true;
+    step(() => (left = deps.leftovers.follow(call)));
     if (rows.length > 0 || left) cancel = clock.setTimer(MINUTE, run);
   }
 

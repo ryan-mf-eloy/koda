@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRedactor } from '../secrets';
 import { createEventStore } from '../db';
-import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createGuardrailsPolicy, type GuardrailsPolicy } from './module';
 import { deliverMessage } from './external';
 import { realpathAll } from './paths/resolve';
@@ -632,6 +632,21 @@ describe('guardrails policy over the database (L09)', () => {
     t.db.write((tx) => g.guardrails.recordDecision(tx, call, g.guardrails.decide(call), null));
     g.start();
     t.clock.advance(91 * 86_400_000);
+    expect(g.audit.list({}).items).toHaveLength(0);
+    g.stop();
+  });
+
+  it('R5769: a daily prune that failed is done the next day', () => {
+    const call = input('run_tests');
+    t.db.write((tx) => g.guardrails.recordDecision(tx, call, g.guardrails.decide(call), null));
+    g.start();
+    t.clock.advance(90 * 86_400_000);
+    const room = fullDisk(t.db);
+    expect(() => t.clock.advance(86_400_000)).toThrow(
+      expect.objectContaining({ code: 'storage.disk_full' }),
+    );
+    room();
+    t.clock.advance(86_400_000);
     expect(g.audit.list({}).items).toHaveLength(0);
     g.stop();
   });

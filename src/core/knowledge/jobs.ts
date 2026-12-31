@@ -178,6 +178,7 @@ export function jobs(d: Runtime) {
   let stop: (() => void) | undefined;
   let off: (() => void) | undefined;
   function tick() {
+    stop = d.clock.setTimer(60000, tick);
     const now = d.clock.now();
     d.db.write((tx) => {
       const rows = tx.conn
@@ -190,7 +191,6 @@ export function jobs(d: Runtime) {
         invalidate(d, tx, i.agent_id);
       }
     });
-    stop = d.clock.setTimer(60000, tick);
   }
   async function fresh(agentId: string) {
     const now = d.clock.now();
