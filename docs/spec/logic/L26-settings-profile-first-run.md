@@ -564,8 +564,12 @@ at start-up, except in safe mode (L01 §5.3), where it waits for the next normal
   release page in the browser) and the first-launch note for the OS. Dev builds show
   "Updates are off in development builds".
 - Changelog, Source code and Licenses links use the repository URL from the build config (one
-  constant, not hard-coded in the component). Licenses opens the bundled third-party notices file
-  (L29) in the artifact viewer.
+  constant, not hard-coded in the component): `package.json#repository`. Licenses opens the `LICENSE`
+  of the repository. The third-party notices should open from the app, but no package carries that file
+  and no procedure opens it yet (R5460).
+- "Update by itself" (`updates.auto`) is shown only in install mode, and "Versions"
+  (`updates.channel`) in both modes. A build of the source shows neither. A phone sees the state of the
+  updater and can change nothing.
 - New row: "Open logs folder" (`app.revealPath`). The folder of the crash reports and "Export
   diagnostics…" are in Privacy & data (§5.6), next to what they are about.
 

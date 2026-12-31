@@ -395,12 +395,11 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `storage.blob_missing`        | no        | blob file absent                                                                                                   |
 | `storage.blob_corrupt`        | no        | blob hash mismatch                                                                                                 |
 | `storage.quota_exceeded`      | no        | a write would exceed this agent's storage limit (§5.12, M4)                                                        |
-| `storage.dir_unavailable`     | no        | the output folder is unavailable for a write (L10 §6, M4)                                                          |
+| `storage.dir_unavailable`     | yes       | a folder is unavailable for a write (L10 §6, M4); it can come back, as a disk does (R5459)                         |
 | `storage.busy`                | no        | another restore, import or wipe runs, or a committed swap waits for the restart (§4.4)                             |
 | `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                                                          |
 | `import.newer_than_app`       | no        | archive schema head unknown to this binary                                                                         |
 | `import.schema_mismatch`      | no        | archive `sqlite_schema` differs from this binary's schema at that head                                             |
-| `search.vector_unavailable`   | yes       | `sqlite-vec` not loaded; callers fall back to FTS                                                                  |
 | `data.replaced`               | no        | a run was cancelled because the database was restored or imported (§4.4 sealing); reason code on `runs.error_code` |
 
 At M4, `storage.assertQuota` must throw `storage.quota_exceeded` with
@@ -869,8 +868,8 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 - Every writer and vector reader checks for the pinned `sqlite-vec` 0.1.9 extension through
   the application package, then verifies the loaded version. The connection reports that capability.
   Never accept an extension name or path from settings, a workspace or SQL.
-- If `sqlite-vec` fails to load, the Core starts with capability `vector=false`; KNN queries fail
-  with `search.vector_unavailable` and callers fall back to FTS (L11, L13).
+- If `sqlite-vec` fails to load, the Core starts with capability `vector=false`; no KNN query is
+  made and callers fall back to FTS (L11, L13). A person sees no error, so there is no code for it (R5459).
 - A workspace export carries the actual pair of indexes for each embedding space,
   including building and retired spaces. Read logical vector counts from the corresponding
   rowid maps so an export also works on a reader without native vector support. Accept

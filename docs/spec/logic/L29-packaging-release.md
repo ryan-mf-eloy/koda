@@ -123,6 +123,9 @@ crash reports is in main too, so `app.crashUploadStatus` asks it (`crash.uploadS
 | `error`       | `checking` | —                                       | —                                                                              | —                            | —             | —                     | —            | —             | —                          | —                                                        | —                                          |
 | `off`         | —          | —                                       | —                                                                              | —                            | —             | —                     | —            | —             | —                          | —                                                        | —                                          |
 
+With `updates.auto` off Koda still looks, and only offers. While the settings are unknown (the Core has
+not answered yet) it looks and fetches nothing (R5456).
+
 Triggers: `check` — main at launch + 30 s, then every 6 h, and the user (`updates.check`);
 `install` — the user, or app quit when `ready` and `updates.auto` is on. A feed that answers 404
 (no release yet, or a feed removed) counts as "none found" and is logged; it is not an error shown
@@ -373,6 +376,15 @@ for every public release on both tracks.
   both architectures, and a merge step (`scripts/merge-feeds.ts`, unit-tested with fixture feeds)
   combines per-arch feed output into one file and fails if a shipped artifact is missing from it.
   Feed files carry `stagingPercentage` (§4.2).
+- Where main looks (R5453). `stable`: `releases/latest/download/<feed>` and its `.minisig`. `beta`:
+  `releases/download/beta-feed/<feed>`. `beta-feed` is one lasting pre-release that holds feeds only.
+  It gets each beta version and each stable one, signed again with the channel `beta`, so a person on
+  `beta` also gets a stable version that is newer. When it does not exist yet the answer is 404: there
+  is no beta version. That is "none found" (`up-to-date`), it goes to the log only, and no person sees
+  an error every six hours. A person on `stable` never asks that address. The files of a version are
+  always at `releases/download/v<version>/<name>`. A name has the form of §5.1 and no path, `-preview`
+  is allowed, and `-unsigned` only in `notify`. A feed without a file for the system that asks is
+  `update.verify_failed`.
 - Mode per artifact (build manifest `updateMode`):
 
   | Mode      | Artifacts                                                             | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -400,6 +412,12 @@ for every public release on both tracks.
   `autoInstallOnAppQuit` off, so nothing installs before these checks pass). Any mismatch discards the file
   (`update.verify_failed`). This binds the version: an older genuine AppImage offered under a newer
   version number is refused.
+- Three guards around the library (R5457). On Windows `electron-updater` takes an installer that nobody
+  signed when the package has no `publisherName`, so such a package installs nothing
+  (`update.verify_failed`). Koda never sets the library's `channel`, because that allows an older
+  version. An AppImage is replaced by Koda, never by the library, which deletes the running file before
+  it moves the new one: Koda puts the new file beside the old one, checks it, writes it through and gives
+  it the name in one step.
 - **Feed freshness (edge4#19).** Every feed `.minisig` carries the trusted comment
   `koda-feed <channel> <version> <feedSeq>` (`channel` = `stable` | `beta`). `feedSeq` is the
   signing time in Unix seconds (UTC), so it is also the feed's `signedAt`; nothing else stores it,
@@ -419,8 +437,10 @@ for every public release on both tracks.
   `rollout.yml` runs on a monthly schedule that re-signs the latest feed of each channel with a new
   `feedSeq`, so this notice appears only when the project has stopped signing.
 - Install: `quitAndInstall` only through the L01 quit gate: with active runs the user sees "N
-  agents are working — Restart anyway / Restart when idle". "When idle" installs as soon as no run
-  is active.
+  agents are working — Stop agents and update / Restart when idle". "When idle" installs as soon as no
+  run is active: the window keeps the wish and asks again when the number of working agents changes and
+  every 15 s. The wish ends with the window or when a newer version takes the place of this one. The
+  Core checks for active runs, and main checks once more, where an unknown activity counts as active.
 - Data: the first launch of a new version backs up the database before migrating (L02,
   `backups/pre-update-<fromVersion>-<ts>`); a database from a newer version is refused (L01).
 - **Guided recovery from a bad release** ("Restore the pre-update backup and reinstall vX"), offered
@@ -440,7 +460,10 @@ for every public release on both tracks.
   version may never come further (R5289). Main leaves `restore-request.json` with
   `{ op: 'go-back', backup, leaving }` in the data folder and starts the Core once. The Core keeps the
   database, puts the backup in its place and, since its own migrations would change that backup again,
-  ends with exit code 76 instead of opening it. Main then opens the page, shows the steps and quits. A
+  ends with exit code 76 instead of opening it. Main then opens the page, shows the steps and quits. The
+  same steps stand there when the version that was left is started again, with "Keep this version" as the
+  other way. The marker is written before the request. It goes when the request cannot be written, when
+  the person keeps this version, and when a version newer than the marker runs. A
   Core whose newest migration is the one of the backup has nothing to change and goes on.
 
 ### 5.6 `koda-core` bundles for remote hosts
@@ -776,7 +799,7 @@ orphan timer that will clean it up on its own (L24b §5.23).
 | Feed signed more than 45 days ago (`feedSeq`)   | About: "Update information may be out of date"                                                             | monthly re-sign by `rollout.yml`                                    |
 | Chromium archive does not match `browserBuilds` | "Browser download failed verification" (L23)                                                               | not retried with that pin; next app update brings a new pin         |
 | Quit during download                            | nothing                                                                                                    | partial file discarded; next launch checks again                    |
-| Install fails (permissions, AV lock on Windows) | error toast on next launch with the installer log path                                                     | manual download link                                                |
+| Install fails (permissions, AV lock on Windows) | `error` with `update.install_failed` in About; the version that runs stays                                 | "Try again" in About, or the release page                           |
 | Crash loop or newer database after an update    | safe mode / "database is newer" screen (L01) with the guided recovery                                      | §5.5 guided recovery                                                |
 | Bad release published                           | —                                                                                                          | maintainer halts it (`rollout.yml` with 0) and rolls forward (§4.2) |
 | AppImage blocked by AppArmor (Ubuntu 24.04+)    | error with the profile snippet and the `deb` alternative                                                   | install the profile or the `deb`                                    |
@@ -823,7 +846,7 @@ orphan timer that will clean it up on its own (L24b §5.23).
 | Settings → About                                | `updates.status` drives the "Check for updates" row (replaces the simulated 1.4 s timer); install mode: "Restart to update"; notify mode: "Download" (`updates.openDownloadPage`) with the first-launch note; track shown next to the version; channel and auto-update rows (L26)   |
 | Settings → Privacy                              | "Koda sends no usage data. Crash reports are sent only if you turn them on"; "Send crash reports" switch with the endpoint field, "What is sent" and an example envelope (§5.9.2); Export diagnostics (`app.exportDiagnostics`, L26 §5.6); "Remove Koda from this computer" (§5.11) |
 | Quit gate dialog (L01)                          | variant for "Restart to update"                                                                                                                                                                                                                                                     |
-| Toast after update                              | "Updated to vX.Y.Z — What's new" linking to the release notes                                                                                                                                                                                                                       |
+| Toast after update                              | "Updated to vX.Y.Z — What's new" linking to the release notes. The window compares with the version that it saw last (R5458); a first start and a way back say nothing                                                                                                              |
 | Toast in notify mode (L01)                      | "Version X is available · Download"                                                                                                                                                                                                                                                 |
 | Safe mode and "database is newer" screens (L01) | "Go back to vX" guided recovery (§5.5) with the loss statement                                                                                                                                                                                                                      |
 
