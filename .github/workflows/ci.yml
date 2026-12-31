@@ -474,6 +474,9 @@ jobs:
           name: helpers
           path: out/helpers
       - run: pnpm exec vitest run --project helpers
+        env:
+          # Without a desktop the tests of `koda-desk.exe` fail here, and do not only stay out.
+          KODA_REQUIRE_DESKTOP: '1'
 
   # Only a Mac has the compiler of Apple, and the responsible process of L23 §5.11.
   helpers-macos:
@@ -564,6 +567,49 @@ jobs:
           name: package-smoke-${{ matrix.os }}
           path: smoke.json
           if-no-files-found: warn
+      # L29 AC 20 [linux]: the package goes, and takes the login item with it.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./release/Koda-*.deb
+          mkdir -p ~/.config/autostart
+          printf '[Desktop Entry]\nType=Application\nName=Koda\nExec=/opt/Koda/koda --hidden\n' > ~/.config/autostart/dev.koda.app.desktop
+          time sudo apt-get remove -y koda
+          test ! -e ~/.config/autostart/dev.koda.app.desktop
+          test ! -e /opt/Koda/koda
+
+      # L29 AC 20 [windows-ci]: whole with a real Koda, and told when Koda does not end.
+      # Windows PowerShell and not pwsh: only it writes a program with Add-Type.
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem release/Koda-Setup-*.exe)[0].FullName
+          $home2 = "$env:LOCALAPPDATA\Programs\Koda"; $data = "$env:APPDATA\Koda"
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          function Install {
+            Start-Process $setup '/S' -Wait
+            New-Item -ItemType Directory -Force $data | Out-Null; Set-Content "$data\canary.txt" 'x'
+            Set-ItemProperty $run 'dev.koda.app' "`"$home2\Koda.exe`" --hidden"
+            schtasks /Create /TN '\Koda\Wake' /TR 'cmd /c exit' /SC ONCE /ST 23:59 /F | Out-Null
+            New-Item -Force 'HKCU:\Software\Classes\koda\shell\open\command' -Value "`"$home2\Koda.exe`" `"%1`"" | Out-Null
+          }
+          function Remove($flag, $code, $keeps) {
+            # `_?=` keeps the uninstaller in its place, so that the wait is for the real one.
+            $p = Start-Process "$home2\Uninstall Koda.exe" "/S $flag _?=$home2" -Wait -PassThru
+            if ($p.ExitCode -ne $code) { throw "exit $($p.ExitCode), not $code" }
+            if (Test-Path "$home2\Koda.exe") { throw 'the program is still there' }
+            if ((Test-Path "$data\canary.txt") -ne $keeps) { throw "data kept: not $keeps" }
+            if (Get-ScheduledTask -TaskPath '\Koda\' -TaskName Wake -ErrorAction SilentlyContinue) { throw 'the task is still there' }
+            if ((Get-ItemProperty $run).'dev.koda.app') { throw 'the login item is still there' }
+            if (Test-Path 'HKCU:\Software\Classes\koda') { throw 'koda:// is still there' }
+          }
+          Install; Remove '' 0 $true
+          Install; Remove '--wipe-data' 0 $false
+          # A program in its place that never ends: after 70 s the data is still there, and it says so (2).
+          Install
+          Remove-Item "$home2\Koda.exe"
+          Add-Type -OutputType WindowsApplication -OutputAssembly "$home2\Koda.exe" -TypeDefinition 'class P { static void Main() { System.Threading.Thread.Sleep(600000); } }'
+          Remove '--wipe-data' 2 $true
 
   # Real-provider smoke (L28 §5.8): opt-in, manual runs only, with repository secrets; never on
   # pull requests (forks get no secrets) and never on push.
