@@ -24,6 +24,8 @@ export interface TrashEnv extends WriteEnv {
 }
 
 const META = '.koda-trash.json';
+/** Deleted artifacts of a Core without an app lie beside the runs, for 30 days (L14 §5.10). */
+const NOT_OF_RUNS = 'artifacts';
 const MetaSchema = z.object({ original: z.string(), trashedAt: z.number().int() });
 
 function parseMeta(text: string): number | null {
@@ -206,6 +208,7 @@ export async function purgeTrash(trashDir: string, now: number, retentionDays: n
     return 0;
   }
   for (const run of runs) {
+    if (run === NOT_OF_RUNS) continue;
     const runDir = join(trashDir, run);
     for (const entry of await fsp.readdir(runDir).catch(() => [] as string[])) {
       const dir = join(runDir, entry);

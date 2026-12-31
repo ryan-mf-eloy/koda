@@ -15,6 +15,8 @@ export const RECURRING = {
   /** Free space of the data volume (§5.12). */
   'storage.disk': { everyMs: 10 * MINUTE, firstDelayMs: MINUTE },
   'storage.retention': { everyMs: DAY, firstDelayMs: 15 * MINUTE },
+  /** Temporary folders of runs that ended a day ago, and unused package caches (§5.7). */
+  'storage.runFolders': { everyMs: HOUR, firstDelayMs: 2 * MINUTE },
   'blobs.gc': { everyMs: 6 * HOUR, firstDelayMs: 10 * MINUTE },
   'blobs.reconcile': { everyMs: 7 * DAY, firstDelayMs: DAY },
   /** Hourly check; backs up when the newest daily backup is older than 24 h (§5.8). */

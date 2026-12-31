@@ -19,6 +19,7 @@ import type {
 } from './ports';
 import { writeMarker } from './replace';
 import type { ReplacementGuard } from './replace-guard';
+import type { RunTemp } from './run-temp';
 import { attempt, deleteDataDirEntries } from './wipe-paths';
 
 /**
@@ -52,7 +53,7 @@ export interface WipeDeps {
   vault: SecretsForStorage | undefined;
   workspaceFolder: () => Promise<string>;
   /** `<OS temp>/koda-<instance8>/` (L02 §5.1), deleted in step 7. */
-  runTempRoot: () => string;
+  runTemp: Pick<RunTemp, 'remove'>;
   /** Stops this module's own work (job runner) in step 1; resolves once a running job returned. */
   stopStorage: () => Promise<void>;
   /** One replacement at a time (`replace-guard.ts`). */
@@ -183,9 +184,9 @@ async function wipeSteps(deps: WipeDeps, options: WipeOptions): Promise<WipeStep
     }),
   );
   results.push(
-    attempt('delete', 'run-temp', () =>
-      rmSync(deps.runTempRoot(), { recursive: true, force: true }),
-    ),
+    attempt('delete', 'run-temp', () => {
+      deps.runTemp.remove();
+    }),
   );
   // 8. Fresh database at the restart (new instance.id and data.epoch), with `storage.wiped`.
   results.push({ step: 'database', target: 'koda.db', ok: true });

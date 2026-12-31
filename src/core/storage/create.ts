@@ -37,6 +37,7 @@ import type {
 } from './ports';
 import { registerHandlers, type ContentMaintenance } from './handlers';
 import { createReplacementGuard } from './replace-guard';
+import { createRunTemp, type RunTemp } from './run-temp';
 import { createJobRunner } from './runner';
 import { keepRecurringChains, scheduleRecurring } from './schedule';
 import { createKnownSchemas } from './schema-hash';
@@ -75,6 +76,8 @@ export interface StorageDeps extends AccountingPorts {
   restart: CoreRestart;
   /** OS temp dir; default `os.tmpdir()` (L02 §5.1 run temp root). */
   osTmpDir?: string;
+  /** The run temp root when the runner has one already. */
+  runTemp?: RunTemp;
   fault?: FaultPoint;
 }
 
@@ -205,10 +208,17 @@ export function createStorage(deps: StorageDeps): Storage {
     ...opt('fault', deps.fault),
   };
   const exportGrants = new Set<string>();
-  const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
+  const runTemp =
+    deps.runTemp ??
+    createRunTemp({
+      ...{ temp: deps.osTmpDir ?? tmpdir(), dataDir: deps.dataDir },
+      ...{ instanceId, clock },
+    });
 
   registerHandlers({
     content: deps.content,
+    runTemp,
+    logs: layout.logs,
     runner,
     jobs,
     db,
@@ -248,7 +258,7 @@ export function createStorage(deps: StorageDeps): Storage {
     participants: deps.participants ?? {},
     vault: deps.secrets,
     workspaceFolder,
-    runTempRoot,
+    runTemp,
     stopStorage,
     guard,
     ...opt('fault', deps.fault),
@@ -299,7 +309,7 @@ export function createStorage(deps: StorageDeps): Storage {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
       }
       maint.sweepAtBoot();
-      mkdirSync(runTempRoot(), { recursive: true, mode: 0o700 });
+      runTemp.root();
       db.write((tx) => {
         if (meta.get('data.epoch') === undefined) meta.set(tx, 'data.epoch', ids.ulid());
         if (wiped) {

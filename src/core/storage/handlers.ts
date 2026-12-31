@@ -7,6 +7,7 @@ import { emitEvent } from './emit';
 import { runExport, type ExportDeps } from './export';
 import { runImport, type ArchiveRegistry, type ImportDeps } from './imports';
 import type { Projection } from '@koda/contracts/entities/storage';
+import { pruneLogs } from './log-files';
 import { checkIntegrity, pruneFeed, pruneKernelTables } from './maintenance';
 import type {
   DiskMonitor,
@@ -16,6 +17,7 @@ import type {
   ProjectionRebuilders,
   StorageSettings,
 } from './ports';
+import { RUN_TEMP_MS, type RunTemp } from './run-temp';
 import { scheduleNext, type RecurringKind } from './schedule';
 
 const DAY = 86_400_000;
@@ -38,6 +40,9 @@ export interface ContentMaintenance {
 
 export interface HandlerDeps {
   content?: ContentMaintenance | undefined;
+  runTemp: Pick<RunTemp, 'sweep'>;
+  /** The folder of the Core's own logs. */
+  logs: string;
   runner: JobRunner;
   jobs: Jobs;
   db: Db;
@@ -104,6 +109,16 @@ export function registerHandlers(deps: HandlerDeps): void {
     await deps.content?.retain();
     pruneKernelTables(db, clock.now());
     jobs.prune();
+    pruneLogs(deps.logs, clock.now());
+  });
+  recurring('storage.runFolders', () => {
+    // A program that a run left going, and a CLI that waits for the next message, still use theirs.
+    const needed = db.conn.prepare(
+      `select 1 from runs where id = @id and (ended_at is null or ended_at > @before)
+       union all select 1 from processes where run_id = @id and ended_at is null`,
+    );
+    const before = clock.now() - RUN_TEMP_MS;
+    return deps.runTemp.sweep((id) => needed.get({ id, before }) !== undefined);
   });
   for (const operation of ['gc', 'reconcile'] as const) {
     recurring(`blobs.${operation}`, async () => {

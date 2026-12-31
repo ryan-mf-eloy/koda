@@ -5,7 +5,6 @@ import {
   type BlockTarget,
 } from '../../artifacts';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { GuardrailsPolicy } from '../../guardrails';
@@ -136,10 +135,8 @@ export function toolScopesOf(
       const scope = deps.m3.guardrails.scope(runId, sessionId, agentId);
       if (!scope) throw new KodaError('db.conflict');
       const root = scope.cwd;
-      const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
-      const tempDir = join(runsRoot, runId);
+      const tempDir = k.runTemp.open(runId);
       if (!scope.worktreeId) folders.open(agentId, deps.m3.guardrails.outputDir(agentId), root);
-      mkdirSync(tempDir, { recursive: true, mode: 0o700 });
       const readRoots = [...scope.read];
       const writeRoots = [...scope.write];
       // P2 (L09 §5.10): sandboxed commands are confined to the same roots as the guard; the
@@ -150,9 +147,7 @@ export function toolScopesOf(
         readRoots: readRoots.filter((dir) => dir !== tempDir),
         writeRoots: writeRoots.filter((dir) => dir !== tempDir),
         runTempDir: tempDir,
-        cacheDir: join(
-          runsRoot,
-          'cache',
+        cacheDir: k.runTemp.cache(
           scope.worktreeId ?? `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
         ),
       });

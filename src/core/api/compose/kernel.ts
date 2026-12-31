@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
@@ -15,6 +16,7 @@ import {
   createReaderPool,
   createSettingsRepository,
 } from '../../db';
+import { createRunTemp } from '../../storage';
 import { recordBoot } from '../boot-record';
 import type { CoreOverrides, CorePorts, Kernel, Opened } from './types';
 
@@ -78,6 +80,10 @@ export function buildKernel(
     events,
     feed,
     settings,
+    runTemp: createRunTemp({
+      ...{ temp: overrides.storage?.osTmpDir ?? tmpdir(), dataDir: opened.layout.root, clock },
+      instanceId: () => record.instanceId,
+    }),
     instanceId: record.instanceId,
     dataEpoch: record.dataEpoch,
     facts: {

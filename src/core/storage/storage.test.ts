@@ -1,5 +1,13 @@
-import { existsSync, openSync, readFileSync, statSync, closeSync, writeSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import {
+  existsSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  closeSync,
+  writeSync,
+} from 'node:fs';
+import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
@@ -45,13 +53,9 @@ describe('directories (L02 §5.1)', () => {
       const { t } = boot(dir);
       expect(statSync(dir).mode & 0o777).toBe(0o700);
       expect(statSync(join(dir, 'koda.db')).mode & 0o777).toBe(0o600);
-      const conn = new Database(join(dir, 'koda.db'), { readonly: true });
-      const raw = conn.prepare("select value from kernel_meta where key = 'instance.id'").pluck();
-      const instance = JSON.parse(raw.get() as string) as string;
-      conn.close();
-      const runTemp = join(tmp.path, `koda-${instance.slice(0, 8)}`);
-      expect(statSync(runTemp).mode & 0o777).toBe(0o700);
-      expect(relative(dir, runTemp).startsWith('..')).toBe(true);
+      const [runTemp = '', ...more] = readdirSync(tmp.path).filter((name) => name !== 'fresh');
+      expect([runTemp, more]).toEqual([expect.stringMatching(/^koda-[0-9a-f]{12}$/), []]);
+      expect(statSync(join(tmp.path, runTemp)).mode & 0o777).toBe(0o700);
       t.close();
     },
   );

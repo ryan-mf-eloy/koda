@@ -113,6 +113,8 @@ export interface ToolsModule {
   facade: ToolsFacade;
   /** Boot: definitions upsert (L08 AC 1), lost jobs, the trash purge (`tools.trashRetentionDays`). */
   boot(): Promise<void>;
+  /** What tools deleted longer ago than that; also once a day (L08 §5.7). */
+  purge(): Promise<number>;
   /** Core quit: every running job is killed (§5.6). */
   close(): void;
   pipeline(ports: PipelinePorts): Pipeline;
@@ -166,6 +168,14 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     ...(deps.extraSpecs ?? []),
   ];
   for (const spec of specs) registry.register(spec);
+  const purge = () => {
+    const days = deps.settings.get('tools.trashRetentionDays');
+    return purgeTrash(
+      join(deps.dataDir, 'trash'),
+      deps.clock.now(),
+      typeof days === 'number' ? days : TRASH_DEFAULT_DAYS,
+    );
+  };
 
   return {
     registry,
@@ -200,13 +210,9 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     async boot() {
       registry.sync();
       jobs.reconcileAtBoot();
-      const days = deps.settings.get('tools.trashRetentionDays');
-      await purgeTrash(
-        join(deps.dataDir, 'trash'),
-        deps.clock.now(),
-        typeof days === 'number' ? days : TRASH_DEFAULT_DAYS,
-      );
+      await purge();
     },
+    purge,
     close: () => jobs.killAll(),
     pipeline(ports) {
       taintLate.taint = ports.taint;

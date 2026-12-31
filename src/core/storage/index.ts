@@ -11,6 +11,7 @@ export { sealTriggers } from './seal-triggers';
 export { sealLiveWork } from './seal-work';
 export { storageLayout, blobPath, type StorageLayout } from './layout';
 export { diskStateOf, DISK_THRESHOLDS } from './disk';
+export { createRunTemp, type RunTemp } from './run-temp';
 export type * from './ports';
 export { BLOB_OWNER_KINDS } from './ports';
 export { retainedVectorBytes } from './retained-vectors';

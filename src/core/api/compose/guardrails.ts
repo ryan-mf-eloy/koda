@@ -1,7 +1,6 @@
 import type { ProjectAccess } from '../../code';
 import { KodaError } from '../../kernel';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import {
   builtInDenylist,
@@ -208,7 +207,7 @@ export function runFactsOverDb(
       repoRoot: checkout?.mainRoot ?? null,
       ...(checkout ? { worktreeId: checkout.worktreeId } : {}),
       ...(row.automation_id ? { automation: { id: row.automation_id, urls: ownUrls(row) } } : {}),
-      tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
+      tempDir: row.run_id === null ? null : k.runTemp.of(row.run_id),
       ...onHost(row, storage.outputDir),
     };
   };

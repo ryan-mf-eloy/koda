@@ -80,6 +80,7 @@ export function buildStorage(
     runs: Late<EngineRuns>;
     libraryPaths(id: string): readonly string[];
     content: Late<ReturnType<typeof buildContent>>;
+    purgeTrash: () => Promise<unknown>;
   },
 ): Storage {
   const { ports, overrides, opened } = k;
@@ -97,6 +98,7 @@ export function buildStorage(
         const { uploads, artifacts } = deps.content.get();
         await uploads.expire();
         await artifacts.retain();
+        await deps.purgeTrash();
         deps.inbox.get().prune();
       },
       reconcile: () => deps.content.get().uploads.reconcile(),
@@ -111,6 +113,7 @@ export function buildStorage(
     random: () => randomInt(0x100000000) / 0x100000000,
     randomToken: () => randomBytes(16).toString('base64url'),
     dataDir: realpathSync.native(opened.layout.root),
+    runTemp: k.runTemp,
     mcpRoot: () => mcpStoragePaths(k).root,
     domainBus: k.domainBus,
     agentFolders(id) {

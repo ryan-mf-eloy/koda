@@ -148,7 +148,9 @@ export function buildCode(k: Kernel, d: Deps) {
     trust: secrets.projectTrust,
     allowed: content.files.allowed,
     redact: (text) => secrets.redactor.redact(text).text,
-    runTempRoot: join(k.config.dataDir, 'tmp', 'runs'),
+    get runTempRoot() {
+      return k.runTemp.root();
+    },
     get worktreePath() {
       return user.worktreePath;
     },

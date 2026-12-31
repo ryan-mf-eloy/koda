@@ -45,7 +45,7 @@ import type {
 import type { ConnectTls, RemoteDeps } from '../../remote';
 import type { SecretRedactor } from '../../secrets';
 import type { EgressDialer } from '../../egress-proxy';
-import type { StorageDeps } from '../../storage';
+import type { RunTemp, StorageDeps } from '../../storage';
 import type { Lifecycle } from '../lifecycle';
 import type {
   BootRecovery,
@@ -320,5 +320,7 @@ export interface Kernel {
   events: EventStore;
   feed: ChangeFeed;
   settings: SettingsRepository;
+  /** Where runs write what they need for a while: outside of the data directory (L02 §5.1). */
+  runTemp: RunTemp;
   facts: BootFacts;
 }

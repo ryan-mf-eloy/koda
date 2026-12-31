@@ -94,6 +94,9 @@ async function desktop(
   onTestFinished(removed(home.path));
   const data = tempDir('koda-m4-data-');
   onTestFinished(removed(data.path));
+  // Where runs and MCP servers write; outside of the data (L02 §5.1).
+  const temp = tempDir('koda-m4-tmp-');
+  onTestFinished(removed(temp.path));
   const dialogs = {
     files: [] as string[],
     folder: null as string | null,
@@ -113,6 +116,7 @@ async function desktop(
     const outside = more?.();
     const open = restore ? openTestCoreWithRestore : openTestCore;
     const test = await open({ flavour: 'desktop', ...config?.() }, data.path, {
+      storage: { osTmpDir: temp.path },
       ...(clockStart === undefined ? {} : { clockStart }),
       ...(egressDialer ? { egressDialer } : {}),
       ...(remote ? { remote } : {}),
@@ -158,7 +162,7 @@ async function desktop(
       await assertCanaryFree({
         markers: [passphrase, providerKey],
         providerKeys: [providerKey],
-        roots: [home.path, data.path],
+        roots: [home.path, data.path, temp.path],
         requests: server.requests,
       });
     }
@@ -243,6 +247,8 @@ async function desktop(
     ).toMatchObject({ status });
   }
   return {
+    /** The temporary folder of the system, as the Core sees it. */
+    temp: temp.path,
     get client() {
       return current.client;
     },
