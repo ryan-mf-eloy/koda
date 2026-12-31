@@ -6,12 +6,24 @@ import type { MacConfiguration, WindowsConfiguration } from 'electron-builder';
 import { trackOf, type Env } from './track.ts';
 
 /**
+ * The programs that go to a host have their hashes in the manifest. Signing them once more would
+ * change their bytes, and neither a host nor the smoke run would take them (L29 §5.2, R5559).
+ */
+const PINNED = '/Contents/Resources/resources/(host-)?helpers/';
+
+/**
  * Unsigned is ad hoc for a Mac: one with Apple silicon starts nothing without a signature. The
  * hardened runtime would refuse every library then, because no two have the same team.
  */
 export function macSigning(env: NodeJS.ProcessEnv): MacConfiguration {
   if (trackOf('darwin', env) === 'unsigned')
-    return { identity: '-', hardenedRuntime: false, gatekeeperAssess: false, notarize: false };
+    return {
+      identity: '-',
+      signIgnore: [PINNED],
+      hardenedRuntime: false,
+      gatekeeperAssess: false,
+      notarize: false,
+    };
   // The names that electron-builder reads. `notarytool` takes the key as a file only.
   env['CSC_LINK'] = env['MAC_CERT_P12_BASE64'];
   env['CSC_KEY_PASSWORD'] = env['MAC_CERT_PASSWORD'];
@@ -22,6 +34,7 @@ export function macSigning(env: NodeJS.ProcessEnv): MacConfiguration {
   env['APPLE_API_KEY'] = key;
   const entitlements = 'scripts/package/mac/entitlements.plist';
   return {
+    signIgnore: [PINNED],
     hardenedRuntime: true,
     notarize: true,
     entitlements,

@@ -32,6 +32,24 @@ it('L29 AC 2: has every format of the three systems, with the ids and names of L
   expect(nsis).toMatchObject({ perMachine: false, allowElevation: false });
 });
 
+it('L29 §5.2: signs the app of a Mac, and leaves the programs whose bytes are pinned', () => {
+  const left = [configuration().mac?.signIgnore ?? []].flat().map((one) => new RegExp(one));
+  const inside = (path: string) =>
+    left.some((one) => one.test(`/release/mac-arm64/Koda.app/Contents/${path}`));
+  for (const path of [
+    'Resources/resources/helpers/koda-hook',
+    'Resources/resources/host-helpers/darwin-arm64/koda-disclaim',
+    'Resources/resources/host-helpers/darwin-x64/Koda Desk.app/Contents/MacOS/koda-desk',
+  ])
+    expect(inside(path), path).toBe(true);
+  for (const path of [
+    'MacOS/Koda',
+    'Frameworks/Koda Helper.app/Contents/MacOS/Koda Helper',
+    'Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper',
+  ])
+    expect(inside(path), path).toBe(false);
+});
+
 it('L29 AC 2: leaves no package out that a process of the app loads', () => {
   const sources = ['src/main', 'src/preload', 'src/core', 'src/driver', 'src/contracts'].flatMap(
     (folder) =>
