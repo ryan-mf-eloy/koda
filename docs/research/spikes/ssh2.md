@@ -34,8 +34,9 @@ The key exchanges of the library have no SHA-1. The list of host keys drops `ssh
 ## Keys that the library makes
 
 `utils.generateKeyPairSync('ed25519')` made a malformed key in 8 of 3,000 cases (a key that starts with
-a zero byte loses it), and `ecdsa` in 0 of 1,500. Koda makes no key for a user. The tests check each
-generated key and make another one when it is malformed.
+a zero byte loses it), and `ecdsa` in 0 of 1,500. Koda makes no key for a user. It makes one for the
+file transfer over the user's own `ssh`, which runs through a connection in memory. That key and the
+keys of the tests are read back and made again when they are malformed (R5358).
 
 ## Not verified
 
