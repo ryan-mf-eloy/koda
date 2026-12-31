@@ -89,7 +89,12 @@ export function AttachmentPreview({ file, close }: { file: MessageAttachment; cl
           </p>
         ) : null}
         {preview !== undefined ? (
-          <pre className="max-h-80 overflow-auto text-sm break-words whitespace-pre-wrap">
+          <pre
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable text must be reachable by keyboard
+            tabIndex={0}
+            aria-label={file.name}
+            className="max-h-80 overflow-auto text-sm break-words whitespace-pre-wrap"
+          >
             {preview}
           </pre>
         ) : text && !failed ? (

@@ -7,6 +7,8 @@ export interface PopoverProps {
   /** The element that toggles the popover (rendered with `asChild`). */
   trigger: ReactElement;
   children: ReactNode;
+  /** Accessible name of the panel. */
+  label?: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
   align?: 'start' | 'center' | 'end';
   sideOffset?: number;
@@ -27,6 +29,7 @@ export interface PopoverProps {
 export function Popover({
   trigger,
   children,
+  label,
   side = 'bottom',
   align = 'center',
   sideOffset = 6,
@@ -43,6 +46,7 @@ export function Popover({
       <RPopover.Trigger asChild>{trigger}</RPopover.Trigger>
       <RPopover.Portal>
         <RPopover.Content
+          aria-label={label}
           side={side}
           align={align}
           sideOffset={sideOffset}

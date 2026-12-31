@@ -187,8 +187,10 @@ export class RunPlayer {
         );
         this.deps.kernel.change('usage', null);
         return 'next';
-      case 'tool':
-        this.draft.addCall(action.row);
+      case 'tool': {
+        const step = this.openStep('tool', action.name);
+        // The row of a call has the id of its step, as in the Core.
+        this.draft.addCall({ ...action.row, id: step.id });
         this.tool = new ToolPlayback(
           {
             deps: this.deps,
@@ -203,9 +205,10 @@ export class RunPlayer {
             replay: () => this.play(action, true),
           },
           action,
-          this.openStep('tool', action.name),
+          step,
         );
         return this.tool.request(granted);
+      }
       case 'tool-done':
         return this.finishTool();
       case 'text-open':

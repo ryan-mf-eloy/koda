@@ -25,6 +25,7 @@ export function JobsPopover() {
     <>
       <Popover
         align="end"
+        label={t('jobs.title')}
         open={open}
         onOpenChange={setOpen}
         className="w-96 max-w-[calc(100vw-1rem)] p-1.5"
