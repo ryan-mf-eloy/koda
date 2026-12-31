@@ -31,7 +31,7 @@ describe.runIf(hasWindowsBundle)('the Core of a release on a Windows host', () =
   afterAll(() => there?.close());
 
   it.each([{ tier: 'winsup' }, { tier: 'powershell' }] as const)(
-    'L24b AC 52: installs, outlives its connection and is reached through its port with $tier',
+    'L24b AC 52, S16: installs, outlives its connection and is reached through its port with $tier',
     { timeout: 15 * MINUTES },
     async ({ tier }) => {
       await withWindowsRelease(

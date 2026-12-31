@@ -15,12 +15,13 @@ import { expect, onTestFinished } from 'vitest';
 import type { FakeSshOptions } from '../../../../test/fake-ssh';
 import type { Link } from '../../../../test/fake-ssh/link';
 import { file, smallBundle } from '../../../../test/fixtures/folder-host';
+import { assertLedger } from '../../../../test/invariants';
 import { standIn } from '../../../../test/fixtures/processes';
 import { shortFolder } from '../../../../test/fixtures/short-folder';
 import { listenForDesktop, type LinkListener } from '../../host-side/link';
 import { createProcInfo } from '../../processes';
 import { coreLinksOf } from '../compose';
-import { fakeGitConfig, fakeOsUser, openTestCore } from '../testing';
+import { createInProcessClient, fakeGitConfig, fakeOsUser, openTestCore } from '../testing';
 import { desktopFixture, type DesktopOptions } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 import type { CoreOverrides, CorePorts } from './types';
@@ -119,7 +120,7 @@ export const twoCores =
     // On macOS the login shell puts the folders of the system before everything that it was given.
     appendFileSync(join(home, '.profile'), `PATH="${bin}:$PATH"\n`);
     const t = await desktopFixture(start, undefined, undefined, runtimeHost, () => ({
-      resourcesDir,
+      ...{ resourcesDir, roots: [temp] },
       ...options,
     }))();
     const hosts = hostsOf(t);
@@ -229,7 +230,14 @@ export const twoCores =
       over = true;
       appendFileSync(join(home, 'over'), '');
       await watching;
+      // The Core of the host has a ledger of its own (L28 §5.7, I1).
+      const ledgers = await Promise.allSettled(
+        [...running.values()].map(({ core: { core: one } }) =>
+          assertLedger(createInProcessClient(one), one.db.conn),
+        ),
+      );
       for (const at of running.keys()) end('close', at);
+      for (const ledger of ledgers) if (ledger.status === 'rejected') throw ledger.reason;
     });
 
     const link = () => coreLinksOf(t.core).status(id);

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { onTestFinished, vi } from 'vitest';
+import { vi } from 'vitest';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { CHROMIUM } from '../../../../test/fixtures/chromium';
@@ -23,7 +23,7 @@ export function placeBrowser(t: Pick<SessionCore, 'dataDir'>, program = '') {
 /** The browser of this machine in the place of the one that Koda installs. */
 export async function useChromium(t: SessionCore) {
   // It writes into its profile until it has ended, and the folder of the test goes after that.
-  onTestFinished(() => t.core.drain('quit', 15_000));
+  t.drainAtEnd();
   await installChromium(t);
 }
 

@@ -5,6 +5,7 @@ import { toKodaError } from '@koda/contracts/errors';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { marker, writeS8Import } from '../../../../test/fixtures/mcp-launch/s8';
+import { assertLedger, programsOf } from '../../../../test/invariants';
 import { tempDir } from '../../kernel/testing';
 import {
   connectFakeOllama,
@@ -38,12 +39,17 @@ async function open(hasConfig = true) {
     },
   });
   const { core } = t;
+  const client = createInProcessClient(core);
+  const gone = programsOf([home.path, t.dataDir]);
   onTestFinished(async () => {
+    // I1 and I8 of L28 §5.7. The Core of the test scans for canaries when it closes.
     try {
+      await assertLedger(client, core.db.conn);
       await core.drain('quit', 15_000);
     } finally {
       t.close();
     }
+    await gone();
   });
   core.markReady();
   core.recordClient('connected', {
@@ -51,7 +57,6 @@ async function open(hasConfig = true) {
     kind: 'desktop',
     principal: 'local-desktop',
   });
-  const client = createInProcessClient(core);
   await client.vault.setup({ method: 'passphrase', passphrase: t.passphrase });
   const model = await connectFakeOllama(client, server.url);
   const form = tableForm(model.providerId, {
