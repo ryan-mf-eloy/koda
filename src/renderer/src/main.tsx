@@ -8,11 +8,11 @@ import { router } from '@/app/router';
 import { startDataLayer } from '@/app/data/startup';
 import { commands, localeBundles } from '@/app/registry';
 import { registerCommands } from '@/features/search';
-import { startPhone } from '@/services';
+import { KODA_TARGET, startPhone } from '@/services';
 import { initI18n } from '@/shared/i18n';
 import { usePreferences } from '@/shared/preferences';
 
-initI18n(localeBundles, usePreferences.getState().locale);
+initI18n(localeBundles, usePreferences.getState().locale, { phone: KODA_TARGET === 'pwa' });
 registerCommands(commands);
 // L30 §5.8 step 2: create the target's transport (§5.1) and start `system.boot` before the first
 // paint; features read the seeded cache. On the web target this loads the mock Core.

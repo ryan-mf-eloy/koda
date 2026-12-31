@@ -942,6 +942,10 @@ paired.
 | Approvals                                  | `decision` blocks and inbox show "Answered on <device>"; `remote_call` cards on devices show "Confirm on your computer" or the biometric button                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Status bar                                 | **new** remote item (antenna glyph) only when enabled: `N devices`, amber on error; popover says how many are connected and lists the paired devices, the one seen last on top: the Core counts the connections and does not say whose they are (R4934) (L22)                                                                                                                                                                                                                                                                                                             |
 
+A phone shows the screens of the desktop, and there "this computer" would name the phone. When the app
+of the phone starts, every text of both languages says "your computer" instead (`phoneWords`, R5618).
+What a person or an agent wrote is not changed.
+
 ## 10. Acceptance criteria
 
 1. No combination of `remote.*` settings, command-line flags or environment variables makes the
