@@ -1981,8 +1981,11 @@ and resumable (L06 row 19b); the scheduler and webhook
 listener stop accepting (deliveries answered 503 and recorded as skipped, L18); new runs and calls
 get `guardrail.killed`. The in-memory switch applies before anything is written; if the write
 fails, work in flight is aborted all the same and the next engage writes it again (adv-m3
-guardrails #12). A release also ends the switches that hosts have of their own, and works for them
-while the one here is off (L24b §5.26, R5430). Releasing resumes nothing by itself; the release confirmation lists the
+guardrails #12). An engage wins over every release that was asked before it, also while that release
+is being signed: it does its whole work again (the cancel pass, the pauses, the narrowing, the
+aborts), the release changes nothing, and both answers say that the switch is engaged (R5754). A
+release also ends the switches that hosts have of their own, and works for them while the one here is
+off (L24b §5.26, R5430). Releasing resumes nothing by itself; the release confirmation lists the
 paused runs, each resumed by the user (or all with "Resume all"). While engaged, no run transition
 leads to `queued` or `running` (L06 §4.1 kill-switch invariant: an answer or a resume of an
 interrupted run ends in `paused`, and boot auto-resume is skipped); Retry and Continue without it
