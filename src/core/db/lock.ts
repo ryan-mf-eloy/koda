@@ -46,7 +46,13 @@ export function acquireDataDirLock(layout: DataDirLayout, info: LockInfo): DataD
       params: { pid: holder.pid ?? -1, kind: holder.kind ?? 'unknown' },
     });
   }
-  writeFileSync(layout.lockInfo, JSON.stringify(info), { mode: 0o600 });
+  try {
+    writeFileSync(layout.lockInfo, JSON.stringify(info), { mode: 0o600 });
+  } catch (error) {
+    // The start fails, and the next one in this process must not find the folder taken (R5778).
+    conn.close();
+    throw error;
+  }
 
   let released = false;
   return {

@@ -431,6 +431,7 @@ boot and is not a `ready` condition (§5.2 step 7).
 | free  | Core opens `koda.lock` and runs `BEGIN EXCLUSIVE` with `busy_timeout=0` | held                                                           |
 | free  | the exclusive lock fails (`SQLITE_BUSY`)                                | contended → read `koda.lock.json` → fail `core.datadir_locked` |
 | held  | process exits or crashes                                                | free (released by the OS)                                      |
+| held  | `koda.lock.json` cannot be written                                      | free, and the start fails with that error (R5778)              |
 | held  | clean shutdown                                                          | free (explicit `ROLLBACK`, close, delete `koda.lock.json`)     |
 
 The OS releases the lock on process death, so there is no stale-lock detection and no pid reuse

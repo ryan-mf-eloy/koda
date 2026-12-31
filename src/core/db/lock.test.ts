@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { dataDirLayout, ensureDataDir, type DataDirLayout } from '../kernel';
@@ -36,6 +36,14 @@ function tryLockInChild(): string {
 }
 
 describe('data-dir lock', () => {
+  it('R5778: a start that cannot write who it is lets go of the directory', () => {
+    mkdirSync(layout.lockInfo);
+    expect(() => acquireDataDirLock(layout, info)).toThrow(/EISDIR|EPERM/);
+    expect(tryLockInChild()).toBe('acquired');
+    rmSync(layout.lockInfo, { recursive: true });
+    acquireDataDirLock(layout, info).release();
+  });
+
   it('lets one owner hold the directory and refuses a second one with its pid and kind', () => {
     const lock = acquireDataDirLock(layout, info);
     expect(JSON.parse(readFileSync(layout.lockInfo, 'utf8'))).toEqual(info);
