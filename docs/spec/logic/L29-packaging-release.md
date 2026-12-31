@@ -451,7 +451,9 @@ for every public release on both tracks.
   every 15 s. The wish ends with the window or when a newer version takes the place of this one. The
   Core checks for active runs, and main checks once more, where an unknown activity counts as active.
 - Data: the first launch of a new version backs up the database before migrating (L02,
-  `backups/pre-update-<fromVersion>-<ts>`); a database from a newer version is refused (L01).
+  `backups/pre-update-<fromVersion>-<ts>`); a database from a newer version is refused (L01). A version
+  without a migration has no copy and no "Go back": the version before it only has to be installed again
+  (L02 §5.8).
 - **Guided recovery from a bad release** ("Restore the pre-update backup and reinstall vX"), offered
   by the L01 safe-mode screen after a crash loop and by the "database is newer" screen:
   1. Koda states what is lost: everything written since the update (messages, runs, tasks,

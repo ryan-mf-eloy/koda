@@ -33,20 +33,24 @@ export function versionBefore(
   }
 }
 
-/**
- * The file for the copy before an update (L02 §5.8), or undefined when the ordinary copy before a
- * migration is the right one: the same version, a version that has no such name, or an update that
- * was cut between two migrations. That last one has its copy already, from before the first of them.
- */
-export function preUpdatePath(args: {
-  dir: string;
+interface Step {
   from: string | undefined;
   to: string;
-  stamp: string;
   applied: readonly { app_version: string }[];
-}): string | undefined {
-  if (args.from === undefined || args.from === args.to) return undefined;
-  if (args.applied.some((row) => row.app_version === args.to)) return undefined;
+}
+/**
+ * This is the first start of another version. An update that was cut after one of its migrations is
+ * none: it has its copy already, from before the first of them.
+ */
+const isUpdate = ({ from, to, applied }: Step): boolean =>
+  from !== undefined && from !== to && !applied.some((row) => row.app_version === to);
+
+/**
+ * The file for the copy before an update (L02 §5.8), or undefined when the ordinary copy before a
+ * migration is the right one: no update, or a version that has no such name.
+ */
+export function preUpdatePath(args: Step & { dir: string; stamp: string }): string | undefined {
+  if (!isUpdate(args)) return undefined;
   const name = `pre-update-${args.from}-${args.stamp}.db`;
   return PreUpdateBackupSchema.safeParse(name).success ? join(args.dir, name) : undefined;
 }
@@ -68,6 +72,16 @@ export function dropOldPreUpdates(dir: string, keep?: string, onlySame = false):
     if (onlySame && name.slice(0, -STAMP) !== stays?.slice(0, -STAMP)) continue;
     rmSync(join(dir, name), { force: true });
   }
+}
+
+/**
+ * An update that changes nothing in the database needs no copy: the version before it opens the data
+ * as they are. The copy of the update before that one goes, or "Go back" would offer it (R5710).
+ */
+export function dropPreUpdatesOfAnother(dir: string, step: Step): void {
+  if (!isUpdate(step) || !existsSync(dir)) return;
+  for (const name of readdirSync(dir))
+    if (PreUpdateBackupSchema.safeParse(name).success) rmSync(join(dir, name), { force: true });
 }
 
 function sync(path: string): void {

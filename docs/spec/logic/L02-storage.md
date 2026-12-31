@@ -995,7 +995,9 @@ profile path at boot without trusting a path from a marker (R1312).
   migration, and kept until the next successful update (one at a time). `fromVersion` is the version
   that the person had, which is not always the one that migrated last (R5450). An update that was cut
   between two of its migrations keeps the copy from before the first one and writes an ordinary
-  pre-migrate backup. A restored or imported database has no `app.version`, so its next migration is no
+  pre-migrate backup. The first start of a version that has no migration to run writes no copy and
+  deletes the one of the update before it: the version that the person had opens the same database, and
+  "Go back" would otherwise offer data from two updates ago (R5710). A restored or imported database has no `app.version`, so its next migration is no
   update and does not touch the copy. `storage.migrated` is written in the transaction of the last
   migration, never for a database that this start created (R5451).
   L29's guided recovery restores the copy at the start of a Core (`koda.restore-request.json` with

@@ -4,7 +4,13 @@ import { basename, join } from 'node:path';
 import { KodaError, toIso, type Clock, type Logger } from '../kernel';
 import type { Migration } from './migrations';
 import type { Db, WriteTx } from './ports';
-import { dropOldPreUpdates, durableCopy, preUpdatePath, versionBefore } from './pre-update';
+import {
+  dropOldPreUpdates,
+  dropPreUpdatesOfAnother,
+  durableCopy,
+  preUpdatePath,
+  versionBefore,
+} from './pre-update';
 
 const ID = /^\d{14}_[a-z0-9]+_[a-z0-9_]+$/;
 const KEEP_PRE_MIGRATE = 3;
@@ -155,7 +161,13 @@ export function runMigrations(db: Db, options: MigrateOptions): MigrateResult {
   const done = new Set(applied.map((r) => r.id));
   const pending = known.filter((m) => !done.has(m.id));
   const currentHead = applied.at(-1)?.id ?? null;
-  if (pending.length === 0) return { applied: [], head: currentHead, backupPath: null };
+  if (pending.length === 0) {
+    if (options.updateBackupDir !== undefined)
+      dropPreUpdatesOfAnother(options.updateBackupDir, {
+        ...{ from: versionBefore(db, applied), to: options.appVersion, applied },
+      });
+    return { applied: [], head: currentHead, backupPath: null };
+  }
 
   let backupPath: string | null = null;
   if (currentHead !== null && options.dbFile !== ':memory:') {
