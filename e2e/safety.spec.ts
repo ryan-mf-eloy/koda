@@ -63,6 +63,10 @@ for (const theme of ['light', 'dark'])
       await expect(page.getByRole('dialog').getByRole('textbox')).toBeVisible();
       expect(await blockingViolations(page)).toEqual([]);
       await open(page, query, 'agents');
+      // The limits are folded (R5775).
+      const folded = page.getByRole('main').locator('h3 button[aria-expanded=false]');
+      await folded.last().waitFor();
+      while ((await folded.count()) > 0) await folded.first().click();
       await page.getByRole('textbox').nth(2).waitFor();
       expect(await blockingViolations(page)).toEqual([]);
     });

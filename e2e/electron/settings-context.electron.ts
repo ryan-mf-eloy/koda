@@ -140,6 +140,7 @@ test.describe('Local settings in disposable workspaces', () => {
     const page = await mainWindow(app);
     await expect(page).toHaveURL(/#\/welcome/, { timeout: 15000 });
     await navigate(page, 'privacy');
+    await page.getByRole('button', { name: /^(Maintenance|Manutenção)$/ }).click();
     await page.locator('[data-setting="recountStorage"]').getByRole('button').click();
     await expect(page.getByText(/Storage recounted|Armazenamento recalculado/)).toBeVisible({
       timeout: 15000,

@@ -100,6 +100,8 @@ for (const [theme, lang] of [
 
     test('L02 §5.9: looks for damage and builds the lists again', async ({ page }) => {
       await page.goto(at('/settings/privacy'));
+      // The group is folded: few people look for damage (R5775).
+      await page.getByRole('button', { name: /^(Maintenance|Manutenção)$/ }).press('Enter');
       await page.getByRole('button', { name: text.check }).press('Enter');
       await expect(page.getByText(text.checked)).toBeVisible();
       await page.getByRole('button', { name: text.rebuild, exact: true }).press('Enter');
