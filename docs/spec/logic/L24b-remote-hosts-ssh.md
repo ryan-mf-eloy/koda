@@ -1377,6 +1377,10 @@ below are the same for both tiers. Nothing a streaming spawn starts outlives the
    The last line on stderr is `<mark> end <code>`. The code of the request itself passes through the
    shell of the user, and PowerShell as that shell turns every code but 0 into 1 (R5579).
 
+**The mark (R5442).** What a script of Koda says between the output of a command starts with
+`koda-` and 16 random bytes in hex, new for each script. A command that could guess it could say how it
+ended, so it is never made from an id, and it is in no argument, variable or file name.
+
 **Private pipe format (R3670–R3672).** The controlled POSIX launcher supplies a
 fresh process group, a private run directory and an approved argument vector. The
 shell verifies that it leads the group before spawning the CLI. The first stderr line

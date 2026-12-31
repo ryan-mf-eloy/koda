@@ -157,7 +157,8 @@ k_child=$!
 k_watch=$!
 exec 5<&- 6>&- 7<&-
 `;
-  const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark)}\n`;
+  // Another command can see the name for a moment, so it is not the whole mark.
+  const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark.slice(0, 21))}\n`;
   return whole(`${preamble(command, place, mark)}${input > 0 ? pipe : ''}${keepInput(5)}
 printf '%s\\n' "$k_mark"
 printf '%s\\n' "$k_mark" >&2

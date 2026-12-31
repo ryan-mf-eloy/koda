@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { KodaError, type Clock, type IdGenerator } from '../../kernel';
 import { NamespaceSchema, type HostBuilds, type InstallHost } from '../install';
+import { newMark } from '../mark';
 import type { HostDriver, HostIdentity, HostJob, HostLink } from '../ports';
 import { identityOf, Refused } from '../posix/start';
 import { runScript, WINDOWS_COMMAND, windowsLine } from '../script';
@@ -53,7 +54,6 @@ export async function openWindowsDriver(
 ): Promise<HostDriver> {
   const { clock } = deps;
   const namespace = NamespaceSchema.parse(link.namespace);
-  const newMark = () => 'koda-' + deps.ids.ulid();
   const script: InstallHost['script'] = (text, use) =>
     runScript(link.exec, WINDOWS_COMMAND, windowsLine(text), use, clock);
 
