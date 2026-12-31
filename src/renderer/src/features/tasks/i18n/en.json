@@ -389,7 +389,8 @@
       "pending": "not sent yet",
       "awaiting-user": "waiting for you",
       "sending": "sending",
-      "conflict": "changed on both sides"
+      "conflict": "changed on both sides",
+      "refused": "not accepted there"
     },
     "reason": {
       "held_text": "An agent wrote this after reading content from outside. Check it before it is posted on {{source}}.",
@@ -399,6 +400,7 @@
     "sources": "What the agent had read:",
     "empty": "Empty",
     "editAndSend": "Edit and send",
+    "matchStates": "Match the statuses",
     "pushMine": "Push mine",
     "keepTheirs": "Keep theirs",
     "sendAll": "Send all {{count}}",

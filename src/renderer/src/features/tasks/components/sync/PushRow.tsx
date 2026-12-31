@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { TaskPush } from '@/domain';
 import { Button, Textarea, Timestamp } from '@/design-system/primitives';
 import { translateMessage } from '@/shared/i18n/translate-message';
@@ -49,7 +50,10 @@ export function PushRow({ taskId, push, value, source, held }: PushRowProps) {
       <div className="flex items-baseline gap-2 text-xs">
         <span className="font-medium text-fg">{t(`sync.field.${push.field}`)}</span>
         <span className="text-fg-muted">
-          {t(`sync.push.${push.state}`)} · <Timestamp date={push.since} />
+          {/* A value that the tracker refuses is no conflict of two changes. */}
+          {t(
+            `sync.push.${push.state === 'conflict' && push.errorCode ? 'refused' : push.state}`,
+          )} · <Timestamp date={push.since} />
         </span>
       </div>
       {push.reason ? (
@@ -57,6 +61,11 @@ export function PushRow({ taskId, push, value, source, held }: PushRowProps) {
       ) : null}
       {push.errorCode ? (
         <p className="text-xs text-danger">{translateMessage({ key: push.errorCode })}</p>
+      ) : null}
+      {push.errorCode === 'tasks.no_transition' ? (
+        <Button asChild size="xs" variant="ghost" className="self-start">
+          <Link to="/settings/tasks">{t('sync.matchStates')}</Link>
+        </Button>
       ) : null}
       {push.sources?.length ? (
         <div className="text-xs text-fg-muted">

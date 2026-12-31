@@ -58,3 +58,24 @@ it.each([/^Send all/, /^Discard all/])(
     expect(screen.getByRole('button', { name })).toBeEnabled();
   },
 );
+
+it('R5661: a status that the tracker has no step to is no conflict of two changes', async () => {
+  const refused = {
+    ...push(3, 'title'),
+    ...{ field: 'state', state: 'conflict', value: 'done', errorCode: 'tasks.no_transition' },
+  };
+  await mountScreen(
+    <SyncSection
+      task={{ ...task, source: 'jira', pushes: [refused] } as unknown as TaskView}
+      agents={new Map()}
+    />,
+  );
+  expect(screen.getByText(/has no step to this status/)).toBeVisible();
+  expect(screen.getByText(/not accepted there/)).toBeVisible();
+  expect(screen.queryByText(/changed on both sides/)).toBeNull();
+  expect(screen.getByRole('link', { name: 'Match the statuses' })).toHaveAttribute(
+    'href',
+    '/settings/tasks',
+  );
+  expect(screen.getByRole('button', { name: 'Push mine' })).toBeEnabled();
+});

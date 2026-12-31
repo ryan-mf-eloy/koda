@@ -273,6 +273,8 @@ export const AutomationOverviewSchema = z.strictObject({
   successRate: z.number().min(0).max(1).optional(),
   /** A scheduled time of the last seven days passed while Koda was not running (L18 §5.4). */
   missedWhileOff: z.boolean(),
+  /** The system refused the last wake timer, although `automations.wakeToRun` is on (L18 §6). */
+  wakeFailed: z.literal(true).optional(),
 });
 
 export type AutomationDraft = z.infer<typeof AutomationDraftSchema>;

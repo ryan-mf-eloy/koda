@@ -55,6 +55,8 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
   const settings = { maxRunsPerHour: 100, autoPauseAfter: 5, wakeToRun: false, unattended: 1_800 };
   const state = {
     killed: false,
+    /** Whether the system lets Koda set its wake timer. */
+    takesWakes: true,
     /** Refuses or skips the next start. */
     refuse: null as Awaited<ReturnType<AutomationEngine['start']>> | null,
     precheck: { kind: 'exit', code: 0, stdout: '' } as PrecheckResult,
@@ -299,7 +301,10 @@ export function automationHarness(base: TestDb, known = TEST_EVENTS) {
         );
       },
       cost: () => ({ tokens: null, billedUsd: null, equivalentUsd: null }),
-      wake: (at) => void wakes.push(at),
+      wake(at) {
+        wakes.push(at);
+        return Promise.resolve(state.takesWakes);
+      },
       listener,
       untrusted: (text, source) => `<untrusted ${source}>${text}</untrusted>`,
       turnedOn: () => undefined,

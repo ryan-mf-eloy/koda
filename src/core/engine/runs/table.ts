@@ -150,7 +150,7 @@ export const TRANSITIONS: readonly Row[] = [
     id: '11',
     from: ['waiting_approval'],
     event: 'budget_stop',
-    to: (_s, e) => ({ state: 'cancelled', errorCode: e.errorCode ?? 'guardrail.limit_reached' }),
+    to: (_s, e) => ({ state: 'cancelled', errorCode: e.errorCode ?? 'limit.reached' }),
   },
   {
     id: '12',

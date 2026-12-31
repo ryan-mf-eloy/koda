@@ -72,6 +72,16 @@ export function createScheduler(ctx: AutomationsCtx) {
     if (values.length === 0 && failed.size === 0) dropPassed(ctx);
   }
 
+  /** Known until Koda ends. The next sleep asks again. */
+  let wakeRefused = false;
+  function wakeAnswered(took: boolean): void {
+    if (!running || wakeRefused === !took) return;
+    wakeRefused = !took;
+    db.write((tx) => {
+      ctx.feed.append(tx, [{ topic: 'automations', entityId: null, op: 'invalidate' }]);
+    });
+  }
+
   function arm(): void {
     cancelTimer?.();
     cancelTimer = undefined;
@@ -113,13 +123,20 @@ export function createScheduler(ctx: AutomationsCtx) {
     /** The computer is about to sleep. */
     suspended() {
       const next = running && ctx.settings.wakeToRun() ? soonest() : undefined;
-      if (!next || next.at - clock.now() > DAY) return ctx.wake(null);
-      ctx.logger.info('wake timer set for an automation', { automationId: next.id });
-      ctx.wake(Math.max(clock.now(), next.at - WAKE_EARLY));
+      if (!next || next.at - clock.now() > DAY) return void ctx.wake(null);
+      void ctx.wake(Math.max(clock.now(), next.at - WAKE_EARLY)).then((took) => {
+        const words = took
+          ? 'wake timer set for an automation'
+          : 'wake timer refused by the system';
+        ctx.logger.info(words, { automationId: next.id });
+        wakeAnswered(took);
+      });
     },
     wakeSettingChanged() {
-      if (!ctx.settings.wakeToRun()) ctx.wake(null);
+      if (!ctx.settings.wakeToRun()) void ctx.wake(null);
     },
+    /** The system refused the last timer, so the computer sleeps through the schedule (R5660). */
+    wakeFailed: () => wakeRefused && ctx.settings.wakeToRun(),
   };
 }
 

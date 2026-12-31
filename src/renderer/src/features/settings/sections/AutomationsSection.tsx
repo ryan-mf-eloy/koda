@@ -18,6 +18,7 @@ export function AutomationsSection() {
   const { t } = useTranslation('settings');
   const { query, values, number, write } = useSettingValues();
   const { data: remote } = useQuery('remote.status', {});
+  const { data: overview } = useQuery('automations.overview', {});
   if (query.status !== 'ready' || !values) return <QueryNotice query={query} />;
   const base = values['automations.webhookBaseUrl'];
   const wake = values['automations.wakeToRun'];
@@ -47,7 +48,16 @@ export function AutomationsSection() {
         />
         <SettingRow
           id="wakeToRun"
-          below={<p className="text-xs text-fg-muted">{t('automations.wake_to_run_note')}</p>}
+          below={
+            <>
+              <p className="text-xs text-fg-muted">{t('automations.wake_to_run_note')}</p>
+              {overview?.wakeFailed && wake === true ? (
+                <p role="status" className="mt-1 text-xs text-warning">
+                  {t('automations.wake_failed')}
+                </p>
+              ) : null}
+            </>
+          }
         >
           {typeof wake === 'boolean' ? (
             <SettingSwitch

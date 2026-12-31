@@ -172,13 +172,13 @@ export interface SourceDirectory {
 }
 
 export interface SourceWrites {
-  /** Answers `no_transition` when the workflow there has no way to the state. */
+  /** Answers `tasks.no_transition` when the workflow there has no way to the state. */
   change(
     accountId: string,
     issue: { id: string; ref: string; scopeId: string },
     change: UpstreamValue,
     signal: AbortSignal,
-  ): Promise<'no_transition' | null>;
+  ): Promise<'tasks.no_transition' | null>;
   /** Answers the id of the comment. `marker` is how `findComment` knows it again. */
   comment(
     accountId: string,

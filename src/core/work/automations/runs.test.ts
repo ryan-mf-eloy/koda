@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { automationHarness, HOUR, MINUTE, OWNER } from './testing';
 
@@ -236,6 +236,27 @@ it('L18 AC 52: before sleep the machine is told to wake a minute before the next
   h.wakes.length = 0;
   h.automations.settingsChanged();
   expect(h.wakes).toEqual([null]);
+});
+
+it('R5660: the overview says that the system refused the last wake timer, until it takes one', async () => {
+  const h = harness();
+  await h.schedule(h.addAgent(), '0 9 * * *');
+  h.settings.wakeToRun = true;
+  const failed = () => h.service.overview();
+  h.state.takesWakes = false;
+  h.automations.suspended();
+  await vi.waitFor(async () => expect(await failed()).toMatchObject({ wakeFailed: true }));
+  const told = h.feed.head();
+  h.automations.suspended();
+  await h.flush();
+  expect(h.feed.head()).toBe(told);
+  h.settings.wakeToRun = false;
+  expect(await failed()).not.toHaveProperty('wakeFailed');
+  h.settings.wakeToRun = true;
+  h.state.takesWakes = true;
+  h.automations.suspended();
+  await vi.waitFor(async () => expect(await failed()).not.toHaveProperty('wakeFailed'));
+  expect(h.feed.head()).toBeGreaterThan(told);
 });
 
 it('L18 AC 71: turning on checks every cause again, whatever reason is recorded', async () => {

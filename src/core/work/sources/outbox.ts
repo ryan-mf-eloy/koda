@@ -1,3 +1,4 @@
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import * as z from 'zod';
 import type { TaskHoldReason, TaskPush, TaskSyncField } from '@koda/contracts/entities/task-sync';
 import type { Db, WriteTx } from '../../db';
@@ -41,7 +42,7 @@ export interface OutboxRow {
   state: RowState;
   conflict_since: number | null;
   attempts: number;
-  last_error: string | null;
+  last_error: KodaErrorCode | null;
   created_at: number;
 }
 

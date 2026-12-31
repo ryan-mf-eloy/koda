@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { runCommand } from '@/services';
+import { wrapClient } from '@/services/data/test-harness';
 import { usePreferences } from '@/shared/preferences';
 import { AutomationsSection } from './AutomationsSection';
 import { NotificationsSection } from './NotificationsSection';
@@ -24,6 +25,25 @@ it('shows the limits of the registry and refuses a number out of range before it
   fireEvent.change(field, { target: { value: '40' } });
   fireEvent.blur(field);
   await waitFor(() => expect(saved(h)).toEqual([['automations.maxRunsPerHour', 40]]));
+});
+
+it('R5660: says that the system refused the wake timer, while the setting is on', async () => {
+  const h = await setupSection({
+    client: (core) =>
+      wrapClient(core.client, (path, call) =>
+        path === 'automations.overview'
+          ? async (input, options) => ({
+              ...((await call(input, options)) as object),
+              wakeFailed: true,
+            })
+          : call,
+      ),
+  });
+  h.show(<AutomationsSection />);
+  const toggle = await screen.findByRole('switch', { name: /^Wake/ });
+  expect(screen.queryByText(/did not let Koda set the timer/)).toBeNull();
+  fireEvent.click(toggle);
+  expect(await screen.findByText(/did not let Koda set the timer/)).toBeVisible();
 });
 
 it('takes a public https address only, and an empty one takes it away', async () => {

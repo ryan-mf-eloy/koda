@@ -59,7 +59,7 @@ export function jiraWrites(http: Pick<TrackerHttp, 'jira'>): SourceWrites {
       await ask(accountId, { site, path: `${path}/transitions` }, signal),
     );
     const transition = transitions.find(({ to }) => to.id === state);
-    if (!transition) return 'no_transition';
+    if (!transition) return 'tasks.no_transition';
     const json = { transition: { id: transition.id } };
     await ask(accountId, { site, method: 'POST', path: `${path}/transitions`, json }, signal);
     return null;

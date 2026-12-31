@@ -47,14 +47,20 @@ export const M7_ERROR_CATALOGUE = {
   /** Agents that start each other through tasks stop here. */
   'tasks.chain_limit': { retryable: false },
   'tasks.comment_too_long': { retryable: false },
+  /** Koda holds a part of the description, so sending it would cut the text there. */
+  'tasks.description_clipped': { retryable: false },
   'tasks.external_not_found': { retryable: false },
   'tasks.external_unparseable': { retryable: false },
   'tasks.invalid_filter': { retryable: false },
   'tasks.invalid_state': { retryable: false },
+  /** The issue is in another team or project than the linked one. */
+  'tasks.issue_moved': { retryable: false },
   'tasks.limit_reached': { retryable: false },
   'tasks.link_limit': { retryable: false },
   'tasks.no_assignee': { retryable: false },
   'tasks.no_conflict': { retryable: false },
+  /** The workflow of the tracker has no way to the state that Koda maps to. */
+  'tasks.no_transition': { retryable: false },
   'tasks.not_external': { retryable: false },
   'tasks.not_found': { retryable: false },
   'tasks.not_running': { retryable: false },

@@ -104,14 +104,17 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
   });
 
   /** An app without a wake timer answers with an error. The schedule then catches up (§5.4). */
-  function wake(at: number | null): void {
+  function wake(at: number | null): Promise<boolean> {
     const bridge = k.ports.hostBridge;
-    if (!bridge) return;
+    if (!bridge) return Promise.resolve(false);
     const call =
       at === null
         ? bridge.call('power.cancelWake', {})
         : bridge.call('power.scheduleWake', { at: new Date(at).toISOString() });
-    call.catch(() => logger.info('wake timer not available'));
+    return call.then(
+      ({ ok }) => ok,
+      () => false,
+    );
   }
 
   const engine = automationEngine(k, {

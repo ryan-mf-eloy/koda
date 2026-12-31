@@ -3,7 +3,7 @@ import type { SyncCtx } from './context';
 import { failureOf, type Failure } from './failures';
 import { LinkPaused, type Inbound } from './inbound';
 import type { LinkRow } from './links';
-import { pushRow } from './push';
+import { pushRow, type Pushed } from './push';
 import { issueIdOf } from './read';
 
 /** Sends what waits for a link, in the order it was written for each task (L17 §4.6). */
@@ -118,10 +118,10 @@ export function createDrain(ctx: SyncCtx, inbound: Inbound) {
 export type Drain = ReturnType<typeof createDrain>;
 
 class Unreadable extends Error {}
-const unreadable = (ctx: SyncCtx) => ({
-  kind: 'wait' as const,
+const unreadable = (ctx: SyncCtx): Extract<Pushed, { kind: 'wait' }> => ({
+  kind: 'wait',
   until: ctx.clock.now() + 60_000,
-  failure: { kind: 'transient' as const, code: 'tasks.external_unparseable', network: false },
+  failure: { kind: 'transient', code: 'tasks.external_unparseable', network: false },
 });
 const reported = (failure: Failure | undefined): Pick<Drained, 'failure'> =>
   failure

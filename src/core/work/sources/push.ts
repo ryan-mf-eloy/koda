@@ -1,3 +1,4 @@
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { WriteTx } from '../../db';
 import type { TaskRow } from '../board';
 import { canonicalMarkdown } from './adf-read';
@@ -22,8 +23,8 @@ export type Pushed =
   | { kind: 'stop'; failure?: Failure };
 const DONE: Pushed = { kind: 'done' };
 
-const CLIPPED = 'description_too_long';
-const SCOPE = 'scope';
+const CLIPPED = 'tasks.description_clipped';
+const SCOPE = 'tasks.issue_moved';
 
 interface Push {
   ctx: SyncCtx;
@@ -34,7 +35,12 @@ interface Push {
   signal: AbortSignal;
 }
 
-function refuse({ ctx }: Pick<Push, 'ctx'>, tx: WriteTx, row: OutboxRow, code: string): void {
+function refuse(
+  { ctx }: Pick<Push, 'ctx'>,
+  tx: WriteTx,
+  row: OutboxRow,
+  code: KodaErrorCode,
+): void {
   const { field, value } = row;
   if (field === 'comment') {
     ctx.outbox.change(tx, row.id, { state: 'awaiting-user', last_error: code });

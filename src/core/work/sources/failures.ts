@@ -1,3 +1,4 @@
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import { asKodaError, isKodaError, isOffline } from '../../kernel';
 
 /** What a failed request means for the value it carried (L17 §4.6). */
@@ -8,11 +9,11 @@ export const ATTEMPTS = 10;
 
 export type Failure =
   /** The same request can work later. */
-  | { kind: 'transient'; code: string; network: boolean; waitMs?: number }
+  | { kind: 'transient'; code: KodaErrorCode; network: boolean; waitMs?: number }
   /** The tracker answered no. */
-  | { kind: 'permanent'; code: string }
+  | { kind: 'permanent'; code: KodaErrorCode }
   /** The credential does not work, so nothing of the account does. */
-  | { kind: 'account'; code: string };
+  | { kind: 'account'; code: KodaErrorCode };
 
 const PERMANENT = new Set([
   'integrations.scope_missing',

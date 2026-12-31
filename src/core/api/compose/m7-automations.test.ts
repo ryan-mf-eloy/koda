@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { seedSession } from '../../db/testing';
 import { testKernel } from '../../kernel/testing';
@@ -242,6 +242,9 @@ it('L18 AC 52: suspending the machine sets its wake timer through the main proce
     method: 'power.scheduleWake',
     params: { at: new Date(next).toISOString() },
   });
+  await vi.waitFor(async () =>
+    expect(await client.automations.overview({})).toMatchObject({ wakeFailed: true }),
+  );
 });
 
 it('L18 AC 16: a precheck runs in the workspace of the agent and can end a run before the model', async () => {

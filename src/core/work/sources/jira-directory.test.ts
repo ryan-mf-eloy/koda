@@ -111,7 +111,7 @@ it('L17 AC 40: a state goes through a transition, and a workflow without one say
     directory.write?.change('acc', target, { field: 'state', value }, signal);
   expect(await move('3')).toBeNull();
   expect(calls.at(-1)).toMatchObject({ site: SITE, json: { transition: { id: '31' } } });
-  expect(await move('4')).toBe('no_transition');
+  expect(await move('4')).toBe('tasks.no_transition');
   expect(calls.filter(({ method }) => method === 'POST')).toHaveLength(1);
 });
 

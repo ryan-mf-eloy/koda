@@ -66,7 +66,10 @@ export function createAutomations(
       list: queries.list,
       get: queries.get,
       runs: queries.runs,
-      overview: queries.overview,
+      overview: () => ({
+        ...queries.overview(),
+        ...(scheduler.wakeFailed() ? { wakeFailed: true as const } : {}),
+      }),
       upcoming: queries.upcoming,
       previewSchedule: queries.previewSchedule,
       async create(input, { principal }) {

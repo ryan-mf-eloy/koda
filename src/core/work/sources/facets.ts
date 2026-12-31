@@ -27,8 +27,6 @@ function stateOf(
   return rows.length > 0 || (unsent && Object.keys(unsent).length > 0) ? 'pending' : 'synced';
 }
 
-const codeOf = (code: string) => (code.includes('.') ? code : `tasks.${code}`);
-
 function pushOf(outbox: Outbox, row: OutboxRow): TaskPush {
   const { state, field, value, hold_reason: reason } = row;
   const hold = outbox.hold(row.task_id, value.eventId ?? field);
@@ -44,7 +42,7 @@ function pushOf(outbox: Outbox, row: OutboxRow): TaskPush {
     ...(hold && hold.sources.length > 0
       ? { sources: hold.sources.map((source) => source.slice(0, 512)) }
       : {}),
-    ...(row.last_error === null ? {} : { errorCode: codeOf(row.last_error) }),
+    ...(row.last_error === null ? {} : { errorCode: row.last_error }),
     since: toIso(row.conflict_since ?? row.created_at),
   };
 }

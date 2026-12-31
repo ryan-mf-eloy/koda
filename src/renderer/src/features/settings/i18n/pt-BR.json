@@ -1465,6 +1465,7 @@
     "addressMissing": "Sem um endereço, só programas deste computador alcançam seus webhooks.",
     "thisComputerOnly": "Altere isto no computador em que o Koda executa.",
     "relay_webhooks_risk": "Quem opera o relay consegue ler o conteúdo dos seus webhooks no caminho. Com este computador desligado, os remetentes são avisados para tentar de novo.",
+    "wake_failed": "Seu sistema não deixou o Koda ligar o despertador na última vez em que este computador dormiu. O que ficou para trás segue a regra de cada automação.",
     "wake_to_run_note": "A tampa fechada, a economia de bateria e as regras do sistema continuam valendo. Ainda não funciona no macOS e no Linux.",
     "relayOff": "Ligue o acesso remoto por um relay para usar isto.",
     "relayNotForAll": "O Slack e o WhatsApp não enviam pelo relay. Eles precisam de um túnel."

@@ -244,8 +244,8 @@ export interface AutomationsDeps {
   payloads: PayloadStore;
   precheck: RunPrecheck;
   cost(automationRunId: string): RunCost;
-  /** Arms the one wake timer of the machine, or clears it. */
-  wake(at: number | null): void;
+  /** Arms the one wake timer of the machine, or clears it. Never fails: whether the system took it. */
+  wake(at: number | null): Promise<boolean>;
   listener: ListenerRoutes;
   /** Text of a stranger inside its delimiters. */
   untrusted(text: string, source: string): string;

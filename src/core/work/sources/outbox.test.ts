@@ -334,14 +334,14 @@ it('L17 AC 67: a row for an issue outside of its team is refused before any requ
   await edit({ title: 'Mine' });
   await s.quiet();
   expect(s.tracker.calls).toHaveLength(before);
-  expect(s.rows(task)).toMatchObject([{ state: 'conflict', last_error: 'scope' }]);
+  expect(s.rows(task)).toMatchObject([{ state: 'conflict', last_error: 'tasks.issue_moved' }]);
 });
 
 it('L17 AC 67: an issue that moved to another team since is read and not written', async () => {
   s.tracker.edit('i1', { scopeId: 'team-2' });
   await edit({ title: 'Mine' });
   await s.quiet();
-  expect(s.rows(task)).toMatchObject([{ state: 'conflict', last_error: 'scope' }]);
+  expect(s.rows(task)).toMatchObject([{ state: 'conflict', last_error: 'tasks.issue_moved' }]);
   expect(s.tracker.count('change')).toBe(0);
 });
 

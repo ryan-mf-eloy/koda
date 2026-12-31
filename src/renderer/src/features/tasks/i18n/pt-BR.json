@@ -389,7 +389,8 @@
       "pending": "ainda não enviado",
       "awaiting-user": "esperando você",
       "sending": "enviando",
-      "conflict": "mudou nos dois lados"
+      "conflict": "mudou nos dois lados",
+      "refused": "não aceito por lá"
     },
     "reason": {
       "held_text": "Um agente escreveu isto depois de ler conteúdo externo. Confira antes de publicar no {{source}}.",
@@ -399,6 +400,7 @@
     "sources": "O que o agente tinha lido:",
     "empty": "Vazio",
     "editAndSend": "Editar e enviar",
+    "matchStates": "Associar os status",
     "pushMine": "Enviar a minha",
     "keepTheirs": "Manter a deles",
     "sendAll": "Enviar todas ({{count}})",
