@@ -10,6 +10,12 @@ export const psq = (text: string): string =>
 
 export const psList = (texts: readonly string[]): string => `@(${texts.map(psq).join(',')})`;
 
+/** When a process of this host has started, or nothing. */
+export const STARTED = `# Microseconds since 1970. A division of two large numbers would round.
+function Micros([DateTime]$at){ $ticks=$at.ToUniversalTime().Ticks-621355968000000000; [long](($ticks-$ticks%10)/10) }
+function Started([int]$id){ try{ [string](Micros (Get-Process -Id $id).StartTime) }catch{ '' } }
+`;
+
 /** `$kodaIn` is the input after the line of the script. The bootstrap opened it. */
 export const COMMON = `$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -20,10 +26,7 @@ function Native([string]$path){ $path }
 function Wire([string]$path){ $path }
 function Own-Sid { [Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
 function Put($to,[string]$words){ $bytes=$Text.GetBytes($words); $to.Write($bytes,0,$bytes.Length); $to.Flush() }
-# Microseconds since 1970. A division of two large numbers would round.
-function Micros([DateTime]$at){ $ticks=$at.ToUniversalTime().Ticks-621355968000000000; [long](($ticks-$ticks%10)/10) }
-function Started([int]$id){ try{ [string](Micros (Get-Process -Id $id).StartTime) }catch{ '' } }
-function Is-Link($item){ ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 }
+${STARTED}function Is-Link($item){ ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 }
 function Words([string]$path){
   try{ $file=New-Object IO.FileStream $path,'Open','Read','ReadWrite,Delete' }catch{ return '' }
   try{ (New-Object IO.StreamReader $file).ReadToEnd().Trim() }finally{ $file.Dispose() }
@@ -63,5 +66,60 @@ function Why($failure){
   if(($code.HResult -band 0xffff) -in 39,112){ return 'disk_full' }
   if($code -is [UnauthorizedAccessException]){ return 'denied' }
   'failed'
+}
+`;
+
+/** One function of Windows that PowerShell has no word for. Nothing is compiled or written down. */
+export const NATIVE_CALL = `function Native-Call([string]$dll,[string]$name,[type]$gives,[type[]]$takes){
+  $import=[Runtime.InteropServices.DllImportAttribute]
+  $module=[Reflection.Emit.AssemblyBuilder]::DefineDynamicAssembly((New-Object Reflection.AssemblyName 'Koda'),'Run').DefineDynamicModule('Koda')
+  $type=$module.DefineType('Koda.Call','Public,Class')
+  $call=$type.DefineMethod($name,'Public,Static',$gives,$takes)
+  $fields=[Reflection.FieldInfo[]]@($import.GetField('CharSet'),$import.GetField('SetLastError'))
+  $given=[object[]]@([Runtime.InteropServices.CharSet]::Unicode,$true)
+  $from=$import.GetConstructor([type[]]@([string]))
+  $call.SetCustomAttribute([Reflection.Emit.CustomAttributeBuilder]::new($from,[object[]]@($dll),$fields,$given))
+  $type.CreateType()
+}
+`;
+
+/**
+ * Ends a process and everything that it has started. `taskkill /T` asks WMI who started what, and
+ * WMI answers no user of an SSH session who is not an administrator (R5576). The system itself tells
+ * each user the parent of their own processes. The number of a parent that is gone may be another's
+ * by now, so a child is one that has started after it.
+ */
+export const END_TREE = `${NATIVE_CALL}function Parents {
+  $ask=Native-Call 'ntdll.dll' 'NtQueryInformationProcess' ([int]) ([type[]]@([IntPtr],[int],[byte[]],[int],[IntPtr]))
+  $of=@{}
+  foreach($one in [Diagnostics.Process]::GetProcesses()){
+    try{
+      $said=New-Object byte[] 48
+      if($ask::NtQueryInformationProcess($one.Handle,0,$said,48,[IntPtr]::Zero) -eq 0){ $of[$one.Id]=[int][BitConverter]::ToInt64($said,40) }
+    }catch{}
+    $one.Dispose()
+  }
+  $of
+}
+function End-Tree([int]$id){
+  $tree=@{$id=(Started $id)}
+  if(-not $tree[$id]){ return }
+  for($n=0;$n -lt 20;$n++){
+    $parents=Parents
+    do{
+      $more=$false
+      foreach($one in @($parents.Keys)){
+        $from=$parents[$one]
+        if($one -eq $PID -or $tree.ContainsKey($one) -or -not $tree.ContainsKey($from)){ continue }
+        $at=Started $one
+        if($at -and [long]$at -ge [long]$tree[$from]){ $tree[$one]=$at; $more=$true }
+      }
+    }while($more)
+    # A process can start another one until it ends, so the last look finds nobody.
+    $left=@($tree.Keys | Where-Object { (Started $_) -eq $tree[$_] })
+    if($left.Count -eq 0){ return }
+    foreach($one in $left){ try{ [Diagnostics.Process]::GetProcessById($one).Kill() }catch{} }
+    Start-Sleep -Milliseconds 50
+  }
 }
 `;

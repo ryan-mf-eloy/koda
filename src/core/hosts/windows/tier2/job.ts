@@ -107,16 +107,8 @@ function Is-Gone([int]$id,[string]$name){
   (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult -notin 267011,267009,267045
 }
 function By-Leaving([string]$name,[string]$line){
-  $import=[Runtime.InteropServices.DllImportAttribute]
-  $module=[Reflection.Emit.AssemblyBuilder]::DefineDynamicAssembly((New-Object Reflection.AssemblyName 'Koda'),'Run').DefineDynamicModule('Koda')
-  $type=$module.DefineType('Koda.Start','Public,Class')
   $takes=[type[]]@([IntPtr],[Text.StringBuilder],[IntPtr],[IntPtr],[bool],[uint32],[IntPtr],[IntPtr],[byte[]],[byte[]])
-  $call=$type.DefineMethod('CreateProcessW','Public,Static',[bool],$takes)
-  $fields=[Reflection.FieldInfo[]]@($import.GetField('CharSet'),$import.GetField('SetLastError'))
-  $given=[object[]]@([Runtime.InteropServices.CharSet]::Unicode,$true)
-  $from=$import.GetConstructor([type[]]@([string]))
-  $call.SetCustomAttribute([Reflection.Emit.CustomAttributeBuilder]::new($from,[object[]]@('kernel32.dll'),$fields,$given))
-  $start=$type.CreateType()
+  $start=Native-Call 'kernel32.dll' 'CreateProcessW' ([bool]) $takes
   $info=New-Object byte[] 104
   $info[0]=104
   $made=New-Object byte[] 24

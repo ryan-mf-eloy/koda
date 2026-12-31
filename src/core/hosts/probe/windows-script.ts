@@ -1,3 +1,4 @@
+import { END_TREE, STARTED } from '../windows/shell';
 import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
@@ -18,7 +19,7 @@ Say 'home' $env:USERPROFILE
 Say 'config' $env:APPDATA
 Say 'data' $env:LOCALAPPDATA
 Say 'shell' ('powershell ' + $PSVersionTable.PSVersion)
-function Where-Program($name){ (Get-Command $name -CommandType Application | Select-Object -First 1).Source }
+${STARTED}${END_TREE}function Where-Program($name){ (Get-Command $name -CommandType Application | Select-Object -First 1).Source }
 function Get-Version($file){
   $start=New-Object Diagnostics.ProcessStartInfo
   $start.FileName=$env:ComSpec
@@ -33,7 +34,7 @@ function Get-Version($file){
   $process.StandardInput.Close()
   $text=$process.StandardOutput.ReadToEndAsync()
   $null=$process.StandardError.ReadToEndAsync()
-  if(-not $process.WaitForExit(5000)){ & taskkill.exe /T /F /PID $process.Id > $null 2>&1; return '' }
+  if(-not $process.WaitForExit(5000)){ End-Tree $process.Id; return '' }
   if(-not $text.Wait(1000)){return ''}
   if($text.Result -match '[0-9][0-9A-Za-z.+-]*'){return $Matches[0]}
   return ''

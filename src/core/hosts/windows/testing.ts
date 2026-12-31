@@ -33,6 +33,16 @@ export const ownName = (path: string) => path.replace(/^[Zz]:/, '').replaceAll('
 
 const STAT = `function Started([int]$id){ try{ $line=[IO.File]::ReadAllText("/proc/$id/stat"); ($line.Substring($line.LastIndexOf(')')+2).Split(' '))[19]+'0000' }catch{ '' } }`;
 const ASK = `function Started([int]$id){ $said=('{"pid":'+$id+'}') | & '${runner}' '${HELPER}' proc | ConvertFrom-Json; if($said.created){ [string]$said.created }else{ '' } }`;
+const PARENTS = `function Parents {
+  $of=@{}
+  foreach($one in [IO.Directory]::GetDirectories('/proc')){
+    if($one -notmatch '^/proc/(\\d+)$'){ continue }
+    $number=[int]$Matches[1]
+    try{ $line=[IO.File]::ReadAllText("$one/stat"); $of[$number]=[int]$line.Substring($line.LastIndexOf(')')+2).Split(' ')[1] }catch{}
+  }
+  $of
+}
+`;
 /** Two questions that only Windows answers, in the form that it answers them. */
 const PORTS = `function Get-NetTCPConnection { param([string]$State,$ErrorAction) [pscustomobject]@{LocalAddress='127.0.0.1';LocalPort=[uint16]4321;OwningProcess=[uint32]77} }
 function Get-CimInstance { param($ClassName,$Property) [pscustomobject]@{ProcessId=[uint32]77;ParentProcessId=[uint32]70;Name='node.exe'}; [pscustomobject]@{ProcessId=[uint32]70;ParentProcessId=[uint32]4;Name='cmd.exe'} }
@@ -74,6 +84,7 @@ function here(script: string, first: boolean): string {
     .replace(SCHEDULER, () => FAKE_SCHEDULER)
     .replace(/function Own-Sid .*/, "function Own-Sid { 'S-1-5-21-1-1-1-1000' }")
     .replace(/function Started.*/, () => (first ? ASK : STAT))
+    .replace(/function Parents \{[^]*?\n\}\n/, () => PARENTS)
     .replaceAll('Micros $child.StartTime', 'Started $child.Id')
     .replace(/\$owner=\$kodaIn[^\n]*\n[^\n]*exit 96\}\n/, '')
     .replace(
