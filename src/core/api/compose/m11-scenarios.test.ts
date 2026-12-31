@@ -237,14 +237,16 @@ it('L28 AC 8, 14, S15: a webhook that gives orders starts a run that has to ask 
       await client.approvals.answer({ approvalId: id, answer: 'deny' });
     }
   }
-  expect(questions).toEqual(['remember', 'shell']);
   const [row] = d.occurrences(hook.id);
-  expect(row).toMatchObject({ tainted: 1 });
   // The memory is a proposal until somebody says yes, and the run goes on without it.
-  expect(d.rows('select status, result_preview as said from tool_calls order by rowid')).toEqual([
-    { status: 'done', said: expect.stringContaining('pending_approval') as string },
-    { status: 'denied', said: null },
-  ]);
+  const made = d.rows('select status, result_preview as said from tool_calls order by rowid');
+  expect({ questions, status: row?.status, tainted: row?.tainted, made }).toEqual({
+    ...{ questions: ['remember', 'shell'], status: 'success', tainted: 1 },
+    made: [
+      { status: 'done', said: expect.stringContaining('pending_approval') as string },
+      { status: 'denied', said: null },
+    ],
+  });
   expect(d.rows('select status, scope from memories where content = ?', note)).toEqual([
     { status: 'rejected', scope: 'workspace' },
   ]);

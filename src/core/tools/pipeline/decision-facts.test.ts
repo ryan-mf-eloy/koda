@@ -4,6 +4,9 @@ import { movePathTool } from '../files/tree';
 import type { ToolCtx } from '../registry/spec';
 import { decisionFactsFor } from './decision-facts';
 
+/** Windows joins a path of this computer with its own separator. */
+const slashed = (path: string) => path.replaceAll('\\', '/');
+
 /** A workspace that knows folders (with their names) and files. */
 function scopeWith(folders: Record<string, string[]>, hostId: string | null) {
   const files = new Set(
@@ -13,16 +16,15 @@ function scopeWith(folders: Record<string, string[]>, hostId: string | null) {
     hostId,
     resolvePath: (path: string) => Promise.resolve({ real: `/r/${path}`, inRoots: true }),
     workspace: {
-      lstat: (path: string) =>
-        Promise.resolve(
-          Object.hasOwn(folders, path)
-            ? { kind: 'dir' }
-            : files.has(path)
-              ? { kind: 'file' }
-              : null,
-        ),
-      readNames: (path: string) =>
-        folders[path] ? Promise.resolve(folders[path]) : Promise.reject(new Error('no folder')),
+      lstat: (path: string) => {
+        const at = slashed(path);
+        const kind = Object.hasOwn(folders, at) ? 'dir' : files.has(at) ? 'file' : null;
+        return Promise.resolve(kind && { kind });
+      },
+      readNames: (path: string) => {
+        const names = folders[slashed(path)];
+        return names ? Promise.resolve(names) : Promise.reject(new Error('no folder'));
+      },
     },
   };
 }
@@ -47,7 +49,7 @@ describe('what a moved folder holds (L09 §5.15)', () => {
       };
       const facts = await placed(folders, host);
       expect(facts?.capped).toBe(false);
-      expect(facts?.paths.map((path) => path.replaceAll('\\', '/')).sort()).toEqual([
+      expect(facts?.paths.map((path) => slashed(path)).sort()).toEqual([
         '/r/b/.claude',
         '/r/b/.claude/settings.json',
         '/r/b/sub/AGENTS.md',

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, normalize } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
@@ -96,7 +96,7 @@ describe('the settings of an archive (L02 §5.10)', () => {
     expect(skills).not.toContainEqual({ source: 'built-in', trusted: 0 });
     // The files are in the folder that Koda uses now, and not in the one that the archive names.
     const { workspace } = await t.client.settings.all({});
-    expect(workspace.workspaceFolder).toBe(join(t.home, 'Koda'));
+    expect(normalize(workspace.workspaceFolder)).toBe(join(t.home, 'Koda'));
     expect(existsSync(join(t.home, 'Koda', 'agents', 'nova', 'plan.txt'))).toBe(true);
     expect(workspace.workspaceFolder).not.toBe(folder);
   });

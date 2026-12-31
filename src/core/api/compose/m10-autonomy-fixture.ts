@@ -159,7 +159,7 @@ export async function fire(h: Pair, automationId: string, runs: number, step = H
     for (let left = step; left > 0; left -= MINUTE) {
       await pass(h, Math.min(MINUTE, left));
       if (atWork())
-        await expect.poll(() => (h.p.host.clock.advance(1_000), atWork()), soon).toBe(false);
+        await expect.poll(() => (h.p.host.clock.advance(100), atWork()), soon).toBe(false);
     }
     await expect.poll(() => (h.p.host.clock.advance(1_000), over()), soon).toBeGreaterThan(before);
   }

@@ -28,12 +28,14 @@ describe('L02 §2.4: every projection is built again by its owner', () => {
         .value.runId;
     await t.waitForRun(await send('A plain question'));
     await send('Make a note');
+    const now = {
+      waiting: t.db.prepare('select count(*) from needs_you').pluck(),
+      runs: t.db.prepare('select status from runs order by rowid').pluck(),
+    };
+    // Little time goes by for each look, or a slow computer reaches the time limit of a request.
     await expect
-      .poll(
-        () => (t.clock.advance(250), t.db.prepare('select count(*) from needs_you').pluck().get()),
-        POLL,
-      )
-      .toBe(1);
+      .poll(() => (t.clock.advance(50), [now.waiting.get(), now.runs.all()]), POLL)
+      .toEqual([1, ['completed', 'waiting_approval']]);
     await t.client.search.query({ q: 'plain' });
     const before = held(t);
     for (const rows of Object.values(before)) expect(rows).not.toEqual([]);
