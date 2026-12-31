@@ -17,7 +17,8 @@ const MessageSchema = z.looseObject({
   user: z.string().optional(),
   bot_id: z.string().optional(),
   text: z.string().optional(),
-  ts: z.string().regex(/^\d+\.\d+$/),
+  /** In seconds. A larger number is no time that JavaScript knows. */
+  ts: z.string().regex(/^\d{1,12}\.\d{1,9}$/),
   thread_ts: z.string().optional(),
 });
 type Message = z.infer<typeof MessageSchema>;

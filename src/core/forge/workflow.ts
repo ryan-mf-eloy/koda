@@ -15,6 +15,14 @@ const schema = z.object({
     }),
   ),
 });
+/** An alias without its anchor, and too many of them, show only here. */
+function plain(doc: ReturnType<typeof parseDocument>): unknown {
+  try {
+    return doc.toJS({ maxAliasCount: 100 });
+  } catch {
+    return fail();
+  }
+}
 export function stages(yaml: string, jobs: Jobs) {
   if (Buffer.byteLength(yaml) > 524288) fail();
   const doc = parseDocument(yaml, {
@@ -24,7 +32,7 @@ export function stages(yaml: string, jobs: Jobs) {
     uniqueKeys: true,
   });
   if (doc.errors.length || doc.warnings.length) fail();
-  const value: unknown = doc.toJS({ maxAliasCount: 100 });
+  const value = plain(doc);
   const seen = new Set<object>();
   function bounded(v: unknown, depth: number) {
     if (depth > 64) fail();

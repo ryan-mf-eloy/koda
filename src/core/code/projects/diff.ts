@@ -41,7 +41,8 @@ function parseHunks(data: string) {
     right = 0,
     truncated = false,
     bytes = 0;
-  const binary = /^Binary files |^GIT binary patch/m.test(data);
+  // A line ends at `\n` alone: a carriage return inside of a text starts no line of the patch.
+  const binary = /(?:^|\n)(?:Binary files |GIT binary patch)/.test(data);
   if (!binary)
     for (const line of patchLines(data)) {
       bytes += Buffer.byteLength(line) + 1;

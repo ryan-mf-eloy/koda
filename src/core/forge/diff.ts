@@ -30,6 +30,9 @@ export function hunks(patch: string) {
   }
   return result;
 }
+/** The files of one patch. Git ends a line at `\n` alone, so a carriage return in a text starts none. */
+export const patchesOf = (patch: string): string[] => patch.split(/(?:^|\n)diff --git /).slice(1);
+
 function file(v: Row, patch: string) {
   const path = text(v.filename ?? v.new_path ?? (v.new ? row(v.new).path : row(v.old).path));
   const previous = v.previous_filename ?? v.old_path ?? (v.old ? row(v.old).path : null);
@@ -80,10 +83,7 @@ export async function files(c: Client, n: number) {
     );
   const raw = await redirected(c, path + '/diff', true);
   if (!Buffer.isBuffer(raw)) fail();
-  const patches = raw
-    .toString('utf8')
-    .split(/^diff --git /m)
-    .slice(1);
+  const patches = patchesOf(raw.toString('utf8'));
   const stats = row(await redirected(c, path + '/diffstat', false));
   if (!Array.isArray(stats.values) || stats.next || stats.values.length !== patches.length) fail();
   return stats.values.map((v: unknown, i: number) => {
