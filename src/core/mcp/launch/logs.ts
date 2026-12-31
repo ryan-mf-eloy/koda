@@ -6,6 +6,8 @@ import { eventBuffer, toIso, type Clock } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 
 const limit = 1024 * 1024;
+/** What a failed test of a server shows of its own words: the last lines, none of them long. */
+const LAST = { lines: 20, chars: 500 };
 export function createLogs(
   d: { logs: string; clock: Clock; redactor: SecretRedactor },
   id: string,
@@ -25,6 +27,7 @@ export function createLogs(
       continue;
     }
   }
+  const said: string[] = [];
   let seq = history.at(-1)?.seq ?? 0;
   const buffer = eventBuffer<McpLogItem>(d.clock, 2000, seq - history.length);
   for (const item of history) buffer.push(item);
@@ -38,6 +41,8 @@ export function createLogs(
       text: d.redactor.redact(text).text.slice(0, 8192),
     };
     buffer.push(item);
+    if (source === 'stderr' && item.text.trim()) said.push(item.text.slice(0, LAST.chars));
+    if (said.length > LAST.lines) said.shift();
     try {
       mkdirSync(d.logs, { recursive: true, mode: 0o700 });
       const line = JSON.stringify(item) + '\n';
@@ -72,6 +77,13 @@ export function createLogs(
     pipe.on('data', (s: string) => push(stream.push(s)));
     pipe.once('end', () => push(stream.end(), true));
   }
-  return { append, stderr, read: buffer.read, close: buffer.close };
+  return {
+    append,
+    stderr,
+    /** The last lines that the program wrote to its error output since it started. */
+    said: (): readonly string[] => said,
+    read: buffer.read,
+    close: buffer.close,
+  };
 }
 export type ServerLogs = ReturnType<typeof createLogs>;

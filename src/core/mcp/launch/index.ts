@@ -163,6 +163,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     testDraft: async ({ draft, confirmedHash }, caller) => {
       const before = d.clock.now();
       let preview: Preview | undefined;
+      const logTail: string[] = [];
       try {
         const p = await prepare(d, McpDraftSchema.parse(draft), signal(caller.signal), {
           test: true,
@@ -178,14 +179,14 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
             changeSeq: feed.head(),
           };
         if (confirmedHash && p.row.hash !== confirmedHash) throw new KodaError('mcp.hash_stale');
-        const details = await life.draft(p.row, signal(caller.signal), preview);
+        const details = await life.draft(p.row, signal(caller.signal), preview, logTail);
         return {
           value: { ok: true as const, latencyMs: d.clock.now() - before, ...details },
           changeSeq: feed.head(),
         };
       } catch (e) {
         return {
-          value: { ok: false as const, error: errorOf(e).toJSON(), logTail: [] },
+          value: { ok: false as const, error: errorOf(e).toJSON(), logTail },
           changeSeq: feed.head(),
         };
       } finally {

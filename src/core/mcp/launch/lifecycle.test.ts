@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { expect, it, vi } from 'vitest';
 import { desktop } from '../../../../test/fixtures/mcp-launch/testing';
 import { harness } from '../../../../test/fixtures/mcp-launch/harness';
+import { KodaError } from '../../kernel';
 it('L15 AC 2, L15 AC 3 supervises a single preview, unchanged argv, minimal env and idle shutdown', async ({
   onTestFinished,
 }) => {
@@ -102,6 +103,29 @@ it('L15 AC 1 unconfirmed draft is silent, confirmed draft stops without durable 
   expect(result.value).toMatchObject({ ok: true, tools: [{ name: 'echo' }] });
   expect(h.peers.length).toBe(1);
   expect((await h.m.listServers({}, desktop)).items).toEqual([]);
+});
+
+it('L15 §3: a failed test of a draft carries the last lines of the server, without its secrets', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  await writeFile(
+    h.script,
+    `process.stderr.write('line\\n'.repeat(30) + "\\nError: Cannot find module 'zod'\\n" + 'x'.repeat(900));`,
+  );
+  h.connect.mockImplementationOnce(async (_policy, endpoint) => {
+    if (endpoint.transport === 'stdio') await endpoint.child.exited;
+    throw new KodaError('mcp.spawn_failed');
+  });
+  const { value } = await h.m.testDraft({ draft: h.draft }, desktop);
+  if (!('needsConsent' in value)) throw new Error('expected review');
+  const result = await h.m.testDraft({ draft: h.draft, confirmedHash: value.configHash }, desktop);
+  if (!('logTail' in result.value)) throw new Error('expected a failure');
+  const { logTail, error } = result.value;
+  expect(error.code).toBe('mcp.spawn_failed');
+  expect(logTail).toHaveLength(20);
+  expect(logTail.slice(-2)).toEqual(["Error: Cannot find module 'zod'", 'x'.repeat(500)]);
 });
 
 it('L15 AC 6 stops an initializing draft and awaits supervised exit before stopAll returns', async ({

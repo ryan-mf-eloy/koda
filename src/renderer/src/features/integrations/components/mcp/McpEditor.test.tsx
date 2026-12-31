@@ -1,3 +1,4 @@
+import { KodaError } from '@koda/contracts/errors';
 import type * as Services from '@/services';
 import { initI18n } from '@/shared/i18n';
 import en from '../../i18n/en.json';
@@ -80,6 +81,18 @@ it('L15 AC 31, 37, 43: shows the sandbox reason, clears secrets and tests only t
     ]),
   );
   expect(JSON.stringify(run.mock.calls.slice(2))).not.toContain('FAKE_CANARY');
+});
+
+it('R5667: a failed test shows what the server wrote last', async () => {
+  vi.mocked(runCommand).mockResolvedValueOnce({
+    ok: false,
+    error: new KodaError('mcp.spawn_failed').toJSON(),
+    logTail: ['starting', "Error: Cannot find module 'zod'"],
+  });
+  render(<McpEditor initial={{ ...emptyDraft(), name: 'db', command: 'cmd' }} onClose={vi.fn()} />);
+  fireEvent.click(screen.getByText('Test connection'));
+  const said = await screen.findByRole('region', { name: "The server's last lines" });
+  expect(said).toHaveTextContent("starting Error: Cannot find module 'zod'");
 });
 
 it('L15 AC 43: editing after consent discards the previous confirmation', async () => {

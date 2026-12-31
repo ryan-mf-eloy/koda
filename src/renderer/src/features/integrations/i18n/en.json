@@ -367,6 +367,7 @@
     "testOk_other": "Connected · {{ms}} ms · {{count}} tools",
     "testOk_zero": "Connected · {{ms}} ms · {{count}} tools",
     "testFailed": "Couldn't connect",
+    "testSaid": "The server's last lines",
     "add": "Add server"
   },
   "panel": {

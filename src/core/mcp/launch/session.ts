@@ -109,7 +109,7 @@ export async function end(s: Session) {
 }
 export function createDrafts(d: Deps) {
   const pending = new Map<AbortController, { hostId?: string; result: Promise<unknown> }>();
-  async function run(row: Server, controller: AbortController, preview?: Preview) {
+  async function run(row: Server, controller: AbortController, preview?: Preview, said?: string[]) {
     const logs = createLogs(d, row.id);
     try {
       const s = await openSession(d, row, logs, controller, 'preview', preview, true);
@@ -124,6 +124,8 @@ export function createDrafts(d: Deps) {
         await end(s);
       }
     } finally {
+      // The program has ended here, and what it wrote has arrived.
+      said?.push(...logs.said());
       logs.close();
     }
   }
@@ -132,12 +134,13 @@ export function createDrafts(d: Deps) {
     await Promise.allSettled(some.map(([, { result }]) => result));
   }
   return {
-    async start(row: Server, signal: AbortSignal, preview?: Preview) {
+    /** `said` gets the last lines of the server's own error output. */
+    async start(row: Server, signal: AbortSignal, preview?: Preview, said?: string[]) {
       if (signal.aborted) throw new KodaError('rpc.cancelled');
       const controller = new AbortController();
       const abort = () => controller.abort();
       signal.addEventListener('abort', abort, { once: true });
-      const result = run(row, controller, preview);
+      const result = run(row, controller, preview, said);
       const { hostId } = row.config;
       pending.set(controller, { ...(hostId ? { hostId } : {}), result });
       try {
