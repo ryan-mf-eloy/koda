@@ -9,7 +9,7 @@ import type { SeedSpec } from './spec';
  */
 
 /** Change it with the content of a seed, so that a kept one is built again. */
-const VERSION = 1;
+const VERSION = 2;
 const DAY = 86_400_000;
 const CACHE = resolve(import.meta.dirname, '../../node_modules/.cache/koda-perf');
 
