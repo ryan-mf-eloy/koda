@@ -279,7 +279,9 @@ describe.skipIf(process.platform === 'win32')('the room of a host', TIME, () => 
     }) as typeof ws.send;
     await recorded.client.guardrails.engageKillSwitch({});
     const { call } = h.p.cores().current(h.p.id)!;
-    await call.hostlink.killSwitch({ engaged: false });
+    // The device engaged it on the host, so the release says up to where it was seen (R5616).
+    await call.hostlink.killSwitch({ engaged: false, seen: 1 });
+    expect(engaged(h)).toBe(false);
     expect(sent.length).toBeGreaterThan(0);
     // On the same connection, and as a new stream.
     for (const frame of sent) send(frame);
