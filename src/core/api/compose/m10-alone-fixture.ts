@@ -32,12 +32,14 @@ export async function putBack(h: Pair, older: string): Promise<void> {
   copyFileSync(older, db);
 }
 
+/** Less than two pings, so an answer is there before the link counts as silent. */
+const STEP = 20_000;
 /** Hours go by on both computers in steps that a link lives through. */
 export async function linked(h: Pair, ms: number): Promise<void> {
   const session = h.p.cores().current(h.p.id);
-  for (let left = ms; left > 0; left -= 10_000) {
-    h.t.clock.advance(10_000);
-    await pass(h, 10_000, 10_000);
+  for (let left = ms; left > 0; left -= STEP) {
+    h.t.clock.advance(STEP);
+    await pass(h, STEP, STEP);
     for (let i = 0; i < 4; i += 1) await new Promise((done) => setImmediate(done));
   }
   // It is the one of the beginning, not another one after a jump.

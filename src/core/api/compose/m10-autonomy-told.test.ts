@@ -5,6 +5,7 @@ import { KodaError } from '../../kernel';
 import {
   automation,
   fire,
+  give,
   HOUR,
   installRow,
   optIn,
@@ -53,6 +54,31 @@ describe.skipIf(process.platform === 'win32')('what a host is told', TIME, () =>
     for (const one of listed) expect(one).toEqual({ installs: 1, agents: [h.agentId] });
     await h.away();
     expect(await fire(h, id, 1)).toMatchObject([{ status: 'success' }]);
+  });
+
+  it('R5414: the last run of a removed automation that ends between two answers holds nothing up', async () => {
+    const h = await pair();
+    await optIn(h);
+    const { id } = await give(h);
+    await h.away();
+    await h.load([said('The last')]);
+    await fire(h, id, 1);
+    h.t.clock.advance(h.p.host.clock.now() - h.t.clock.now());
+    await h.t.client.automations.uninstallFromHost({ id: id as never });
+    let asked = 0;
+    h.p.cores().step({
+      ...{ number: 2, name: 'the last run goes on for a moment' },
+      run: async () => {
+        replaced(h, 'automations', 'reconcile', async (honest, input) => {
+          const answer = (await honest(input)) as { observed: { running?: true }[] };
+          if ((asked += 1) === 1) for (const one of answer.observed) one.running = true;
+          return answer;
+        });
+      },
+    });
+    await h.back();
+    await h.until(() => installRow(h, id)).toBeUndefined();
+    expect(asked).toBeGreaterThan(1);
   });
 
   it('L09 §5.20: a host that runs on its own knows what was said about commands without a sandbox', async () => {
