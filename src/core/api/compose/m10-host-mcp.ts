@@ -4,7 +4,13 @@ import { PassThrough } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { doorVariables, type HostDriver, type HostWay } from '../../hosts';
 import { KodaError } from '../../kernel';
-import { createHostLaunch, type HostLaunchDeps, type McpHostMachine } from '../../mcp';
+import {
+  createHostLaunch,
+  posixSteps,
+  type HostLaunchDeps,
+  type McpHostMachine,
+  type RunScript,
+} from '../../mcp';
 import { hostFence } from '../../sandbox';
 import type { ProcessHandle } from '../../workspace';
 import type { HostWorkspaceOptions } from './m10-workspaces';
@@ -106,37 +112,39 @@ export function hostMcp(
     await runs.ground.look(hostId, driver);
     const { row, home } = placeOf(hostId);
     const { files } = driver;
+    const script: RunScript = async (body, args, { signal, timeoutMs = 30_000 }) => {
+      const over = new AbortController();
+      const cancel = k.clock.setTimer(timeoutMs, () => over.abort());
+      try {
+        const argv = ['/bin/sh', '-c', body, 'sh', ...args];
+        const channel = await driver.run(
+          { argv, cwd: home, env: {} },
+          { class: 'short', signal: AbortSignal.any([over.signal, ...(signal ? [signal] : [])]) },
+        );
+        channel.stderr.resume();
+        let size = 0;
+        channel.stdout.on('data', (chunk: Buffer) => {
+          if ((size += chunk.length) > SAID) channel.close();
+        });
+        const [said, { code }] = await Promise.all([text(channel.stdout), channel.exited]);
+        if (code !== 0) throw new KodaError('mcp.install_failed');
+        return said;
+      } catch (error) {
+        if (signal?.aborted) throw new KodaError('rpc.cancelled');
+        if (over.signal.aborted) throw new KodaError('mcp.install_failed');
+        throw error;
+      } finally {
+        cancel();
+      }
+    };
     return {
       root: posix.join(home, '.koda/n', row.namespace, 'mcp'),
       noSandbox() {
         const { mechanism, reasonKey } = placeOf(hostId).row.capabilities?.sandbox ?? {};
         return mechanism ? null : (reasonKey ?? 'no_os_sandbox');
       },
-      async script(body, args, { signal, timeoutMs = 30_000 }) {
-        const over = new AbortController();
-        const cancel = k.clock.setTimer(timeoutMs, () => over.abort());
-        try {
-          const argv = ['/bin/sh', '-c', body, 'sh', ...args];
-          const channel = await driver.run(
-            { argv, cwd: home, env: {} },
-            { class: 'short', signal: AbortSignal.any([signal, over.signal]) },
-          );
-          channel.stderr.resume();
-          let size = 0;
-          channel.stdout.on('data', (chunk: Buffer) => {
-            if ((size += chunk.length) > SAID) channel.close();
-          });
-          const [said, { code }] = await Promise.all([text(channel.stdout), channel.exited]);
-          if (code !== 0) throw new KodaError('mcp.install_failed');
-          return said;
-        } catch (error) {
-          if (signal.aborted) throw new KodaError('rpc.cancelled');
-          if (over.signal.aborted) throw new KodaError('mcp.install_failed');
-          throw error;
-        } finally {
-          cancel();
-        }
-      },
+      path: posix,
+      steps: posixSteps(script),
       managed: (kind, signal) => hosts.runtimeOf(hostId, kind, signal),
       realpath: (path) =>
         files.realpath(path).catch((error: unknown) => {
