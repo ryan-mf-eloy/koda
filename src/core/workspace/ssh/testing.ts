@@ -41,6 +41,7 @@ export function hostWorkspace(
     variables: () => Promise.resolve(options.variables ?? {}),
     rows: {
       newId: () => ids.next('prc'),
+      expected: () => undefined,
       started: (row) => rows.set(row.id, { ...row, state: 'open' }),
       ended: set,
       left: (id) => set(id, 'left'),

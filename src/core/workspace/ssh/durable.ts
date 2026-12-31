@@ -1,10 +1,11 @@
 import { once } from 'node:events';
 import { PassThrough, type Readable } from 'node:stream';
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { KodaError } from '../../kernel';
 import type { HostDriver, HostEnd, HostFollow } from '../../hosts';
 import { processGraceMs } from '../local/process';
 import type { ProcessHandle, SpawnOpts } from '../ports';
-import { around, begun, record, type Exit, type HostProcessEnv } from './process-env';
+import { around, record, unbegun, type Exit, type HostProcessEnv } from './process-env';
 
 /**
  * A command that outlives its connection (L24b §4.2, §5.6). Its handle outlives it too: after a cut
@@ -12,6 +13,8 @@ import { around, begun, record, type Exit, type HostProcessEnv } from './process
  */
 
 const OUTPUT_BUFFER = 1024 * 1024;
+/** What nothing depends on yet is tried as often as a read (R4691). */
+const TRIES = 4;
 
 const linkLost = (error: unknown) => error instanceof KodaError && error.code === 'host.offline';
 
@@ -52,21 +55,28 @@ async function startFor(
   }
 }
 
+/** Before the command is sent, a link that goes only costs time. */
+async function prepared(env: HostProcessEnv, argv: readonly string[], opts: SpawnOpts) {
+  for (let left = TRIES - 1; ; left -= 1) {
+    const id = env.rows.newId();
+    try {
+      return { id, box: await around(env, id, argv, opts) };
+    } catch (error) {
+      if (!linkLost(error) || left === 0 || opts.signal.aborted) throw error;
+      await yieldTurn();
+    }
+  }
+}
+
 export async function spawnDurable(
   env: HostProcessEnv,
   argv: readonly string[],
   opts: SpawnOpts,
 ): Promise<ProcessHandle> {
   const { signal } = opts;
-  const id = env.rows.newId();
-  const box = await around(env, id, argv, opts);
+  const { id, box } = await prepared(env, argv, opts);
   let { driver } = box;
-  const input = opts.stdin instanceof Uint8Array ? { input: opts.stdin } : {};
-  const starting = startFor(driver, id, signal, driver.start(id, box.command, input));
-  const first = await begun(box, id, starting);
-  const { identity } = first;
-  const row = record(env, id, argv, opts, identity);
-
+  const row = record(env, id, argv, opts);
   const output = new PassThrough({ highWaterMark: OUTPUT_BUFFER });
   output.on('error', () => undefined);
   const read = { out: 0, err: 0 };
@@ -75,6 +85,8 @@ export async function spawnDurable(
   /** Who stops the job: the caller, or the Core after a cut. */
   let stopping: { grace: number; asked: boolean } | undefined;
   let ended = false;
+  /** The link went before the first word of the command. */
+  let unknown = false;
 
   async function take(stream: Readable, name: 'out' | 'err') {
     for await (const chunk of stream) {
@@ -94,9 +106,9 @@ export async function spawnDurable(
       driver = await env.next(driver, over.signal);
       try {
         const [job] = await driver.inspect([id]);
-        if (job?.state === 'alive' && (stopping || !opts.background)) {
+        if (job?.state === 'alive' && job.identity && (stopping || !opts.background)) {
           stopping ??= { grace: processGraceMs(opts.owner), asked: false };
-          await driver.stop(identity, stopping.grace);
+          await driver.stop(job.identity, stopping.grace);
         } else if (job?.state === 'alive') await box.again(driver);
         return await driver.follow(id, read);
       } catch (error) {
@@ -104,6 +116,39 @@ export async function spawnDurable(
       }
     }
   }
+
+  /**
+   * The first word of the command. When the link goes before it, only the host can tell whether the
+   * command began (§4.2 `unknown`), so nobody else ends it and the next link is asked.
+   */
+  async function start(): Promise<HostFollow> {
+    const leave = () => over.abort();
+    env.rows.expected(id);
+    try {
+      const input = opts.stdin instanceof Uint8Array ? { input: opts.stdin } : {};
+      return await startFor(driver, id, signal, driver.start(id, box.command, input));
+    } catch (error) {
+      if (!linkLost(error)) throw error;
+      unknown = true;
+      signal.addEventListener('abort', leave, { once: true });
+      if (signal.aborted) leave();
+      const job = await again();
+      if (job) return job;
+      throw new KodaError('tool.terminated');
+    } finally {
+      signal.removeEventListener('abort', leave);
+    }
+  }
+
+  const first = await start().catch(async (error: unknown) => {
+    // What may have run is in the log, and what surely did not is not.
+    if (unknown) row.left();
+    else env.rows.left(id);
+    await unbegun({ after: box.after, driver }, id);
+    throw error;
+  });
+  const { identity } = first;
+  row.began(identity);
 
   /** Undefined when the host does not know the job any more. */
   async function settle(): Promise<HostEnd | undefined> {

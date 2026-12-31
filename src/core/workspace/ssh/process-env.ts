@@ -52,6 +52,8 @@ export interface HostProcessEnv {
   }): Promise<HostAround | null>;
   rows: {
     newId(): string;
+    /** A command is on its way. Whatever the next connection finds of it has somebody here. */
+    expected(id: string): void;
     started(row: HostProcessRow): void;
     ended(id: string, exitCode: number | null): void;
     /** Nobody waits for it any more. What is left of it ends with the next connection. */
@@ -112,19 +114,26 @@ export async function around(
   return { command, egress: null, again: settled, after: settled, driver };
 }
 
-/** A command that did not start leaves nothing behind. The first error is the one that counts. */
-export async function begun<T>(
+/** A command that did not start leaves nothing behind. */
+export const unbegun = (
   { after, driver }: Pick<HostAround, 'after'> & { driver: HostDriver },
+  id: string,
+): Promise<void> =>
+  after(driver, null)
+    .catch(() => undefined)
+    .then(() => driver.discard([id]))
+    .catch(() => undefined);
+
+/** The first error is the one that counts. */
+export async function begun<T>(
+  box: Pick<HostAround, 'after'> & { driver: HostDriver },
   id: string,
   starting: Promise<T>,
 ): Promise<T> {
   try {
     return await starting;
   } catch (error) {
-    await after(driver, null)
-      .catch(() => undefined)
-      .then(() => driver.discard([id]))
-      .catch(() => undefined);
+    await unbegun(box, id);
     throw error;
   }
 }
@@ -137,11 +146,13 @@ export function record(
   id: string,
   argv: readonly string[],
   opts: SpawnOpts,
-  identity: HostIdentity,
+  identity?: HostIdentity,
 ) {
   const { owner = 'tool', runId = null, stepId = null, cwd } = opts;
   const began = env.clock.now();
-  env.rows.started({ id, owner, runId, stepId, identity, argv });
+  const start = (at: HostIdentity) =>
+    env.rows.started({ id, owner, runId, stepId, identity: at, argv });
+  if (identity) start(identity);
   let audited = false;
   const audit = (exitCode: number | null) => {
     if (audited) return;
@@ -149,6 +160,8 @@ export function record(
     env.audit?.({ runId, argv, cwd, exitCode, durationMs: Math.max(0, env.clock.now() - began) });
   };
   return {
+    /** The host said who it is, for a row that began without that. */
+    began: start,
     /** The caller has its answer. The process may be there until the host is back. */
     left() {
       env.rows.left(id);

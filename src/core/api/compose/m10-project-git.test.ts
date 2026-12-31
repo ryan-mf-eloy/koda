@@ -99,7 +99,13 @@ GIT_SSL_CAINFO='${cert}' exec '${real}' "$@"
     const processes: HostProcessEnv = {
       ...{ clock: realClock, driver, next: driver, whenUp: driver },
       variables: () => Promise.resolve({}),
-      rows: { newId: () => k.ids.next('prc'), started: nothing, ended: nothing, left: nothing },
+      rows: {
+        newId: () => k.ids.next('prc'),
+        expected: nothing,
+        started: nothing,
+        ended: nothing,
+        left: nothing,
+      },
       audit: (entry) => audited.push(entry),
     };
     const ws = createSshWorkspace({
