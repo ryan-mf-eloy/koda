@@ -747,18 +747,12 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
   2. any applied ID whose checksum differs → refuse with `db.migration_tampered`;
   3. pending IDs → require free disk ≥ `db size × 1.1 + 256 MiB`, then
      `VACUUM INTO backups/pre-migrate/<ts>_<head>_<appVersion>.db`, then apply each in its own
-     transaction, then `PRAGMA foreign_key_check` (any row → fail). While the backup and the
-     migrations run the Core reports `boot.progress { phase: 'backup' | 'migrate', step, of }` to
-     main at their start and at least every 10 s (L01 §3.6, §4.1), so the supervisor does not count
-     a long migration as a failed start (core-runtimes-tools #4). The pre-migrate `VACUUM INTO` runs
-     on a worker connection (a reader worker with its own read-only connection, like the daily
-     backup, §5.8), never on the Core thread, so the Core thread keeps sending `boot.progress`
-     while it runs; the migrations themselves run on the Core thread, each bounded by the 1 s rule
-     below, and progress is sent between them. The runner reports each step as it starts through
-     `MigrateOptions.onStep` (`{ phase: 'backup' }`, then `{ phase: 'migrate', index, of, id }`),
-     and the boot maps it to `boot.progress`. The reader pool starts after the migrations, so the
-     pre-migrate `VACUUM INTO` still runs on the Core thread inside `runMigrations` (boot is
-     synchronous); `boot.progress` goes out at each step boundary only (L01 §11).
+     transaction, then `PRAGMA foreign_key_check` (any row → fail). Boot is synchronous: the
+     backup and each migration hold the Core thread. So the runner reports each step as it starts
+     through `MigrateOptions.onStep` (`{ phase: 'backup' }`, then `{ phase: 'migrate', index, of,
+id }`), the boot maps it to `boot.progress`, and the supervisor gives a step 30 minutes instead
+     of 30 seconds (R5668, L01 §4.1). A copy in a thread would keep the Core thread free for nothing:
+     nothing else can run before the migrations are done.
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a
   1 GB DB, is split: a fast schema migration plus a `jobs` backfill (`dedup_key = migration id`,
   idempotent); readers handle the not-yet-backfilled state.

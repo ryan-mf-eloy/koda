@@ -1,6 +1,7 @@
 import {
   CoreToMainMessageSchema,
   START_TIMEOUT_MS,
+  STEP_TIMEOUT_MS,
   type Activity,
   type MainToCoreMethod,
   type MainToCoreMessage,
@@ -24,6 +25,9 @@ export * from './supervisor-ports';
 /** Ids of main → Core calls other than `ping` start here; pings count up from 1. */
 const CALL_ID_BASE = 2 ** 40;
 
+/** "Updating your data…" comes only for an update that takes this long. */
+const UPDATING_AFTER_MS = 700;
+
 /**
  * The supervisor state machine of L01 §4.1, free of Electron so it runs on a fake clock and a fake
  * Core. It owns the crash history, the start timer (restarted by `boot.progress`), ping/pong, the
@@ -38,7 +42,7 @@ export class Supervisor<P> {
   private safe = false;
   private timers: (() => void)[] = [];
   private cancelStop: (() => void) | undefined;
-  private updatingShown = false;
+  private updating: { shown: boolean; cancel(): void } | undefined;
   private pinger: Pinger | undefined;
   private relaunching = false;
   private stopping: { promise: Promise<void>; resolve: () => void } | undefined;
@@ -213,8 +217,8 @@ export class Supervisor<P> {
     switch (message.type) {
       case 'boot.progress':
         if (this.state !== 'starting' && this.state !== 'safe-starting') return;
-        this.armStartTimer();
-        if (!this.updatingShown) this.deps.ui.updating((this.updatingShown = true));
+        this.armStartTimer(message.step < message.of ? STEP_TIMEOUT_MS : START_TIMEOUT_MS);
+        this.showUpdating();
         return;
       case 'ready':
         return this.onReady(child);
@@ -352,21 +356,34 @@ export class Supervisor<P> {
     this.state = state;
   }
 
-  private armStartTimer(): void {
+  private armStartTimer(limit = START_TIMEOUT_MS): void {
     this.clearTimers();
     const child = this.child;
     this.timers.push(
-      this.deps.clock.setTimer(START_TIMEOUT_MS, () => {
-        this.deps.log(`core sent neither ready nor boot.progress in ${START_TIMEOUT_MS} ms`);
+      this.deps.clock.setTimer(limit, () => {
+        this.deps.log(`core sent neither ready nor boot.progress in ${limit} ms`);
         child?.kill();
       }),
     );
   }
 
+  /** A first start and most updates are over before a person could read the window. */
+  private showUpdating(): void {
+    this.updating ??= {
+      shown: false,
+      cancel: this.deps.clock.setTimer(UPDATING_AFTER_MS, () => {
+        if (this.updating) this.updating.shown = true;
+        this.deps.ui.updating(true);
+      }),
+    };
+  }
+
   private hideUpdating(): void {
-    if (!this.updatingShown) return;
-    this.updatingShown = false;
-    this.deps.ui.updating(false);
+    const { updating } = this;
+    if (!updating) return;
+    this.updating = undefined;
+    updating.cancel();
+    if (updating.shown) this.deps.ui.updating(false);
   }
 
   private clearTimers(): void {

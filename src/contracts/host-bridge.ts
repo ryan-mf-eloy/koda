@@ -36,10 +36,13 @@ export const UPDATE_CHECK_TIMEOUT_MS = 45_000;
 /** Main pings every 5 s; 3 consecutive missed pongs (15 s) kill the Core (L01 §4.1). */
 export const PING_INTERVAL_MS = 5_000;
 export const MISSED_PONGS_LIMIT = 3;
-/** Supervisor start timer, restarted by every `boot.progress` (L01 §4.1). */
+/** How long a Core may say nothing before `ready` (L01 §4.1). */
 export const START_TIMEOUT_MS = 30_000;
-/** The Core sends `boot.progress` at least this often while a long boot step runs (L01 §5.2). */
-export const BOOT_PROGRESS_INTERVAL_MS = 10_000;
+/**
+ * The same while a step of `boot.progress` runs (R5668). The copy of a large database, or one
+ * migration of it, holds the thread of the Core, so it cannot say that it is still at work.
+ */
+export const STEP_TIMEOUT_MS = 30 * 60_000;
 /** `activity` is pushed on every change, debounced (L01 §3.6). */
 export const ACTIVITY_DEBOUNCE_MS = 250;
 
@@ -712,7 +715,7 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
 ]);
 
 export const CoreToMainMessageSchema = z.discriminatedUnion('type', [
-  /** Boot step 5 (or a long step 8) started, and at least every 10 s while it runs (L01 §5.2). */
+  /** A long step of the boot begins (`step < of`), or the last one is over (`step = of`; L01 §5.2). */
   z.object({
     type: z.literal('boot.progress'),
     phase: BootPhaseSchema,

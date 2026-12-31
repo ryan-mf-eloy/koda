@@ -6,9 +6,9 @@ import type { BootProgress, CorePorts } from './types';
  * starts (`MigrateOptions.onStep`, L02 §5.4), and this maps it to `{ phase: 'backup', step: 0,
  * of: 1 }` before the pre-migrate backup and `{ phase: 'migrate', step, of }` per migration.
  *
- * Step 5 is synchronous on the Core thread (the backup's `VACUUM INTO` included): a progress
- * message goes out at each step boundary, but no 10 s timer can fire inside one step, so a single
- * step longer than the supervisor's 30 s start timer still gets the Core killed (L01 §11).
+ * Step 5 is synchronous on the Core thread, the backup's `VACUUM INTO` included, so nothing can be
+ * said inside of a step. The supervisor gives each one `STEP_TIMEOUT_MS`, and `finished` takes it
+ * back to the short limit (R5668).
  */
 export function bootProgressOf(
   progress: ((progress: BootProgress) => void) | undefined,
@@ -20,6 +20,12 @@ export function bootProgressOf(
         ? { phase: 'backup', step: 0, of: 1 }
         : { phase: 'migrate', step: step.index, of: step.of },
     );
+}
+
+/** After the last migration. Without one nothing was said, and nothing has to be taken back. */
+export function finished(ports: Pick<CorePorts, 'bootProgress'>, applied: readonly string[]): void {
+  const of = applied.length;
+  if (of > 0) ports.bootProgress?.({ phase: 'migrate', step: of, of });
 }
 
 /** `storage.migrated`, in the transaction of the last migration, so it is there exactly once. */

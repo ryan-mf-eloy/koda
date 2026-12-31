@@ -129,18 +129,18 @@ describe('openCore', () => {
     };
     // A new database: no backup, every migration a step.
     const fresh = open();
-    expect(fresh).toHaveLength(MIGRATIONS.length);
+    expect(fresh).toHaveLength(MIGRATIONS.length + 1);
     expect(fresh[0]).toEqual({ phase: 'migrate', step: 0, of: MIGRATIONS.length });
-    expect(fresh.at(-1)).toEqual({
-      phase: 'migrate',
-      step: MIGRATIONS.length - 1,
-      of: MIGRATIONS.length,
-    });
+    // The last one says that the steps are over.
+    const all = MIGRATIONS.length;
+    expect(fresh.at(-2)).toEqual({ phase: 'migrate', step: all - 1, of: all });
+    expect(fresh.at(-1)).toEqual({ phase: 'migrate', step: all, of: all });
     // An existing database: the backup first, then each pending migration as it starts.
     expect(open([...MIGRATIONS, ...extra])).toEqual([
       { phase: 'backup', step: 0, of: 1 },
       { phase: 'migrate', step: 0, of: 2 },
       { phase: 'migrate', step: 1, of: 2 },
+      { phase: 'migrate', step: 2, of: 2 },
     ]);
     // Nothing pending: no progress at all.
     expect(open([...MIGRATIONS, ...extra])).toEqual([]);

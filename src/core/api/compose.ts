@@ -20,7 +20,7 @@ import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
 import { requiredIntegrations } from './compose/m5-grants';
 import { mcpStoragePaths } from './compose/m5-storage-paths';
-import { applyPendingReplacement, settleGoBack, storageLayout } from '../storage';
+import { applyPendingReplacement, readRequest, settleGoBack, storageLayout } from '../storage';
 import {
   contextShareOf,
   modelRefsOverDb,
@@ -45,7 +45,7 @@ import {
 import { createLifecycle } from './lifecycle';
 import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
-import { bootProgressOf, migratedEvent } from './compose/migrate-progress';
+import { bootProgressOf, finished, migratedEvent } from './compose/migrate-progress';
 import { buildAgents, recoverAgents } from './compose/agents';
 import { buildCatalogue } from './compose/catalogue';
 import { buildContext } from './compose/context';
@@ -266,6 +266,11 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
     devAttach: false,
   });
   let db: Db | undefined;
+  // A restore copies whole databases before anything else, which can take minutes (R5668).
+  const restoring = readRequest(storage) !== undefined;
+  const recovery = (step: 0 | 1) => {
+    if (restoring) ports.bootProgress?.({ phase: 'recovery', step, of: 1 });
+  };
   function open() {
     // L02 §4.4, §5.11: finish a committed replacement or wipe before the database opens.
     const wiped = applyPendingReplacement(
@@ -274,6 +279,7 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
     );
     settleGoBack(storage, { appVersion, known, logger });
     db = openDb(layout.db, { clock, logger });
+    recovery(1);
     // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration as it starts.
     const onStep = bootProgressOf(ports.bootProgress);
     const migrated = runMigrations(db, {
@@ -288,11 +294,15 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
       ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
       ...(onStep ? { onStep } : {}),
     });
+    finished(ports, migrated.applied);
     const opened = { appVersion, layout, lock, db, schemaHead: migrated.head, startedAt, wiped };
     return compose(config, ports, overrides, opened);
   }
   return {
-    restore: () => bootRestore(storage, ports, known),
+    restore() {
+      recovery(0);
+      return bootRestore(storage, ports, known);
+    },
     open,
     abort(error: unknown): never {
       db?.close();

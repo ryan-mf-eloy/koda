@@ -42,10 +42,12 @@ const REQUESTED = '2026-12-11T10:00:00.000Z';
 
 let kernel: ReturnType<typeof testKernel>;
 let data: ReturnType<typeof tempDir>;
+let said: string[];
 
 beforeEach(() => {
   kernel = testKernel();
   data = tempDir();
+  said = [];
   onTestFinished(() => {
     watch.before = undefined;
     data.cleanup();
@@ -59,6 +61,7 @@ const start = (version: string, dir = data.path, free?: number) =>
       ids: kernel.ids,
       migrations: version === '1.0.0' ? MIGRATIONS : NEW,
       freeDiskBytes: () => free,
+      bootProgress: ({ phase, step, of }) => said.push(`${phase} ${step}/${of}`),
     },
   });
 const theme = (version: string, dir = data.path) => {
@@ -134,6 +137,20 @@ it('L29 AC 14: a cut at every step of going back leaves data that starts, and no
     kept.close();
     expect(value, at).toBe('"light"');
   }
+});
+
+it('R5668: main learns that a restore copies databases, and when it is over', () => {
+  ask(updated());
+  said = [];
+  // The version that is left ends before the database opens.
+  expect(() => start('2.0.0')).toThrow(WentBack);
+  expect(said).toEqual(['recovery 0/1']);
+  said = [];
+  expect(theme('1.0.0')).toBe('dark');
+  expect(said).toEqual(['recovery 0/1', 'recovery 1/1']);
+  said = [];
+  start('1.0.0').close();
+  expect(said).toEqual([]);
 });
 
 it('L29 §5.5: a version that would change nothing goes on with the copy', () => {

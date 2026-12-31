@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { START_TIMEOUT_MS } from '@koda/contracts/host-bridge';
+import { START_TIMEOUT_MS, STEP_TIMEOUT_MS } from '@koda/contracts/host-bridge';
 import { KodaError } from '@koda/contracts/errors';
 import { CORE_EXIT, Supervisor, UNREADY_STOP_MS, failedChoices } from './supervisor';
 import {
@@ -184,6 +184,7 @@ describe('supervisor (L01 §4.1)', () => {
     const child = t.cores.last();
     for (let s = 0; s < 90; s += 10) {
       child.send({ type: 'boot.progress', phase: 'migrate', step: s / 10, of: 9 });
+      if (s === 0) expect(t.events).toEqual([]);
       t.clock.advance(10_000);
     }
     expect(child.killed).toBe(false);
@@ -198,6 +199,10 @@ describe('supervisor (L01 §4.1)', () => {
     t.supervisor.start();
     const child = t.cores.last();
     child.send({ type: 'boot.progress', phase: 'migrate', step: 0, of: 1 });
+    // One step can take minutes on a large database, and the Core cannot say anything in it.
+    t.clock.advance(STEP_TIMEOUT_MS - 1);
+    expect(child.killed).toBe(false);
+    child.send({ type: 'boot.progress', phase: 'migrate', step: 1, of: 1 });
     t.clock.advance(START_TIMEOUT_MS - 1);
     expect(child.killed).toBe(false);
     t.clock.advance(1);
@@ -212,6 +217,26 @@ describe('supervisor (L01 §4.1)', () => {
     expect(t.supervisor.state).toBe('safe-starting');
     t.clock.advance(START_TIMEOUT_MS);
     expect(safe.killed).toBe(true);
+  });
+
+  it('R5668: a step that never ends is ended too', () => {
+    const t = setup();
+    t.supervisor.start();
+    const child = t.cores.last();
+    child.send({ type: 'boot.progress', phase: 'backup', step: 0, of: 1 });
+    t.clock.advance(STEP_TIMEOUT_MS);
+    expect(child.killed).toBe(true);
+  });
+
+  it('R5668: a first start and a small update show no window of their own', () => {
+    const t = setup();
+    t.supervisor.start();
+    const child = t.cores.last();
+    child.send({ type: 'boot.progress', phase: 'migrate', step: 0, of: 1 });
+    t.clock.advance(300);
+    child.send(READY);
+    t.clock.advance(5_000);
+    expect(t.events).toEqual([]);
   });
 
   it('L01 AC 31: a safe-running Core that misses 3 pongs is killed and counted', () => {
