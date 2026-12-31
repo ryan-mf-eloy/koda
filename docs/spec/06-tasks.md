@@ -67,7 +67,7 @@ detail.
   and "Discard"; "Send all" when there are several.
 - Title (inline editable, `text-lg`), then a property grid: Status (state picker), Assignee (agent
   combobox with avatars), Priority, Labels (label picker), Due date.
-- **Waiting on you** banner (amber) with the reason and an action when the task needs you.
+- **Waiting on you** card, raised like a request in the chat (R5771), with the reason and an action when the task needs you.
 - **Run**: "Start" when an agent is assigned and idle, "Stop" while it works. When no agent could be
   chosen it says so and offers "Ask the lead again" (with a lead) or to assign one.
 - Description (markdown, `@` mentions). The pencil next to the heading edits it in place; ⌘↵

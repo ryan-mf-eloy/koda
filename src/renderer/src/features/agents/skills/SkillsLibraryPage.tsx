@@ -70,14 +70,16 @@ export function SkillsLibraryPage() {
               <h2 className="text-2xl font-semibold">{t('skills.hero.title')}</h2>
               <p className="text-sm text-fg-secondary">{t('skills.hero.description')}</p>
             </div>
-            <SkillImport agents={agents} />
-            <Button
-              variant="primary"
-              icon={<Plus strokeWidth={1.75} />}
-              onClick={() => openNew({ scope: 'global' })}
-            >
-              {t('skills.new')}
-            </Button>
+            <div className="flex items-center gap-2">
+              <SkillImport agents={agents} />
+              <Button
+                variant="primary"
+                icon={<Plus strokeWidth={1.75} />}
+                onClick={() => openNew({ scope: 'global' })}
+              >
+                {t('skills.new')}
+              </Button>
+            </div>
           </div>
 
           <div className="flex flex-col gap-4">

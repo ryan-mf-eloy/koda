@@ -15,7 +15,7 @@ export interface WaitingBannerProps {
   agent: Agent | undefined;
 }
 
-/** Amber "Waiting on you" callout with the reason and the two ways to unblock. */
+/** "Waiting on you", raised like a request in the chat (R5771), with the reason and the two ways to unblock. */
 export function WaitingBanner({ task, agent }: WaitingBannerProps) {
   const { t } = useTranslation('tasks');
   const navigate = useNavigate();
@@ -29,9 +29,9 @@ export function WaitingBanner({ task, agent }: WaitingBannerProps) {
       initial="hidden"
       animate="visible"
       aria-label={t('waiting.title')}
-      className="flex flex-col gap-2.5 rounded-lg bg-warning-soft p-3"
+      className="flex flex-col gap-2.5 rounded-xl bg-raised p-3 shadow-float"
     >
-      <div className="flex items-center gap-2 text-sm font-medium text-warning">
+      <div className="flex items-center gap-2 text-sm font-medium text-fg [&_svg]:text-warning">
         <CircleHelp strokeWidth={1.75} className="size-4" aria-hidden />
         {agent ? t('waiting.titleAgent', { name: agent.name }) : t('waiting.title')}
       </div>
