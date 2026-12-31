@@ -17,7 +17,7 @@ import { createDesk } from './desk';
 import { desktopCrashReports, startCrashpad } from './crash/electron';
 import { crashSetting } from './crash/settings';
 import { realMainClock } from './crash-history';
-import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
+import { askLeaveWithoutAnswers, askOpenAgain, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { followSettings } from './follow-settings';
 import { createLeave } from './leave';
@@ -45,6 +45,7 @@ import { createTray, type Tray } from './tray/tray';
 import { desktopUpdates } from './updates/desktop';
 import { repositoryPage } from './updates/names';
 import { createMainWindow, navigateChat } from './window';
+import { recoverWindow } from './window-recovery';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const override = app.isPackaged ? undefined : process.env['KODA_DATA_DIR'];
@@ -136,7 +137,15 @@ if (bare) {
     open: startDesktop.show,
     post: (message) => supervisor.report(message),
   });
-  watchWindow = desk.watch;
+  watchWindow = (window) => {
+    desk.watch(window);
+    recoverWindow(window, {
+      clock: realMainClock,
+      ask: () => askOpenAgain(live),
+      quit: () => void gate('quit'),
+      log,
+    });
+  };
   const alone = createBackground({ dataDir, show: desk.show, log });
   background = alone;
 

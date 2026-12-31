@@ -227,6 +227,12 @@
       "no": "Cancelar"
     },
     "updating": "Atualizando seus dados…",
+    "windowFailed": {
+      "title": "A janela do Koda fecha sozinha",
+      "detail": "Seus agentes e seus dados não foram afetados. Se acontecer de novo, reinicie o computador ou instale a versão mais nova do Koda.",
+      "open": "Abrir de novo",
+      "quit": "Sair"
+    },
     "noSandbox": {
       "title": "O Koda não consegue iniciar com segurança aqui",
       "detail": "Este sistema não deixa o AppImage do Koda criar namespaces de usuário. Sem eles, as páginas do Koda rodariam sem sandbox. Instale o pacote .deb ou adicione um perfil do AppArmor para este arquivo.",

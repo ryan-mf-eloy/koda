@@ -931,26 +931,27 @@ use the local TypeScript modules or the compiled reader fixture. Paths never com
 
 ## 6. Failure and recovery
 
-| Failure                           | Detection                    | User sees                                                  | Recovery                                                            |
-| --------------------------------- | ---------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| Core crash                        | `exit` event                 | banner "Reconnecting…" after 1 s; dismissed on hello       | §4.1 backoff, §5.4 resubscribe; runs recovered by L06               |
-| Core hang                         | 3 missed pongs               | same                                                       | SIGKILL, counted as crash                                           |
-| A run crashes the Core on resume  | `previousBootStable = false` | run stays `interrupted` with an inbox item (L06)           | L06 §6.1 (`runs.recovery_count`); no resume loop                    |
-| Crash loop (5 in 120 s)           | supervisor                   | safe-mode banner                                           | §5.3                                                                |
-| Safe mode also crashes 3× in 60 s | supervisor                   | native dialog: Restart · Restore backup · Open logs · Quit | user choice                                                         |
-| Data dir locked                   | boot step 2                  | "data folder in use" dialog                                | Quit / Retry                                                        |
-| DB newer than app                 | boot step 4                  | native dialog with the version that wrote it               | install newer Koda, or L29's guided "restore the pre-update backup" |
-| Migration failed                  | boot step 5                  | native dialog: Restore backup and quit · Open logs         | L02 §5.4                                                            |
-| Long backup or migration          | `boot.progress` (§3.6)       | "Updating your data…" window until `ready`                 | none needed: the supervisor gives each step 30 min (§4.1)           |
-| Bridge call unanswered / failed   | §3.6 timeout                 | the caller's own degraded state                            | `core.host_timeout` (retryable) to the caller                       |
-| Data set replaced                 | hello `dataEpoch` differs    | window reloads                                             | §5.4 step 3                                                         |
-| Renderer reload                   | port closed                  | nothing (reload)                                           | new port, hello, resubscribe                                        |
-| Port message too large            | adapter                      | toast `rpc.payload_too_large`                              | caller uses blobs                                                   |
-| Stream subscriber too slow        | §5.7                         | nothing; brief catch-up                                    | `lagged` / `resync`                                                 |
-| Main crash                        | Core sees `parentPort` close | —                                                          | Core drains with 5 s deadline and exits; next launch recovers       |
-| OS sleep mid-run                  | `suspend`                    | nothing                                                    | §5.6                                                                |
-| A child of the last Core stays    | boot step 8                  | nothing                                                    | logged with the count; a person ends it as any other program        |
-| Dev-attach from another origin    | upgrade check                | nothing (dev only)                                         | connection refused, logged                                          |
+| Failure                           | Detection                    | User sees                                                  | Recovery                                                                |
+| --------------------------------- | ---------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Core crash                        | `exit` event                 | banner "Reconnecting…" after 1 s; dismissed on hello       | §4.1 backoff, §5.4 resubscribe; runs recovered by L06                   |
+| Core hang                         | 3 missed pongs               | same                                                       | SIGKILL, counted as crash                                               |
+| A run crashes the Core on resume  | `previousBootStable = false` | run stays `interrupted` with an inbox item (L06)           | L06 §6.1 (`runs.recovery_count`); no resume loop                        |
+| Crash loop (5 in 120 s)           | supervisor                   | safe-mode banner                                           | §5.3                                                                    |
+| Safe mode also crashes 3× in 60 s | supervisor                   | native dialog: Restart · Restore backup · Open logs · Quit | user choice                                                             |
+| Data dir locked                   | boot step 2                  | "data folder in use" dialog                                | Quit / Retry                                                            |
+| DB newer than app                 | boot step 4                  | native dialog with the version that wrote it               | install newer Koda, or L29's guided "restore the pre-update backup"     |
+| Migration failed                  | boot step 5                  | native dialog: Restore backup and quit · Open logs         | L02 §5.4                                                                |
+| Long backup or migration          | `boot.progress` (§3.6)       | "Updating your data…" window until `ready`                 | none needed: the supervisor gives each step 30 min (§4.1)               |
+| Bridge call unanswered / failed   | §3.6 timeout                 | the caller's own degraded state                            | `core.host_timeout` (retryable) to the caller                           |
+| Data set replaced                 | hello `dataEpoch` differs    | window reloads                                             | §5.4 step 3                                                             |
+| Renderer reload                   | port closed                  | nothing (reload)                                           | new port, hello, resubscribe                                            |
+| Window process ends by itself     | `render-process-gone`        | the page loads again                                       | up to three times in a minute, then a dialog: Open again · Quit (R5675) |
+| Port message too large            | adapter                      | toast `rpc.payload_too_large`                              | caller uses blobs                                                       |
+| Stream subscriber too slow        | §5.7                         | nothing; brief catch-up                                    | `lagged` / `resync`                                                     |
+| Main crash                        | Core sees `parentPort` close | —                                                          | Core drains with 5 s deadline and exits; next launch recovers           |
+| OS sleep mid-run                  | `suspend`                    | nothing                                                    | §5.6                                                                    |
+| A child of the last Core stays    | boot step 8                  | nothing                                                    | logged with the count; a person ends it as any other program            |
+| Dev-attach from another origin    | upgrade check                | nothing (dev only)                                         | connection refused, logged                                              |
 
 A utility process gets no event when `parentPort` closes: the Core treats a main that has sent
 nothing (not even a `ping`) for 3 ping intervals after `ready` as gone; the watch is off while

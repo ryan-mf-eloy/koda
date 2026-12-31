@@ -184,6 +184,22 @@ export async function askLeaveWithoutAnswers(strings: MainStrings): Promise<bool
   return result.response === 1;
 }
 
+/** The page of Koda ended again and again (L01 §6). The agents work on behind it. */
+export async function askOpenAgain(strings: MainStrings): Promise<'open' | 'quit'> {
+  const result = await nativeDialog(() =>
+    dialog.showMessageBox({
+      type: 'error',
+      message: strings.t('shell.windowFailed.title'),
+      detail: strings.t('shell.windowFailed.detail'),
+      buttons: [strings.t('shell.windowFailed.open'), strings.t('shell.windowFailed.quit')],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }),
+  );
+  return result.response === 1 ? 'quit' : 'open';
+}
+
 /** The three-button quit dialog of L01 §5.5. */
 export async function askQuit(strings: MainStrings): Promise<QuitAnswer> {
   const result = await nativeDialog(() =>

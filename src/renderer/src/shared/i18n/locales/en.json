@@ -227,6 +227,12 @@
       "no": "Cancel"
     },
     "updating": "Updating your data…",
+    "windowFailed": {
+      "title": "The window of Koda keeps closing by itself",
+      "detail": "Your agents and your data are not affected. If this happens again, restart the computer or install the newest version of Koda.",
+      "open": "Open again",
+      "quit": "Quit"
+    },
     "noSandbox": {
       "title": "Koda cannot start safely here",
       "detail": "This system does not let the AppImage of Koda make user namespaces. Without them the pages in Koda would run without a sandbox. Install the .deb package, or add an AppArmor profile for this file.",

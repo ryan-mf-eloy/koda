@@ -41,6 +41,8 @@ function request(window: BrowserWindow, loaded: boolean): Promise<Outcome> {
 export class AnswerBarrier {
   private readonly windows = new Set<BrowserWindow>();
   private readonly loaded = new WeakSet<BrowserWindow>();
+  /** Their pages ended with every answer in them, and the new ones are not there yet. */
+  private readonly ended = new WeakSet<BrowserWindow>();
   private readonly requests = new WeakMap<BrowserWindow, Promise<Outcome>>();
   private warning?: Promise<boolean>;
 
@@ -78,8 +80,10 @@ export class AnswerBarrier {
     let forceReload = false;
     window.webContents.on('did-finish-load', () => {
       this.loaded.add(window);
+      this.ended.delete(window);
       forceReload = false;
     });
+    window.webContents.on('render-process-gone', () => this.ended.add(window));
     window.webContents.on('will-prevent-unload', (event) => {
       if (this.quitting() || forceReload) {
         event.preventDefault();
@@ -106,6 +110,7 @@ export class AnswerBarrier {
   }
 
   private flush(window: BrowserWindow): Promise<Outcome> {
+    if (this.ended.has(window)) return Promise.resolve('accepted');
     const current = this.requests.get(window);
     if (current) return current;
     const result = request(window, this.loaded.has(window)).finally(() =>

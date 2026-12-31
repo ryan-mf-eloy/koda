@@ -68,6 +68,19 @@ describe('desktop answer flush (L01 §5.5)', () => {
     expect(confirm).toHaveBeenCalledOnce();
   });
 
+  it('L01 §5.5, R5675: a page that ended and starts again has no answer to wait for', async () => {
+    const { barrier, contents, postMessage, replies } = fixture();
+    contents.emit('did-finish-load');
+    contents.emit('render-process-gone', {}, { reason: 'crashed' });
+    expect(await barrier.flushAll(false)).toBe(true);
+    expect(postMessage).not.toHaveBeenCalled();
+    contents.emit('did-finish-load');
+    const quit = barrier.flushAll(false);
+    replies[0]?.accept();
+    expect(await quit).toBe(true);
+    expect(postMessage).toHaveBeenCalledOnce();
+  });
+
   it('waits for a window-specific acknowledgement and reuses an outstanding request', async () => {
     const { window, postMessage, replies, barrier } = fixture();
     const preventDefault = vi.fn();

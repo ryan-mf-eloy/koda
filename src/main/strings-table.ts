@@ -31,6 +31,11 @@ export const MAIN_STRINGS_EN = {
   'shell.tray.pause': 'Pause every agent',
   'shell.tray.quit': 'Quit Koda',
   'shell.updating': 'Updating your data…',
+  'shell.windowFailed.title': 'The window of Koda keeps closing by itself',
+  'shell.windowFailed.detail':
+    'Your agents and your data are not affected. If this happens again, restart the computer or install the newest version of Koda.',
+  'shell.windowFailed.open': 'Open again',
+  'shell.windowFailed.quit': 'Quit',
   'shell.noSandbox.title': 'Koda cannot start safely here',
   'shell.noSandbox.detail':
     'This system does not let the AppImage of Koda make user namespaces. Without them the pages in Koda would run without a sandbox. Install the .deb package, or add an AppArmor profile for this file.',
@@ -178,6 +183,11 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.tray.pause': 'Pausar todos os agentes',
   'shell.tray.quit': 'Sair do Koda',
   'shell.updating': 'Atualizando seus dados…',
+  'shell.windowFailed.title': 'A janela do Koda fecha sozinha',
+  'shell.windowFailed.detail':
+    'Seus agentes e seus dados não foram afetados. Se acontecer de novo, reinicie o computador ou instale a versão mais nova do Koda.',
+  'shell.windowFailed.open': 'Abrir de novo',
+  'shell.windowFailed.quit': 'Sair',
   'shell.noSandbox.title': 'O Koda não consegue iniciar com segurança aqui',
   'shell.noSandbox.detail':
     'Este sistema não deixa o AppImage do Koda criar namespaces de usuário. Sem eles, as páginas do Koda rodariam sem sandbox. Instale o pacote .deb ou adicione um perfil do AppArmor para este arquivo.',
