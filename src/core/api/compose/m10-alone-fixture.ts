@@ -52,5 +52,6 @@ export async function linked(h: Pair, ms: number): Promise<void> {
     if (working.get() !== 0) await h.until(() => working.get()).toBe(0);
   }
   // It is the one of the beginning, not another one after a jump.
-  expect(h.p.cores().current(h.p.id)).toBe(session);
+  // Only the answer is compared: a failure would print the session, and that calls the host.
+  expect(h.p.cores().current(h.p.id) === session).toBe(true);
 }
