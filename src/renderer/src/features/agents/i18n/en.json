@@ -1024,7 +1024,10 @@
     "deleteConfirm": "Delete {{name}}?",
     "deleteConfirmHint": "This permanently deletes {{name}} with its memory, knowledge and routines. Conversations stay in your history.",
     "typeName": "Type {{name}} to confirm",
-    "deleted": "{{name}} deleted"
+    "deleted": "{{name}} deleted",
+    "archiveBusy": "{{name}} is working",
+    "archiveBusyHint": "Its work stops now and is not finished later. Then the agent is archived.",
+    "archiveStop": "Stop and archive"
   },
   "viewer": {
     "previous": "Previous artifact",

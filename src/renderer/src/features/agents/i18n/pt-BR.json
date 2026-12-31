@@ -1024,7 +1024,10 @@
     "deleteConfirm": "Excluir {{name}}?",
     "deleteConfirmHint": "Isso exclui {{name}} para sempre, com memória, conhecimento e rotinas. As conversas continuam no seu histórico.",
     "typeName": "Digite {{name}} para confirmar",
-    "deleted": "{{name}} excluído"
+    "deleted": "{{name}} excluído",
+    "archiveBusy": "{{name}} está trabalhando",
+    "archiveBusyHint": "O trabalho para agora e não é concluído depois. Em seguida o agente é arquivado.",
+    "archiveStop": "Parar e arquivar"
   },
   "viewer": {
     "previous": "Artefato anterior",

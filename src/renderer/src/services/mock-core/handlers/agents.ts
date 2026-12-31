@@ -104,7 +104,12 @@ function transition(path: string, from: readonly AgentState[], to: AgentState) {
     ctx.kernel.once(optionalKey(input), path, () => {
       const agent = ctx.state.agent(str(input, 'id'));
       if (!from.includes(agent.state)) fail('agent.invalid_transition', `${agent.state} → ${to}`);
-      if (to === 'archived') releaseLead(ctx, agent);
+      if (to === 'archived') {
+        // L10 §4.1: an agent with open runs is archived only with `cancelRuns`.
+        if (input.cancelRuns !== true && ctx.sim.runs.driven(agent.id)) fail('agent.busy');
+        releaseLead(ctx, agent);
+        ctx.sim.runs.stopAgent(agent.id);
+      }
       const seq = ctx.state.putAgent({ ...agent, state: to });
       return result(ctx.state.agent(agent.id), seq);
     });
