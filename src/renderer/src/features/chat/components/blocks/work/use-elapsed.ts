@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { liveUpdatesEnabled } from '@/shared/live';
+import { everyWhileVisible, liveUpdatesEnabled } from '@/shared/live';
 
 /** Seconds counting up from `start` once per second while `running` (frozen under `?live=off`). */
 export function useElapsed(start: number, running: boolean): number {
@@ -7,8 +7,7 @@ export function useElapsed(start: number, running: boolean): number {
   useEffect(() => {
     if (!running || !liveUpdatesEnabled()) return;
     const began = Date.now();
-    const id = window.setInterval(() => setExtra(Math.floor((Date.now() - began) / 1000)), 1000);
-    return () => window.clearInterval(id);
+    return everyWhileVisible(1_000, () => setExtra(Math.floor((Date.now() - began) / 1_000)));
   }, [running]);
   return start + (running ? extra : 0);
 }

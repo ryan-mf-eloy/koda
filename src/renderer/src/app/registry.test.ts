@@ -1,5 +1,6 @@
 import blocksEn from '@/features/chat/components/blocks/i18n/en.json';
 import blocksPtBR from '@/features/chat/components/blocks/i18n/pt-BR.json';
+import { portuguese } from './portuguese';
 import { features } from './registry';
 
 /** Flattens nested translation objects into dotted keys. */
@@ -19,7 +20,7 @@ describe('feature registry', () => {
   it.each(features.map((feature) => [feature.id, feature] as const))(
     '%s has the same keys in every locale',
     (_id, feature) => {
-      expect(keysOf(feature.locales['pt-BR']).sort()).toEqual(keysOf(feature.locales.en).sort());
+      expect(keysOf(portuguese[feature.id]).sort()).toEqual(keysOf(feature.locales.en).sort());
     },
   );
 

@@ -11,6 +11,7 @@ import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, type Harness, type HarnessOptions } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
+import { allWords } from '@/test-words';
 import en from '../i18n/en.json';
 import pt from '../i18n/pt-BR.json';
 
@@ -31,11 +32,11 @@ export async function setupSection(options: HarnessOptions = {}, locale: 'en' | 
   initI18n(
     {
       settings: { en, 'pt-BR': pt },
-      computer: computerFeature.locales,
-      hosts: hostsFeature.locales,
-      providers: providersFeature.locales,
-      remote: remoteFeature.locales,
-      updates: updatesFeature.locales,
+      computer: allWords(computerFeature),
+      hosts: allWords(hostsFeature),
+      providers: allWords(providersFeature),
+      remote: allWords(remoteFeature),
+      updates: allWords(updatesFeature),
     },
     locale,
   );

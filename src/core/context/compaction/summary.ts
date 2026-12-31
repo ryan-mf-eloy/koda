@@ -1,9 +1,8 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@koda/contracts/entities/model';
-import { KodaError, type Clock } from '../../kernel';
+import { decode, encode, KodaError, type Clock } from '../../kernel';
 import type { OneShotInput, ProviderNet } from '../../provider-net';
 import { SUMMARY_RESERVE } from '../tokens/thresholds';
 import { o200kCount } from '../tokens/tokenizer';
-import { encode, decode } from 'gpt-tokenizer/encoding/o200k_base';
 
 export const headings = [
   'Goal',

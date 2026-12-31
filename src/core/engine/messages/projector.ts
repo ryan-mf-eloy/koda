@@ -44,7 +44,12 @@ function touch(tx: WriteTx, event: StoredEvent, messageId: string): void {
     .run(event.seq, event.at, messageId);
 }
 
-function created(tx: WriteTx, event: StoredEvent, conversationId: string): void {
+function created(
+  tx: WriteTx,
+  event: StoredEvent,
+  conversationId: string,
+  refresh: typeof refreshConversation,
+): void {
   const p = event.payload;
   const messageId = str(p['messageId']);
   const author = MessageAuthorSchema.safeParse(p['author']);
@@ -81,7 +86,7 @@ function created(tx: WriteTx, event: StoredEvent, conversationId: string): void 
       event.at,
       event.at,
     );
-  if (status === 'complete') refreshConversation(tx, conversationId);
+  if (status === 'complete') refresh(tx, conversationId);
 }
 
 function setBlock(tx: WriteTx, event: StoredEvent): void {
@@ -134,12 +139,21 @@ function setStatus(tx: WriteTx, event: StoredEvent, messageId: string, status: s
     .run(status, event.seq, event.at, messageId);
 }
 
-export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: string): void {
+/**
+ * `refresh` writes the columns of the conversation, which count its unread messages. A replay of a
+ * whole log does that once at its end (R5504).
+ */
+export function projectEvent(
+  tx: WriteTx,
+  event: StoredEvent,
+  conversationId: string,
+  refresh = refreshConversation,
+): void {
   const p = event.payload;
   const messageId = str(p['messageId']);
   switch (event.type) {
     case 'message.created':
-      return created(tx, event, conversationId);
+      return created(tx, event, conversationId, refresh);
     case 'message.blocks_discarded':
     case 'message.block_snapshot':
     case 'message.block_closed':
@@ -150,7 +164,7 @@ export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: st
     case 'message.completed':
       if (!messageId) return;
       setStatus(tx, event, messageId, p['status'] === 'steered' ? 'complete' : String(p['status']));
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     case 'message.superseded': {
       const by = str(p['byMessageId']);
       if (!messageId || !by) return;
@@ -161,7 +175,7 @@ export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: st
       tx.conn
         .prepare('update messages set version_of = ? where id = ?')
         .run(old?.version_of ?? messageId, by);
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     }
     case 'message.deleted':
       if (!messageId) return;
@@ -172,12 +186,12 @@ export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: st
         )
         .run(event.seq, event.at, messageId);
       tx.conn.prepare('delete from message_reactions where message_id = ?').run(messageId);
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     case 'messages.rewound':
       tx.conn
         .prepare("update messages set branch = 'rewound' where session_id = ? and ord >= ?")
         .run(event.sessionId, num(p['fromOrd']));
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     case 'reaction.set':
       if (!messageId) return;
       if (p['on'] === true) {

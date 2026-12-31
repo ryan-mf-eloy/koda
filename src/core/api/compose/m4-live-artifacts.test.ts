@@ -60,8 +60,10 @@ async function live() {
   onTestFinished(() => t.close());
   const { config, ports } = t.core;
   await t.core.drain('quit', 15000);
+  let watched = 0;
   const boot = async (safeMode = false) => {
     const core = await openCoreWithRestore({ ...config, safeMode }, ports);
+    watched = handles.size;
     core.markReady();
     return core;
   };
@@ -107,6 +109,7 @@ async function live() {
     client,
     agentId: agent.id,
     restart,
+    watchedAtReady: () => watched,
     published,
     logger: ports.logger,
   };
@@ -175,6 +178,18 @@ it('L14 §5.7: unlocking and listing in safe mode start no live watches', async 
   const page = await client.artifacts.list({ agentId: t.agentId, limit: 10 });
   expect(page.liveUpdates).toBe(false);
   await expect.poll(() => handles.has(t.root)).toBe(false);
+});
+
+it('R5500, L01 §5.2: the Core is ready before it looks into the folder of an agent, and it can close at once', async () => {
+  const t = await live();
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  await t.restart();
+  expect(t.watchedAtReady()).toBe(0);
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  await t.restart();
+  await t.restart();
+  expect(t.watchedAtReady()).toBe(0);
+  await expect.poll(() => handles.has(t.root)).toBe(true);
 });
 
 it('L14 §6: a running watcher error reconciles within one minute before ten-minute fallback', async ({

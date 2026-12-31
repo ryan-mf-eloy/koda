@@ -105,6 +105,21 @@ describe('the jobs that hold a key', () => {
       ['cask', { contents: 'read' }],
     ]);
   });
+  it('L27 AC 14: measures the speed on both systems for the checklist, and no job waits for it', () => {
+    const perf = release.jobs['perf'];
+    expect(perf?.strategy?.matrix.include).toEqual([
+      { os: 'macos-15', runner: 'hosted-mac' },
+      { os: 'windows-2025', runner: 'hosted-win' },
+    ]);
+    expect(perf?.permissions).toEqual({ contents: 'read' });
+    const lines = perf?.steps.map(({ run = '' }) => run);
+    expect(lines).toContain('pnpm perf --runner ${{ matrix.runner }}');
+    expect(perf?.steps.at(-1)).toMatchObject({
+      if: 'always()',
+      with: { name: 'perf-${{ matrix.runner }}', path: 'test-results/perf' },
+    });
+    expect(jobsOf(release).filter(([, { needs }]) => needs.includes('perf'))).toEqual([]);
+  });
   it('L29 AC 11: a tag starts a release, and a person the rest', () => {
     expect(release.on).toEqual({ push: { tags: ['v*.*.*'] } });
     expect(Object.keys(readWorkflow('rollout.yml').on)).toEqual([

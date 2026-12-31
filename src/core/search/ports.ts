@@ -2,7 +2,7 @@ import type * as z from 'zod';
 import type { MessageMatch as DatedMatch, SearchResult } from '@koda/contracts/entities/search';
 import type { Principal } from '@koda/contracts/principal';
 import type { SearchQueryInputSchema } from '@koda/contracts/rpc/search';
-import type { CommandResult } from '../db';
+import type { CommandResult, ReadDefinition } from '../db';
 
 /**
  * Ports of the search module (L25 §2.1, §3, §5.1). M1 indexes agents and conversations, M3 adds
@@ -46,9 +46,13 @@ export interface SearchSource {
   /**
    * Entities of this kind whose document reads another collection's entity (a conversation's
    * keywords hold its lead agent's name): a feed row of `topic` re-reads these too. Absent = none.
+   * `indexed` tells what the index has below a parent, for a source that has just started.
    */
-  dependents?(topic: string, entityId: string): Iterable<string>;
+  dependents?(topic: string, entityId: string, indexed: IndexedTimes): Iterable<string>;
 }
+
+/** The `updatedAt` of each document of the same kind whose parent this is, by entity. */
+export type IndexedTimes = (parentId: string) => ReadonlyMap<string, number>;
 
 /** The registry other modules add their sources to (wired in `core/api/compose.ts`). */
 export interface SearchSourceRegistry {
@@ -76,6 +80,13 @@ export interface MessagePage {
 
 export type SearchQueryInput = z.output<typeof SearchQueryInputSchema>;
 
+/** Runs a read of the index away from the Core thread. It sees every committed write. */
+export type IndexReader = <I, O>(
+  definition: ReadDefinition<I, O>,
+  input: I,
+  signal?: AbortSignal,
+) => Promise<O>;
+
 /** The search part of the `search.*` handlers' facade. */
 export interface SearchService extends SearchSourceRegistry {
   /**
@@ -84,16 +95,19 @@ export interface SearchService extends SearchSourceRegistry {
    * after every source is registered.
    */
   start(): void;
-  query(input: SearchQueryInput, principal: Principal): SearchResult;
+  /** An abort ends the statement in the reader thread too. */
+  query(input: SearchQueryInput, principal: Principal, signal?: AbortSignal): Promise<SearchResult>;
   /**
    * Messages of one conversation whose body matches `q` (every token as a prefix, L25 §5.1 rule
    * 4), at most `limit`, each with its snippet and highlight ranges: `messages.search` (L06 §3.1).
    */
-  messageMatches(conversationId: string, q: string, limit: number): MessageMatch[];
+  messageMatches(conversationId: string, q: string, limit: number): Promise<MessageMatch[]>;
   /** The same matches with their time, newest first (`search.inConversation`, L25 §3.1). */
-  inConversation(input: MessagePageInput, principal: Principal): MessagePage;
+  inConversation(input: MessagePageInput, principal: Principal): Promise<MessagePage>;
   /** `search.rebuild`: every document re-read from its source, the FTS tables rebuilt. */
   rebuild(): CommandResult<{ ok: true }>;
+  /** Resolves when the index has everything. A rebuild takes many short writes (R5505). */
+  rebuilt(): Promise<void>;
   /** Stops following the feed. */
   stop(): void;
 }

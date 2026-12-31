@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type BetterSqlite3 from 'better-sqlite3';
 import { enableVectors, probeBundledSandbox } from '../../api/smoke';
+import { encode } from '../../kernel';
 import { imageSource } from '../../kernel/image-codec';
 
 /**
@@ -139,8 +140,12 @@ export const MODULE_CHECKS: readonly ModuleCheck[] = [
   { name: 'mediabunny', run: async () => has((await import('mediabunny')).Input, 'Input') },
   {
     name: 'gpt-tokenizer',
-    run: async () =>
-      `${(await import('gpt-tokenizer/encoding/o200k_base')).encode('Koda').length} tokens`,
+    run: () => `${encode('Koda').length} tokens`,
+  },
+  { name: 'turndown', run: () => has(load('turndown'), 'turndown') },
+  {
+    name: 'fast-xml-parser',
+    run: () => has((load('fast-xml-parser') as { XMLParser?: unknown }).XMLParser, 'XMLParser'),
   },
   { name: 'unpdf', run: async () => has((await import('unpdf')).getDocumentProxy, 'a reader') },
   {

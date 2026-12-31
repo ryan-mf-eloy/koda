@@ -20,6 +20,11 @@ export function stale(): never {
   throw new KodaError('mcp.hash_stale');
 }
 
+/** The hash of a definition stands for its parts, which are other objects each time. */
+const PARTS = new Set(['tool', 'raised', 'risk', 'source']);
+const sameValue = (last: Observed, key: string, value: unknown) =>
+  PARTS.has(key) || last[key as keyof Observed] === value;
+
 function observe(
   item: Candidate,
   last: Observed | undefined,
@@ -40,7 +45,13 @@ function observe(
     rejectedHash: last?.rejectedHash ?? null,
     seenAt: now,
   };
-  return state === 'approved' ? accept(row) : row;
+  const next = state === 'approved' ? accept(row) : row;
+  // A tool that is as it was stays the same object, and its row is not written again (R5498).
+  // Only a tool that is gone needs the time.
+  const { seenAt: _seen, ...said } = next;
+  return last && Object.entries(said).every(([key, value]) => sameValue(last, key, value))
+    ? last
+    : next;
 }
 
 export function compare(

@@ -139,12 +139,18 @@ export function createCoveredSigning(deps: {
   const macColumn = (entry: CoveredEntry) => entry.macColumn ?? 'mac';
   const keyColumn = (entry: CoveredEntry) => entry.key[0] ?? 'id';
   // Derived covered values (`agents.extra_dirs`) are read with the row (adv-m3 tools #13).
-  const readRow = (conn: WriteTx['conn'], entry: CoveredEntry, key: string): Row | undefined =>
-    conn
-      .prepare(
+  // Kept for the connection of the Core: an agent is read many times for one look at its folder.
+  const reads = new Map<string, ReturnType<WriteTx['conn']['prepare']>>();
+  const readRow = (conn: WriteTx['conn'], entry: CoveredEntry, key: string): Row | undefined => {
+    let read = conn === deps.db.conn ? reads.get(entry.table) : undefined;
+    if (!read) {
+      read = conn.prepare(
         `select t.*${derivedSelect(entry)} from ${entry.table} t where t.${keyColumn(entry)} = ?`,
-      )
-      .get(key) as Row | undefined;
+      );
+      if (conn === deps.db.conn) reads.set(entry.table, read);
+    }
+    return read.get(key) as Row | undefined;
+  };
   const rowOf = (entry: CoveredEntry, key: string, values: Readonly<Record<string, unknown>>) => {
     const row: Row = { [keyColumn(entry)]: key };
     for (const [column, value] of Object.entries(values)) row[column] = asValue(value);

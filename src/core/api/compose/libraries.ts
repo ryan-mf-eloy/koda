@@ -95,6 +95,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
     ...common,
     logger,
     cacheDir,
+    readers: k.readers,
     provider: models.embeddings,
     providerLock: {
       held: (id) => d.secrets.vault.state() !== 'unlocked' && models.usesVault(id),

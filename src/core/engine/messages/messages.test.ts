@@ -291,12 +291,12 @@ describe('projection (L06 §5.9)', () => {
     expect((await service.messagesReact({ ...on, on: false }, 'local-desktop')).value).toEqual(off);
   });
 
-  it('L06 AC 28: search finds a message in a previous session and around returns it centred', () => {
+  it('L06 AC 28: search finds a message in a previous session and around returns it centred', async () => {
     reply('the zebra crossing');
     for (let i = 0; i < 3; i += 1) reply(`filler ${i}`);
     service.clear(conversationId, 'local-desktop');
     reply('new session');
-    const hits = service.messagesSearch({ conversationId, q: 'ZEBRA' });
+    const hits = await service.messagesSearch({ conversationId, q: 'ZEBRA' });
     expect(hits.items).toHaveLength(1);
     const hit = hits.items[0];
     expect(hit?.snippet.slice(hit.ranges[0]?.[0], hit.ranges[0]?.[1])).toBe('zebra');

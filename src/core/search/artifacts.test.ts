@@ -6,7 +6,7 @@ import { createDomainBus } from '../kernel';
 import type { SearchDocument, SearchSource } from './ports';
 import { createSearch } from './service';
 
-it('L14 AC 23: projects the changed artifact, filters its current audience and consumes deletion on restart', () => {
+it('L14 AC 23: projects the changed artifact, filters its current audience and consumes deletion on restart', async () => {
   const t = migratedTestDb();
   const agentId = `agt_${t.ids.ulid()}` as const;
   const artifactId = `art_${t.ids.ulid()}` as const;
@@ -42,8 +42,10 @@ it('L14 AC 23: projects the changed artifact, filters its current audience and c
     return search;
   };
   let search = open();
-  const q = () =>
-    SearchResultSchema.parse(search.query({ q: 'cafe', scope: 'artifacts' }, 'device:reader'));
+  const q = async () =>
+    SearchResultSchema.parse(
+      await search.query({ q: 'cafe', scope: 'artifacts' }, 'device:reader'),
+    );
   try {
     docs.set(artifactId, {
       title: 'Report',
@@ -54,9 +56,9 @@ it('L14 AC 23: projects the changed artifact, filters its current audience and c
       hidden: false,
     });
     publish('upsert');
-    expect(q().groups).toEqual([]);
+    expect((await q()).groups).toEqual([]);
     allow = true;
-    const before = q();
+    const before = await q();
     expect(before.groups[0]).toMatchObject({
       id: 'artifacts',
       total: 1,
@@ -73,12 +75,12 @@ it('L14 AC 23: projects the changed artifact, filters its current audience and c
       ],
     });
     search.rebuild();
-    expect(q()).toEqual(before);
+    expect(await q()).toEqual(before);
     search.stop();
     docs.delete(artifactId);
     publish('delete');
     search = open();
-    expect(q().groups).toEqual([]);
+    expect((await q()).groups).toEqual([]);
     expect(
       t.db.conn.prepare("select count(*) from search_docs where kind='artifact'").pluck().get(),
     ).toBe(0);

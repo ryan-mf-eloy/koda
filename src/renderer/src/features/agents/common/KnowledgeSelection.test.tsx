@@ -5,6 +5,7 @@ import { settingsFeature } from '@/features/settings';
 import { createHarness, fixtureId, wrapClient } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { initI18n } from '@/shared/i18n';
+import { allWords } from '@/test-words';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { KnowledgeFiles } from './KnowledgeFiles';
@@ -42,7 +43,7 @@ it.each([
 ] as const)(
   'R539 refuses the entire $target batch before the first read ($language)',
   async ({ target, language, sizes, message }) => {
-    initI18n({ agents: { en, 'pt-BR': ptBR }, settings: settingsFeature.locales }, language);
+    initI18n({ agents: { en, 'pt-BR': ptBR }, settings: allWords(settingsFeature) }, language);
     const locale = language === 'en' ? en : ptBR;
     const h = createHarness({ target });
     setDataLayerForTests(h.layer);
@@ -86,7 +87,7 @@ it.each([
 it('R539 admits 200 files and 100 MB metadata, then cancels only the new receipts on the independent pending quota', async () => {
   const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
   vi.stubGlobal('crypto', webcrypto);
-  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: settingsFeature.locales }, 'en');
+  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: allWords(settingsFeature) }, 'en');
   // The quota warning follows 19 sequential cancellations. Wait for the last reply
   // before querying it, even when the cleanup spans several DOM polling windows.
   const newReceipts = 19;

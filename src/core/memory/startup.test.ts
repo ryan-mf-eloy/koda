@@ -63,9 +63,14 @@ it('L11 §6: text-only maintenance retries a failed transaction without marking 
   const chunk = h.chunk();
   const query = { ...h.input, corpus: 'knowledge' as const, itemIds: [chunk.item] };
   const marker = 'embedding.maintenanceAt';
+  const settled = 15 * 60_000;
   await h.e.start();
-  t.clock.advance(0);
+  // The check holds the Core, so it is not a part of the start (R5514).
+  t.clock.advance(settled - 1);
+  expect(h.deps.meta.get(marker)).toBeUndefined();
+  t.clock.advance(1);
   const last = h.deps.meta.get(marker);
+  expect(last).toBe(t.clock.now());
   h.conn
     .prepare(
       "INSERT INTO memories_fts(memories_fts,rowid,title,content) SELECT 'delete',seq,title,content FROM memories WHERE seq=?",
@@ -95,7 +100,7 @@ it('L11 §6: text-only maintenance retries a failed transaction without marking 
   expect(h.deps.meta.get(marker)).toBe(t.clock.now());
   t.db.write((tx) => h.deps.meta.set(tx, marker, t.clock.now() + day));
   await h.restart();
-  t.clock.advance(0);
+  t.clock.advance(settled);
   expect(h.deps.meta.get(marker)).toBe(t.clock.now());
   expect(h.embed).not.toHaveBeenCalled();
 });

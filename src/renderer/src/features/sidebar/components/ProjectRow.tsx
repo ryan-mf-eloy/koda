@@ -1,6 +1,6 @@
 import { ChevronRight, FolderGit2 } from 'lucide-react';
 import type { Repo } from '@/domain';
-import { BrandIcon } from '@/design-system/brands';
+import { GitProviderMark } from '@/design-system/brands';
 import { Collapse } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { useRowDrop } from '../hooks/use-drop';
@@ -103,7 +103,7 @@ export function ProjectRow({ repo, section, index, isLast }: ProjectRowProps) {
         {repo.host === 'local' ? (
           <FolderGit2 strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
         ) : (
-          <BrandIcon brand={repo.host} size={14} label={null} className="text-fg-muted" />
+          <GitProviderMark provider={repo.host} className="text-fg-muted" />
         )}
         <span className="truncate font-medium">
           <span className="text-fg-muted">{repo.owner}/</span>

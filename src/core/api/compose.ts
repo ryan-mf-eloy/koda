@@ -238,7 +238,10 @@ export async function openCoreWithRestore(
     await boot.restore()?.desktop();
     opened = boot.open();
     await opened.recover();
-    return opened.start();
+    const core = opened.start();
+    // The caller says `ready` first (L01 §5.2 step 10).
+    setImmediate(opened.afterReady);
+    return core;
   } catch (error) {
     if (!opened) return boot.abort(error);
     await opened.abort();
@@ -1401,6 +1404,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await content.recover();
       await libraries.recover();
     },
+    afterReady: () => content.watch(),
     async abort() {
       updates.stop();
       perf.stop();

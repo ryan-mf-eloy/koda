@@ -26,10 +26,10 @@ person. A second in which the computer slept is no sample (R5361, R5362).
 
 In the repository:
 
-| Path                                         | Contents                                                                                                |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `perf/baselines/<runner-class>.json`         | last accepted value of every counter budget, per runner class (§5.1); changed only by a reviewed commit |
-| `perf/history/` (CI artifact, not committed) | the last 30 results of every timing budget per runner class, used by the trend alarm (§5.4)             |
+| Path                                               | Contents                                                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `perf/baselines/<runner-class>.json`               | last accepted value of every counter budget, per runner class (§5.1); changed only by a reviewed commit |
+| `perf-history.json` (a cache of CI, not committed) | the last 30 results of every timing budget per runner class, used by the trend alarm (§5.4)             |
 
 ## 3. Contract
 
@@ -56,14 +56,18 @@ Budgets are measured on named runner classes, not on personal machines, so every
 owner (the CI configuration in L29) and can be reproduced. The `ci-linux` runner class is the machine
 of the `linux-ci` tag (L28 §1).
 
-| Id         | Machine                                                                    | Use                                                                            |
-| ---------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `ci-linux` | GitHub-hosted `ubuntu-24.04` (4 vCPU, 16 GB), xvfb with software rendering | every perf run on `main` and the working branch: counter gates; timing reports |
-| `ref-mac`  | GitHub-hosted `macos-15` (Apple silicon, 3 vCPU, 7 GB)                     | release run: timing budgets measured with the raw values; counter gates        |
-| `ref-win`  | GitHub-hosted `windows-2025` (4 vCPU, 16 GB)                               | release run, same as `ref-mac`                                                 |
+| Id           | Machine                                                                    | Use                                                                                               |
+| ------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `ci-linux`   | GitHub-hosted `ubuntu-24.04` (4 vCPU, 16 GB), xvfb with software rendering | every perf run on `main` and the working branch: counter gates; timing reports                    |
+| `hosted-mac` | GitHub-hosted `macos-15` (Apple silicon, 3 vCPU, 7 GB)                     | release run in the workflow: indicative timings; counter gates                                    |
+| `hosted-win` | GitHub-hosted `windows-2025` (4 vCPU, 16 GB)                               | release run in the workflow, same as `hosted-mac`                                                 |
+| `ref-mac`    | a Mac with Apple silicon that the maintainer names in M18                  | reference machine: a person runs `pnpm perf --runner ref-mac`; timing budgets with the raw values |
+| `ref-win`    | a computer with Windows 11 that the maintainer names in M18                | reference machine, same as `ref-mac`                                                              |
 
-Physical laptops are not part of any gate. A maintainer may run `pnpm perf` on their own machine
-and attach the result to manual checklist item M18 (L28 §9); that run is informative.
+A hosted runner shares its computer with others, so it is not a reference machine. The table of a run
+says in its first line on which machine it ran. Anywhere but on a reference machine its verdict for a
+time or for memory is "indicative", never "met" (R5510). No physical computer is a part of a CI gate:
+the result of a reference machine goes to manual checklist item M18 (L28 §9).
 
 The optional [local project panel test](../../../src/core/api/compose/m6-code-latency.test.ts)
 measures L20 §8 through the composed Core client with one test worker. It changes 1,000
@@ -132,21 +136,21 @@ screen. These have no fixed number; their budget is the committed baseline.
 
 ### 5.3 Techniques (binding on the owning module)
 
-| Area                   | Technique                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Owner                        |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Startup                | renderer loaded from `app://` with route-level code splitting (`React.lazy` per feature route); the boot bundle is L01 `system.boot`, fetched in one RPC; the Core is spawned before the window is created; V8 code cache enabled for the renderer; no synchronous `fs` in main before `ready-to-show`                                                                                                                                                                        | L01, L26, L30                |
-| Migrations             | run only when the schema version differs; never on the critical path otherwise                                                                                                                                                                                                                                                                                                                                                                                                | L02                          |
-| Transcript             | virtualised list (variable heights, measured once and cached per message id + width); messages loaded by cursor pages of 50 around the anchor; per-message store slices and rAF batching as L30 §5.7 specifies; heavy blocks (code highlighting with `shiki`, diffs, charts, Markdown) render lazily when within 1.5 viewports and are memoised by message `rev`; highlighting runs in a Web Worker                                                                           | L06, L30, chat feature       |
-| Streaming              | the Core coalesces token deltas per session into one stream frame per 16 ms (max 60/s) and per remote stream at ≤ 20/s; the renderer applies frames in `requestAnimationFrame`; only the streaming message re-renders                                                                                                                                                                                                                                                         | L01, L06, L30                |
-| Persistence of streams | deltas are never written per token; block snapshots every 500 ms or on block close (L06) in one short transaction                                                                                                                                                                                                                                                                                                                                                             | L06                          |
-| SQLite                 | one writer on the Core thread, WAL, `synchronous=NORMAL` (FULL only inside `writeDurable`, L02), prepared statements cached, every list query backed by an index named in its owning document; reports, search, RAG, FTS and vector KNN, projection rebuilds and `quick_check` run on read-only connections in a worker pool (2 workers, `worker_threads`); ingestion and mirroring write in batches ≤ 500 rows per transaction and yield with `setImmediate` between batches | L02, L13, L21, L25           |
-| Statement guard        | the driver wraps each Core-thread statement with a high-resolution timer; a statement over 16 ms (a `writeDurable` transaction over 60 ms) is written to `perf.slow` and emits `perf.budget_exceeded`; it throws only when `KODA_PERF_STRICT=1`, which CI does not set (an fsync stall on a shared runner is not a code defect). It costs about 0.3 µs a statement (R5360)                                                                                                    | L02                          |
-| CPU-heavy work         | document parsing, embeddings (`@huggingface/transformers`), image resize and encoding (L14, L23), diff computation over 1 MB, JSON parse of payloads over 1 MB → worker threads or utility processes, never the Core thread; PTYs and their headless terminal parsers run in the PTY host process with a 5 MiB/s intake cap per terminal (L20)                                                                                                                                | L13, L14, L20, L23           |
-| Idle                   | no polling timers while the window is hidden; status sampling at the cadence L22 sets, never while hidden; scheduler uses one timer to the next due time (L18 §5.1, R4107), not a tick; MCP health checks back off to 5 min when healthy (L15 aligns to this); mascot animation uses CSS animations paused when hidden or `reduceMotion`                                                                                                                                      | L18, L22, L15, design system |
-| Lists                  | every growing list is cursor-paged (L00 §4.3); default page 50, max 200                                                                                                                                                                                                                                                                                                                                                                                                       | all                          |
-| Memory                 | Core caches are bounded LRU (model profiles 2,000 entries, prepared statements 500, rendered Markdown 1,000 messages in renderer); blobs are streamed, never fully buffered above 8 MB                                                                                                                                                                                                                                                                                        | all                          |
-| Bundles                | no barrel imports pulling Zod into the web bundle (type-only re-exports, L00 §4.7); icons tree-shaken; `shiki` grammars loaded on demand                                                                                                                                                                                                                                                                                                                                      | renderer                     |
-| Checkpoints            | the temporary index is seeded from the real index, so only changed files are hashed; untracked files > 10 MiB are skipped and listed (B25)                                                                                                                                                                                                                                                                                                                                    | L20                          |
+| Area                   | Technique                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Owner                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Startup                | renderer loaded from `app://` with code splitting per page and per dialog of the shell (`lazyPart`, loaded in idle time after `interactive`), the second language as a file of its own (R5509); the boot bundle is L01 `system.boot`, fetched in one RPC; the Core is spawned before the window is created; V8 code cache enabled for the renderer; no synchronous `fs` in main before `ready-to-show`                                                                                                    | L01, L26, L30                |
+| Migrations             | run only when the schema version differs; never on the critical path otherwise                                                                                                                                                                                                                                                                                                                                                                                                                            | L02                          |
+| Transcript             | virtualised list (variable heights): the rows within 1,000 px of the view are drawn, and each run of far rows is one empty box with the heights they had when they were last drawn (R5508); messages loaded by cursor pages of 50 around the anchor; per-message store slices and rAF batching as L30 §5.7 specifies; heavy blocks (code highlighting with `shiki`, diffs, charts, Markdown) render lazily when within 1.5 viewports and are memoised by message `rev`; highlighting runs in a Web Worker | L06, L30, chat feature       |
+| Streaming              | the Core coalesces token deltas per session into one stream frame per 16 ms (max 60/s) and per remote stream at ≤ 20/s; the renderer applies frames in `requestAnimationFrame`; only the streaming message re-renders                                                                                                                                                                                                                                                                                     | L01, L06, L30                |
+| Persistence of streams | deltas are never written per token; block snapshots every 500 ms or on block close (L06) in one short transaction                                                                                                                                                                                                                                                                                                                                                                                         | L06                          |
+| SQLite                 | one writer on the Core thread, WAL, `synchronous=NORMAL` (FULL only inside `writeDurable`, L02), prepared statements cached, every list query backed by an index named in its owning document; reports, search, RAG, FTS and vector KNN, projection rebuilds and `quick_check` run on read-only connections in a worker pool (2 workers, `worker_threads`); ingestion and mirroring write in batches ≤ 500 rows per transaction and yield with `setImmediate` between batches                             | L02, L13, L21, L25           |
+| Statement guard        | the driver wraps each Core-thread statement with a high-resolution timer; a statement over 16 ms (a `writeDurable` transaction over 60 ms) is written to `perf.slow` and emits `perf.budget_exceeded`; it throws only when `KODA_PERF_STRICT=1`, which CI does not set (an fsync stall on a shared runner is not a code defect). It costs about 0.3 µs a statement (R5360)                                                                                                                                | L02                          |
+| CPU-heavy work         | document parsing, embeddings (`@huggingface/transformers`), image resize and encoding (L14, L23), diff computation over 1 MB, JSON parse of payloads over 1 MB → worker threads or utility processes, never the Core thread; PTYs and their headless terminal parsers run in the PTY host process with a 5 MiB/s intake cap per terminal (L20)                                                                                                                                                            | L13, L14, L20, L23           |
+| Idle                   | no polling timers while the window is hidden; status sampling at the cadence L22 sets, never while hidden; scheduler uses one timer to the next due time (L18 §5.1, R4107), not a tick; MCP health checks back off to 5 min when healthy (L15 aligns to this); mascot animation uses CSS animations paused when hidden or `reduceMotion`                                                                                                                                                                  | L18, L22, L15, design system |
+| Lists                  | every growing list is cursor-paged (L00 §4.3); default page 50, max 200                                                                                                                                                                                                                                                                                                                                                                                                                                   | all                          |
+| Memory                 | Core caches are bounded LRU (model profiles 2,000 entries, prepared statements 500, rendered Markdown 1,000 messages in renderer); blobs are streamed, never fully buffered above 8 MB                                                                                                                                                                                                                                                                                                                    | all                          |
+| Bundles                | no barrel imports pulling Zod into the web bundle (type-only re-exports, L00 §4.7); icons tree-shaken; `shiki` grammars loaded on demand                                                                                                                                                                                                                                                                                                                                                                  | renderer                     |
+| Checkpoints            | the temporary index is seeded from the real index, so only changed files are hashed; untracked files > 10 MiB are skipped and listed (B25)                                                                                                                                                                                                                                                                                                                                                                | L20                          |
 
 ### 5.4 Tests and gates
 
@@ -160,10 +164,13 @@ screen. These have no fixed number; their budget is the committed baseline.
   and no recorded counter may exceed its committed baseline (`perf/baselines/<runner-class>.json`).
   Failure fails the job. Lowering or raising a baseline is a reviewed commit that updates the JSON.
 - **Timing report** (CI): `timing` and `memory` values are written to the job summary and to
-  `perf/history`; they never fail the job. **Trend alarm**: when the median of the last 10 runs of a
+  the history (`perf-history.json`, kept by a cache); they never fail the job. **Trend alarm**: when the median of the last 10 runs of a
   metric on `main` is more than 30 % worse than the median of the 10 runs before them, the job
-  posts a warning annotation and opens (or updates) one issue per metric labelled `perf-trend`.
-- **Release run**: the full suite on `ref-mac` and `ref-win` with the raw budgets; the result table
+  posts a warning annotation, and the job `perf-trend` opens (or updates) one issue per metric
+  labelled `perf-trend`. Only that job may write, and it runs nothing but `perf/issues.ts`.
+- **Release run**: the release workflow runs the full suite on `hosted-mac` and `hosted-win` and keeps
+  each result as an artifact of the run (`perf-hosted-mac`, `perf-hosted-win`); no other job waits for
+  it. A person adds `ref-mac` and `ref-win` where these computers exist. The result table
   (pass/miss per timing budget, value per memory budget) is attached to manual checklist item M18
   (L28 §9). A timing miss does not block by itself; the maintainer publishing the release records
   in M18 either the fix or the reason it ships.
@@ -199,14 +206,14 @@ This document is the performance specification; §5 applies.
 
 ## 9. UI mapping
 
-| UI                           | Requirement                                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Chat transcript              | virtualised; `useResource` replaced by paged queries (L30); streaming message isolated in its own store slice |
-| `AnimatedNumber`, status bar | updates batched to ≤ 1/s while visible; paused when hidden                                                    |
-| Reports                      | queries in the worker; skeleton within 100 ms                                                                 |
-| Quick search                 | debounced 50 ms; results from FTS in the worker                                                               |
-| Mascots                      | CSS animations; paused when the window is hidden or `animateMascots` is off                                   |
-| Settings                     | **new** hidden "Diagnostics" panel (About → hold `alt` on the version) showing `diagnostics.perf`             |
+| UI                           | Requirement                                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Chat transcript              | virtualised (R5508); `useResource` replaced by paged queries (L30); streaming message isolated in its own store slice |
+| `AnimatedNumber`, status bar | updates batched to ≤ 1/s while visible; paused when hidden                                                            |
+| Reports                      | queries in the worker; skeleton within 100 ms                                                                         |
+| Quick search                 | debounced 50 ms; results from FTS in the worker                                                                       |
+| Mascots                      | CSS animations; paused when the window is hidden or `animateMascots` is off                                           |
+| Settings                     | **new** hidden "Diagnostics" panel (About → hold `alt` on the version) showing `diagnostics.perf`                     |
 
 No view type changes.
 
@@ -243,8 +250,8 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     none of them.
 13. The memory report of B13 lists counted and not-counted processes on separate lines as defined
     in §5.2.
-14. The release workflow runs the suite on `ref-mac` and `ref-win` and attaches the result table to
-    the release checklist `[macos-ci]` `[windows-ci]`.
+14. The release workflow runs the suite on `hosted-mac` and `hosted-win` and attaches the result table,
+    which calls itself indicative, for the release checklist `[macos-ci]` `[windows-ci]`.
 
 ## 11. Open contract additions
 

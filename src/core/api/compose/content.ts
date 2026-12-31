@@ -207,6 +207,7 @@ export function buildContent(k: Kernel, deps: Deps) {
     resolveMcp: frames.resolveMcp,
   });
   let closing: Promise<void> | undefined;
+  let watching: Promise<void> | undefined;
   let offUnlock: (() => void) | undefined;
   function resumeWatches() {
     const load = secrets.rowMac.unlockLoad();
@@ -220,7 +221,10 @@ export function buildContent(k: Kernel, deps: Deps) {
   const close = () => {
     offUnlock?.();
     host.clear();
-    return (closing ??= Promise.allSettled([artifacts.stop(), uploads.close()]).then((results) => {
+    return (closing ??= Promise.allSettled([
+      artifacts.stop().then(() => watching),
+      uploads.close(),
+    ]).then((results) => {
       if (results.some((result) => result.status === 'rejected'))
         logger.warn('content worker shutdown failed', {});
     }));
@@ -249,7 +253,13 @@ export function buildContent(k: Kernel, deps: Deps) {
       if (k.config.safeMode) return;
       offUnlock = secrets.vault.onUnlocked(resumeWatches);
       await secrets.rowMac.unlockLoad();
-      await artifacts.start();
+    },
+    /** After the Core is ready, because it looks into the folder of every agent (R5500). */
+    watch() {
+      if (k.config.safeMode || closing) return;
+      watching = artifacts
+        .start()
+        .catch((error: unknown) => logger.warn('artifact watches not started', { error }));
     },
     close,
   };

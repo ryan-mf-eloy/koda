@@ -36,10 +36,9 @@ function hasCiTriggers(source: string): boolean {
   );
 }
 
-const source = readFileSync(
-  resolve(import.meta.dirname, '../..', '.github', 'workflows', 'ci.yml'),
-  'utf8',
-);
+const workflowFile = (name: string) =>
+  readFileSync(resolve(import.meta.dirname, '../..', '.github', 'workflows', name), 'utf8');
+const source = workflowFile('ci.yml');
 
 it('N17: Linux and macOS require the active sandbox at the check step', () => {
   const {
@@ -70,6 +69,38 @@ it('N17: Linux and macOS require the active sandbox at the check step', () => {
   expect(unit?.env?.['KODA_SANDBOX_REPORT']).toBeTruthy();
   expect(check.steps.some((step) => step.name === 'Real sandbox suite ran or skipped')).toBe(true);
 });
+
+it.each([
+  { file: 'ci.yml', job: 'perf', start: /^pnpm perf --runner ci-linux --history / },
+  { file: 'soak.yml', job: 'soak', start: /^pnpm perf --job soak --runner ci-linux --history / },
+])(
+  'L27 §5.4: the job $job that measures cannot write, and the one that writes runs one program',
+  ({ file, job, start }) => {
+    const { jobs } = z
+      .object({
+        jobs: z.record(
+          z.string(),
+          z.object({
+            permissions: z.record(z.string(), z.string()).optional(),
+            if: z.string().optional(),
+            steps: z.array(z.object({ run: z.string().optional() })),
+          }),
+        ),
+      })
+      .parse(parseWorkflow(workflowFile(file)));
+    const lines = (name: string) => jobs[name]?.steps.flatMap(({ run }) => run ?? []) ?? [];
+    expect(jobs[job]?.permissions).toEqual({ contents: 'read' });
+    expect(lines(job).at(-1)).toMatch(start);
+    expect(jobs[`${job}-trend`]).toMatchObject({
+      if: "always() && github.ref == 'refs/heads/main'",
+      permissions: { contents: 'read', issues: 'write' },
+    });
+    expect(lines(`${job}-trend`).slice(1)).toEqual([
+      'pnpm install --frozen-lockfile --ignore-scripts',
+      'node --experimental-strip-types --no-warnings perf/issues.ts',
+    ]);
+  },
+);
 
 it('L28 AC 13 / L29 AC 1: CI runs for main, claude/**, pull requests and dispatch', () => {
   expect(hasCiTriggers(source)).toBe(true);

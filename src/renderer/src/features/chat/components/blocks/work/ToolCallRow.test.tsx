@@ -10,11 +10,12 @@ import {
   type Harness,
 } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
+import { allWords } from '@/test-words';
 import { ToolCallRow } from './ToolCallRow';
 
 let harness: Harness;
 beforeEach(() => {
-  initI18n({ computer: computerFeature.locales }, 'en');
+  initI18n({ computer: allWords(computerFeature) }, 'en');
   harness = createHarness();
   setDataLayerForTests(harness.layer);
 });
@@ -54,7 +55,7 @@ it.each([
 ] as const)(
   'L23 §5.10: a row whose picture was let go stays and says so (%s)',
   async (lng, words) => {
-    initI18n({ computer: computerFeature.locales }, lng);
+    initI18n({ computer: allWords(computerFeature) }, lng);
     const call = {
       id: 'call_1',
       kind: 'web' as const,

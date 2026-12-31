@@ -1,4 +1,4 @@
-import { countTokens, decode, encode } from 'gpt-tokenizer/encoding/o200k_base';
+import { countTokens, decode, encode } from '../../kernel';
 
 /**
  * The local token count (L07 §5.3): o200k BPE (`gpt-tokenizer`, pure JS, on the Core thread). Text

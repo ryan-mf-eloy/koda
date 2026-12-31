@@ -47,7 +47,7 @@ export async function probe(c: Client): Promise<NativeIdentity> {
 }
 
 async function githubIdentity(c: Client) {
-  const call = github(c);
+  const call = await github(c);
   const { data, headers } = await call('GET /user');
   const user = parse(
     z.object({ id: identifier, login: label, name, email: label.nullish(), avatar_url: avatarUrl }),

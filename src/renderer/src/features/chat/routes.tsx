@@ -1,4 +1,9 @@
 import type { RouteObject } from 'react-router';
-import { ChatPage } from './components/ChatPage';
+import { lazyPage } from '@/shared/feature';
 
-export const routes: RouteObject[] = [{ path: 'chat/:conversationId', element: <ChatPage /> }];
+export const routes: RouteObject[] = [
+  {
+    path: 'chat/:conversationId',
+    element: lazyPage(() => import('./components/ChatPage'), 'ChatPage'),
+  },
+];

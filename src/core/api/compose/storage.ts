@@ -93,6 +93,7 @@ export function buildStorage(
       ? join(canonicalHome, folder.slice(home.length + 1))
       : folder;
   return createStorage({
+    readers: k.readers,
     content: {
       async retain() {
         const { uploads, artifacts } = deps.content.get();
@@ -142,7 +143,9 @@ export function buildStorage(
     },
     projections: {
       fts: () => {
-        deps.search.get().rebuild();
+        const search = deps.search.get();
+        search.rebuild();
+        return search.rebuilt();
       },
       vectors: () => deps.repairs.get().vectors(),
       messages: () => deps.repairs.get().messages(),

@@ -15,6 +15,7 @@ import {
   createKernelMeta,
   createReaderPool,
   createSettingsRepository,
+  keepCheckpoints,
 } from '../../db';
 import { createRunTemp } from '../../storage';
 import { recordBoot } from '../boot-record';
@@ -46,6 +47,7 @@ export function buildKernel(
     clock,
     logger,
   });
+  keepCheckpoints({ db, readers, clock });
   const record = recordBoot({
     db,
     meta,

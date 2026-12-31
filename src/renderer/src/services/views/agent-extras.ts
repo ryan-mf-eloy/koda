@@ -14,13 +14,15 @@ export interface AgentExtras {
 export const NO_EXTRAS: AgentExtras = {};
 
 /** True where the extras have a source (the web demo); the desktop leaves them empty. */
-export const AGENT_EXTRAS_SERVED = KODA_TARGET === 'web';
+export const AGENT_EXTRAS_SERVED = __KODA_TARGET__ === 'web' && KODA_TARGET === 'web';
 
 /** The extras of one agent: the fixtures of the web demo, nothing in the desktop. */
 export function agentExtras(coreId: string): AgentExtras {
-  if (!AGENT_EXTRAS_SERVED) return NO_EXTRAS;
   const slug = legacyEntityId(coreId);
-  const agent = fixtureAgents.find((row) => row.id === slug);
+  const agent =
+    __KODA_TARGET__ === 'web' && KODA_TARGET === 'web'
+      ? fixtureAgents.find((row) => row.id === slug)
+      : undefined;
   if (!agent) return NO_EXTRAS;
   return {
     ...(agent.stats ? { stats: agent.stats } : {}),

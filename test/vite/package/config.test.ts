@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { matchesGlob, dirname, join, resolve } from 'node:path';
 import sharp from 'sharp';
 import { expect, it } from 'vitest';
 import configuration from '../../../electron-builder.config';
@@ -127,7 +127,9 @@ it('L29 AC 2: leaves no package out that a process of the app loads', () => {
   const loaded = new Set(
     sources.flatMap((text) =>
       [
-        ...text.matchAll(/(?:from|import|import\(|require\(|load\(|bundled\()\s*'([^'.][^']*)'/g),
+        ...text.matchAll(
+          /(?:from|import|import\(|require\(|load\(|onDemand<[^(]*\(|bundled\()\s*'([^'.][^']*)'/g,
+        ),
       ].map(([, name = '']) => name),
     ),
   );
@@ -137,6 +139,26 @@ it('L29 AC 2: leaves no package out that a process of the app loads', () => {
   );
   expect(wrong).toEqual([]);
   expect(LEFT_OUT.every((pattern) => pattern.startsWith('!'))).toBe(true);
+});
+
+it('R5501: keeps the files of the packages that the Core loads late', () => {
+  const core = join(root, 'src/core');
+  const late = readdirSync(core, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+    .flatMap((file) => [
+      ...readFileSync(join(core, file), 'utf8').matchAll(/onDemand<[^(]*\('([^']+)'\)/g),
+    ])
+    .map(([, name = '']) => name);
+  expect(late.length).toBeGreaterThan(2);
+  const load = createRequire(join(root, 'package.json'));
+  for (const name of late) {
+    const file = load.resolve(name).replaceAll('\\', '/');
+    const inside = file.slice(file.lastIndexOf('/node_modules/') + 1);
+    const out = LEFT_OUT.filter((pattern) =>
+      matchesGlob(inside, pattern.replace(/^!(?:\*\*\/)?/, '')),
+    );
+    expect(out, name).toEqual([]);
+  }
 });
 
 it('L29 AC 21: takes the ONNX library of macOS once, under the name that its module asks for', () => {

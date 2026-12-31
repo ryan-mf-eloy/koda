@@ -9,7 +9,9 @@ import {
   pages,
   refuse,
   spin,
+  mapped,
   twice,
+  whole,
   write,
 } from './reader-pool.fixture.ts';
 import { createReaderPool, READ_GRACE_MS, READER_IDLE_MS, type ReaderPool } from './reader-pool';
@@ -199,6 +201,40 @@ describe('L02 §5.3 reader pool', () => {
     for (const result of await settled)
       expect(result).toEqual({ status: 'rejected', reason: code('rpc.cancelled') });
     await expect(pool.read(count, { table: 'kernel_meta' })).rejects.toEqual(code('rpc.cancelled'));
+  });
+
+  it('R5496: background work takes one thread, and a read of a screen finds the other one free', async () => {
+    const order: string[] = [];
+    const run = async (name: string, work: Promise<unknown>) => {
+      await work;
+      order.push(name);
+    };
+    const first = pool.read(spin, { n: LONG }, { background: true });
+    const second = pool.read(spin, { n: 1 }, { background: true });
+    await Promise.all([
+      run('first', first),
+      run('second', second),
+      run('screen', pool.read(count, { table: 'kernel_meta' })),
+    ]);
+    expect(order).toEqual(['screen', 'first', 'second']);
+  });
+
+  it('R5496: background work goes on after the thread of the one before it crashed', async () => {
+    await expect(pool.read(crash, {}, { background: true })).rejects.toEqual(code('core.internal'));
+    expect(await pool.read(spin, { n: 3 }, { background: true })).toBe(3);
+  });
+
+  it('R5517: a read without a limit goes on while the computer sleeps', async () => {
+    const work = pool.read(spin, { n: LONG }, { background: true, timeoutMs: null });
+    t.clock.advance(24 * 60 * 60_000);
+    expect(await work).toBe(LONG);
+  });
+
+  it('L27 B13: a read of the whole file does not map it, and the next read maps again', async () => {
+    const before = await pool.read(mapped, {});
+    expect(before).toBeGreaterThan(0);
+    expect(await pool.read(whole, {})).toBe(0);
+    expect(await pool.read(mapped, {})).toBe(before);
   });
 
   it('L02 §5.3: writes commit and the Core stays responsive while two threads scan', async () => {

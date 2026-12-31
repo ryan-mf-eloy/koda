@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { everyWhileVisible } from '@/shared/live';
 import { Button } from '@/design-system/primitives';
 import { QrCode } from './QrCode';
 
 function useSecondsLeft(until: string): number {
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  useEffect(() => everyWhileVisible(1_000, () => setNow(Date.now())), []);
   return Math.max(0, Math.ceil((Date.parse(until) - now) / 1_000));
 }
 

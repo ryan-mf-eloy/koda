@@ -736,8 +736,9 @@ it('L14 AC 30: restores a 60 MB file without a version copy and never overwrites
 it('L25 §2.1 indexes an artifact body once and retains its distinct summary', async () => {
   const paragraph = 'The lighthouse is a useful landmark.';
   const file = await t.create('notes.md', paragraph);
-  const hit = (q: string) => t.search.query({ q }, 'local-desktop').groups[0]?.items[0];
-  expect(hit('lighthouse')).toMatchObject({
+  const hit = async (q: string) =>
+    (await t.search.query({ q }, 'local-desktop')).groups[0]?.items[0];
+  expect(await hit('lighthouse')).toMatchObject({
     entityId: file.id,
     snippet: paragraph,
     snippetRanges: [[4, 14]],
@@ -752,8 +753,8 @@ it('L25 §2.1 indexes an artifact body once and retains its distinct summary', a
     content: 'The waves are high.',
     summary: 'Weather bulletin',
   });
-  expect(hit('bulletin')?.entityId).toBe(other.id);
-  expect(hit('waves')?.entityId).toBe(other.id);
+  expect((await hit('bulletin'))?.entityId).toBe(other.id);
+  expect((await hit('waves'))?.entityId).toBe(other.id);
 });
 
 it('L25 §2.1 upgrades a persisted artifact index only once and preserves other sources', async () => {
@@ -785,19 +786,19 @@ it('L25 §2.1 upgrades a persisted artifact index only once and preserves other 
   };
   const current = { ...source, document: vi.fn(source.document) };
   let search = t.openSearch(agent, old);
-  const hit = (q: string) => search.query({ q }, 'local-desktop').groups[0]?.items[0];
+  const hit = async (q: string) => (await search.query({ q }, 'local-desktop')).groups[0]?.items[0];
   try {
-    expect(hit('lighthouse')?.snippetRanges).toHaveLength(2);
+    expect((await hit('lighthouse'))?.snippetRanges).toHaveLength(2);
     search.stop();
     search = t.openSearch(agent, current);
-    expect(hit('lighthouse')?.snippet).toBe(paragraph);
-    expect(hit('franklin')?.entityId).toBe(t.agentId);
+    expect((await hit('lighthouse'))?.snippet).toBe(paragraph);
+    expect((await hit('franklin'))?.entityId).toBe(t.agentId);
     expect(current.document).toHaveBeenCalledOnce();
     search.stop();
     current.document.mockClear();
     search = t.openSearch(agent, current);
-    expect(hit('lighthouse')?.snippetRanges).toEqual([[4, 14]]);
-    expect(hit('franklin')?.entityId).toBe(t.agentId);
+    expect((await hit('lighthouse'))?.snippetRanges).toEqual([[4, 14]]);
+    expect((await hit('franklin'))?.entityId).toBe(t.agentId);
     expect(current.document).not.toHaveBeenCalled();
   } finally {
     search.stop();
@@ -810,13 +811,13 @@ it('L14 AC 23: indexes document text, evicts stale preview cache and removes hit
   const q = () => t.search.query({ q: 'aardvark' }, 'local-desktop');
   expect(await t.service.content(content, local)).toMatchObject({ markdown: 'Before' });
   await t.create('notes.md', 'The aardvark');
-  expect(q().groups[0]?.items[0]?.entityId).toBe(file.id);
+  expect((await q()).groups[0]?.items[0]?.entityId).toBe(file.id);
   expect(await t.service.content(content, local)).toMatchObject({ markdown: 'The aardvark' });
   expect(await t.service.content({ ...content, version: 1 }, local)).toMatchObject({
     markdown: 'Before',
   });
   await t.service.delete({ ids: [file.id] }, local);
-  expect(q().groups).toEqual([]);
+  expect((await q()).groups).toEqual([]);
   expect(
     t.db.conn.prepare("select entity_id from events where name='artifact.deleted'").pluck().get(),
   ).toBe(file.id);
@@ -1505,9 +1506,9 @@ it('L10 §5.4: moves only authenticated files from a deleting owner and survives
   expect(await readFile(replaced.path, 'utf8')).toBe('same');
   expect(await readFile(forged.path, 'utf8')).toBe('invalid');
   expect(await readFile(join(t.root, 'other.md'), 'utf8')).toBe('untracked');
-  expect(t.search.query({ q: 'headquarters' }, 'local-desktop').groups).not.toEqual([]);
+  expect((await t.search.query({ q: 'headquarters' }, 'local-desktop')).groups).not.toEqual([]);
   releaseOwner();
-  expect(t.search.query({ q: 'headquarters' }, 'local-desktop').groups).toEqual([]);
+  expect((await t.search.query({ q: 'headquarters' }, 'local-desktop')).groups).toEqual([]);
 });
 
 function releaseOwner() {

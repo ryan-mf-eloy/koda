@@ -3,7 +3,8 @@ import { KodaError } from '../kernel';
 import type { ChunkInput } from '../memory';
 import type { ReadingMode } from './consent';
 import { convert } from './convert';
-import { digest, type Fetch, type InputFile } from './fetch';
+import type { Fetch, InputFile } from './fetch';
+import { digestFile } from './digest';
 import { Pause, type Task } from './media';
 import { unpack } from './archive';
 
@@ -112,7 +113,7 @@ export async function plan(task: Task, source: Fetch, mode: ReadingMode) {
     try {
       if (size > max) throw new KodaError('knowledge.too_large');
       const bytes = await file.read();
-      doc.hash = digest(bytes);
+      doc.hash = await digestFile(bytes);
       if (reusable(prior, mode) && doc.hash === prior.content_hash) return keep(prior);
       doc.tainted = tainted(doc.hash);
       const probe = await d.media.probe(bytes, doc.title.slice(0, 512), signal);

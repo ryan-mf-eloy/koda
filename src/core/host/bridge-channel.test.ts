@@ -55,6 +55,9 @@ function setup() {
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+/** The daily backup may run in a reader thread, and a drain waits in real time until it is gone. */
+const drained = (core: Core) =>
+  expect.poll(() => core.lifecycle.state, { timeout: 10_000 }).toBe('closing');
 const fakePort = {} as never;
 
 describe('host channel', () => {
@@ -230,6 +233,8 @@ describe('host channel', () => {
     clock.advance(PING_INTERVAL_MS * MISSED_PONGS_LIMIT);
     await flush();
     expect(drains).toEqual([PARENT_GONE_DEADLINE_MS]);
+    await drained(core);
+    await flush();
     clock.advance(EXIT_FLUSH_MS);
     await flush();
     expect(exits).toEqual([EXIT_CODES.clean]);
@@ -249,6 +254,7 @@ describe('host channel', () => {
     await flush();
     expect(exits).toEqual([]);
     clock.advance(1);
+    await drained(core);
     await flush();
     clock.advance(EXIT_FLUSH_MS);
     await flush();

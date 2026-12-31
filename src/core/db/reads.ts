@@ -2,7 +2,7 @@ import { serialize } from 'node:v8';
 import { parentPort, workerData } from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import type * as z from 'zod';
-import { READER_PRAGMAS } from './pragmas.ts';
+import { MAPPED, READER_PRAGMAS, UNMAPPED } from './pragmas.ts';
 
 /**
  * The part of the reader pool that runs in a reader thread (L02 §5.3). A module registers its
@@ -28,6 +28,13 @@ export interface ReadDefinition<I, O> {
   /** `<module>.<read>`, unique in the process. */
   readonly name: string;
   readonly input: z.ZodType<I>;
+  /**
+   * `false`: the read has no transaction around it, because SQLite refuses `VACUUM INTO` in one. Such
+   * a read is one statement, which has a snapshot of its own.
+   */
+  readonly snapshot?: false;
+  /** It reads every page, so the file is not mapped meanwhile (R5517). */
+  readonly wholeFile?: true;
   run(ctx: ReadContext, input: I): O;
 }
 
@@ -50,6 +57,8 @@ export class ReadFailure extends Error {
 type AnyDefinition = {
   readonly name: string;
   readonly input: z.ZodType;
+  readonly snapshot?: false;
+  readonly wholeFile?: true;
   // The registry holds definitions of every input type; `input` parses before either is called.
   run?(ctx: ReadContext, input: never): unknown;
   pages?(ctx: ReadContext, input: never): Iterable<unknown>;
@@ -86,6 +95,7 @@ export function serveReads(definitions: readonly AnyDefinition[]): void {
   const registry = new Map(definitions.map((definition) => [definition.name, definition]));
   let active: { id: number; pages: Iterator<unknown> } | undefined;
   let current = 0;
+  let mapped = true;
 
   const check = () => {
     if (Atomics.load(cancelled, 0) >= current) throw new ReadFailure('rpc.cancelled');
@@ -95,12 +105,18 @@ export function serveReads(definitions: readonly AnyDefinition[]): void {
     return 1;
   });
 
+  function map(on: boolean): void {
+    if (mapped !== on) conn.pragma(on ? MAPPED : UNMAPPED);
+    mapped = on;
+  }
+
   /** Leaves the connection free. An open cursor would refuse the rollback and the next read. */
   function finish(): void {
     const left = active;
     active = undefined;
     left?.pages.return?.();
     if (conn.inTransaction) conn.exec('ROLLBACK');
+    map(true);
   }
 
   function answer(id: number, produce: () => { value?: unknown; done: boolean }): void {
@@ -132,7 +148,8 @@ export function serveReads(definitions: readonly AnyDefinition[]): void {
       if (!definition) throw new Error(`unknown read ${name}`);
       const parsed = definition.input.parse(input) as never;
       check();
-      conn.exec('BEGIN');
+      map(!definition.wholeFile);
+      if (definition.snapshot !== false) conn.exec('BEGIN');
       const ctx = { conn, check };
       if (definition.run) return { value: definition.run(ctx, parsed), done: true };
       if (!definition.pages) throw new Error(`read ${name} has no body`);

@@ -719,6 +719,8 @@ the writer before applying any approval or rejection. A stale snapshot fails the
 request with `mcp.hash_stale`, even if every name still matches (R556).
 Bind the revision to the server consent, enabled state, manual raises, prior decisions
 and original names. Compare again inside the transaction after any vault round trip.
+A list that a server tells again writes only the tools that changed, and nothing when none did
+(R5498).
 An ambiguous approval or an unknown tool rejects the entire batch. A manual raise
 can add a class even if an annotation also declares it today. Keep the added class
 through later observations. Withdraw an unavailable row and its search entry in

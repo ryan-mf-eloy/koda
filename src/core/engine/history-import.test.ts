@@ -115,10 +115,10 @@ it('L06 AC 61: remaps two archived sessions and their replies through the log an
     author: { kind: 'agent', agentId },
     status: 'complete',
   });
-  expect(service.messagesSearch({ conversationId, q: 'lighthouse' }).items).toMatchObject([
+  expect((await service.messagesSearch({ conversationId, q: 'lighthouse' })).items).toMatchObject([
     { messageId: old.id, ord: 2 },
   ]);
-  expect(service.messagesSearch({ conversationId, q: 'pier' }).items).toMatchObject([
+  expect((await service.messagesSearch({ conversationId, q: 'pier' })).items).toMatchObject([
     { messageId: newer.id, ord: 7 },
   ]);
   service.rebuildProjection(undefined);
@@ -358,15 +358,16 @@ it('replays two sessions from checked offsets and rolls back on a changed second
     });
     const bytes = Buffer.concat(rows);
     const apply = (data: Buffer) =>
-      h.db.write((tx) =>
-        transfer.importStaged(
-          tx,
+      h.db.write((tx) => {
+        const staged = transfer.importStaged(
           agentId,
           index,
           (_, consume) => consume((offset, n) => data.subarray(offset, offset + n)),
           new Set(),
-        ),
-      );
+        );
+        expect(staged.write(tx, () => false)).toBe(false);
+        staged.publish(tx);
+      });
     const changed = Buffer.from(bytes);
     changed[changed.length - 1] = 0;
     expect(() => apply(changed)).toThrow(expect.objectContaining({ code: 'rpc.invalid_input' }));
@@ -393,6 +394,70 @@ it('replays two sessions from checked offsets and rolls back on a changed second
         .pluck()
         .get(index.get(question)),
     ).toBeNull();
+  } finally {
+    index.close();
+  }
+});
+
+it('R5503: a cut between two writes leaves nothing to see, and the next start removes it', () => {
+  const { transfer, agentId, request, question } = fixture();
+  const index = transfer.index();
+  try {
+    const conversation = index.addConversation(request.conversation);
+    for (const session of request.sessions) index.addSession(conversation, session);
+    index.finishSessions(conversation, false);
+    const rows: Buffer[] = [];
+    for (const message of request.messages)
+      rows.push(
+        index.addMessage(
+          conversation,
+          message.sessionId,
+          message,
+          Buffer.concat(rows).length,
+          () => false,
+        ).data,
+      );
+    const bytes = Buffer.concat(rows);
+    const begin = () =>
+      transfer.importStaged(
+        agentId,
+        index,
+        (_, consume) => consume((offset, n) => bytes.subarray(offset, offset + n)),
+        new Set(),
+      );
+    const count = (table: string) =>
+      h.db.conn
+        .prepare('select count(*) from ' + table)
+        .pluck()
+        .get();
+    const { conn } = h.db;
+    const before = ['conversations', 'sessions', 'messages', 'session_events'].map(count);
+    const cut = begin();
+    expect(h.db.write((tx) => cut.write(tx, () => true))).toBe(true);
+    expect(
+      conn.prepare('select id from messages where id=?').get(index.get(question)),
+    ).toBeDefined();
+    expect(
+      conn
+        .prepare("select count(*) from conversations where origin='import' and deleted_at is null")
+        .pluck()
+        .get(),
+    ).toBe(0);
+    expect(transfer.discardUnpublished()).toBe(1);
+    expect(['conversations', 'sessions', 'messages', 'session_events'].map(count)).toEqual(before);
+
+    const whole = begin();
+    let steps = 1;
+    while (h.db.write((tx) => whole.write(tx, () => true))) steps += 1;
+    // One for each message and one for the end of each session.
+    expect(steps).toBe(request.messages.length + request.sessions.length);
+    expect(() => {
+      h.db.write((tx) => begin().publish(tx));
+    }).toThrow();
+    h.db.write((tx) => whole.publish(tx));
+    expect(transfer.discardUnpublished()).toBe(0);
+    whole.discard();
+    expect(count('messages')).toBe(Number(before[2]) + request.messages.length);
   } finally {
     index.close();
   }

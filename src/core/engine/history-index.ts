@@ -12,7 +12,7 @@ import {
 
 type Conversation = PreparedHistory['conversation'];
 type Session = PreparedHistory['sessions'][number];
-type Location = { source: string; offset: number; bytes: number; hash: Buffer };
+type Location = { row: number; source: string; offset: number; bytes: number; hash: Buffer };
 export type HistoryRead = (offset: number, length: number) => Buffer;
 export type HistoryFile = (index: number, consume: (read: HistoryRead) => void) => void;
 
@@ -38,8 +38,8 @@ function coordinates() {
       sessions: db.prepare<[string], { id: Session['id']; parent: Session['id'] | null }>(
         'SELECT source id, parent FROM entries WHERE owner=? ORDER BY rowid',
       ),
-      rows: db.prepare<[string], Location>(
-        'SELECT source,offset,bytes,hash FROM entries WHERE owner=? ORDER BY rowid',
+      rows: db.prepare<[string, number], Location>(
+        'SELECT rowid row,source,offset,bytes,hash FROM entries WHERE owner=? AND rowid>? ORDER BY rowid',
       ),
     };
   } catch (error) {
@@ -71,8 +71,15 @@ export function createHistoryIndex(ids: IdGenerator) {
       yield { id, ...(parent ? { parentSessionId: parent } : {}) };
     }
   }
-  function* messages(c: Conversation, id: string, read: HistoryRead, copied: ReadonlySet<string>) {
-    for (const row of index.rows.iterate(id)) {
+  /** The messages after this row, each with its own row, so that a later call can go on. */
+  function* messages(
+    c: Conversation,
+    id: string,
+    read: HistoryRead,
+    copied: ReadonlySet<string>,
+    after = 0,
+  ) {
+    for (const row of index.rows.iterate(id, after)) {
       const data = read(row.offset, row.bytes);
       if (!digest(data).equals(row.hash)) invalidHistory();
       const prepared = prepareHistory({
@@ -87,7 +94,7 @@ export function createHistoryIndex(ids: IdGenerator) {
         prepared.blobIds.some((blob) => !copied.has(blob))
       )
         invalidHistory();
-      yield message;
+      yield { row: row.row, message };
     }
   }
   return {

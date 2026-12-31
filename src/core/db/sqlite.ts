@@ -4,6 +4,7 @@ import { KodaError, type Clock, type Logger } from '../kernel';
 import { WRITER_PRAGMAS } from './pragmas.ts';
 import { enableVectors } from './vectors';
 import type { Db, DbObserver, WriteBatchesOptions, WriteTx } from './ports';
+import { keepStatements } from './statement-cache';
 import { timeStatements } from './statement-timer';
 
 const MIN_SQLITE = [3, 45, 0] as const;
@@ -55,9 +56,11 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
   }
   for (const pragma of WRITER_PRAGMAS) conn.pragma(pragma);
   let observer: DbObserver | undefined;
+  const committed: (() => void)[] = [];
   // A durable transaction waits for the disk, so it is judged as a whole (L27 §5.3).
   let inDurable = false;
   timeStatements(conn, () => (inDurable ? undefined : observer));
+  keepStatements(conn);
 
   let inWrite = false;
   // After-commit hooks still running: a hook that writes must not run the idle hooks of the outer
@@ -121,6 +124,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     } finally {
       inHooks--;
     }
+    for (const tell of committed) tell();
     // Last, because a strict observer throws and the transaction is committed.
     if (took !== undefined) observer?.transaction(took, durable);
     return result;
@@ -137,6 +141,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       idle.push(fn);
       runIdle();
     },
+    onCommit: (fn) => void committed.push(fn),
     observe(next) {
       observer = next;
     },

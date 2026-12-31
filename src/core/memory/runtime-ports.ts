@@ -1,5 +1,12 @@
 import type { Clock, IdGenerator, Logger } from '../kernel';
-import type { Db, ChangeFeed, EventPublisher, SettingsRepository, KernelMeta } from '../db';
+import type {
+  Db,
+  ReaderPool,
+  ChangeFeed,
+  EventPublisher,
+  SettingsRepository,
+  KernelMeta,
+} from '../db';
 import type { AgentAccounting, AgentQuota } from '../storage';
 import type { ModelDownload } from './models';
 import type { RankRequest } from './ranking';
@@ -38,6 +45,7 @@ export interface EmbeddingDeps extends EventPublisher {
   vectorEnabled?: boolean;
   logger?: Pick<Logger, 'warn'>;
   db: Db;
+  readers?: Pick<ReaderPool, 'stream'> | undefined;
   clock: Clock;
   ids: IdGenerator;
   feed: ChangeFeed;

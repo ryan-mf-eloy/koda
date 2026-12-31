@@ -1,3 +1,4 @@
+import { isHidden } from '@/shared/live';
 import { useEffect, useRef, type RefObject } from 'react';
 import { expressions, shiftEyes, type Eye, type EyePair } from './expressions';
 import { performances, type EyeSpring, type EyeStep, type MascotMood } from './performances';
@@ -247,7 +248,7 @@ interface EyeDriverOptions {
 
 /**
  * Brings a mascot's eyes to life: plays the mood's performance, follows the pointer a little and
- * rests when the mascot is offscreen or nobody has touched anything for a while.
+ * rests when the mascot is offscreen, the window is hidden or nobody has touched anything for a while.
  */
 export function useEyeDriver(
   svg: RefObject<SVGSVGElement | null>,
@@ -267,7 +268,8 @@ export function useEyeDriver(
 
     let offscreen = false;
     let still = false;
-    const sync = () => instance.setVisibility(offscreen, still);
+    const sync = () => instance.setVisibility(offscreen || isHidden(), still);
+    document.addEventListener('visibilitychange', sync);
 
     const unsubscribe = subscribePointer(({ x, y, active: moving, known }) => {
       element.dataset['still'] = moving ? 'false' : 'true';
@@ -293,6 +295,7 @@ export function useEyeDriver(
     }
 
     return () => {
+      document.removeEventListener('visibilitychange', sync);
       unsubscribe();
       observer?.disconnect();
       instance.stop();

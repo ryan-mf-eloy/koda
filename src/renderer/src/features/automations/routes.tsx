@@ -1,8 +1,13 @@
 import type { RouteObject } from 'react-router';
-import { AutomationDetailPage } from './components/AutomationDetailPage';
-import { AutomationsPage } from './components/AutomationsPage';
+import { lazyPage } from '@/shared/feature';
 
 export const routes: RouteObject[] = [
-  { path: 'automations', element: <AutomationsPage /> },
-  { path: 'automations/:automationId', element: <AutomationDetailPage /> },
+  {
+    path: 'automations',
+    element: lazyPage(() => import('./components/AutomationsPage'), 'AutomationsPage'),
+  },
+  {
+    path: 'automations/:automationId',
+    element: lazyPage(() => import('./components/AutomationDetailPage'), 'AutomationDetailPage'),
+  },
 ];

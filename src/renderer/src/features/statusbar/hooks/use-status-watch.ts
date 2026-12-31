@@ -9,11 +9,14 @@ import {
   type StatusWatchItem,
   type StreamFrame,
 } from '@/services';
+import { useBarPace } from './use-bar-pace';
 import { useStatusFocus } from './use-status-focus';
 
 export interface StatusWatch {
   /** `undefined` until the first snapshot: the bar shows nothing it does not have. */
   status: StatusSnapshotEntity | undefined;
+  /** The time the bar shows, which moves with the values. */
+  now: number;
   /** False while the Core does not answer: the last values stay, dimmed (L22 §6). */
   live: boolean;
   memoryOpen: boolean;
@@ -27,7 +30,7 @@ export interface StatusWatch {
  * nobody looks at costs nothing.
  */
 export function useStatusWatch(): StatusWatch {
-  const [status, setStatus] = useState<StatusSnapshotEntity>();
+  const { value: status, now, update } = useBarPace<StatusSnapshotEntity>();
   const [memoryOpen, setOpen] = useState(false);
   // One id per window, so the Core can tell this window's visibility from another's.
   const [clientId] = useState(() => `win_${newCommandKey()}`);
@@ -35,13 +38,16 @@ export function useStatusWatch(): StatusWatch {
   const reopened = useRef(() => {});
   const live = useConnection().state === 'ready';
 
-  const onFrame = useCallback((frame: StreamFrame) => {
-    if (frame.type !== 'snapshot') return;
-    const item = frame.value as StatusWatchItem;
-    setStatus((current) => applyStatusItem(current, item));
-    // A stream that opened again does not know that the popover is open.
-    if ('full' in item && detail.current) reopened.current();
-  }, []);
+  const onFrame = useCallback(
+    (frame: StreamFrame) => {
+      if (frame.type !== 'snapshot') return;
+      const item = frame.value as StatusWatchItem;
+      update((current) => applyStatusItem(current, item));
+      // A stream that opened again does not know that the popover is open.
+      if ('full' in item && detail.current) reopened.current();
+    },
+    [update],
+  );
   // The key of the stream is stable; `visible`, `focused` and `focus` are replaced with the state of the
   // window each time the stream opens or re-opens (`windowStateOf`).
   useStream('status.watch', { clientId, visible: true, focused: true }, onFrame);
@@ -80,5 +86,5 @@ export function useStatusWatch(): StatusWatch {
     reopened.current = tell;
   }, [tell]);
 
-  return { status, live, memoryOpen, setMemoryOpen };
+  return { status, now, live, memoryOpen, setMemoryOpen };
 }

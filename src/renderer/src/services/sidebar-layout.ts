@@ -16,6 +16,6 @@ const BUILT_IN: SidebarSection[] = [
  * every other target starts from the three built-in sections, filled by placement.
  */
 export function defaultSidebarLayout(): SidebarSection[] {
-  const sections = KODA_TARGET === 'web' ? sidebarSections : BUILT_IN;
+  const sections = __KODA_TARGET__ === 'web' && KODA_TARGET === 'web' ? sidebarSections : BUILT_IN;
   return sections.map((section) => ({ ...section, items: [...section.items] }));
 }

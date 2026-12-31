@@ -19,6 +19,7 @@ export {
   type ReaderPoolDeps,
   type ReadOptions,
 } from './reader-pool';
+export { keepCheckpoints } from './checkpoints';
 export { acquireDataDirLock, type DataDirLock, type LockInfo } from './lock';
 export {
   defaultFreeDiskBytes,
@@ -46,3 +47,4 @@ export { publishEvent, type EventPublisher } from './publish-event';
 export { createEventStore } from './events';
 export type * from './ports';
 export { backupCopy, clearRuntimeInstalls } from './backup-copy';
+export { backupRead, compactRead, copyRead } from './backup-read';

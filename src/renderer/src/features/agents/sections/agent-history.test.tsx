@@ -8,6 +8,7 @@ import { loadAgentView, runCommand } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, wrapClient } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
+import { allWords } from '@/test-words';
 import { automationsFeature } from '@/features/automations';
 import { tasksFeature } from '@/features/tasks';
 import en from '../i18n/en.json';
@@ -27,8 +28,8 @@ async function start(options: Parameters<typeof createHarness>[0] = {}, language
   initI18n(
     {
       agents: { en, 'pt-BR': ptBR },
-      automations: automationsFeature.locales!,
-      tasks: tasksFeature.locales!,
+      automations: allWords(automationsFeature),
+      tasks: allWords(tasksFeature),
     },
     language as 'en',
   );

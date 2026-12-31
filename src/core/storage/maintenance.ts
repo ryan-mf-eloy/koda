@@ -1,4 +1,3 @@
-import type Database from 'better-sqlite3';
 import { slowestCursor, type ChangeFeed, type Db } from '../db';
 
 const DAY = 86_400_000;
@@ -46,23 +45,4 @@ export function pruneKernelTables(db: Db, now: number): { idempotency: number; e
 /** `feed.prune` (L02 §5.7: 24 h, keep the newest 50 000). */
 export function pruneFeed(feed: ChangeFeed): number {
   return feed.prune();
-}
-
-export type IntegrityCheck = 'quick_check' | 'integrity_check' | 'foreign_key_check';
-
-/**
- * L02 §5.9 checks on `conn`: `quick_check`, or `integrity_check` + `foreign_key_check` when
- * `full`. Returns the first failing check, or `null`. A corrupt file that cannot even be read
- * counts as failing.
- */
-export function checkIntegrity(conn: Database.Database, full: boolean): IntegrityCheck | null {
-  try {
-    if (!full) return conn.pragma('quick_check', { simple: true }) === 'ok' ? null : 'quick_check';
-    if (conn.pragma('integrity_check', { simple: true }) !== 'ok') return 'integrity_check';
-    return (conn.pragma('foreign_key_check') as unknown[]).length === 0
-      ? null
-      : 'foreign_key_check';
-  } catch {
-    return full ? 'integrity_check' : 'quick_check';
-  }
 }

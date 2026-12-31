@@ -661,7 +661,7 @@ and `WITHOUT ROWID` tables.
 | `temp_store`         | `MEMORY`          | `MEMORY`               |
 | `cache_size`         | `-65536` (64 MiB) | `-16384` (16 MiB) each |
 | `mmap_size`          | 268 435 456       | 268 435 456            |
-| `wal_autocheckpoint` | 1 000 pages       | —                      |
+| `wal_autocheckpoint` | 16 000 (R5518)    | —                      |
 | `journal_size_limit` | 67 108 864        | —                      |
 | `trusted_schema`     | `OFF`             | `OFF`                  |
 | `query_only`         | —                 | `ON`                   |
@@ -702,7 +702,8 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     thread. Each read runs in one read transaction, so all of its statements see one snapshot.
   - A message to the Core holds at most 8 MiB. A read that can return more is a stream: the thread
     reads the next page when the consumer asks for it.
-  - Every read has a limit, by default 30 s from the request to its last page. When the limit
+  - Every read has a limit, by default 30 s from the request to its last page. Only a
+    read of the whole file has none: its time depends on the disk, and the computer can sleep (R5517). When the limit
     passes or the caller cancels, the caller gets its error at once and the thread stops at its
     next check. A scan checks inside the statement with the SQL function `check_read()`, once in
     many rows. A thread that is still busy 5 s later is replaced, at most two at a time.
@@ -711,12 +712,15 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     read, also when the page that was on its way still arrives. It is not a crash (R4670).
   - A thread that crashes fails its read with `core.internal` (retryable). The next read starts
     another. Three crashes in 1 min leave a single thread (L27 §6).
-  - Reports (L21) read here from M8. Search (L25), KNN and hybrid retrieval (L13, L11), exports,
-    integrity checks and backups move in M11, where L27 measures them. Until then they run as jobs
-    on the Core thread or in their own workers. AC 2 stays open until then.
+  - Reports (L21) read here from M8, and quick search with the search inside a chat (L25) from M11
+    (R5495). Integrity checks, backups after the start and the copies of an export are
+    background reads: one of them runs at a time, so a second thread stays free for the screens
+    (R5496), and the file is not mapped while they read it (R5517). Hybrid retrieval ranks in the embedding worker (L11 §5.5), which has a connection
+    of its own.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
-- WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
+- WAL checkpoints: a reader thread runs `wal_checkpoint(PASSIVE)` at most every 5 s while something is
+  written and the log has 4 MB; a commit does it itself only at 16 000 pages (R5518);
   `TRUNCATE` at shutdown, before a database replacement (§4.4) and when the WAL exceeds 256 MiB.
 
 ### 5.4 Migrations
@@ -751,7 +755,7 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
      while it runs; the migrations themselves run on the Core thread, each bounded by the 1 s rule
      below, and progress is sent between them. The runner reports each step as it starts through
      `MigrateOptions.onStep` (`{ phase: 'backup' }`, then `{ phase: 'migrate', index, of, id }`),
-     and the boot maps it to `boot.progress`. The backup does not use the reader pool yet (AC 2), so the
+     and the boot maps it to `boot.progress`. The reader pool starts after the migrations, so the
      pre-migrate `VACUUM INTO` still runs on the Core thread inside `runMigrations` (boot is
      synchronous); `boot.progress` goes out at each step boundary only (L01 §11).
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a
@@ -969,7 +973,8 @@ profile path at boot without trusting a path from a marker (R1312).
   26 h. After writing, daily backups beyond `backup.keep` are deleted, oldest first.
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
   every hour and writes the daily backup when the last one is older than 24 h, because the Core
-  has no local time-zone source to find 03:00. Every recurring maintenance job (feed prune,
+  has no local time-zone source to find 03:00. A backup that is due at a start waits 2 min, so the copy
+  does not slow the start down (R5517). Every recurring maintenance job (feed prune,
   retention, blob GC and reconcile, daily backup and agent recount) enqueues its next run when it succeeds and also
   when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
@@ -1037,13 +1042,13 @@ profile path at boot without trusting a path from a marker (R1312).
 
 ### 5.9 Integrity checks
 
-| Check                                          | When                                                               | Where         | On failure                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------- |
-| `PRAGMA quick_check`                           | after `ready` following an unclean shutdown                        | reader worker | state `damaged`, inbox `storage.integrity_failed` with a link to the backups |
-| `PRAGMA integrity_check` + `foreign_key_check` | weekly when idle ≥ 5 min, and on `storage.checkIntegrity { full }` | reader worker | same                                                                         |
-| FTS `integrity-check` command                  | weekly                                                             | reader worker | queue `storage.rebuildProjections { fts }` automatically                     |
-| Blob hash sample (200 random blobs)            | weekly                                                             | worker        | mark `corrupt`; owners show "file damaged"                                   |
-| Migration FK check                             | after migrating                                                    | writer        | migration fails                                                              |
+| Check                                          | When                                                               | Where               | On failure                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------ | ------------------- | ---------------------------------------------------------------------------- |
+| `PRAGMA quick_check`                           | after `ready` following an unclean shutdown                        | reader worker       | state `damaged`, inbox `storage.integrity_failed` with a link to the backups |
+| `PRAGMA integrity_check` + `foreign_key_check` | weekly when idle ≥ 5 min, and on `storage.checkIntegrity { full }` | reader worker       | same                                                                         |
+| FTS `integrity-check` command                  | weekly, 15 min after a start at the earliest (R5514)               | Core, it is a write | queue `storage.rebuildProjections { fts }` automatically                     |
+| Blob hash sample (200 random blobs)            | weekly                                                             | worker              | mark `corrupt`; owners show "file damaged"                                   |
+| Migration FK check                             | after migrating                                                    | writer              | migration fails                                                              |
 
 ### 5.10 Export and import
 
@@ -1378,7 +1383,9 @@ A link under those roots cannot redirect a managed cache or output walk. Exclude
 path held open in a live agent run from eviction. Recount vector rows from all retained
 spaces on the writer after validating the worker snapshot. When the native extension is
 unavailable, verify the pinned table and shadow definitions. Match occupied slots to their
-row IDs, offsets, partition and vector length before charging the same bytes. An unreadable
+row IDs, offsets, partition and vector length before charging the same bytes. With the extension,
+count the live slots in the blocks of the agent and read no vector (R5513). The Core gives other
+work its turn between two agents. An unreadable
 index fails the recount and preserves the last measurement (R461). Expose the recount job to
 management callers and publish the result only when its owner is still current (R299).
 On shutdown cancel cooperatively at directory, batch and agent boundaries. Discard results and

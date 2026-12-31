@@ -7,6 +7,8 @@ import { setDataLayerForTests } from '@/services/data/runtime';
 import {
   createHarness,
   createMockCore,
+  delayReplies,
+  fixtureId,
   mockUlid,
   type Harness,
 } from '@/services/data/test-harness';
@@ -58,6 +60,31 @@ describe('ChatPage reads conversations.get (L30 §5.3)', () => {
     await flush();
     expect(screen.queryByText('notFound.title')).not.toBeInTheDocument();
     expect(screen.getByTestId('chat-view')).toHaveTextContent('Lia');
+  });
+
+  it('L27 B5: asks for all of a conversation at once, not for one part after another', async () => {
+    const parts = [
+      ...['conversations.get', 'messages.list', 'agents.list'],
+      ...['providers.list', 'conversations.list'],
+    ];
+    harness = createHarness({
+      target: 'web',
+      client: (core) => delayReplies(core.client, parts, 1_000),
+    });
+    setDataLayerForTests(harness.layer);
+    render(
+      <DataLayerProvider layer={harness.layer}>
+        <MemoryRouter initialEntries={[`/chat/${fixtureId('cnv', 'dm-nova')}`]}>
+          <Routes>
+            <Route path="/chat/:conversationId" element={<ChatPage />} />
+          </Routes>
+        </MemoryRouter>
+      </DataLayerProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    for (const part of parts) expect(harness.callsTo(part), part).not.toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    expect(screen.getByTestId('chat-view')).toBeInTheDocument();
   });
 
   it('shows "not found" for an id the Core does not know', async () => {

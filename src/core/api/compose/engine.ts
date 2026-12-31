@@ -95,6 +95,7 @@ export function buildSearch(
     meta: k.meta,
     clock: k.clock,
     logger: k.logger,
+    readers: k.readers,
     onFeedAppended: (handler) => k.bus.on('feed.appended', handler),
   });
   const agentDocs = deps.agents.search;

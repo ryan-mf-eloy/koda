@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 
 /**
@@ -7,6 +8,16 @@ import { expect, test, type Page } from './fixtures';
 
 /** The page landmark. */
 const main = (page: Page) => page.getByRole('main').first();
+
+/** Scrolls up to something that was said earlier. A row far from the view is not drawn (R5508). */
+async function scrollTo(page: Page, target: Locator) {
+  await expect(main(page).getByRole('log')).toBeVisible();
+  await expect(async () => {
+    await main(page).getByRole('log').hover();
+    await page.mouse.wheel(0, -500);
+    await expect(target).toBeInViewport({ timeout: 250 });
+  }).toPass();
+}
 
 test.describe('shell', () => {
   test('collapses and expands the sidebar and one of its sections', async ({ page }) => {
@@ -347,6 +358,7 @@ test.describe('chat blocks', () => {
     const decision = main(page)
       .getByRole('group', { name: 'Delete the legacy /plans page?' })
       .first();
+    await scrollTo(page, decision);
     await decision.getByRole('button', { name: /Keep a redirect/ }).click();
     await expect(main(page).getByText('You chose').first()).toBeVisible();
     await expect(
@@ -357,6 +369,7 @@ test.describe('chat blocks', () => {
   test('submits a form block', async ({ page }) => {
     await page.goto('/#/chat/dm-rune');
     const form = main(page).getByRole('form', { name: 'Launch details for the pricing page' });
+    await scrollTo(page, form);
     await form.getByRole('textbox', { name: 'Headline' }).fill('Pricing for every team');
     await form.getByRole('textbox', { name: 'Launch date' }).fill('2026-12-12');
     await form.getByRole('button', { name: 'Send details' }).click();

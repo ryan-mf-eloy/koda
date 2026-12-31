@@ -685,6 +685,7 @@ replay them in the renderer (R747).
   frame of them enters the query cache or a store (L23 §5.8, AC 37).
 - The client keeps the last `cursor` per stream and resumes with it after reconnect (§5.5); 45 s
   without a frame (heartbeats are every 15 s, L01 §5.7) counts as a dead stream and re-opens it.
+  A hidden page sets no timer for that; it looks when it is visible again (R5507).
 - **Acknowledgement** (core6#3). For every non-status stream the client sends
   `streams.ack { streamId, cursor }` with the last cursor it has applied, at most every 250 ms or
   every 100 frames applied, whichever comes first, and on every `heartbeat` (L01 §5.7 credit rule;
@@ -706,7 +707,9 @@ Explanations replay from their operation id without an `after` parameter (R2889)
 ### 5.8 Boot and first paint
 
 1. Before React mounts: read `koda.boot` and apply theme class, `lang`, density, font size and
-   reduced motion (L26 §2.4). Missing key → system defaults.
+   reduced motion (L26 §2.4). Missing key → system defaults. The theme and `lang` are set by
+   `first-paint.js`, a script in the head, because the browser draws an empty page before the app
+   runs (L27 B4).
 2. Create the transport (§5.1) and call `system.boot` (L01 §3.3) — one round trip that returns
    `hello`, `settings`, `onboarding`, `status`, `profile` and the first sidebar pages. Each part is
    written with `seedCache` under its own query key (`settings.all`, `onboarding.status`,

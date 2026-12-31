@@ -68,5 +68,7 @@ export default defineConfig(({ command, mode }) => ({
     ...rendererConfig,
     plugins: [...(rendererConfig.plugins ?? []), testBuildMarker(mode)],
     define: { ...targetDefine('desktop'), ...testHooksDefine(mode) },
+    // electron-vite leaves it off. Unminified code is twice as much to read at each start.
+    build: { ...rendererConfig.build, minify: true },
   },
 }));

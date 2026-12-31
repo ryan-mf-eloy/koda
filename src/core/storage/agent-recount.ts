@@ -1,3 +1,4 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import type { AgentStorage } from '@koda/contracts/entities/agent-import';
 import { isId } from '@koda/contracts/ids';
 import type { Db, KernelMeta } from '../db';
@@ -130,6 +131,9 @@ export function createAgentRecount(deps: Deps) {
       assertRunning();
       ids = [];
       for (const [i, row] of rows.entries()) {
+        // Up to 1,000 agents: other work gets its turn between two. `publish` checks each again.
+        if (i > 0) await yieldTurn();
+        assertRunning();
         try {
           if (!publish(row, usages[i])) ids.push(row.agentId);
         } catch (reason) {

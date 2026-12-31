@@ -10,7 +10,7 @@ import { idOf, type SeedSpec } from './spec';
 import { insertUsage } from './usage';
 
 const HOUR = 3_600_000;
-export const DAY = 24 * HOUR;
+const DAY = 24 * HOUR;
 const HUES = ['coral', 'honey', 'moss', 'mint', 'sky', 'iris'];
 const SHAPES = ['circle', 'square', 'cloud', 'drop', 'star', 'bean'];
 const STATES = ['backlog', 'planned', 'in-progress', 'in-review', 'done'] as const;
@@ -47,7 +47,8 @@ export function buildDatabase(dir: string, spec: SeedSpec, now: number): void {
     db.write((tx) =>
       feed.append(tx, [{ topic: 'agents', entityId: idOf('agt', 1), op: 'upsert' }]),
     );
-    conn.exec('analyze');
+    // No ANALYZE here: Koda never runs one. The statistics of the empty tables behind the
+    // full-text indexes would also make each write to an index read all of it.
     conn.pragma('wal_checkpoint(truncate)');
   } finally {
     db.close();

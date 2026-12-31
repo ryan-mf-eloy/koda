@@ -19,9 +19,15 @@ const MAX_STUCK = 2;
 
 export interface ReadOptions {
   signal?: AbortSignal | undefined;
-  timeoutMs?: number;
+  /** `null`: no limit, for work whose time depends on the size of the file. A signal ends it. */
+  timeoutMs?: number | null;
   /** The error of a read past its limit. */
   timeoutCode?: KodaErrorCode;
+  /**
+   * Work on the whole file that nobody looks at. One such read runs at a time, so a second thread
+   * stays free for the reads of the screens.
+   */
+  background?: boolean;
 }
 
 /** Read-only queries on their own threads (L02 §5.3). They see every committed write. */
@@ -52,7 +58,9 @@ export function createReaderPool({ file, entry, clock, logger, size }: ReaderPoo
   const idle = new Map<Reader, () => void>();
   const busy = new Set<Reader>();
   const stuck = new Set<Reader>();
-  const waiting: ((reader: Reader) => void)[] = [];
+  const waiting: { take: (reader: Reader) => void; background: boolean }[] = [];
+  /** The thread that does background work, also while it is stuck in it. */
+  let background: Reader | undefined;
   const running = new Set<(error: Error) => void>();
   const crashes: number[] = [];
   let closed = false;
@@ -69,6 +77,7 @@ export function createReaderPool({ file, entry, clock, logger, size }: ReaderPoo
       takeIdle(reader);
       busy.delete(reader);
       stuck.delete(reader);
+      if (background === reader) background = undefined;
       if (expected) return;
       const now = clock.now();
       crashes.push(now);
@@ -82,15 +91,20 @@ export function createReaderPool({ file, entry, clock, logger, size }: ReaderPoo
 
   /** Hands threads to the reads that wait, oldest first. */
   function pump(): void {
-    while (waiting.length > 0 && !closed && busy.size < limit) {
+    while (!closed && busy.size < limit) {
+      const at = waiting.findIndex((next) => !next.background || background === undefined);
+      if (at < 0) return;
       const reader = takeIdle() ?? (stuck.size < MAX_STUCK ? spawn() : undefined);
       if (!reader) return;
       busy.add(reader);
-      waiting.shift()?.(reader);
+      const [next] = waiting.splice(at, 1);
+      if (next?.background) background = reader;
+      next?.take(reader);
     }
   }
 
   function release(reader: Reader): void {
+    if (background === reader) background = undefined;
     if ((!busy.delete(reader) && !stuck.delete(reader)) || closed) return;
     idle.set(
       reader,
@@ -124,31 +138,35 @@ export function createReaderPool({ file, entry, clock, logger, size }: ReaderPoo
     const failed = new Promise<never>((_, reject) => (fail = reject));
     failed.catch(() => undefined);
     const abort = () => fail(new KodaError('rpc.cancelled'));
-    const cancelTimer = clock.setTimer(timeoutMs ?? READ_TIMEOUT_MS, () =>
-      fail(new KodaError(timeoutCode ?? 'db.busy', { detail: `read ${name}` })),
-    );
+    const cancelTimer =
+      timeoutMs === null
+        ? undefined
+        : clock.setTimer(timeoutMs ?? READ_TIMEOUT_MS, () =>
+            fail(new KodaError(timeoutCode ?? 'db.busy', { detail: `read ${name}` })),
+          );
     running.add(fail);
     signal?.addEventListener('abort', abort, { once: true });
     if (closed || signal?.aborted) abort();
     return {
       failed,
       clear() {
-        cancelTimer();
+        cancelTimer?.();
         running.delete(fail);
         signal?.removeEventListener('abort', abort);
       },
     };
   }
 
-  async function acquire(failed: Promise<never>): Promise<Reader> {
+  async function acquire(failed: Promise<never>, background: boolean): Promise<Reader> {
     let take: (reader: Reader) => void = () => undefined;
     const granted = new Promise<Reader>((resolve) => (take = resolve));
-    waiting.push(take);
+    const mine = { take, background };
+    waiting.push(mine);
     pump();
     try {
       return await Promise.race([failed, granted]);
     } catch (error) {
-      const at = waiting.indexOf(take);
+      const at = waiting.indexOf(mine);
       if (at >= 0) waiting.splice(at, 1);
       // Granted and refused in the same turn: the thread goes back unused.
       else void granted.then(release);
@@ -163,7 +181,7 @@ export function createReaderPool({ file, entry, clock, logger, size }: ReaderPoo
     let reply: Promise<ReadPage> | undefined;
     let open = false;
     try {
-      reader = await acquire(failed);
+      reader = await acquire(failed, options.background === true);
       id = reader.nextId();
       reply = reader.request({ type: 'run', id, name, input });
       for (;;) {

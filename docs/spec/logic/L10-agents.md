@@ -911,8 +911,11 @@ charged in this transaction and reject excess with `storage.quota_exceeded`.
 A quota or duplicate rejection leaves the unchanged review available for retry or
 discard, without committing any new agent, item, job or owner (R512).
 
-On `importCommit`, in the commit transaction, each conversation is inserted through L06's
-`Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
+On `importCommit` the history is written first, in short transactions of about 3 ms (R5503). Its
+conversations have no agent and a time of deletion meanwhile, so nothing shows or finds them. The
+commit transaction creates the agent and publishes them all. An error removes them, and so does the
+next start after a cut; the review stays for a retry. Each conversation is inserted as L06's
+`Conversations.importHistory` says (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or
 resumed; sending in it fails `conversation.read_only`, forking it works). Before the call L10 copies
 the referenced blobs into the content-addressed blob store (`blb_<sha256>`, L02 §5.6), so a blob the

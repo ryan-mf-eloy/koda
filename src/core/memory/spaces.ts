@@ -21,7 +21,7 @@ import {
 } from './vector-tables';
 import type { Corpus } from './embedding-ports';
 
-type Choice = { kind: 'local' } | { kind: 'provider'; providerId: string; model: string };
+export type Choice = { kind: 'local' } | { kind: 'provider'; providerId: string; model: string };
 const floor = z.number().min(-1).max(1);
 const Profile = z
   .strictObject({
@@ -105,18 +105,25 @@ export function drop(d: EmbeddingDeps, tx: WriteTx, s: Space) {
   dropTables(tx.conn, s.id);
   tx.conn.prepare('DELETE FROM embedding_spaces WHERE id=?').run(s.id);
 }
+/**
+ * The bytes of an agent's vectors in every space. A count on the index itself reads each vector, 150
+ * MB for 100,000 passages and once per agent. Its block table holds a bit for each live vector, so
+ * the blocks of the agent are enough (R5513).
+ */
 export function vectorBytes(conn: Connection, agentId: string, available = vectorAvailable(conn)) {
   if (!available) return retainedVectorBytes(conn, agentId);
   const bytes = { memory: 0, knowledge: 0 };
   for (const s of spaces(conn))
     for (const corpus of corpora) {
-      const n = Number(
-        conn
-          .prepare(`SELECT count(*) FROM ${table(corpus, s.id)} WHERE ${partition(corpus)}=?`)
-          .pluck()
-          .get(agentId),
-      );
-      bytes[corpus] += n * s.dimensions * 4;
+      const blocks = conn
+        .prepare<[string], Buffer>(
+          `SELECT validity FROM ${table(corpus, s.id)}_chunks WHERE partition00=?`,
+        )
+        .pluck()
+        .iterate(agentId);
+      let live = 0;
+      for (const block of blocks) for (let byte of block) for (; byte; byte &= byte - 1) live += 1;
+      bytes[corpus] += live * s.dimensions * 4;
     }
   return bytes;
 }
@@ -131,19 +138,12 @@ export function pause(
     .run(reason, id);
   publishEvent(d, tx, 'embedding.space_paused', 'system', { spaceId: id, reason });
 }
-function estimate(d: EmbeddingDeps, { providerId, model }: Pick<Space, 'providerId' | 'model'>) {
-  if (!providerId) return { tokens: 0, costMicro: 0 };
-  const count = d.provider.countPassage(providerId, model);
-  const rows = d.db.conn
-    .prepare<[], string>(
-      `SELECT heading_path||char(10)||text FROM knowledge_chunks
-    UNION ALL SELECT title||char(10)||content FROM memories WHERE status='active'`,
-    )
-    .pluck();
-  let tokens = 0;
-  for (const text of rows.iterate()) tokens += count(text);
-  return { tokens, costMicro: d.provider.estimateCost(providerId, model, tokens) };
+/** The tokens and the price of a new space. */
+export interface Quote {
+  tokens: number;
+  costMicro: number | null;
 }
+const FREE: Quote = { tokens: 0, costMicro: 0 };
 export function candidate(d: EmbeddingDeps, choice: Choice) {
   const providerId = choice.kind === 'provider' ? choice.providerId : null;
   const model = choice.kind === 'provider' ? choice.model : LOCAL_MODEL;
@@ -153,24 +153,37 @@ export function candidate(d: EmbeddingDeps, choice: Choice) {
   if (!result.success) throw new KodaError('embedding.model_unsupported');
   return { providerId, model, ...result.data };
 }
-// Planning and applying are synchronous so the quote and the replacement see the same rows.
-export function planBuild(
-  d: EmbeddingDeps,
-  choice: Choice,
-  confirmation: 'ask' | 'automatic' | 'confirmed',
-): (tx: WriteTx) => Space {
+/** The spaces of today, and the one of them that already is what the choice asks for. */
+function present(d: EmbeddingDeps, choice: Choice) {
   const { conn } = d.db;
   const p = candidate(d, choice);
-  const same = (s: Space) =>
-    s.providerId === p.providerId &&
+  const same = (s: Space | undefined) =>
+    s?.providerId === p.providerId &&
     s.model === p.model &&
     s.modelRevision === p.revision &&
     s.dimensions === p.dimensions;
   const building = findSpace(conn, 'building');
-  if (building && same(building)) return () => building;
   const active = findSpace(conn, 'active');
-  const keep = active && same(active) ? active : undefined;
-  const { tokens, costMicro } = keep ? { tokens: 0, costMicro: 0 } : estimate(d, p);
+  return { p, building, going: same(building), keep: same(active) ? active : undefined };
+}
+export function kept(d: EmbeddingDeps, choice: Choice): boolean {
+  const { going, keep } = present(d, choice);
+  return going || keep !== undefined;
+}
+/**
+ * The quote comes from `quoteBuild` before this call, because reading and counting every passage
+ * takes long. This part is synchronous, so the decision and the replacement see the same spaces.
+ */
+export function planBuild(
+  d: EmbeddingDeps,
+  choice: Choice,
+  confirmation: 'ask' | 'automatic' | 'confirmed',
+  quote: Quote = FREE,
+): (tx: WriteTx) => Space {
+  const { conn } = d.db;
+  const { p, building, going, keep } = present(d, choice);
+  if (building && going) return () => building;
+  const { tokens, costMicro } = keep ? FREE : quote;
   const confirm = tokens > threshold && confirmation !== 'confirmed';
   if (confirm && confirmation === 'ask')
     throw new KodaError('embedding.confirm_required', {

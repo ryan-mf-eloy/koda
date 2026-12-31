@@ -1,6 +1,7 @@
 import type { StreamPath } from '../procedures';
 import type { Timers } from '../transport/types';
 import { stableJson } from './keys';
+import { Watchdog } from './watchdog';
 
 /** The L01 §3.4 frame union, as the renderer reads it. */
 export type StreamFrame =
@@ -138,7 +139,7 @@ interface Shared {
   controller: AbortController | undefined;
   generation: number;
   closeTimer: unknown;
-  watchdog: unknown;
+  watchdog: Watchdog;
   ackTimer: unknown;
   framesSinceAck: number;
   pendingAck: unknown;
@@ -179,7 +180,10 @@ export class StreamRegistry {
         controller: undefined,
         generation: 0,
         closeTimer: undefined,
-        watchdog: undefined,
+        watchdog: new Watchdog(this.host.timers, STREAM_TIMING.deadAfterMs, () => {
+          const dead = this.streams.get(key);
+          if (dead && this.host.isReady()) this.start(dead);
+        }),
         ackTimer: undefined,
         framesSinceAck: 0,
         pendingAck: undefined,
@@ -253,7 +257,7 @@ export class StreamRegistry {
         ? {}
         : { after: stream.cursor }),
     };
-    this.armWatchdog(stream);
+    stream.watchdog.seen();
     const replay = stream.path === 'code.explanation' && stream.cursor !== undefined;
     void this.pump(stream, generation, input, controller.signal, freshViewer || replay);
   }
@@ -286,7 +290,7 @@ export class StreamRegistry {
         }
         if (log && !stream.handlers.size) return;
         this.host.seen();
-        this.armWatchdog(stream);
+        stream.watchdog.seen();
         const frame = itemFrame(stream.path, next.value, stream.cursor);
         await this.deliver(stream, frame);
         if (stream.generation !== generation) return;
@@ -302,7 +306,7 @@ export class StreamRegistry {
         const end = { type: 'end', reason: 'failed' } as const;
         await this.deliver(stream, end);
         if (stream.generation === generation) this.afterFrame(stream, end);
-      } else if (isNotServed(error)) this.disarm(stream);
+      } else if (isNotServed(error)) stream.watchdog.stop();
     }
   }
 
@@ -378,30 +382,13 @@ export class StreamRegistry {
     if (cursor !== undefined) this.host.ack(stream.streamId, cursor);
   }
 
-  private disarm(stream: Shared): void {
-    if (stream.watchdog !== undefined) this.host.timers.clearTimeout(stream.watchdog);
-    stream.watchdog = undefined;
-  }
-
-  private armWatchdog(stream: Shared): void {
-    if (stream.watchdog !== undefined) this.host.timers.clearTimeout(stream.watchdog);
-    const generation = stream.generation;
-    stream.watchdog = this.host.timers.setTimeout(() => {
-      stream.watchdog = undefined;
-      // 45 s without a frame: a dead stream; re-open it (L30 §5.7).
-      if (stream.generation === generation && this.host.isReady()) this.start(stream);
-    }, STREAM_TIMING.deadAfterMs);
-  }
-
   private stop(stream: Shared): void {
     stream.generation += 1;
     stream.controller?.abort();
     stream.controller = undefined;
     stream.streamId = undefined;
-    for (const timer of [stream.watchdog, stream.ackTimer]) {
-      if (timer !== undefined) this.host.timers.clearTimeout(timer);
-    }
-    stream.watchdog = undefined;
+    stream.watchdog.stop();
+    if (stream.ackTimer !== undefined) this.host.timers.clearTimeout(stream.ackTimer);
     stream.ackTimer = undefined;
     stream.framesSinceAck = 0;
     stream.pendingAck = undefined;

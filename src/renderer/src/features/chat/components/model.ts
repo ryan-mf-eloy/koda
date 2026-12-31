@@ -13,6 +13,7 @@ export * from '../lib/message-text';
 export * from '../lib/pending';
 export * from '../lib/pending-live';
 export * from '../lib/reveal';
+export * from '../lib/row-window';
 export * from '../lib/use-hue-text';
 export * from '../lib/voice';
 export * from '../store/chat-answers';

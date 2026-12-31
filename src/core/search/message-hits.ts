@@ -1,8 +1,7 @@
 import type { SearchHit } from '@koda/contracts/entities/search';
 import { isId } from '@koda/contracts/ids';
 import { toIso } from '../kernel';
-import type { Db } from '../db';
-import { ofKind } from './query-text';
+import type { MessageRow } from './reads';
 
 /**
  * Message hits of `search.query`, folded into their conversation (L25 §5.1 rule 4, AC 3): the
@@ -15,16 +14,6 @@ import { ofKind } from './query-text';
 
 /** Rule 5 kind weight of a message. */
 export const MESSAGE_WEIGHT = 0.7;
-/** The newest messages that match (R4508). */
-const CANDIDATES = 500;
-
-interface Row {
-  entity_id: string;
-  parent_id: string;
-  updated_at: number;
-  title: string;
-  rank: number;
-}
 
 export interface FoldedHit {
   hit: SearchHit;
@@ -32,24 +21,10 @@ export interface FoldedHit {
   messageId?: string;
 }
 
-export function messageHits(input: {
-  db: Pick<Db, 'conn'>;
-  match: string;
-  qlen: number;
-  now: number;
-  recency: (updatedAt: number, now: number) => number;
-}): Map<string, FoldedHit> {
-  const rows = input.db.conn
-    .prepare(
-      `select d.entity_id, d.parent_id, d.updated_at, p.title,
-              bm25(f.search_fts, 10.0, 1.0, 4.0, 0.0) as rank
-         from search_fts f
-         join search_docs d on d.rowid = f.rowid
-         join search_docs p on p.kind = 'conversation' and p.entity_id = d.parent_id
-        where f.search_fts match ? and d.kind = 'message' and d.hidden = 0 and p.hidden = 0
-        order by f.rowid desc limit ${CANDIDATES}`,
-    )
-    .all(ofKind('message', input.match)) as Row[];
+export function messageHits(
+  rows: readonly MessageRow[],
+  input: { qlen: number; now: number; recency: (updatedAt: number, now: number) => number },
+): Map<string, FoldedHit> {
   const best = new Map<string, FoldedHit>();
   for (const row of rows) {
     if (!isId('cnv', row.parent_id) || !isId('msg', row.entity_id)) continue;

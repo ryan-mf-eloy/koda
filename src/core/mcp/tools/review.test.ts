@@ -417,3 +417,24 @@ it('L15 §8 rolls back if the inventory cannot prepare an activation', async () 
   await activate();
   expect(inventory.approved({ scope: { agentId: 'agt_one' } })).toHaveLength(1);
 });
+
+it('R5498: a server that tells the same list again costs no write of a tool', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => ({ ...tool, name: `tool_${i.toString()}` }));
+  const first = await observe(many, true);
+  await manager.enable(id, true, first.toolsHash, 'local-desktop');
+  const written: string[] = [];
+  t.db.observe({
+    elapsed: () => 0,
+    transaction: () => undefined,
+    statement: (sql) => {
+      const table = /^\s*insert into (mcp_tools|tool_definitions)\b/i.exec(sql)?.[1];
+      if (table) written.push(table);
+    },
+  });
+  const again = await observe(many);
+  expect(written).toEqual([]);
+  expect(again.tools).toHaveLength(20);
+  toggle(true);
+  await observe(many.map((item, i) => (i === 3 ? { ...item, description: 'Second' } : item)));
+  expect(written.sort()).toEqual(['mcp_tools', 'tool_definitions']);
+});

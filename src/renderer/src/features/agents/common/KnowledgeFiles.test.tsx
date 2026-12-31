@@ -8,6 +8,7 @@ import { loadAgentView, runCommand, toCoreForm } from '@/services';
 import { createHarness } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { initI18n } from '@/shared/i18n';
+import { allWords } from '@/test-words';
 import { formatBytes } from '@/shared/lib/format';
 import { emptyForm } from '../lib/creation';
 import en from '../i18n/en.json';
@@ -17,7 +18,7 @@ import { KnowledgeBlock } from './KnowledgeBlock';
 beforeEach(async () => {
   const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
   vi.stubGlobal('crypto', webcrypto);
-  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: settingsFeature.locales }, 'en');
+  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: allWords(settingsFeature) }, 'en');
 });
 afterEach(() => {
   setDataLayerForTests(undefined);
@@ -208,7 +209,7 @@ it('L13: surfaces a lost route, releases the rejected upload and retries only on
 });
 
 it('L13: shows the OCR warning and exact byte count in Brazilian Portuguese', async () => {
-  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: settingsFeature.locales }, 'pt-BR');
+  initI18n({ agents: { en, 'pt-BR': ptBR }, settings: allWords(settingsFeature) }, 'pt-BR');
   const { h, drop, user } = await files();
   drop(photo());
   expect(await screen.findByText(ptBR.indexing.chooseImages)).toBeVisible();

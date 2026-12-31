@@ -1,6 +1,7 @@
 import { readdir, readFile, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, describe } from 'vitest';
+import { record } from '../../../../test/fixtures/perf-record';
 import { migratedTestDb } from '../../db/testing';
 import { realClock } from '../../kernel';
 import { fixture } from './fixture';
@@ -53,6 +54,7 @@ describe.each(['sha1', 'sha256'] as const)('%s W-repo', (format) => {
       const head = await git('rev-parse', 'HEAD');
       const sessionId = t.ids.next('ses');
       const samples: number[] = [];
+      let skipped = 0;
       for (let i = 0; i <= 20; i++) {
         const started = performance.now();
         const result = await cp.createCheckpoint(copy.worktreeId, {
@@ -60,6 +62,7 @@ describe.each(['sha1', 'sha256'] as const)('%s W-repo', (format) => {
           label: 'run-start',
         });
         samples.push(performance.now() - started);
+        skipped = result.skipped.length;
         expect(result.skipped).toEqual(
           ['x', 'y', 'z'].map((path) => ({ path, size: 20 * 1024 * 1024 })),
         );
@@ -76,6 +79,11 @@ describe.each(['sha1', 'sha256'] as const)('%s W-repo', (format) => {
       }
       const warm = samples.slice(1).sort((a, b) => a - b);
       const p95 = warm[Math.ceil(warm.length * 0.95) - 1];
+      // The repository of the budget is the one that git makes today.
+      if (format === 'sha1') {
+        record('B25.checkpoint', p95 ?? Number.NaN, warm.length);
+        record('B25.skipped', skipped, warm.length);
+      }
       await annotate(JSON.stringify({ format, first: samples[0], p95, warm }));
       expect(p95).toBeLessThanOrEqual(2000);
       expect(await git('rev-parse', 'HEAD')).toBe(head);

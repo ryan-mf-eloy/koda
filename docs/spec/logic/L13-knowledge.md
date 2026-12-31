@@ -422,7 +422,7 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
    800 tokens.
 4. **Embed** each chunk text prefixed with its heading path (document prefix per model, e.g.
    `passage: ` for e5) in the active space; look up `embedding_cache` first.
-5. **Write** in transactions of ≤ 500 chunks: chunks, FTS rows, vectors, doc row, item counters;
+5. **Write** in transactions of 3 ms, in steps of at most 32 chunks (R5499): chunks, FTS rows, vectors, doc row, item counters;
    then update storage counters (L10 §5.7) after L02's `storage.assertQuota(agentId, bytes)`.
    **File-taint mark** (work5#3). For every document read from this computer's disk (`local-folder`,
    a local-path `git` repo, an upload whose original path is known), the doc row's `tainted` is
@@ -786,7 +786,8 @@ Host runs search through home services while linked (§3.3). For automations ins
 
 ## 8. Performance
 
-Stage at most 32 new text chunks per writer transaction. Yield after a full batch and
+Stage at most 32 new text chunks in one step. A transaction takes steps for 3 ms of the clock and
+then other work has its turn (R5499). Yield after a full batch and
 at least every 16 documents, including documents without text. Keep only the initial
 vector reuse candidates in this step. The background queue still checks every missing
 vector. These are scheduling limits, with no change to the document limit, 64-passage
@@ -802,7 +803,7 @@ in both the baseline and the concurrent OCR trial. See the
 | ----------------------------------------- | ---------------------------------------------- | ------------------------------------------------ |
 | Ingest 100-page PDF                       | ≤ 30 s with the local model on a 4-core laptop | worker parse, 64-chunk embedding batches         |
 | `knowledge_search`                        | ≤ 60 ms p95 at 100 000 chunks per agent        | worker read connection; FTS + partitioned `vec0` |
-| Core thread stall from ingestion          | ≤ 8 ms per write transaction                   | ≤ 500-row batches, yield between batches         |
+| Core thread stall from ingestion          | ≤ 8 ms per write transaction                   | slices of 3 ms, yield between two (R5499)        |
 | Re-sync of an unchanged 5 000-file folder | ≤ 3 s                                          | stat-only comparison                             |
 
 Run `KODA_KNOWLEDGE_BENCH=1 pnpm exec vitest run --project node --silent=false src/core/knowledge/workload.test.ts`

@@ -104,7 +104,7 @@ export async function runImport(
   const fault = async (point: string) => deps.fault?.(point);
   deps.disk.assertWritable();
   ctx.setProgress({ done: 0, total: null, phase: 'backup' });
-  deps.backups.create('pre-import');
+  await deps.backups.create('pre-import');
   await fault('replace.afterStaging');
 
   ctx.setProgress({ done: 0, total: archive.entries.length, phase: 'preparing' });

@@ -1,7 +1,7 @@
 import type { ContextCaller } from '@koda/contracts/rpc/context-service';
 import type { EmbeddingStatus } from '@koda/contracts/entities/memory';
 import type { WriteTx } from '../db';
-import { KodaError } from '../kernel';
+import { asKodaError, KodaError } from '../kernel';
 import type { EmbeddingDeps } from './runtime-ports';
 import type { Embeddings } from './embedding-ports';
 import {
@@ -16,8 +16,10 @@ import {
   retire,
   spaces,
   vectorBytes,
+  type Choice,
   type Space,
 } from './spaces';
+import { createChoices } from './quote';
 import { retrieval } from './inference';
 import { backfill } from './backfill';
 import { vectorAvailable } from '../db';
@@ -40,6 +42,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       s.dimensions === localProfile.dimensions &&
       assets.ready('e5'));
   const locked = (s: Space) => !!s.providerId && d.providerLock?.held(s.providerId) === true;
+  const choices = createChoices(d, stop.signal);
   const queue = backfill(d, (s) => usable(s) && !locked(s));
   let off: (() => void) | undefined;
   let offVault: (() => void) | undefined;
@@ -86,6 +89,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
   function disconnect(providerId: string) {
     const all = spaces(db.conn).filter((s) => s.state !== 'retired');
     if (!all.some((s) => s.providerId === providerId)) return;
+    choices.changed();
     db.write((tx) => {
       for (const s of all) {
         if (s.providerId !== providerId) continue;
@@ -118,7 +122,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       if (!d.provider.profile(s.providerId, s.model)) disconnect(s.providerId);
     }
   }
-  function restoreSelection() {
+  async function restoreSelection() {
     if (meta.get('embedding.disabled') === true) {
       const b = findSpace(db.conn, 'building');
       if (b) db.write((tx) => drop(d, tx, b));
@@ -129,22 +133,35 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     if (desired && locked(desired)) return;
     if (desired?.providerId) {
       const { providerId, model } = desired;
-      db.write(planBuild(d, { kind: 'provider', providerId, model }, 'automatic'));
+      const choice = { kind: 'provider', providerId, model } as const;
+      try {
+        db.write(await choices.plan(choice, 'automatic'));
+      } catch (error) {
+        // The person chose another one while the passages were counted, or Koda is closing.
+        if (!stop.signal.aborted && asKodaError(error).code !== 'rpc.cancelled') throw error;
+      }
     } else if (assets.allowed('e5')) {
       db.write(planBuild(d, { kind: 'local' }, 'automatic'));
     }
   }
-  function unlocked() {
+  async function unlocked() {
     if (stop.signal.aborted || !spaces(db.conn).some((s) => s.providerId && s.state !== 'retired'))
       return;
-    restoreSelection();
+    await restoreSelection();
+    if (stop.signal.aborted) return;
     db.write((tx) => notify(d, tx));
     queue.wake();
   }
-  function select(choice: Parameters<typeof planBuild>[1], confirmed: boolean) {
+  let resuming = Promise.resolve();
+  function resume() {
+    resuming = unlocked().catch((error: unknown) =>
+      d.logger?.warn('embedding selection not restored', { code: asKodaError(error).code }),
+    );
+  }
+  async function select(choice: Choice, confirmed: boolean) {
     if (!enabled) throw new KodaError('embedding.unavailable');
     if (choice.kind === 'local' && !assets.allowed('e5')) throw new KodaError('model.unavailable');
-    const apply = planBuild(d, choice, confirmed ? 'confirmed' : 'ask');
+    const apply = await choices.plan(choice, confirmed ? 'confirmed' : 'ask');
     return db.write((tx) => {
       const s = apply(tx);
       meta.set(tx, 'embedding.disabled', false);
@@ -179,6 +196,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
         check(caller);
         if (input.kind !== 'none')
           return select(input, input.kind === 'provider' && input.confirmEstimate === true);
+        choices.changed();
         return db.write((tx) => {
           meta.set(tx, 'embedding.disabled', true);
           if (!assets.allowed('e5')) meta.set(tx, 'embedding.declined', true);
@@ -238,8 +256,9 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       if (stop.signal.aborted) return;
       if (enabled) {
         restoreInvalidations();
-        restoreSelection();
-        offVault = d.providerLock?.onUnlocked(() => db.whenIdle(unlocked));
+        await restoreSelection();
+        if (stop.signal.aborted) return;
+        offVault = d.providerLock?.onUnlocked(() => db.whenIdle(resume));
         off = d.domainBus.on('provider.disconnected', (e) =>
           db.whenIdle(() => disconnect(e.providerId)),
         );
@@ -249,7 +268,10 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     repair() {
       if (enabled) queue.again();
     },
-    idle: queue.idle,
+    async idle() {
+      await resuming;
+      await queue.idle();
+    },
     async close() {
       off?.();
       offVault?.();

@@ -1,4 +1,4 @@
-import { clearRuntimeInstalls } from '../db';
+import { clearRuntimeInstalls, compactRead, copyRead } from '../db';
 import {
   existsSync,
   mkdirSync,
@@ -12,11 +12,12 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import type { ArchiveManifest } from '@koda/contracts/entities/storage';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { vectorCorpora, vectorTable, type Db } from '../db';
+import { vectorCorpora, vectorTable } from '../db';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
 import { fsyncDir } from './blob-files';
 import { blobHex, blobPath, type StorageLayout } from './layout';
 import type { JobContext, ImportSanitizer } from './ports';
+import type { WholeFile } from './whole-file';
 import { writeZip, type ZipSource } from './zip-write';
 
 /** L02 §5.10: tables emptied in the exported copy (storage-secrets #6). */
@@ -118,14 +119,14 @@ export function checkDestination(dataDir: string, dest: string): void {
  * Builds the exported database in `dir` (L02 §5.10, core#36): `VACUUM INTO`, empty the excluded
  * tables with `secure_delete`, then `VACUUM` again so no freed page keeps old content.
  */
-export function buildExportDb(
-  db: Db,
+export async function buildExportDb(
+  wholeFile: WholeFile,
   dir: string,
   extraTables: readonly string[],
   temporary?: ImportSanitizer,
-): string {
+): Promise<string> {
   const file = join(dir, 'koda.db');
-  db.conn.prepare('VACUUM INTO ?').run(file);
+  await wholeFile(copyRead, { path: file });
   const conn = new Database(file);
   try {
     conn.pragma('trusted_schema = OFF');
@@ -142,10 +143,10 @@ export function buildExportDb(
       const del = conn.prepare('delete from kernel_meta where key = ?');
       for (const key of EXPORT_REMOVED_META_KEYS) del.run(key);
     })();
-    conn.exec('VACUUM');
   } finally {
     conn.close();
   }
+  await wholeFile(compactRead, { path: file });
   return file;
 }
 
@@ -160,7 +161,7 @@ function* workspaceFiles(root: string, base: string): Generator<{ file: string; 
 }
 
 export interface ExportDeps {
-  db: Db;
+  wholeFile: WholeFile;
   clock: Clock;
   ids: IdGenerator;
   layout: StorageLayout;
@@ -184,7 +185,12 @@ export async function runExport(
   const part = `${args.dest}.part`;
   try {
     ctx.setProgress({ done: 0, total: null, phase: 'database' });
-    const dbFile = buildExportDb(deps.db, dir, deps.extraExcludedTables(), deps.temporary);
+    const dbFile = await buildExportDb(
+      deps.wholeFile,
+      dir,
+      deps.extraExcludedTables(),
+      deps.temporary,
+    );
     const conn = new Database(dbFile, { readonly: true });
     let counts: Record<string, number>;
     let blobIds: string[];

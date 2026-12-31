@@ -57,7 +57,8 @@ Owners implement it in `core/api/compose.ts`: L06 (conversation, message), L10 (
 L14 (artifact, L14 §3.3), L17 (task), L18 (automation), L20 (repo, pull_request). Indexing never
 reads another module's tables. A document that reads another kind's entity (a conversation's keywords
 hold its lead agent's name) is re-read when that entity changes: the source lists such entities
-through `SearchSource.dependents(topic, entityId)`.
+through `SearchSource.dependents(topic, entityId)`. Of an agent they hold only its name, so a row of
+the `agents` topic re-reads them only when the name is not the indexed one (R5515).
 
 | Kind         | Title                         | Body                                                    | Keywords                         | Source events (L18 §2.6)                          | Removed on                                     |
 | ------------ | ----------------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
@@ -79,10 +80,13 @@ is that entity, in the consumer's transaction, so a deleted transcript stops mat
 sorted list of registered kinds (`search.kinds`). Each feed row whose topic belongs to a source
 calls `document()` and upserts or removes the row. A missing cursor, a changed kind or projection
 version, or a feed position older than the pruned feed triggers a rebuild from `entityIds()`.
+A rebuild and a change of many documents take several short writes (R5505). A search waits for the
+changes that were committed before it, but not for a rebuild. A cut rebuild starts again.
 Tasks and automations use the same way: their sources follow the topics `tasks` and `automations`,
 so a comment, a label and a rename reach the index with the row they changed. There is no `search`
 event consumer (R4264). Two new kinds change `search.kinds`, so the index is rebuilt once.
-Queries run on the writer connection until read workers exist. Sources register before startup.
+Queries run in a reader thread (L02 §5.3, R5495). The index follows the feed in the call that wrote,
+so a search finds every write that came before it. Sources register before startup.
 
 A source that changes how it produces indexed text without a change to its entities marks the
 new projection version in that list. For example, `agent,artifact` becomes `agent,artifact@2`
@@ -742,7 +746,7 @@ between rows of the table and reset when it leaves the table. Holds that clear b
 
 | Failure                                            | Behaviour                                                                                                                                                                                   | User sees                       |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| FTS index corrupt (`quick_check`, malformed error) | drop and rebuild in a worker; queries answer from titles only until done                                                                                                                    | search shows the loader row     |
+| FTS index corrupt (`quick_check`, malformed error) | drop and rebuild in writes of about 3 ms on the Core (R5505); queries find what is there until done                                                                                         | search shows the loader row     |
 | Index lag after bulk import                        | indexing batches of 500 rows per transaction, yielding between batches                                                                                                                      | new items appear within 5 s     |
 | Inbox or needs-you consumer behind                 | catches up from its cursor at boot; items keep event time `at`                                                                                                                              | items appear in the right order |
 | Needs-you cursor lost or projection corrupt        | rebuilt from `runs`, pending `approvals`, `HeldPushSource` (L17) and `DeferredWriteSource` (L24b) (§2.4)                                                                                    | nothing                         |

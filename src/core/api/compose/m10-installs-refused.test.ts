@@ -39,6 +39,8 @@ describe.skipIf(process.platform === 'win32')('L24b §4.8: a host that always sa
         await sleep(15);
       }
     };
+    // The daily backup of the desktop would add an event.
+    await h.t.client.settings.set({ key: 'backup.auto', value: false });
     await pass(10);
     const before = [asked, count('events'), count('host_installs')];
     expect(asked).toBeLessThan(20);

@@ -539,8 +539,10 @@ Edits during a vector extension outage invalidate the affected row ids before hy
 resumes.
 
 **Timing of a replacement (R545).** On the single writer, price a new provider
-space before opening its change transaction. Apply the decision without yielding
-between the last read and that transaction. Leave the current build untouched
+space before opening its change transaction. A reader thread brings the passages and the Core
+counts them for at most 4 ms at a time (R5497). The spaces are read again after the quote, and
+the decision and its transaction follow without yielding. A choice that is made while the quote
+is counted replaces it: the older one ends with `rpc.cancelled`. Leave the current build untouched
 if confirmation is needed. Repeat the quote for a new selection. Switching back
 to the existing active space must still retire a different unfinished build.
 
@@ -646,7 +648,8 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 The weekly integrity job stores the last successful completion time under
 `embedding.maintenanceAt` in `kernel_meta` (R522). At boot, schedule the remaining time to
 seven days. If a check is overdue or the timestamp is missing or in the future, run it
-on the next timer tick. In one transaction, remove cached vectors unused for more than
+15 minutes after the start, because it holds the Core for as long as it reads: about half a
+second for 50,000 passages (R5514). In one transaction, remove cached vectors unused for more than
 30 days, verify both external-content FTS indexes, rebuild any inconsistent index and
 record completion. A failure rolls back the timestamp and retries in ten minutes.
 This repair also runs in text-only mode. Only an available vector backend resumes the

@@ -1,4 +1,4 @@
-import { globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { globSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { main as publish } from '../../../scripts/package/publish/main';
 import { main, type Outside } from '../../../scripts/release/main';
@@ -124,6 +124,12 @@ async function doStep(call: Call, doing: Doing) {
   const [program = '', second = '', ...rest] = line.split(/\s+/);
   if (/^(?:pnpm\/action-setup|actions\/setup-node|actions\/attest)@/.test(line)) return;
   if (/^(?:pnpm install |pnpm build(?::pwa)?$|sudo )/.test(line)) return;
+  if (line === 'node node_modules/electron/install.js') return;
+  if (/^pnpm perf --runner hosted-(?:mac|win)$/.test(line)) {
+    mkdirSync(join(root, 'test-results/perf/now'), { recursive: true });
+    writeFileSync(join(root, 'test-results/perf/now/summary.md'), line);
+    return;
+  }
   if (line === 'scripts/release/windows-helpers.ps1') return build.signWindowsHelpers(root);
   if (/^scripts\/release\/verify-(?:mac\.sh|windows\.ps1)$/.test(line)) return;
   if (/package:smoke --report smoke\.json$/.test(line)) {

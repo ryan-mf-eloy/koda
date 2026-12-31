@@ -198,6 +198,25 @@ describe('streams (L30 §5.7)', () => {
     await vi.advanceTimersByTimeAsync(STREAM_TIMING.deadAfterMs + 1);
     expect(opened).toHaveLength(2);
   });
+
+  it('L27 AC 4: keeps no timer while the window is hidden, and looks when it is visible again', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const turn = (value: boolean) => {
+      hidden.mockReturnValue(value);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const { registry, opened } = setup();
+    registry.subscribe('feed.changes', {}, () => {}, 0);
+    await vi.advanceTimersByTimeAsync(STREAM_TIMING.deadAfterMs * 3);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(opened).toHaveLength(1);
+    turn(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened).toHaveLength(2);
+    turn(true);
+    expect(vi.getTimerCount()).toBe(0);
+    hidden.mockRestore();
+  });
 });
 
 describe('mock feed credit (L01 §5.7, L30 §5.2)', () => {

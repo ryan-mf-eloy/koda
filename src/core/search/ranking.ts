@@ -13,7 +13,7 @@ import { isId } from '@koda/contracts/ids';
 import { toIso } from '../kernel';
 import type { Db } from '../db';
 import { MESSAGE_WEIGHT, messageHits, type FoldedHit } from './message-hits';
-import type { SearchDocKind, SearchQueryInput } from './ports';
+import type { IndexReader, SearchDocKind, SearchQueryInput } from './ports';
 import {
   RENDERER_ONLY,
   ftsString,
@@ -24,8 +24,8 @@ import {
   trigramQuery,
   type ReadQuery,
 } from './query-text';
+import { candidatesRead, type DocRow, type GroupKind, type SearchPlan } from './reads';
 import { exactTaskKey } from './task-key';
-import { titleMatch } from './title-match';
 
 /**
  * `search.query` ranking (L25 §5.1) over the indexed kinds; message hits fold into the
@@ -34,8 +34,6 @@ import { titleMatch } from './title-match';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXACT = 1000;
-/** Candidates read per kind and tier before re-scoring, the newest first (R4508). */
-const CANDIDATES = 500;
 const SCOPED_DEFAULT = 50;
 const UNSCOPED_DEFAULT = 5;
 
@@ -50,8 +48,6 @@ const WEIGHT: Record<SearchDocKind, number> = {
   task: 1.1,
   automation: 1.0,
 };
-
-type GroupKind = Exclude<SearchDocKind, 'message'>;
 
 interface Group {
   id: SearchGroupId;
@@ -76,21 +72,6 @@ const HREF: Record<GroupKind, (id: string, parent: string | null) => string> = {
   conversation: (id) => `/chat/${id}`,
 };
 
-interface DocRow {
-  entity_id: string;
-  parent_id: string | null;
-  title: string;
-  updated_at: number;
-  rank?: number;
-  keywords?: string;
-}
-
-interface Scored {
-  row: DocRow;
-  tier: number | 'exact';
-  ranges: MatchRange[];
-}
-
 /** Rule 5 recency: 1.0 for the last 7 days, then linear down to 0.6 at 365 days and beyond. */
 export function recency(updatedAt: number, now: number): number {
   const days = Math.max(0, (now - updatedAt) / DAY_MS);
@@ -107,45 +88,72 @@ function wantedGroups(scope: ReadQuery['scope']): Group[] {
   return GROUPS.filter((group) => group.id === scope);
 }
 
-export function runQuery(
-  db: Db,
-  now: number,
+/** The words of the person as the matches that the reader thread runs. */
+function planOf(read: ReadQuery, groups: readonly Group[]): SearchPlan {
+  const { text } = read;
+  const key = exactTaskKey(text);
+  // `messages` never lists a conversation by its own words.
+  const kinds = read.scope === 'messages' ? [] : groups.flatMap((group) => group.kinds);
+  const [title, infix] = [prefixQuery(text, ['title']), trigramQuery(text)];
+  const body = prefixQuery(text, ['body', 'keywords']);
+  const message = prefixQuery(text, ['body']);
+  const within = (kind: SearchDocKind, match: string | null) => match && ofKind(kind, match);
+  return {
+    text,
+    length: queryLength(text),
+    kinds: kinds.map((kind) => ({
+      kind,
+      number: kind === 'pull' && isPullQuery(text) ? text : null,
+      key:
+        kind === 'task' && key !== undefined
+          ? { value: key, match: ofKind(kind, `{keywords} : ${ftsString(key)}`) }
+          : null,
+      title: within(kind, title),
+      infix: within(kind, infix),
+      body: within(kind, body),
+    })),
+    messages: groups.some((group) => group.id === 'conversations')
+      ? within('message', message)
+      : null,
+  };
+}
+
+export interface QueryPorts {
+  db: Db;
+  read: IndexReader;
+  now: number;
+  signal?: AbortSignal | undefined;
+}
+
+export async function runQuery(
+  { db, read: readIndex, now, signal }: QueryPorts,
   input: SearchQueryInput,
   visible: (kind: SearchHitKind, id: string) => boolean,
-): SearchResult {
+): Promise<SearchResult> {
   const read = readQuery(input.q, input.scope);
   if (read.scope === RENDERER_ONLY || read.text === '') return { groups: [] };
   const limit = input.limit ?? (read.scope === undefined ? UNSCOPED_DEFAULT : SCOPED_DEFAULT);
-  const qlen = queryLength(read.text);
+  const wanted = wantedGroups(read.scope);
+  const plan = planOf(read, wanted);
+  const { kinds, messages } = await readIndex(candidatesRead, plan, signal);
 
-  const select = (from: string, match: string, kind: GroupKind, rank = '') =>
-    db.conn
-      .prepare(
-        `select d.entity_id, d.parent_id, d.title, d.updated_at${rank} from ${from} f
-         join search_docs d on d.rowid = f.rowid
-         where f.${from} match ? and d.kind = ? and d.hidden = 0
-         order by f.rowid desc limit ${CANDIDATES}`,
-      )
-      .all(ofKind(kind, match), kind) as DocRow[];
-
-  const holds = db.conn.prepare('select 1 from search_docs where kind = ? limit 1').pluck();
   const groups: SearchGroup[] = [];
-  const onlyMessages = read.scope === 'messages';
-  for (const group of wantedGroups(read.scope)) {
-    const own = group.kinds.flatMap((kind) => {
-      const scored = new Map<string, Scored>();
-      // Every query of a kind walks all documents of its words, so a kind without any is left out.
-      if (!onlyMessages && holds.get(kind)) score(kind, scored);
-      return [...scored.values()].flatMap(
-        ({ row, tier, ranges }) => toHit(kind, row, ranges, tier, now) ?? [],
-      );
-    });
-    const folded = group.id === 'conversations' ? foldMessages() : new Map<string, FoldedHit>();
-    const merged = new Map(own.map((h) => [h.hit.id, h]));
+  for (const group of wanted) {
+    const merged = new Map<string, FoldedHit>();
+    for (const { kind, found } of kinds.filter((entry) => group.kinds.includes(entry.kind)))
+      for (const { row, tier, ranges } of found) {
+        const own = toHit(kind, row, ranges, tier, now);
+        if (own) merged.set(own.hit.id, own);
+      }
+    const folded =
+      group.id === 'conversations'
+        ? messageHits(messages, { qlen: plan.length, now, recency })
+        : new Map<string, FoldedHit>();
     for (const message of folded.values()) {
       const known = merged.get(message.hit.id);
       if (!known || known.hit.score < message.hit.score) merged.set(message.hit.id, message);
     }
+    // The rights are the ones of now, not of the moment of the read.
     const hits = [...merged.values()]
       .filter(({ hit }) => read.scope !== 'channels' || hit.title.startsWith('#'))
       .filter(({ hit }) => visible(hit.kind, hit.entityId))
@@ -158,53 +166,6 @@ export function runQuery(
       });
   }
   return { groups };
-
-  function foldMessages(): Map<string, FoldedHit> {
-    const match = prefixQuery(read.text, ['body']);
-    return match ? messageHits({ db, match, qlen, now, recency }) : new Map();
-  }
-
-  function score(kind: GroupKind, scored: Map<string, Scored>): void {
-    if (kind === 'pull' && isPullQuery(read.text)) {
-      const exact = db.conn
-        .prepare<[string], DocRow>(
-          "select entity_id,parent_id,title,updated_at from search_docs where kind='pull' and hidden=0 and entity_id glob ? order by updated_at desc,entity_id",
-        )
-        .all('*' + read.text);
-      for (const row of exact) scored.set(row.entity_id, { row, tier: 'exact', ranges: [] });
-    }
-    const key = kind === 'task' ? exactTaskKey(read.text) : undefined;
-    if (key !== undefined) {
-      // The key is the first keyword of a task document, so a label that looks like one is not it.
-      const exact = select('search_fts', `{keywords} : ${ftsString(key)}`, kind, ', d.keywords');
-      for (const row of exact)
-        if (row.keywords?.split(' ', 1)[0] === key)
-          scored.set(row.entity_id, { row, tier: 'exact', ranges: [] });
-    }
-    // Title tier (rule 3): prefix tokens, plus trigram infix for 3+ characters; fuzzy re-score.
-    const titlePrefix = prefixQuery(read.text, ['title']);
-    const trigram = trigramQuery(read.text);
-    const titleRows = [
-      ...(titlePrefix ? select('search_fts', titlePrefix, kind) : []),
-      ...(trigram ? select('search_titles_tri', trigram, kind) : []),
-    ];
-    for (const row of titleRows) {
-      // Both indexes find most titles, and the match below is the slow part of a common word.
-      if (scored.has(row.entity_id)) continue;
-      const found = titleMatch(read.text, row.title, qlen);
-      if (found) scored.set(row.entity_id, { row, tier: found.score, ranges: found.ranges });
-    }
-    // Body tier (rule 4): bm25 over body and keywords, kept below any title hit of this query.
-    const bodyPrefix = prefixQuery(read.text, ['body', 'keywords']);
-    const bodyRows = bodyPrefix
-      ? select('search_fts', bodyPrefix, kind, ', bm25(f.search_fts, 10.0, 1.0, 4.0, 0.0) as rank')
-      : [];
-    for (const row of bodyRows) {
-      if (scored.has(row.entity_id)) continue;
-      const strength = Math.max(0, -(row.rank ?? 0));
-      scored.set(row.entity_id, { row, tier: (qlen * strength) / (1 + strength), ranges: [] });
-    }
-  }
 }
 
 // Read bodies only for the visible page, after folding and ranking (L25 §8).

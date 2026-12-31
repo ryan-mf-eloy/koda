@@ -125,6 +125,25 @@ describe('fork (L06 §5.6)', () => {
       h.db.conn.prepare('select id, blocks, notice, text, status from messages order by id').all(),
     ).toEqual(before);
   });
+
+  it('R5504: a replay counts the unread messages of a conversation once, whatever its length', () => {
+    for (const text of ['one', 'two', 'three', 'four']) reply(text);
+    const row = () =>
+      h.db.conn.prepare('select * from conversations where id = ?').get(conversationId);
+    const before = row();
+    const counts: string[] = [];
+    h.db.observe({
+      elapsed: () => 0,
+      statement: (sql) => {
+        if (/select count\(\*\) from messages/.test(sql)) counts.push(sql);
+      },
+      transaction: () => {},
+    });
+    service.rebuildProjection(undefined);
+    h.db.observe(undefined);
+    expect(counts).toHaveLength(1);
+    expect(row()).toEqual(before);
+  });
 });
 
 describe('rewind (L06 §5.6, §5.13)', () => {

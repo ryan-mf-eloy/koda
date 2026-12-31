@@ -38,7 +38,16 @@ export const DESKTOP_ENTRIES = [
 ] as const;
 
 /** Loaded through `createRequire`, so no import names them. */
-const REQUIRED = ['@img/sharp-wasm32', 'node-pty', 'playwright-core', 'sharp', 'sqlite-vec'];
+const REQUIRED = [
+  '@img/sharp-wasm32',
+  'fast-xml-parser',
+  'gpt-tokenizer',
+  'node-pty',
+  'playwright-core',
+  'sharp',
+  'sqlite-vec',
+  'turndown',
+];
 /** In the closure of a package, and never loaded by the Core: robots and browsers of a desktop. */
 const LEFT_OUT = new Set(['robotjs', 'onnxruntime-web']);
 

@@ -5,6 +5,8 @@ import { idOf, type SeedSpec } from './spec';
 const BATCH = 5_000;
 const YEAR = 365 * 86_400_000;
 const MODELS = 7;
+/** Calls of one agent and model in a row: a million calls make about 60,000 hours (L21 §8). */
+const CALLS = 16;
 
 /** A year of the ledger, busier near its end, and the hourly rows that its writer would make. */
 export function insertUsage(
@@ -26,21 +28,26 @@ export function insertUsage(
   for (let start = 0; start < spec.ledger; start += BATCH)
     db.write(() => {
       for (let n = start; n < Math.min(start + BATCH, spec.ledger); n++) {
+        const work = Math.floor(n / CALLS);
         const at = Math.floor(now - (1 - (n + 1) / spec.ledger) ** 1.5 * YEAR);
         event.run({
           id: idOf('use', n + 1),
           at,
-          purpose: n % 5 ? 'chat' : 'title',
-          model: `model-${String(1 + (n % MODELS))}`,
-          agent: idOf('agt', 1 + (n % spec.agents)),
-          conversation: idOf('cnv', 1 + (n % spec.conversations)),
+          purpose: work % 5 ? 'chat' : 'title',
+          model: `model-${String(1 + (work % MODELS))}`,
+          agent: idOf('agt', 1 + (work % spec.agents)),
+          conversation: idOf('cnv', 1 + (work % spec.conversations)),
           input: 500 + Math.floor(random() * 9_000),
           output: Math.floor(random() * 2_000),
           ...localBucket(at, 'UTC'),
         });
       }
     });
-  db.write(() => db.conn.exec(HOURLY));
+  db.write(() => {
+    db.conn.exec(HOURLY);
+    // Without this row a Core would move every call to the zone of the computer first (L21 §5.6).
+    db.conn.exec("insert into usage_projection_state (id, zone) values (1, 'UTC')");
+  });
 }
 
 const HOURLY = `
