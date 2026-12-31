@@ -25,6 +25,7 @@ export {
 } from './paths/denylist';
 export { checkScope, realpathAll, resolvePath, type ResolveOptions } from './paths/resolve';
 export { countEntries } from './paths/count';
+export { isGuardedName } from './paths/patterns';
 export type { ScopeRoots } from './paths/scope';
 export { parseCommandLine } from './argv/parse';
 export type { CommandLine, ShellTarget } from './argv/types';

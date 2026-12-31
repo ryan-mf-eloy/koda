@@ -5,7 +5,7 @@ import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import type { PolicyContext } from '../decide/types';
 import { effectiveMode as computeMode, type ModeCap } from '../modes/effective';
 import { countEntries } from '../paths/count';
-import { scanSensitive } from '../paths/scan';
+import { namesUnder, scanSensitive } from '../paths/scan';
 import { realpathAll, type PathFlavour, type RealpathAllOptions } from '../paths/resolve';
 import type { ScopeRoots } from '../paths/scope';
 import type { RunPolicyFacts } from '../ports';
@@ -187,6 +187,7 @@ export function policyContextFor(
     urlFree: (url) => rootRunId !== null && deps.taint.urlFree(rootRunId, url),
     countEntries: machine.countEntries ?? countEntries,
     sensitiveUnder: machine.sensitiveUnder ?? scanSensitive,
+    ...(facts.hostId === null ? { namesUnder } : {}),
     // Shell operands are realpathed like file-tool paths (§5.9 step 2; adv-m3 #8).
     realpath: (abs) => realpathAll([abs], realpathOptions(machine))[0] ?? abs,
   };

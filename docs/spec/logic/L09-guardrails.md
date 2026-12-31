@@ -1924,10 +1924,22 @@ CLAUDE.md GEMINI.md .cursorrules .cursor/rules/** .claude/** .agents/** .codex/*
 6. Remote images in blocks are not loaded automatically, even from allow-listed hosts (L03 §5.10,
    L08 §5.11).
 
+**A name counts at its destination** (R5704). A folder that holds such files counts by its own name
+(`.claude`, `.agents`, `.codex`, `.cursor`, `.github`, `.github/workflows`, `.husky`), and a moved
+folder counts by every name in it, as that is after the move. `move_path` reads the names from the
+workspace, on this computer and on a host, ignored files included, and leaves out what is in
+`node_modules` and `.git`. More than 10,000 entries, or a folder that cannot be read, add class
+`execute`. A shell line is judged by the places that it names: a redirection, `mv`, `cp`, `ln`,
+`install`, `rsync`, `ditto`, `git mv`, `tee`, `tar -C`, `unzip -d`, `Move-Item`, `Copy-Item`,
+`Rename-Item`, `Expand-Archive`, `xcopy`, `robocopy`. The destination counts as the new name and as a
+folder that takes the source in. Of a moved or copied folder the names count too, but not on a host,
+where a decision cannot wait for them. What an archive holds is not known. A `move_path` that gives a
+sensitive file (step 18) a name that is not sensitive asks `sensitive_file`.
+
 **Independent of taint:** agent writes to workspace memory always ask (step 16); routines,
 instruction-file writes and git-config writes ask below `full-access` (step 17); writes to
 `.github/workflows/**`, `.gitlab-ci.yml`, `.husky/**` add class `execute`; writes into `.git` are
-denied (step 4); no tool can change instructions, permissions, grants, rules, egress, budgets or the
+denied (step 4), and a shell line that puts something there asks as a git-config write; no tool can change instructions, permissions, grants, rules, egress, budgets or the
 kill switch (L08 §5.10). Imports of skills, agents and MCP configs are reviewed with scripts and
 servers disabled until trusted (L10, L12, L15); untrusted skills materialise only `SKILL.md` (L12),
 and executing anything is governed by the `execute` rules here, not by the skill trust flag.

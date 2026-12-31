@@ -4,6 +4,7 @@ import { bulkDeleteFolders } from '../argv/deletes';
 import type { PathJudge } from '../argv/judge';
 import { withCallEnv } from '../argv/command';
 import { parseCommandLine } from '../argv/parse';
+import { placedPaths, type Placed } from '../argv/places';
 import { classifyReadOnly } from '../argv/readonly';
 import { expandedCommands, type CommandLine } from '../argv/types';
 import { inAny, insideGit, resolveAgainst, samePath } from '../paths/scope';
@@ -63,6 +64,14 @@ function shellPaths(line: CommandLine, judge: PathJudge): PathTarget[] {
   return out;
 }
 
+/** Every name that is at its new place after the line has run, with what a moved folder holds. */
+function placedNames(placed: readonly Placed[], ctx: PolicyContext): string[] {
+  return placed.flatMap(({ from, to }) => [
+    to,
+    ...(from === undefined ? [] : (ctx.namesUnder?.(from) ?? []).map((name) => `${to}/${name}`)),
+  ]);
+}
+
 export function sandboxApplies(call: CallFacts, ctx: PolicyContext): boolean {
   return ctx.sandbox.active && !call.unconfinedRuntime;
 }
@@ -76,6 +85,7 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   let scanFound = false;
   let dangerous = !!(call.git?.skipHooks || call.git?.force);
   let gitConfigWrite = false;
+  let instructionWrite = false;
   const recursiveTargets: string[] = [];
   /** Sensitive files of a line that is not read-only and whose reader is known (§5.7.3). */
   const unsureReads: string[] = [];
@@ -113,7 +123,10 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
     const danger = dangerousCommand(line, judge);
     dangerous ||= danger.dangerous;
     if (danger.publish) classes.add('publish');
-    gitConfigWrite = writesGitConfig(line, judge);
+    const placed = placedPaths(line, judge);
+    // A repository that is moved or copied whole stays one, so only the place itself counts here.
+    gitConfigWrite = writesGitConfig(line, judge) || placed.some(({ to }) => judge.insideGit(to));
+    instructionWrite = placedNames(placed, ctx).some(isInstructionFile);
     for (const command of expandedCommands(line))
       recursiveTargets.push(...bulkDeleteFolders(command, judge));
   }
@@ -121,10 +134,19 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
     recursiveTargets.push(...call.paths.filter((p) => p.access === 'delete').map((p) => p.path));
   }
   const fileWrites = call.fileTool ? paths.filter((p) => p.access !== 'read') : [];
-  // §5.15 "Independent of taint": CI and hook config written by a file tool runs code later.
-  if (fileWrites.some((p) => isWorkflowFile(p.path))) classes.add('execute');
-  const instructionWrite =
-    call.skillFolderWrite || fileWrites.some((p) => isInstructionFile(p.path));
+  const held = call.placed?.paths ?? [];
+  // §5.15 "Independent of taint": CI and hook config written by a file tool runs code later. A
+  // moved folder with too much in it may hold some.
+  if (call.placed?.capped || [...fileWrites.map((p) => p.path), ...held].some(isWorkflowFile))
+    classes.add('execute');
+  instructionWrite ||=
+    call.skillFolderWrite ||
+    held.some(isInstructionFile) ||
+    fileWrites.some((p) => isInstructionFile(p.path));
+  // A new name must not be the way to read a sensitive file without a card.
+  const [from, to] = call.paths;
+  if (call.toolName === 'move_path' && from && to && !isSensitiveFile(to.path))
+    unsureReads.push(...[from.path].filter(isSensitiveFile));
   const sensitiveReads = [
     ...new Set([
       ...paths.filter((p) => p.access === 'read' && isSensitiveFile(p.path)).map((p) => p.path),

@@ -47,3 +47,25 @@ export function scanSensitive(dir: string, how: ScanHow = {}): 'none' | 'found' 
   }
   return 'none';
 }
+
+/** The entries below `dir` with `/`, links not followed. Nothing over the cap. */
+export function namesUnder(dir: string): string[] {
+  const out: string[] = [];
+  const stack = [''];
+  while (stack.length > 0) {
+    const current = stack.pop() ?? '';
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(join(dir, current), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const { name } = entry;
+      const path = current === '' ? name : `${current}/${name}`;
+      if (out.push(path) > SCAN_CAP) return [];
+      if (entry.isDirectory() && name !== '.git' && name !== 'node_modules') stack.push(path);
+    }
+  }
+  return out;
+}
