@@ -293,6 +293,22 @@ describe('the weekly check (L02 §5.9, R5653)', () => {
     w.t.close();
   });
 
+  it('R5656: a call that meets a damaged page says so, and the file is checked at once', async () => {
+    const w = weekly();
+    const find = () => w.client.search.query({ q: 'harbour' });
+    await w.client.tasks.create({ title: 'Harbour' });
+    expect((await find()).groups).not.toEqual([]);
+    w.conn.unsafeMode(true);
+    w.conn.exec('update search_fts_data set block = zeroblob(8) where id > 100');
+    w.conn.unsafeMode(false);
+    expect((await failure(find()))?.code).toBe('db.corrupt');
+    kernel.clock.advance(0);
+    await expect.poll(async () => (await failure(find()))?.code).toBeUndefined();
+    expect((await find()).groups).not.toEqual([]);
+    expect(w.told()).toEqual([]);
+    w.t.close();
+  });
+
   it('marks a file whose bytes are not the ones of its name', async () => {
     const w = weekly();
     const layout = storageLayout(join(tmp.path, 'data'));

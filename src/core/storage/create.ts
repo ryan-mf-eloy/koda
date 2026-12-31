@@ -97,6 +97,8 @@ export interface Storage {
   blobs: Blobs;
   /** The interceptor's `DiskGuard` (`api/ports.ts`). */
   diskGuard: { state(): 'ok' | 'low' | 'critical' };
+  /** Somebody met a damaged page: the file is checked now, at most once an hour (§5.9, R5656). */
+  damaged(): void;
   /** Boot steps once the database is open and migrated (L02 §2.2, §5.1, §5.9, §5.11 step 8). */
   /** `safeMode` (L01 §5.3): no recurring maintenance is scheduled. */
   boot(args: {
@@ -213,6 +215,15 @@ export function createStorage(deps: StorageDeps): Storage {
   const exportGrants = new Set<string>();
   const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
 
+  let nextCheck = 0;
+  const checkSoon = () => {
+    jobs.enqueue({
+      kind: 'storage.checkIntegrity',
+      payload: { full: false },
+      dedupKey: 'quick_check',
+    });
+    runner.poke();
+  };
   registerHandlers({
     wholeFile,
     random: deps.random,
@@ -302,6 +313,17 @@ export function createStorage(deps: StorageDeps): Storage {
     runner,
     blobs,
     diskGuard: createDiskGuard(disk, clock),
+    damaged() {
+      if (clock.now() < nextCheck) return;
+      nextCheck = clock.now() + 3_600_000;
+      logger.warn('storage.damaged_page');
+      try {
+        checkSoon();
+      } catch (error) {
+        // A file that is badly broken takes no job any more.
+        logger.error('storage.check_failed', { error });
+      }
+    },
     boot({ wiped, uncleanShutdown, safeMode = false }) {
       for (const dir of [layout.blobsSha, layout.daily, layout.manual, layout.cache]) {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -324,11 +346,7 @@ export function createStorage(deps: StorageDeps): Storage {
       if (!safeMode) scheduleRecurring(jobs, clock);
       usage.boot(safeMode);
       if (uncleanShutdown) {
-        jobs.enqueue({
-          kind: 'storage.checkIntegrity',
-          payload: { full: false },
-          dedupKey: 'quick_check',
-        });
+        checkSoon();
       }
       loadWorkspace();
     },

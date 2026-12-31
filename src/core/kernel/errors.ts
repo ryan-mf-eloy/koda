@@ -13,14 +13,20 @@ export function kodaError(code: KodaErrorCode, options?: KodaErrorOptions): Koda
   return new KodaError(code, options);
 }
 
+/** The driver met a page of the database that is damaged, or a file that is none. */
+const DAMAGED = /^SQLITE_(?:CORRUPT|NOTADB)/;
+
 /**
- * Wraps anything thrown inside the Core into a `KodaError`. Non-Koda errors become
- * `core.internal`; their text goes to `detail` (developer-only) and the original is kept for logs.
+ * Wraps anything thrown inside the Core into a `KodaError`. Non-Koda errors become `core.internal`,
+ * and a damaged database `db.corrupt` (L02 §3.1). Their text goes to `detail` (developer-only) and the
+ * original is kept for logs.
  */
 export function asKodaError(error: unknown): KodaError {
   if (isKodaError(error)) return error;
   const detail = error instanceof Error ? error.message : String(error);
-  return new KodaError('core.internal', { detail });
+  const { code } = (error ?? {}) as { code?: unknown };
+  const damaged = typeof code === 'string' && DAMAGED.test(code);
+  return new KodaError(damaged ? 'db.corrupt' : 'core.internal', { detail });
 }
 
 /** `detail` of a `net.unreachable` that a server caused by its answer. */
