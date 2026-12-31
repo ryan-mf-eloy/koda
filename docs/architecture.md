@@ -260,8 +260,8 @@ Its only way out is a listener of the Core that asks the network rules for each 
 the page as text with references, and each action checks that the element is still the one it saw.
 
 The [program that types and clicks](adr/0192-input-driver-in-its-own-process.md) runs in a process of
-its own and ends with its pipe. [Main owns the stop](adr/0193-main-owns-the-stop.md): the shortcut, the
-indicator and the lock of the screen end the input even when the Core does not answer.
+its own and ends with its pipe. [Main owns the stop](adr/0193-main-owns-the-stop.md): the shortcut
+and the button of the indicator end the input even when the Core does not answer.
 
 ## Phones
 
