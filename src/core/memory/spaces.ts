@@ -105,18 +105,25 @@ export function drop(d: EmbeddingDeps, tx: WriteTx, s: Space) {
   dropTables(tx.conn, s.id);
   tx.conn.prepare('DELETE FROM embedding_spaces WHERE id=?').run(s.id);
 }
+/**
+ * The bytes of an agent's vectors in every space. A count on the index itself reads each vector, 150
+ * MB for 100,000 passages and once per agent. Its block table holds a bit for each live vector, so
+ * the blocks of the agent are enough (R5513).
+ */
 export function vectorBytes(conn: Connection, agentId: string, available = vectorAvailable(conn)) {
   if (!available) return retainedVectorBytes(conn, agentId);
   const bytes = { memory: 0, knowledge: 0 };
   for (const s of spaces(conn))
     for (const corpus of corpora) {
-      const n = Number(
-        conn
-          .prepare(`SELECT count(*) FROM ${table(corpus, s.id)} WHERE ${partition(corpus)}=?`)
-          .pluck()
-          .get(agentId),
-      );
-      bytes[corpus] += n * s.dimensions * 4;
+      const blocks = conn
+        .prepare<[string], Buffer>(
+          `SELECT validity FROM ${table(corpus, s.id)}_chunks WHERE partition00=?`,
+        )
+        .pluck()
+        .iterate(agentId);
+      let live = 0;
+      for (const block of blocks) for (let byte of block) for (; byte; byte &= byte - 1) live += 1;
+      bytes[corpus] += live * s.dimensions * 4;
     }
   return bytes;
 }

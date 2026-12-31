@@ -6,6 +6,8 @@ import type { EmbeddingDeps } from './runtime-ports';
 const week = 7 * day;
 const retryDelay = 10 * 60_000;
 const retryLimit = 6;
+/** The check of the text indexes holds the Core for a moment, so it never runs beside a start. */
+const settled = 15 * 60_000;
 const lastMaintenance = 'embedding.maintenanceAt';
 
 export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
@@ -65,9 +67,9 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
     // A clock correction or a missed run must not defer repair for another week.
     const valid =
       typeof last === 'number' && Number.isSafeInteger(last) && last >= 0 && last <= now;
-    const delay = valid ? Math.max(0, week - (now - last)) : 0;
+    const delay = valid ? Math.max(settled, week - (now - last)) : settled;
     // Startup already wakes the queue. A second wake could bypass a new retry delay.
-    maintenance = d.clock.setTimer(delay, () => weekly(delay > 0));
+    maintenance = d.clock.setTimer(delay, () => weekly(delay > settled));
   }
   function defer(s: Space) {
     const count = (failures.get(s.id) ?? 0) + 1;

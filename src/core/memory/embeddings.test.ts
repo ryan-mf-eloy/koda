@@ -196,6 +196,29 @@ it('resumes after 64 rows without repeating the first batch and rejects stale re
   expect(h.embed).toHaveBeenCalledTimes(3);
   expect(h.e.vectorBytes(h.agentId).memory).toBe(64 * 512);
 });
+it('L27 B24: measures the vectors of an agent from the blocks of the index, without the vectors', async () => {
+  const h = harness();
+  const seqs = Array.from({ length: 9 }, () => h.memory());
+  await h.e.start();
+  const first = await h.set();
+  await h.e.idle();
+  h.t.db.write((tx) => h.e.remove(tx, 'memory', seqs.slice(2, 5)));
+  const name = table('memory', first.value!.id);
+  const seen: string[] = [];
+  const prepare = h.conn.prepare.bind(h.conn);
+  vi.spyOn(h.conn, 'prepare').mockImplementation((sql: string) => {
+    seen.push(sql);
+    return prepare(sql);
+  });
+  const { memory } = h.e.vectorBytes(h.agentId);
+  vi.restoreAllMocks();
+  const counted = h.conn.prepare(`SELECT count(*) FROM ${name} WHERE agent_key=?`).pluck();
+  expect(memory).toBe(6 * 512);
+  expect(memory).toBe(Number(counted.get(h.agentId)) * 512);
+  expect(h.e.vectorBytes('agt_other')).toEqual({ memory: 0, knowledge: 0 });
+  expect(seen.some((sql) => sql.includes(name))).toBe(true);
+  expect(seen.filter((sql) => new RegExp(`${name}(?!_chunks)`).test(sql))).toEqual([]);
+});
 it('retries vector failures without disturbing the active index and rolls back quota changes with deletion', async () => {
   const h = harness();
   const seq = h.memory();

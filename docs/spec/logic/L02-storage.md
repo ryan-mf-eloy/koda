@@ -1030,13 +1030,13 @@ profile path at boot without trusting a path from a marker (R1312).
 
 ### 5.9 Integrity checks
 
-| Check                                          | When                                                               | Where         | On failure                                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------------ | ------------- | --------------------------------------------------------------------------------- |
-| `PRAGMA quick_check`                           | after `ready` following an unclean shutdown                        | reader worker | state `damaged`, inbox `storage.integrity_failed`, banner with **Restore backup** |
-| `PRAGMA integrity_check` + `foreign_key_check` | weekly when idle ≥ 5 min, and on `storage.checkIntegrity { full }` | reader worker | same                                                                              |
-| FTS `integrity-check` command                  | weekly                                                             | reader worker | queue `storage.rebuildProjections { fts }` automatically                          |
-| Blob hash sample (200 random blobs)            | weekly                                                             | worker        | mark `corrupt`; owners show "file damaged"                                        |
-| Migration FK check                             | after migrating                                                    | writer        | migration fails                                                                   |
+| Check                                          | When                                                               | Where               | On failure                                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------------ | ------------------- | --------------------------------------------------------------------------------- |
+| `PRAGMA quick_check`                           | after `ready` following an unclean shutdown                        | reader worker       | state `damaged`, inbox `storage.integrity_failed`, banner with **Restore backup** |
+| `PRAGMA integrity_check` + `foreign_key_check` | weekly when idle ≥ 5 min, and on `storage.checkIntegrity { full }` | reader worker       | same                                                                              |
+| FTS `integrity-check` command                  | weekly, 15 min after a start at the earliest (R5514)               | Core, it is a write | queue `storage.rebuildProjections { fts }` automatically                          |
+| Blob hash sample (200 random blobs)            | weekly                                                             | worker              | mark `corrupt`; owners show "file damaged"                                        |
+| Migration FK check                             | after migrating                                                    | writer              | migration fails                                                                   |
 
 ### 5.10 Export and import
 
@@ -1367,7 +1367,9 @@ A link under those roots cannot redirect a managed cache or output walk. Exclude
 path held open in a live agent run from eviction. Recount vector rows from all retained
 spaces on the writer after validating the worker snapshot. When the native extension is
 unavailable, verify the pinned table and shadow definitions. Match occupied slots to their
-row IDs, offsets, partition and vector length before charging the same bytes. An unreadable
+row IDs, offsets, partition and vector length before charging the same bytes. With the extension,
+count the live slots in the blocks of the agent and read no vector (R5513). The Core gives other
+work its turn between two agents. An unreadable
 index fails the recount and preserves the last measurement (R461). Expose the recount job to
 management callers and publish the result only when its owner is still current (R299).
 On shutdown cancel cooperatively at directory, batch and agent boundaries. Discard results and
