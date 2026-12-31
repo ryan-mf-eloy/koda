@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import '@/design-system/tokens/index.css';
 import { App } from '@/app/App';
 import { router } from '@/app/router';
-import { startDataLayer } from '@/app/data/startup';
+import { markScreens, startDataLayer } from '@/app/data/startup';
 import { commands, localeBundles } from '@/app/registry';
 import { registerCommands } from '@/features/search';
 import { startPhone } from '@/services';
@@ -17,6 +17,7 @@ registerCommands(commands);
 // L30 §5.8 step 2: create the target's transport (§5.1) and start `system.boot` before the first
 // paint; features read the seeded cache. On the web target this loads the mock Core.
 startDataLayer();
+markScreens(router);
 startPhone((route) => void router.navigate(route));
 
 createRoot(document.getElementById('root')!).render(
