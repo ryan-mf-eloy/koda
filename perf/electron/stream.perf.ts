@@ -61,7 +61,7 @@ async function addPdf(app: ElectronApplication): Promise<void> {
     sha256: createHash('sha256').update(file).digest('hex'),
   });
   const ref = Object.fromEntries(
-    ['uploadId', 'blobId', 'name', 'mime', 'sizeBytes']
+    ['uploadId', 'blobId', 'name', 'mime', 'sizeBytes', 'pageCount', 'flags']
       .map((key) => [key, key === 'uploadId' ? uploadId : value[key]])
       .filter(([, found]) => found !== undefined),
   );

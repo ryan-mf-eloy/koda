@@ -28,7 +28,7 @@ test('B4: no frame has the wrong theme', async ({ desk }) => {
   let frames = 0;
   for (const theme of ['light', 'dark'] as const) {
     const before = await desk.launch(place);
-    await rpc(before.app, 'settings.set', { entries: [{ key: 'theme', value: theme }] });
+    await rpc(before.app, 'settings.set', { key: 'theme', value: theme });
     await settle(1_000);
     await before.app.close();
     const { app, page } = await desk.launch(place);
@@ -93,7 +93,7 @@ test('B11, B12, B21: a window that nothing happens in, shown and hidden', async 
   record('B21.ticks', most, 60, { ticks: ticks.length });
   record('B21.script', spent / 60, 60);
 
-  await rpc(app, 'settings.set', { entries: [{ key: 'animateMascots', value: false }] });
+  await rpc(app, 'settings.set', { key: 'animateMascots', value: false });
   await settle(2_000);
   record('B11.still', (await cpu(app, 60_000)).renderer, 1);
 

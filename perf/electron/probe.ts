@@ -6,6 +6,8 @@ export interface Probe {
   frames: number;
   /** Requests to the Core by the words in their path, such as `messages/list`. */
   calls: string[];
+  /** The paths of the requests that have their answer. */
+  answers: string[];
   longTasks: number[];
   /** The time between two frames while `follow` is on. */
   gaps: number[];
@@ -31,6 +33,7 @@ function install(): void {
     timers: 0,
     frames: 0,
     calls: [],
+    answers: [],
     longTasks: [],
     gaps: [],
     grounds: [],
@@ -73,7 +76,19 @@ function install(): void {
   const words = (value: unknown): void => {
     const text = typeof value === 'string' ? value : value instanceof Blob ? '' : safe(value);
     const path = /"(?:u|url|path)":"?(?:orpc:\/\/[^/"]*)?\/?([\w/.]+)/.exec(text)?.[1];
-    if (path) probe.calls.push(path);
+    if (!path) return;
+    probe.calls.push(path);
+    const id = /"i":"?([\w-]+)/.exec(text)?.[1];
+    if (id) waiting.set(id, path);
+  };
+  const waiting = new Map<string, string>();
+  const heard = new WeakSet<MessagePort>();
+  const hear = ({ data }: MessageEvent): void => {
+    if (typeof data !== 'string') return;
+    const id = /"i":"?([\w-]+)/.exec(data)?.[1] ?? '';
+    const path = waiting.get(id);
+    if (path) probe.answers.push(path);
+    waiting.delete(id);
   };
   const safe = (value: unknown) => {
     try {
@@ -84,6 +99,10 @@ function install(): void {
   };
   MessagePort.prototype.postMessage = function (this: MessagePort, ...args: never[]) {
     words(args[0]);
+    if (!heard.has(this)) {
+      heard.add(this);
+      this.addEventListener('message', hear);
+    }
     return (post as (...all: never[]) => void).apply(this, args);
   };
 

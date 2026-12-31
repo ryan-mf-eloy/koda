@@ -3,40 +3,18 @@ import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { record } from '../../test/fixtures/perf-record';
+import { entryFiles } from '../entry-files';
 
 /** B19 and L27 AC 8, from the files that the app loads. */
 const DIST = resolve(import.meta.dirname, '../../out/renderer');
 const KB = 1_000;
 
-const html = readFileSync(join(DIST, 'index.html'), 'utf8');
 const source = (file: string) => readFileSync(join(DIST, file), 'utf8');
 const gzip = (file: string) => gzipSync(readFileSync(join(DIST, file))).length;
 
-/** The scripts a file imports before it runs. `import()` is not one of them. */
-function imports(file: string): string[] {
-  const found = source(file).matchAll(
-    /(?:^|[;}])\s*import\s*(?:[^"'()]*?from\s*)?["']\.\/([^"']+\.js)["']/g,
-  );
-  return [...found].map(([, name]) => `assets/${String(name)}`);
-}
-
-function closure(files: readonly string[]): Set<string> {
-  const all = new Set<string>();
-  const add = (file: string) => {
-    if (all.has(file)) return;
-    all.add(file);
-    imports(file).forEach(add);
-  };
-  files.forEach(add);
-  return all;
-}
-
 test('B19: the JavaScript before the first screen and of each part', () => {
-  const first = [...html.matchAll(/(?:src|href)="(?:\.?\/)?(assets\/[^"]+\.js)"/g)].map(
-    ([, file]) => String(file),
-  );
-  expect(first.length).toBeGreaterThan(0);
-  const entry = closure(first);
+  const entry = entryFiles(DIST);
+  expect(entry.size).toBeGreaterThan(0);
   const size = [...entry].reduce((sum, file) => sum + gzip(file), 0);
   record('B19.entry', size, 1, { files: entry.size });
 

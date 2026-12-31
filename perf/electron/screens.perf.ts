@@ -20,11 +20,10 @@ const settle = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** From the change of the address to the first new frame, and to the mark of the app. */
 async function visit(page: Page, route: string): Promise<{ first: number; content: number }> {
   return page.evaluate(async (to) => {
-    const main = document.querySelector('main');
-    if (!main) throw new Error('no page');
     let changed = false;
     const observer = new MutationObserver(() => (changed = true));
-    observer.observe(main, { subtree: true, childList: true });
+    // A screen can bring a `main` of its own.
+    observer.observe(document.body, { subtree: true, childList: true });
     const start = performance.now();
     const first = await kodaProbe.until(
       () => void (location.hash = `#/${to}`),
@@ -102,7 +101,9 @@ test('B8, B9, B10: the conversation with 10,000 messages', async ({ desk }) => {
     return result.calls.filter((path) => /messages[/.]list/.test(path)).length;
   };
   for (let n = 0; n < 20; n++) {
-    // A reload empties the cache of the window, so each opening is a first one.
+    // A reload empties the cache of the window, so each opening is a first one. It keeps the address,
+    // so the window goes home before it.
+    await go(page, '#/home');
     await page.reload();
     await page.waitForFunction(() => performance.getEntriesByName('interactive').length > 0);
     await settle(500);
@@ -164,25 +165,21 @@ test('B16, B17: quick search and the report of 90 days', async ({ desk }) => {
           const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
           const list = document.querySelector('[cmdk-list]');
           if (!field || !set || !list) throw new Error('no search');
-          let calls = kodaProbe.calls.length;
-          let changed = false;
-          const observer = new MutationObserver(() => (changed = true));
-          observer.observe(list, { subtree: true, childList: true, characterData: true });
-          const asked = () =>
-            kodaProbe.calls.slice(calls).some((path) => /search[/.]query/.test(path));
+          const answered = () =>
+            kodaProbe.answers.filter((path) => /search[/.]query/.test(path)).length;
+          const before = answered();
+          // The answer is there and one more frame came: two words can have the same results.
+          let frames = 0;
           const ms = await kodaProbe.until(
             () => {
-              calls = kodaProbe.calls.length;
               set.call(field, value);
               field.dispatchEvent(new Event('input', { bubbles: true }));
             },
-            () => {
-              // What changed before the question is the answer of the window itself.
-              if (!asked()) changed = false;
-              return changed && list.querySelector('[data-skeleton]') === null;
-            },
+            () =>
+              answered() > before &&
+              list.querySelector('[data-skeleton]') === null &&
+              (frames += 1) > 1,
           );
-          observer.disconnect();
           return ms;
         }, text),
       );
@@ -204,11 +201,11 @@ test('B16, B17: quick search and the report of 90 days', async ({ desk }) => {
     await expect(page.locator('main [aria-busy="false"] svg').first()).toBeVisible();
     charts.push(
       await quarter.first().evaluate(async (button: HTMLElement) => {
-        const calls = kodaProbe.calls.length;
+        const before = kodaProbe.answers.length;
         return kodaProbe.until(
           () => button.click(),
           () =>
-            kodaProbe.calls.slice(calls).some((path) => /reports[/.]usage/.test(path)) &&
+            kodaProbe.answers.slice(before).some((path) => /reports[/.]usage/.test(path)) &&
             document.querySelector('main [aria-busy="false"] svg') !== null,
         );
       }),
