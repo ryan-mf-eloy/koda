@@ -36,7 +36,7 @@ An integration holds `accounts[]`: id, name, handle, optional avatar (initials o
 (connected / expired / error), connectedAt, agentIds and isDefault. Exactly one account is the
 default while any exist. The integration's `status`, `account`, `agentIds` and `connectedAt` are a
 summary derived from the accounts (worst status wins; agents are the union) so older consumers keep
-working. Mock data: GitHub 2 accounts, Slack 2, Gmail 3 (default one expired), Linear 1.
+working. Sample data: GitHub 2 accounts, Slack 2, Gmail 3 (default one expired), Linear 1.
 
 ## Integration detail (drawer)
 
@@ -69,7 +69,7 @@ Modes: new, add account, reconnect account.
 ## MCP servers
 
 "Add MCP server" dialog: name, transport segmented control, command + args or URL, environment
-variables (key/value rows), "Test connection" (simulated → lists discovered tools). Errors show
+variables (key/value rows), "Test connection" (starts the server once and lists its tools, L15 §5.2). Errors show
 "View log" (log dialog).
 
 ## Side panel

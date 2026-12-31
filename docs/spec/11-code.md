@@ -76,7 +76,7 @@ author (agent avatar or name), branch, labels, checks glyph, review state, comme
 
 List with source glyph (GitHub / GitLab / Linear / Jira), number, title, labels (hue dots), assignee
 agent, comments, age. Row click opens a drawer: body, labels, "Assign to agent" (creates a task +
-worktree, simulated), "Open in browser".
+worktree), "Open in browser".
 
 ## Pipelines (`/code/:repoId/pipelines`, `/pipelines/:pipelineId`)
 
@@ -99,4 +99,4 @@ blinking cursor on the active one; "New terminal", split, clear.
 - Picking a Git profile in the header updates the commit panel line at once; Undo restores it.
 - On a GitLab project, GitHub profiles are listed but disabled with the reason, and the reverse.
 - The header does not overflow at a 1280px window with the right panel open.
-- PR merge box covers all five states across the mock PRs.
+- PR merge box covers all five states across the pull requests of the sample data.

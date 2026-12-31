@@ -299,7 +299,7 @@ members lists, chat header, agent pages) animates the same agent at once without
   `speaking` → `success` for ~2.4s → `idle` when it finishes (`idle` at once when stopped or the chat
   is cleared). It never drops back to the stored mood, which may be a busy one and would read as a
   jump.
-- **Activity simulator** (`app/activity`, mock phase) — agents the data marks as busy loop through
+- **Activity simulator** (browser preview only, in the mock Core) — agents the data marks as busy loop through
   think → work on two or three things (lines from `services.agents.activityScript()`) → reply →
   `success` (~3s) → idle rest (12–24s) → again; idle agents wake for one round now and then;
   `success` settles to idle. Timings are calm on purpose (`defaultTiming`). It never touches an

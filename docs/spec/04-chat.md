@@ -128,7 +128,7 @@ external open in a new window; without an href there is no button).
 | `plan`         | Checklist with pending / active (mascot loader) / done steps and a progress bar.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `computer`     | A session of the browser or of this computer (L23 §9): agent, state, and why it paused or ended. **Watch** opens the live pictures with the time of the last one and the last action in words; it never opens by itself and closes when it is out of sight. **Stop** is there while the session lives and does not ask. **Resume** when it is paused. A take-over shows what the agent wants, the address, "Open the page" and "I'm done". In the page every key goes to the page; Shift+Escape gives the keyboard back. On a host (L23 §5.11) the title names it, there is no Watch, and a take-over says that the address is the word of that host and when it is away. |
 
-Mock content must exercise all of them: `dm-rune` is the showcase conversation containing every
+The sample data has all of them: `dm-rune` is the showcase conversation containing every
 block type; `launch` is a calm channel; `dm-nova` has pending decisions; `s-eu-promo` is a
 coordinator session with workers and work rows.
 
@@ -181,8 +181,8 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
   button; becomes **Stop** square while the agent is working).
 - Enter sends, Shift+Enter newline (or per the `sendWith` preference). While the agent works,
   Enter queues the message: queued messages show as small cards above the composer with remove.
-- Sending in this phase: append the user message, show the agent thinking, then stream a canned
-  reply.
+- A sent message is in the chat at once, then the agent thinks and its answer arrives piece by piece
+  (L06). In the browser preview the answer comes from the sample data.
 
 ## Context usage
 
@@ -222,14 +222,14 @@ Pure helpers live in `features/chat/lib/context-usage.ts` (largest-remainder per
 - Every conversation has usage: one without a snapshot starts from a baseline (system prompt and
   the default reserve) and grows with its messages.
 
-Mocks: `dm-nova` comfortable (58%, auto), `s-eu-promo` near its 90% compaction point (87%),
+Sample data: `dm-nova` comfortable (58%, auto), `s-eu-promo` near its 90% compaction point (87%),
 `s-checks` almost full with auto-compact off (96%); other conversations derive from the lead's usage.
 
 ## Attachments data
 
 `Message.attachments: MessageAttachment[]` (`domain/chat.ts`): `name`, `sizeBytes`, `mime`, and for
-images `url` (object URL when pasted or picked, data URI in mocks) with optional `width`/`height`.
-System messages may carry `notice: { kind: 'agent-joined', agentId }`, rendered translated. Mocks:
+images `url` (object URL when pasted or picked, data URI in the sample data) with optional `width`/`height`.
+System messages may carry `notice: { kind: 'agent-joined', agentId }`, rendered translated. Sample data:
 `#launch` has a message with two screenshots, an xlsx and a PDF (and Rune's reply mentioning
 @juno); `dm-nova` has an inbox screenshot and a docx. Pure helpers: `lib/attachments.ts`
 (`splitAttachments`, `imageGrid`, `filesToAttachments`, `revokeAttachmentUrls`, `pastedFiles`),

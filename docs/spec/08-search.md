@@ -45,4 +45,4 @@ language, toggle sidebar, toggle right panel, open settings sections.
 
 - Fully usable without a mouse.
 - Shows results from at least agents, conversations, tasks, automations, pull requests, commands and
-  settings with mock data.
+  settings.
