@@ -74,25 +74,35 @@ export function spawn(command: string, args: string[] | string, options: Options
   const given = typeof args === 'string' ? args.split(' ') : args;
   const words = ['/bin/sh', '-c', INSIDE, 'sh', folder, `${rows}x${cols}`, env['SHELL'] ?? ''];
   const errors = openSync(join(folder, 'errors'), 'w');
+  // Node gives a program a socket for its input, and the `script` of macOS ends on one ("Operation
+  // not supported on socket"). So it reads a pipe that a `cat` of its own fills (R5415).
+  const pipe = join(folder, 'in');
+  spawnSync('mkfifo', [pipe], { stdio: ['ignore', 'ignore', errors] });
+  const outside = argumentsOf([...words, command, ...given]);
   // `script` starts the shell that `SHELL` names, so inside it goes back to what it was.
-  const child = start('script', argumentsOf([...words, command, ...given]), {
+  const child = start('/bin/sh', ['-c', 'exec script "$@" < "$0"', pipe, ...outside], {
     ...(cwd === undefined ? {} : { cwd }),
     env: { ...env, TERM: name, SHELL: '/bin/sh' },
-    stdio: ['pipe', 'pipe', errors],
-  }) as ChildProcessByStdio<Writable, Readable, null>;
+    stdio: ['ignore', 'pipe', errors],
+  }) as ChildProcessByStdio<null, Readable, null>;
+  const input = start('/bin/sh', ['-c', 'exec cat > "$0"', pipe], {
+    stdio: ['pipe', 'ignore', errors],
+  }) as ChildProcessByStdio<Writable, null, null>;
   closeSync(errors);
   const onData = new Set<Listener<string>>();
   const onExit = new Set<Listener<Exit>>();
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (text: string) => onData.forEach((listener) => listener(text)));
   // A write that comes after the end is lost, as it is in a real terminal.
-  child.stdin.on('error', () => undefined);
+  input.stdin.on('error', () => undefined);
+  input.on('error', () => undefined);
   const { pid: outer } = child;
   const ready = outer === undefined ? undefined : waitFor(join(folder, 'ready'), () => runs(outer));
   const [, pid, terminal] = /^(\d+)\n(\/dev\/[\w/]+)\n$/.exec(ready ?? '') ?? [];
   if (pid === undefined || terminal === undefined) {
     child.on('error', () => undefined);
     child.kill('SIGKILL');
+    input.kill('SIGKILL');
     const why =
       `${readFileSync(join(folder, 'errors'), 'utf8').slice(0, 500)}${ready ?? ''}`.trim();
     rmSync(folder, { recursive: true, force: true });
@@ -100,6 +110,7 @@ export function spawn(command: string, args: string[] | string, options: Options
   }
   const leader = Number(pid);
   child.on('close', () => {
+    input.kill('SIGKILL');
     const file = join(folder, 'exit');
     const code = existsSync(file) ? Number(readFileSync(file, 'utf8')) : undefined;
     rmSync(folder, { recursive: true, force: true });
@@ -117,7 +128,7 @@ export function spawn(command: string, args: string[] | string, options: Options
     pid: leader,
     onData: listen(onData),
     onExit: listen(onExit),
-    write: (text: string) => void child.stdin.write(text),
+    write: (text: string) => void input.stdin.write(text),
     resize: (width: number, height: number) =>
       void spawnSync('/bin/sh', ['-c', `stty rows ${height} cols ${width} < "$0"`, terminal]),
     pause: () => void child.stdout.pause(),
