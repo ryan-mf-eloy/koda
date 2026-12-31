@@ -29,7 +29,7 @@ export interface IndexerDeps {
   db: Db;
   feed: ChangeFeed;
   meta: KernelMeta;
-  clock: Pick<Clock, 'now'>;
+  clock: Pick<Clock, 'monotonic'>;
   logger: Logger;
   sources: () => readonly SearchSource[];
 }

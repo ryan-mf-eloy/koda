@@ -29,7 +29,7 @@ export interface WriteQueue {
 
 export function createWriteQueue(deps: {
   db: Pick<Db, 'write'>;
-  clock: Pick<Clock, 'now'>;
+  clock: Pick<Clock, 'monotonic'>;
   /** A step failed. Its job is gone and the ones behind it too. */
   failed(error: unknown): void;
 }): WriteQueue {

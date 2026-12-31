@@ -26,7 +26,7 @@ const yieldToLoop = () => new Promise<void>((done) => setImmediate(done));
  * nothing behind.
  */
 export async function writeInSlices<T>(
-  { db, clock }: { db: Pick<Db, 'write'>; clock: Pick<Clock, 'now'> },
+  { db, clock }: { db: Pick<Db, 'write'>; clock: Pick<Clock, 'monotonic'> },
   items: readonly T[],
   work: (tx: WriteTx, item: T) => void,
   { before, failed, weight = () => 1 }: SliceOptions<T> = {},
