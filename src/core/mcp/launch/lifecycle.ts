@@ -63,19 +63,27 @@ export function createLifecycle(d: Deps) {
       blocked.delete(id);
     }
   }
+  /** Nobody waits for it, and what a server leaves can refuse to go: a folder in use on Windows. */
+  function alone(id: string, work: Promise<unknown>) {
+    work.catch((error: unknown) => logs(id).append(errorOf(error).code));
+  }
   async function stop(id: string) {
     const e = entries.get(id);
     if (!e) return d.onInvalidate(id);
     if (e.stopping) return e.stopping;
     e.stopping = Promise.resolve().then(async () => {
-      if (e.ready) {
-        await end(e.ready);
-        notify(e.ready.row, 'mcp.server_stopped');
-      } else {
-        await e.draining;
-        await e.pending?.catch(() => {});
+      try {
+        if (e.ready) {
+          await end(e.ready);
+          notify(e.ready.row, 'mcp.server_stopped');
+        } else {
+          await e.draining;
+          await e.pending?.catch(() => {});
+        }
+      } finally {
+        // What it left behind must not keep the server from a new start.
+        entries.delete(id);
       }
-      entries.delete(id);
     });
     e.controller.abort(new KodaError('rpc.cancelled'));
     e.timer?.();
@@ -85,7 +93,7 @@ export function createLifecycle(d: Deps) {
   function idle(s: Session) {
     if (s.row.config.idleStopMs > 0 && !s.active)
       s.idle = d.clock.setTimer(s.row.config.idleStopMs, () => {
-        void stop(s.row.id);
+        alone(s.row.id, stop(s.row.id));
       });
   }
   async function fail(e: Entry, row: Server, error: KodaError) {
@@ -98,9 +106,11 @@ export function createLifecycle(d: Deps) {
       const s = e.ready;
       delete e.ready;
       // A backoff timer may already be waiting when cleanup completes.
-      e.draining = end(s).then(() => {
+      e.draining = end(s).finally(() => {
         delete e.draining;
       });
+      // It is awaited below, and by then it can have failed already.
+      e.draining.catch(() => undefined);
     }
     if (!e.stopping) {
       logs(id).append(error.code);
@@ -145,7 +155,7 @@ export function createLifecycle(d: Deps) {
     }
     const delay = 1000 * 2 ** (e.failures.length - 1) * (0.8 + 0.4 * d.random());
     e.timer = d.clock.setTimer(Math.round(delay), () => {
-      void retry(id, e);
+      alone(id, retry(id, e));
     });
   }
   async function retry(id: string, e: Entry) {
@@ -182,7 +192,7 @@ export function createLifecycle(d: Deps) {
           fresh.ready = s;
           fresh.state = { status: 'running' };
           watchSession(d, s, fresh.controller.signal, () => {
-            void ended(fresh, s);
+            alone(id, ended(fresh, s));
           });
           notify(row, 'mcp.server_started');
           return s;

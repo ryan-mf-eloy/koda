@@ -339,7 +339,7 @@ restriction on lookup and approval replay. Consume the session and client identi
 the authenticated call. End app operations and sign-in waits before closing the database.
 See R782–R783 and ADR 0110.
 
-Use one supervised process and dialer per connection attempt. Release the final session lease before starting its idle timer. Close on shutdown, failed handshake or configuration change. Authorize one draft only, without persisting consent. Delegate draft tool discovery to the protocol layer and stop immediately afterward. (R594).
+Use one supervised process and dialer per connection attempt. Release the final session lease before starting its idle timer. A stop that fails is written to the server's log and does not keep the server from a new start (R5753). Close on shutdown, failed handshake or configuration change. Authorize one draft only, without persisting consent. Delegate draft tool discovery to the protocol layer and stop immediately afterward. (R594).
 
 | State             | Event                                                                                 | Next                                             |
 | ----------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------ |
