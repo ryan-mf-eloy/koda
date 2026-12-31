@@ -8,8 +8,8 @@
     "app.revealPath",
     "approvals.answer",
     "conversations.create",
+    "guardrails.setBudget",
     "runs.retry",
-    "secrets.createForm",
-    "uploads.cancel"
+    "secrets.createForm"
   ]
 }
