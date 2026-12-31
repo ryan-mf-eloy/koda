@@ -54,6 +54,7 @@ const refetch = vi.fn();
 const ready = { status: 'ready', refetch };
 function details(entry: object) {
   query.mockImplementation((path, { id: target, serverId }) => {
+    if (path === 'hosts.list') return { ...ready, data: [] };
     if (path === 'mcp.getServer') return { ...ready, data: target === other ? second : entry };
     const changed = serverId === other;
     return {

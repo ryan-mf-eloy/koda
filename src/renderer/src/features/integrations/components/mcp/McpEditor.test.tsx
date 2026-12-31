@@ -13,9 +13,20 @@ vi.mock('@/services', async (importOriginal) => ({
   ...(await importOriginal<typeof Services>()),
   runCommand: vi.fn(),
   useConnection: () => ({ state: 'ready', capabilities: null }),
-  useQuery: () => ({
+  useQuery: (name: string) => ({
     status: 'ready',
-    data: { sandbox: [{ target: 'local', status: 'unavailable', reasonKey: 'userns_restricted' }] },
+    data:
+      name === 'hosts.list'
+        ? []
+        : {
+            sandbox: [
+              {
+                target: 'local',
+                status: 'unavailable',
+                reasonKey: 'guardrails.sandbox.reason.userns_restricted',
+              },
+            ],
+          },
   }),
 }));
 
@@ -43,7 +54,7 @@ it('L15 AC 31, 37, 43: shows the sandbox reason, clears secrets and tests only t
     .mockResolvedValueOnce({ needsConsent: true, consentSummary: summary, configHash: hash })
     .mockResolvedValueOnce({ ok: true, tools: [], latencyMs: 10, protocolVersion: 'test' });
   render(<McpEditor initial={{ ...emptyDraft(), name: 'db', command: 'cmd' }} onClose={vi.fn()} />);
-  expect(screen.getByText(/userns_restricted/)).toBeVisible();
+  expect(screen.getByText(/does not allow the user namespaces/)).toBeVisible();
   fireEvent.change(screen.getByLabelText('Variable 1 name'), { target: { value: 'TOKEN' } });
   const input = screen.getByLabelText('Variable 1 value');
   fireEvent.input(input, { target: { value: 'FAKE_CANARY' } });
@@ -125,6 +136,11 @@ it('L15 AC 37: header and URL values go only to their own forms on create', asyn
       urlFormId: formId,
       authKind: 'headers',
       headers: [{ name: 'X-Key', secretFormId: secondId }],
+      appOrigins: [],
+      autoAcceptToolChanges: false,
+      callTimeoutMs: 120_000,
+      idleStopMs: 900_000,
+      concurrency: 8,
     },
   ]);
 });

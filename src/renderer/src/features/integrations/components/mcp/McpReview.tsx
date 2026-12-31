@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import { useCommand, useQuery, type OutputOf } from '@/services';
+import { HostName } from '@/features/hosts';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useMcpActivation } from '../../lib/mcp-activation';
 import { McpAuth } from './McpAuth';
@@ -83,6 +84,7 @@ function ActiveTools({ id }: { id: string }) {
   return <McpTools id={id} list={list.data} refresh={list.refetch} />;
 }
 export function McpReview({ id }: { id: string }) {
+  const { t } = useTranslation('integrations');
   const details = useQuery('mcp.getServer', { id });
   const server = details.data;
   if (!server?.config || details.status !== 'ready') return <McpQueryState query={details} />;
@@ -90,6 +92,11 @@ export function McpReview({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <strong className="wrap-anywhere">{server.name}</strong>
+      {server.config.hostId ? (
+        <p>
+          {t('mcpPlace.label')} <HostName id={server.config.hostId} />
+        </p>
+      ) : null}
       {managed || (server.enabled && server.attention !== 'consent') ? (
         <>
           {!managed && server.config.authKind === 'oauth' && <McpAuth id={id} />}

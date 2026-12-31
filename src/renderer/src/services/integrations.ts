@@ -77,6 +77,8 @@ function serverView(server: McpServerView) {
     origin,
     accountId,
     sandboxed,
+    // The row of a server carries its place in what a person said yes to.
+    ...(server.consentSummary?.host ? { hostId: server.consentSummary.host } : {}),
     starting: status === 'starting',
     status: status === 'starting' ? ('stopped' as const) : status,
     errorRef: error,
@@ -84,6 +86,7 @@ function serverView(server: McpServerView) {
     Partial<
       Pick<McpServerView, 'enabled' | 'attention' | 'scope' | 'origin' | 'accountId' | 'sandboxed'>
     > & {
+      hostId?: string;
       starting: boolean;
       errorRef?: McpServerView['error'];
     };

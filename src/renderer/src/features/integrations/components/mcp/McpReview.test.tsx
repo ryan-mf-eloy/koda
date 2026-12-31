@@ -48,23 +48,25 @@ function setup(
     data:
       path === 'mcp.listTools'
         ? inventory
-        : {
-            id,
-            ...managed,
-            enabled,
-            attention,
-            configHash,
-            config: { headers: [], authKind: 'oauth' },
-            consentSummary: {
-              endpoint: 'stdio',
-              sandboxed: false,
-              envKeys: [],
-              appOrigins: [],
-              sandboxHosts: [],
-              files: [],
-              statements: [],
+        : path === 'hosts.list'
+          ? []
+          : {
+              id,
+              ...managed,
+              enabled,
+              attention,
+              configHash,
+              config: { headers: [], authKind: 'oauth' },
+              consentSummary: {
+                endpoint: 'stdio',
+                sandboxed: false,
+                envKeys: [],
+                appOrigins: [],
+                sandboxHosts: [],
+                files: [],
+                statements: [],
+              },
             },
-          },
   }));
   render(agent ? <McpAgentSwitch id={id} name="Demo" enabled={enabled} /> : <McpReview id={id} />);
   return run;

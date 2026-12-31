@@ -11,6 +11,7 @@ import { stableJson } from '../../data/keys';
 import { sha256 } from '../../binary';
 import type { MockContext } from '../handlers/types';
 import { fail } from '../kernel';
+import { reviewOnHost } from './on-host';
 import { privateForm } from './shared';
 
 export const hashOf = (value: unknown) => sha256(new TextEncoder().encode(stableJson(value)));
@@ -82,6 +83,7 @@ function summary(config: McpConfig): McpConsentSummary {
     appOrigins: config.appOrigins ?? [],
     integrity: config.launch?.kind === 'oci' ? config.launch.digest : undefined,
     cwd: config.cwd,
+    host: config.hostId,
     files: [],
     statements,
   };
@@ -180,19 +182,21 @@ function valuesFor(
   };
 }
 function settings(
-  { args, env, headers, urlFormId, cwd, ...fields }: McpServerPatch,
+  { args, env, headers, urlFormId, cwd, hostId, ...fields }: McpServerPatch,
   base: McpConfig | undefined,
   bind: Bind,
 ) {
   const merged = { ...base, ...fields };
   if (!merged.name || !merged.transport || !merged.scope) invalid();
   if (urlFormId && fields.url) invalid();
+  const place = hostId === null ? undefined : (hostId ?? base?.hostId);
   const config: McpConfig = {
     ...merged,
+    hostId: place,
     name: merged.name,
     transport: merged.transport,
     scope: merged.scope,
-    cwd: cwd === null ? undefined : (cwd ?? base?.cwd),
+    cwd: cwd === null ? undefined : (cwd ?? (place === base?.hostId ? base?.cwd : undefined)),
     missingUrl: !urlFormId && !fields.url && !!base?.missingUrl,
     ...argumentsFor(args, base, bind),
     ...valuesFor({ env, headers }, base, bind),
@@ -234,6 +238,7 @@ export async function prepare(ctx: MockContext, patch: Patch, id?: string, base?
   }
   const config = settings(patch, base ? mcpEditBase(base, patch.transport) : undefined, bind);
   validate(config);
+  await reviewOnHost(ctx, config);
   const consentSummary = summary(config);
   const configHash = await hashOf({
     ...config,

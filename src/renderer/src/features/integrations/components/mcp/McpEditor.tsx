@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, toast } from '@/design-system/primitives';
-import { errorCode, runCommand, useConnection } from '@/services';
+import { errorMessage, runCommand, useConnection } from '@/services';
+import type { MessageRef } from '@/domain';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { isDraftComplete, toDraft, type McpDraft, type McpTestResult } from '../../lib/mcp';
 import { collectForms } from '../../lib/mcp-secret';
 import { McpServerForm } from '../McpServerForm';
 import { McpTestResultView } from '../McpTestResultView';
 import { McpConsent } from './McpConsent';
+import { McpRuntimeHelp } from './McpRuntimeHelp';
 
 type Props = {
   initial: McpDraft;
@@ -22,21 +24,28 @@ function testState(result?: McpTestResult) {
     completed: result && 'ok' in result ? result : null,
   };
 }
+const lacks = (error?: MessageRef) => error?.key.replace(/^errors\./, '') === 'mcp.runtime_missing';
 export function McpEditor({ initial, serverId, expectedConfigHash, onClose }: Props) {
   const { t } = useTranslation('integrations');
   const { state, capabilities } = useConnection();
   const [draft, setDraft] = useState(initial);
   const [pending, setPending] = useState<'test' | 'save'>();
   const [issue, setIssue] = useState('');
+  const [refused, setRefused] = useState<MessageRef>();
   const [result, setResult] = useState<McpTestResult>();
   const submitted = useRef(new WeakMap<HTMLInputElement, string>());
   const form = useRef<HTMLFormElement>(null);
   const { review, completed } = testState(result);
+  // The review of a package or an image needs its program, so saving can end here too.
+  const missing = [refused, completed?.ok === false ? completed.error.message : undefined].find(
+    lacks,
+  );
   const save = serverId ? 'mcp.updateServer' : 'mcp.createServer';
   const ready = isDraftComplete(draft) && state === 'ready' && !pending;
   function clear() {
     setResult(undefined);
     setIssue('');
+    setRefused(undefined);
   }
   async function submit(action: 'test' | 'save') {
     const node = form.current;
@@ -61,14 +70,18 @@ export function McpEditor({ initial, serverId, expectedConfigHash, onClose }: Pr
         await runCommand('mcp.updateServer', {
           id: serverId,
           expectedConfigHash,
-          patch: payload.transport === 'stdio' ? { ...payload, cwd: payload.cwd ?? null } : payload,
+          patch:
+            payload.transport === 'stdio'
+              ? { ...payload, cwd: payload.cwd ?? null, hostId: payload.hostId ?? null }
+              : payload,
         });
       else await runCommand('mcp.createServer', payload);
       if (node.isConnected) onClose();
       if (!serverId) toast({ tone: 'success', title: t('toast.mcpAdded', { name: payload.name }) });
     } catch (error) {
-      const code = errorCode(error);
-      setIssue(code ? translateMessage({ key: code }) : t('mcpManage.failed'));
+      const said = errorMessage(error);
+      setRefused(said);
+      setIssue(said ? translateMessage(said) : t('mcpManage.failed'));
     } finally {
       setPending(undefined);
     }
@@ -105,6 +118,12 @@ export function McpEditor({ initial, serverId, expectedConfigHash, onClose }: Pr
           <p className="text-danger" role="alert">
             {issue}
           </p>
+        )}
+        {missing && (
+          <McpRuntimeHelp
+            error={missing}
+            {...(draft.transport === 'stdio' && { hostId: draft.hostId })}
+          />
         )}
         {state !== 'ready' && <p role="status">{t('mcpManage.offline')}</p>}
         <div className="flex flex-wrap justify-end gap-2">

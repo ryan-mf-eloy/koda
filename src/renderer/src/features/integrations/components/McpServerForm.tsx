@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Button, Field, Input, SegmentedControl, Select, Switch } from '@/design-system/primitives';
-import { usePagedQuery } from '@/services';
+import { coreEntityId, usePagedQuery } from '@/services';
+import { useProjects } from '@/services/code';
 import { isValidServerName, isValidUrl, type McpDraft } from '../lib/mcp';
 import { EnvVarRows } from './EnvVarRows';
+import { McpAdvanced } from './mcp/McpAdvanced';
 import { McpLaunch } from './mcp/McpLaunch';
 import { McpSecret } from './mcp/McpSecret';
 
@@ -10,7 +12,11 @@ export interface McpServerFormProps {
   draft: McpDraft;
   onChange: (draft: McpDraft) => void;
 }
-function AgentScope({ value, select }: { value: string; select: (id: string) => void }) {
+interface OwnerProps {
+  value: string;
+  select: (id: string) => void;
+}
+function AgentScope({ value, select }: OwnerProps) {
   const { t } = useTranslation('integrations');
   const list = usePagedQuery('agents.list', {});
   if (list.status === 'error')
@@ -27,6 +33,26 @@ function AgentScope({ value, select }: { value: string; select: (id: string) => 
       />
       {list.hasMore && <Button onClick={() => void list.fetchNext()}>{t('mcpManage.more')}</Button>}
     </>
+  );
+}
+function ProjectScope({ value, select }: OwnerProps) {
+  const { t } = useTranslation('integrations');
+  const { data, status, refetch } = useProjects();
+  if (status === 'error')
+    return <Button onClick={() => void refetch()}>{t('common:actions.retry')}</Button>;
+  if (status === 'unavailable') return <p>{t('common:coming_soon')}</p>;
+  if (data?.length === 0) return <p className="text-sm">{t('mcpPlace.noProjects')}</p>;
+  return (
+    <Select
+      aria-label={t('mcpManage.project')}
+      value={value}
+      options={(data ?? []).map(({ id, name }) => ({
+        value: coreEntityId('rep', id),
+        label: name,
+      }))}
+      onValueChange={select}
+      placeholder={t('mcpManage.project')}
+    />
   );
 }
 export function McpServerForm({ draft, onChange }: McpServerFormProps) {
@@ -61,12 +87,7 @@ export function McpServerForm({ draft, onChange }: McpServerFormProps) {
         <AgentScope value={scope.id} select={(id) => set({ scope: { kind: 'agent', id } })} />
       )}
       {scope.kind === 'project' && (
-        <Field label={t('mcpManage.projectId')}>
-          <Input
-            value={scope.id}
-            onChange={(e) => set({ scope: { kind: 'project', id: e.target.value } })}
-          />
-        </Field>
+        <ProjectScope value={scope.id} select={(id) => set({ scope: { kind: 'project', id } })} />
       )}
       <SegmentedControl
         fullWidth
@@ -125,6 +146,7 @@ export function McpServerForm({ draft, onChange }: McpServerFormProps) {
           )}
         </>
       )}
+      <McpAdvanced draft={draft} set={set} />
     </>
   );
 }
