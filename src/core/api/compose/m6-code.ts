@@ -207,6 +207,11 @@ export function buildCode(k: Kernel, d: Deps) {
       forwards: () => d.hosts.forwards.list(),
     }),
     search: { repos: projectSearch(k.db), pulls: forge.search },
+    removeWorktrees: async () =>
+      (await projects.removeMade()).map(({ name, error }) => ({
+        ...{ step: 'workspace', target: name, ok: error === undefined },
+        ...(error === undefined ? {} : { errorKey: error }),
+      })),
     start() {
       projects.start();
       forge.start();

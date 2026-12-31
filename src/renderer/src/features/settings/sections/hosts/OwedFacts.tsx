@@ -2,10 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Timestamp } from '@/design-system/primitives';
 import { CleanupFacts } from '@/features/hosts';
 import type { HostOwedView } from '@/services';
-
-/** Only an address of the web becomes a link: a list like this names vendors, never a program. */
-export const webLink = (url: string | undefined) =>
-  url !== undefined && URL.canParse(url) && new URL(url).protocol === 'https:' ? url : undefined;
+import { webLink } from '@/shared/lib/web-link';
 
 /** What still runs or stays on a host. References and names, never a value. */
 export function OwedFacts({ owed }: { owed: HostOwedView }) {

@@ -10,6 +10,19 @@
     "pitch": "O Koda te dá um time de agentes de IA que planejam, constroem, revisam e te mantêm por dentro, enquanto você toma as decisões.",
     "start": "Começar"
   },
+  "left": {
+    "title": "O Koda não conseguiu apagar tudo",
+    "host": "Ainda há dados em {{name}}. Apague lá a pasta ~/.koda.",
+    "hook": "Pode ainda existir um webhook do Koda em {{name}}. Apague-o lá.",
+    "access": "O Koda pode ainda ter acesso em {{name}}. Revogue-o lá.",
+    "server": "O servidor MCP {{name}} pode ainda aceitar o login do Koda. Revogue-o lá.",
+    "copy": "A cópia de trabalho {{name}} ainda está na sua pasta de trabalho.",
+    "login": "O Koda pode ainda abrir quando você entra no sistema. Desative isso nas configurações do sistema.",
+    "wake": "Este computador pode ainda acordar uma vez para o Koda.",
+    "keychain": "Uma entrada do Koda ainda está no chaveiro do sistema.",
+    "file": "{{name}} ainda está na pasta de dados do Koda.",
+    "open": "Abrir a página"
+  },
   "connect": {
     "title": "Conecte um modelo",
     "description": "Seus agentes pensam com os modelos que você trouxer. Dá para adicionar outros depois.",

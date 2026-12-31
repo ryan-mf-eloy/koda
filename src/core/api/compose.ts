@@ -164,6 +164,8 @@ const abandonHooks = new WeakMap<Core, () => void>();
 const vaults = new WeakMap<Core, Vault>();
 /** How long a quit waits for background jobs, inside the margin of the drain (L08 §5.6). */
 const JOBS_DRAIN_MS = 2_000;
+/** What a run may take to put its state away before all data is deleted (L02 §5.11 step 1). */
+const WIPE_DRAIN_MS = 5_000;
 const computers = new WeakMap<Core, SessionsArea>();
 
 const coreLinks = new WeakMap<Core, CoreLinksArea>();
@@ -346,15 +348,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const automationsLate = late<ReturnType<typeof buildAutomations>>('automations');
   const browserLate = late<ReturnType<typeof buildBrowser>>('browser');
   const remoteLate = late<RemoteAccess>('remote');
+  const endWorkLate = late<(budgetMs: number) => Promise<void>>('work');
   const storage = buildStorage(k, {
     m5: {
       removeVendorHooks: () => eventsLate.get().removeVendorHooks(),
-      stopMcp: () => connectionsLate.get().storage.stopMcp(),
+      stopWork: () =>
+        endWorkLate
+          .get()(WIPE_DRAIN_MS)
+          .finally(() => connectionsLate.get().storage.stopMcp()),
       mcpRevokeAll: () => connectionsLate.get().storage.mcpRevokeAll(),
       integrationsRevokeAll: () => connectionsLate.get().storage.integrationsRevokeAll(),
       devicesRevokeAll: () => remoteLate.get().revokeAll(),
       hostsWipeRemoteData: () =>
         hostsOfWipe(k, { links: hostLinksLate.get(), autonomy: () => autonomyLate.value })(),
+      removeWorktrees: () => codeLate.get().removeWorktrees(),
     },
     libraryPaths: (id) => librariesLate.get().pathsHeldOpen(id),
     content: contentLate,
@@ -1274,6 +1281,19 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   if (hostSide) served?.linkedBy(hostSide.linked);
   if (hostSide) ofHost?.sentBy(hostSide.arrived);
+  /** Runs, and every program they started here. A quit does it, and so does "Delete everything". */
+  async function endWork(budgetMs: number) {
+    await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
+    await recovery.drain(budgetMs);
+    computerTools.close();
+    await computer.close();
+    await closeScreens();
+    await m3.tools.jobs.drain(JOBS_DRAIN_MS);
+    await browser.close();
+    await cli.close();
+    await code.terminals.close();
+  }
+  endWorkLate.set(endWork);
   const { core, abandon } = buildCoreObject(k, {
     ...api,
     hostSide,
@@ -1310,14 +1330,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       mirrored?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
-      await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
-      await Promise.all([recovery.drain(budgetMs), storage.stop()]);
-      computerTools.close();
-      await computer.close();
-      await closeScreens();
-      await m3.tools.jobs.drain(JOBS_DRAIN_MS);
-      await browser.close();
-      await cli.close();
+      await Promise.all([endWork(budgetMs), storage.stop()]);
       await code.close();
       // What Koda started on a host ends over this link.
       hostLinks.stop();

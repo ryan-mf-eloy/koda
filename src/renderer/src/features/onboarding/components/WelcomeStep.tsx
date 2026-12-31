@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
 import type { MascotSpec } from '@/domain';
+import { WipeLeft } from './WipeLeft';
 
 export interface WelcomeStepProps {
   spec: MascotSpec;
@@ -16,6 +17,7 @@ export function WelcomeStep({ spec }: WelcomeStepProps) {
         <h1 className="text-3xl font-semibold tracking-tight text-fg">{t('welcome.title')}</h1>
         <p className="text-base text-fg-muted">{t('welcome.pitch')}</p>
       </div>
+      <WipeLeft />
     </div>
   );
 }

@@ -1,11 +1,11 @@
-import { join } from 'node:path';
-import { rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { rm, rmdir } from 'node:fs/promises';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import type { ProjectsDeps } from './ports';
 import type { Catalog } from './catalog';
 import type { ProjectService } from '../ports';
 import { publishEvent } from '../../db';
-import { KodaError } from '../../kernel';
+import { asKodaError, KodaError } from '../../kernel';
 import { listed } from './discovery';
 import { script, transition } from './scripts';
 import { commands } from './shared';
@@ -104,4 +104,40 @@ export function removal(
       return result;
     });
   };
+}
+
+/**
+ * Takes every checkout that Koda made on this computer, with what nobody committed in it. One that
+ * Git made for the person has no `base_sha`, and it stays. So do the branches: the commits in them
+ * are the person's. No script of a project runs here (L02 §5.11 step 6).
+ */
+export async function removeMade(
+  d: ProjectsDeps,
+  c: Catalog,
+): Promise<{ name: string; error?: string }[]> {
+  const made = d.db.conn
+    .prepare(
+      `select w.name, w.path, w.repo_id as repoId, r.path as main
+         from worktrees w join repos r on r.id = w.repo_id
+        where r.host_id is null and w.is_primary = 0 and w.base_sha is not null
+        order by w.id`,
+    )
+    .all() as { name: string; path: string; repoId: string; main: string }[];
+  const outcome: { name: string; error?: string }[] = [];
+  for (const { name, path, repoId, main } of made) {
+    if (!(await d.workspace.lstat(path))) continue;
+    try {
+      await c.projects.run(repoId, async () => {
+        const found = (await listed(d, main)).find((tree) => tree.path === path);
+        if (!found || path === main) throw new KodaError('code.path_denied');
+        await commands(d, main)(['worktree', 'remove', '--force', '--end-of-options', path]);
+      });
+      // The folder of the project goes when this was the last one in it.
+      await rmdir(dirname(path)).catch(() => undefined);
+      outcome.push({ name });
+    } catch (error) {
+      outcome.push({ name, error: asKodaError(error).code });
+    }
+  }
+  return outcome;
 }

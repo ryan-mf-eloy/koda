@@ -8,6 +8,7 @@ import { grant } from './catalog';
 import { cloneOnHost } from './clone-on-host';
 import { createBranch } from './creation';
 import { givenProjects, trustedCheckout } from './given';
+import { removeMade } from './removal';
 import { transfer } from './start';
 export type { TrustedCheckout } from './given';
 export type { PrivateFolder, ProjectPlace, ProjectsDeps } from './ports';
@@ -120,6 +121,8 @@ export function createProjects(d: ProjectsDeps) {
         cancel ??= schedule(d, local.c, service, stop.signal, areas.connected);
     },
     service,
+    /** "Delete everything" with the files of the workspace (L02 §5.11). */
+    removeMade: () => removeMade(local.d, local.c),
     cloneOnHost: cloneOnHost(areas.of),
     async close() {
       stopDefaults();

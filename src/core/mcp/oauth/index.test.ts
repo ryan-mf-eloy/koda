@@ -74,7 +74,11 @@ it('L15 AC 42 recovers one refresh with its original resource on restart', async
 it('L15 AC 13 revokes both tokens and deletes the last DCR client even on failure', async () => {
   await complete();
   f.as.data.rejectRevoke = true;
-  expect(await f.auth.revokeAll()).toMatchObject([{ ok: false }]);
+  // Only the name says after a wipe which server is meant (L02 §5.11).
+  const target = f.t.db.conn.prepare('SELECT name FROM mcp_servers').pluck().get();
+  expect(await f.auth.revokeAll()).toEqual([
+    { step: 'mcp', target, ok: false, errorKey: 'integrations.revoke_manually' },
+  ]);
   expect(f.as.data.revokes).toBe(2);
   expect(f.as.data.deletes).toBe(1);
   expect(count()).toBe(0);

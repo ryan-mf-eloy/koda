@@ -10,6 +10,19 @@
     "pitch": "Koda gives you a crew of AI agents that plan, build, review and report back, while you make the calls.",
     "start": "Get started"
   },
+  "left": {
+    "title": "Koda could not delete everything",
+    "host": "Data is still on {{name}}. Delete the folder ~/.koda there by hand.",
+    "hook": "A webhook of Koda may still exist at {{name}}. Delete it there.",
+    "access": "Koda may still have access at {{name}}. Take it back there.",
+    "server": "The MCP server {{name}} may still accept the sign-in of Koda. Take it back there.",
+    "copy": "The working copy {{name}} is still in your workspace folder.",
+    "login": "Koda may still start when you sign in. Turn it off in your system settings.",
+    "wake": "This computer may still wake once for Koda.",
+    "keychain": "An entry of Koda is still in your keychain.",
+    "file": "{{name}} is still in the data folder of Koda.",
+    "open": "Open the page"
+  },
   "connect": {
     "title": "Connect a model",
     "description": "Your agents think with the models you bring. You can add more later.",

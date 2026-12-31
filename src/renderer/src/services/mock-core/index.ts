@@ -41,7 +41,7 @@ import { secretHandlers } from './handlers/secrets';
 import { secretRevealHandlers } from './handlers/secrets-reveal';
 import { shortcutHandlers } from './handlers/shortcuts';
 import { folderHandlers } from './handlers/folders';
-import { importedReport } from './import-report';
+import { importedReport, WIPED } from './import-report';
 import { startVault, vaultHandlers } from './handlers/vault';
 import {
   newIdentity,
@@ -140,6 +140,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   if (params.locale) state.settings.set('locale', params.locale);
   if (params.vault) startVault(state, params.vault);
   if (params.imported) state.importReport = importedReport(state);
+  if (params.wiped) state.audit('storage.wiped', null, null, { results: WIPED });
   if (params.update) state.updates.begin(params.update);
   state.safeMode = params.safeMode === true;
   const feed = new MockFeed(kernel);

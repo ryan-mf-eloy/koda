@@ -18,7 +18,7 @@ semantics (L21).
 
 Screens served: Settings → Privacy & data ("Store conversations locally (path, size)", "Export all
 data", "Delete all data"), Agent editor → Storage (usage breakdown, limit, "Clear cache"), the
-status bar sync/disk warnings, and the native dialogs for migration and damaged-database states.
+the inbox items of a low disk, and the native dialogs for migration and damaged-database states.
 
 ## 2. Data model
 
@@ -439,7 +439,7 @@ never yields between the unlink and that delete outside crash injection.
 | healthy   | free disk < 100 MiB                    | read-only                                               |
 | read-only | free disk ≥ 200 MiB                    | healthy                                                 |
 | damaged   | backup restored                        | healthy                                                 |
-| damaged   | user dismisses                         | damaged (banner stays; writes continue; daily re-check) |
+| damaged   | user dismisses                         | damaged (writes continue; the weekly check tells again) |
 
 ### 4.3 Migration run
 
@@ -1033,13 +1033,13 @@ profile path at boot without trusting a path from a marker (R1312).
 
 ### 5.9 Integrity checks
 
-| Check                                          | When                                                               | Where         | On failure                                                                        |
-| ---------------------------------------------- | ------------------------------------------------------------------ | ------------- | --------------------------------------------------------------------------------- |
-| `PRAGMA quick_check`                           | after `ready` following an unclean shutdown                        | reader worker | state `damaged`, inbox `storage.integrity_failed`, banner with **Restore backup** |
-| `PRAGMA integrity_check` + `foreign_key_check` | weekly when idle ≥ 5 min, and on `storage.checkIntegrity { full }` | reader worker | same                                                                              |
-| FTS `integrity-check` command                  | weekly                                                             | reader worker | queue `storage.rebuildProjections { fts }` automatically                          |
-| Blob hash sample (200 random blobs)            | weekly                                                             | worker        | mark `corrupt`; owners show "file damaged"                                        |
-| Migration FK check                             | after migrating                                                    | writer        | migration fails                                                                   |
+| Check                                          | When                                                               | Where         | On failure                                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------- |
+| `PRAGMA quick_check`                           | after `ready` following an unclean shutdown                        | reader worker | state `damaged`, inbox `storage.integrity_failed` with a link to the backups |
+| `PRAGMA integrity_check` + `foreign_key_check` | weekly when idle ≥ 5 min, and on `storage.checkIntegrity { full }` | reader worker | same                                                                         |
+| FTS `integrity-check` command                  | weekly                                                             | reader worker | queue `storage.rebuildProjections { fts }` automatically                     |
+| Blob hash sample (200 random blobs)            | weekly                                                             | worker        | mark `corrupt`; owners show "file damaged"                                   |
+| Migration FK check                             | after migrating                                                    | writer        | migration fails                                                              |
 
 ### 5.10 Export and import
 
@@ -1248,8 +1248,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
 outcome is recorded in `results` and shown to the user after the restart; a failure does not stop
 the wipe. The command returns after step 8 and the Core restarts.
 
-1. Cancel all runs; stop the scheduler, MCP servers, remote server, host links and terminals; kill
-   child groups.
+1. End the work of this computer as a quit does: the scheduler, automations, bridges and task sync
+   stop, a run in progress is interrupted (5 s to put its state away), and its jobs, pages, CLIs,
+   terminals and MCP servers end. The remote server and the host links stay: steps 3 and 4 need
+   them (R5651).
 2. First, L18 `EventsPort.removeVendorHooks()` deletes every vendor webhook Koda registered for an
    event trigger (`event_subscriptions.registration = 'koda'` with a `vendor_hook_id`, R69), 5 s per
    hook, before the grants the hook APIs need are revoked; it returns one result per subscription
@@ -1271,9 +1273,10 @@ the wipe. The command returns after step 8 and the Core restarts.
    onboarding screen say "Data is still on <host>; delete `~/.koda/` there by hand".
 5. Remove the login item and every OS wake timer (bridge `loginItem.remove` and
    `power.cancelAllWakes`, L01 §3.6).
-6. If `alsoWorkspaceFiles`: remove Koda-created git worktrees from their repos' metadata
-   (`git worktree remove --force`), then delete `<workspace>/agents/` and Koda-created worktree
-   directories.
+6. If `alsoWorkspaceFiles`: remove the git worktrees that Koda made on this computer
+   (`git worktree remove --force`, one row for each; no script of the project runs), then delete
+   `<workspace>/agents/`. A worktree that the person made with Git has no `base_sha` and stays, and
+   so do the branches (R5651).
 7. Close the DB and readers; delete every path whose wipe column in §5.1 says "deleted", including
    backups, `Crashpad/`, `crash/outbox/`, the MCP root with its managed runtimes `runtime/` (after step 2), `browser-profiles/`, `ms-playwright/`, caches, the run temp root and the updater
    cache; truncate today's log. On macOS, delete the guardrail anchor Keychain item of the old
@@ -1282,7 +1285,8 @@ the wipe. The command returns after step 8 and the Core restarts.
 8. Create a fresh `koda.db` with a new `instance.id` and `data.epoch`; write the audit event
    `storage.wiped { results }` (truncated to fit the event payload limit as §3 says).
 9. Clear `localStorage` (including `koda.boot`) in every window (L30 §2.3) and reload windows to
-   onboarding, which shows `results`.
+   onboarding. Its first page reads `storage.wiped` from the log and lists what is left to do by
+   hand, each with its link: a host, an access, a webhook, a worktree (R5651).
 
 The vault's wrapped key is inside the DB, so its deletion makes any leftover ciphertext unusable.
 
@@ -1418,7 +1422,7 @@ agent is charged to the agent under §5.1 and remains visible in `cacheBytes` (R
 | Migration fails                                                                      | native dialog: **Restore backup and quit** · **Open logs**                                   | restore pre-migrate backup; report                            |
 | Checksum tampered                                                                    | native dialog                                                                                | restore backup or reinstall                                   |
 | `SQLITE_FULL` during write                                                           | toast `storage.disk_full`; state `critical`                                                  | free space; automatic recovery at 200 MiB                     |
-| `SQLITE_CORRUPT` on read                                                             | banner "Your data needs attention"                                                           | restore backup, or export what reads, delete, import          |
+| `SQLITE_CORRUPT` on read                                                             | inbox "Koda found a problem…"                                                                | restore backup, or export what reads, delete, import          |
 | Foreign process holds write lock                                                     | the command fails `db.busy` after 2 s                                                        | retried by the caller; logged                                 |
 | Crash mid-blob-write                                                                 | nothing                                                                                      | temp file removed at boot                                     |
 | Crash during restore/import                                                          | nothing; the old data opens before the rename, the new data with every blob present after it | `koda.db.next` deleted at boot (§4.4)                         |
@@ -1483,7 +1487,7 @@ agent is charged to the agent under §5.1 and remains visible in `cacheBytes` (R
 | After an import or a restore (UI change)                               | dialog of `storage.lastImportReport`: what was turned off, in groups by kind and place, by name, with a link to each place; the custom provider endpoints (`endpoints`) and the number of devices to pair again. It opens once for each report, when the vault is open, and stays under Settings → Privacy & data → "Last import or restore" (R5557)                                                            |
 | New rows (UI change)                                                   | "Check the database" (`storage.checkIntegrity { full: true }`) and "Lists and search" (`storage.rebuildProjections` with every name); each follows its job and tells how it ended (R5600)                                                                                                                                                                                                                       |
 | Agent editor → Storage                                                 | `AgentStorage` from L10 using `agent_storage_usage`; "Clear cache" → `storage.clearCache`                                                                                                                                                                                                                                                                                                                       |
-| Status bar                                                             | disk `low`/`full`/`critical` and DB `damaged` surface as warnings (L22)                                                                                                                                                                                                                                                                                                                                         |
+| Status bar                                                             | none: a low disk and a damaged DB are items of the inbox (R5652)                                                                                                                                                                                                                                                                                                                                                |
 | `StatusSnapshot.sync`                                                  | not a storage concept; redefined in L22                                                                                                                                                                                                                                                                                                                                                                         |
 
 View type changes: none.

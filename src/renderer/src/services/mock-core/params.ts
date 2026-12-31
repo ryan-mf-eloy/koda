@@ -21,6 +21,8 @@ export interface MockParams {
   vault?: MockVaultStart;
   /** `?imported=1`: the workspace came from an archive and has a report of it (L02 §5.10). */
   imported?: boolean;
+  /** `?wiped=1`: "Delete everything" made this workspace, and left some things (L02 §5.11). */
+  wiped?: boolean;
   /** `?update=`: what the updater found. Without it the mock is a build of the source (off). */
   update?: MockUpdateStart;
   /** `?safe=1`: the Core runs in safe mode (L01 §5.3). */
@@ -54,6 +56,7 @@ export function parseMockParams(params: URLSearchParams): MockParams {
     ...(lang === 'en' || lang === 'pt-BR' ? { locale: lang } : {}),
     ...(vault ? { vault } : {}),
     ...(params.get('imported') === '1' ? { imported: true } : {}),
+    ...(params.get('wiped') === '1' ? { wiped: true } : {}),
     ...(update ? { update } : {}),
     ...(params.get('safe') === '1' ? { safeMode: true } : {}),
   };

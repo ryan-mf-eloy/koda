@@ -68,9 +68,9 @@ export function buildStorage(
       | 'integrationsRevokeAll'
       | 'devicesRevokeAll'
       | 'hostsWipeRemoteData'
-    > & {
-      stopMcp(): Promise<void>;
-    };
+      | 'removeWorktrees'
+      | 'stopWork'
+    >;
     search: Late<SearchService>;
     /** The other owners of projections (L02 §2.4). They are built after this module. */
     repairs: Late<Repairs>;
@@ -160,7 +160,7 @@ export function buildStorage(
     devices: restoreSeal,
     ...overrides.storage,
     participants: {
-      ...(m5 ? { stopWork: m5.stopMcp, ...m5 } : {}),
+      ...m5,
       ...overrides.storage?.participants,
     },
   });

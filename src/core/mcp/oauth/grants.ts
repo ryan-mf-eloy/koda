@@ -197,18 +197,23 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
   }
   async function all(revoke: (owner: AuthOwner) => Promise<boolean>): Promise<WipeOutcome> {
     const rows = db.conn
-      .prepare('SELECT id,server_id FROM mcp_oauth_grants WHERE server_id IS NOT NULL')
+      .prepare(
+        'SELECT s.name,g.server_id FROM mcp_oauth_grants g JOIN mcp_servers s ON s.id=g.server_id',
+      )
       .all();
     const results = [];
     for (const value of rows) {
-      const { id, server_id } = z.object({ id: z.string(), server_id: z.string() }).parse(value);
+      const { name, server_id } = z
+        .object({ name: z.string(), server_id: z.string() })
+        .parse(value);
       const owner = { serverId: server_id };
       const ok = await revoke(owner).catch(() => false);
       results.push({
         step: 'mcp',
-        target: id,
+        // After the wipe nothing else tells which server it was.
+        target: name,
         ok,
-        ...(ok ? {} : { errorKey: 'mcp.auth_required' }),
+        ...(ok ? {} : { errorKey: 'integrations.revoke_manually' }),
       });
     }
     return results;

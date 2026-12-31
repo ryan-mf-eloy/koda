@@ -25,3 +25,16 @@ export function importedReport(state: MockState): ImportReport {
     devicesRevoked: 1,
   };
 }
+
+/** What "Delete everything" could not reach, for the first page after it (L02 §5.11). */
+export const WIPED = [
+  {
+    ...{ step: 'integrations', target: 'acc_1', ok: false, integrationId: 'github' },
+    ...{
+      errorKey: 'integrations.revoke_manually',
+      revokeUrl: 'https://github.com/settings/tokens',
+    },
+  },
+  { step: 'hosts', target: 'win-build', ok: false, errorKey: 'host.unreachable' },
+  { step: 'database', target: 'koda.db', ok: true },
+];
