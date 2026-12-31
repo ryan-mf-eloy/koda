@@ -19,6 +19,12 @@ describe('fault points', () => {
     expect(faultsFromEnv(undefined, () => undefined)).toBe(noFaults);
   });
 
+  it('names the topics that the feed leaves out', () => {
+    const faults = faultsFromEnv('feed.tasks:drop, feed.agents:exit', () => undefined);
+    expect(['tasks', 'agents'].map((topic) => faults.drops?.(topic))).toEqual([true, false]);
+    expect(faultsFromEnv('feed.agents:exit', () => undefined)).toBe(noFaults);
+  });
+
   it('records hits and throws only at armed points', () => {
     const faults = recordingFaults(['approval.beforeResolve']);
     faults.hit('rowMac.afterStep1');

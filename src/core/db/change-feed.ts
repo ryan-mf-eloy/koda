@@ -18,6 +18,8 @@ export interface ChangeFeedOptions {
   db: Db;
   clock: Clock;
   bus: EventBus<KernelEvents>;
+  /** Topics that a test leaves out, to see that a flow of the app needs them (R5527). */
+  drops?: ((topic: string) => boolean) | undefined;
 }
 
 /**
@@ -25,7 +27,7 @@ export interface ChangeFeedOptions {
  * transaction as the change, so `seq` is gap-free in commit order. Subscribers resume with
  * `after`; a position that was pruned answers `resync`.
  */
-export function createChangeFeed({ db, clock, bus }: ChangeFeedOptions): ChangeFeed {
+export function createChangeFeed({ db, clock, bus, drops }: ChangeFeedOptions): ChangeFeed {
   const insert = db.conn.prepare(
     'insert into change_feed (topic, entity_id, op, at) values (?, ?, ?, ?)',
   );
@@ -48,12 +50,13 @@ export function createChangeFeed({ db, clock, bus }: ChangeFeedOptions): ChangeF
       if (!tx.conn.inTransaction) {
         throw new KodaError('core.internal', { detail: 'changeFeed.append outside a transaction' });
       }
-      let last = 0;
+      let last = __KODA_TEST_HOOKS__ && drops ? head() : 0;
       const at = clock.now();
       for (const entry of entries) {
         if (!TOPIC.test(entry.topic)) {
           throw new KodaError('core.internal', { detail: `bad change-feed topic ${entry.topic}` });
         }
+        if (__KODA_TEST_HOOKS__ && drops?.(entry.topic)) continue;
         last = Number(insert.run(entry.topic, entry.entityId, entry.op, at).lastInsertRowid);
       }
       tx.afterCommit(() => bus.emit('feed.appended', { head: head() }));

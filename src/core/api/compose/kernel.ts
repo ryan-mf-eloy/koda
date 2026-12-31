@@ -35,7 +35,7 @@ export function buildKernel(
   );
   const meta = createKernelMeta({ db, clock });
   const events = createEventStore({ db, clock, ids });
-  const feed = createChangeFeed({ db, clock, bus });
+  const feed = createChangeFeed({ db, clock, bus, drops: ports.faults?.drops });
   const settings = createSettingsRepository({ db, feed, clock });
   // It starts a thread at the first read (L01 §5.2 step 9).
   const readers = createReaderPool({
