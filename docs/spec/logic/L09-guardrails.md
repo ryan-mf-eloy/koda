@@ -921,32 +921,49 @@ arithmetic), backtick, `~` at the start of a word, `{` or `}`, and no glob chara
 `[`) except through the glob rule below (core3#14). So `cat "$PWD/.env"`, `cat ${HOME}/p/.env`,
 `cat ~/p/.env` and `cat .{env,}` stay `execute`. Operands are folded (`..`) and realpathed before
 the root, denylist and pattern checks (a committed `docs/readme.txt -> ../.env` is `.env`); a
-glob's base directory is a read target as well as a scan root; the value attached to an option
-(`--from-file=.env`, `-f.env`) is checked as a read target; a forbidden long option is forbidden
-under any abbreviation (`--o` for `--output`); `find` options before the start paths (`-H -P -D
--O`) are skipped, and `-L` or `-follow` keeps the line `execute` (adv-m3 guardrails #8).
+glob's base directory is a read target as well as a scan root (adv-m3 guardrails #8).
 
-| Program                                                                                                            | Forbidden arguments (the line stays `execute`)                             |
-| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| `ls pwd cat head wc stat du df which basename dirname realpath sha256sum md5sum cmp diff echo printf uname whoami` | none                                                                       |
-| `tail`                                                                                                             | `-f`, `-F`, `--follow`                                                     |
-| `sort`                                                                                                             | `-o`, `--output`, `--compress-program`, `--files0-from`, `--random-source` |
-| `uniq`                                                                                                             | a second operand (output file)                                             |
-| `tree`                                                                                                             | `-o`                                                                       |
-| `date`                                                                                                             | `-s`, `--set`, `-f`, `--file`                                              |
-| `file`                                                                                                             | `-C`, `--compile`, `-m`, `--magic-file`                                    |
-| `grep rg`                                                                                                          | `--pre`, `--pre-glob`, `--hostname-bin`                                    |
-| `find`                                                                                                             | `-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls`         |
-| `jq`                                                                                                               | `--rawfile`, `--slurpfile` outside read roots                              |
+**Options are a positive list** (`argv/readonly-options.ts`, R5703). Each program has the options that
+are known to only read, GNU and BSD together, with the ones that take a value and the ones whose
+value is a file. A file that an option names is a read target (`jq --from-file .env`, `grep -f`, `rg
+--ignore-file`, `--slurpfile`, `diff --from-file`), attached or as the next word. A beginning of a
+long option counts where the program takes it. **A line with an option that is not in the list is
+`execute`**, so what writes, runs a program, follows links out of the searched folder or takes the
+names of its files from a file is left out by default. If only an unknown option keeps a line from
+being `read`, a sensitive file among its reads still carries `sensitive_file`, so an odd option is no
+way around step 18 in `full-access`.
+
+| Program                                               | Left out of the list, among others                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `pwd which basename dirname echo printf uname whoami` | (they open no file, so every option is allowed)                                            |
+| `ls cat head stat df realpath cmp sha256sum md5sum`   | –                                                                                          |
+| `wc du`                                               | `--files0-from`                                                                            |
+| `diff`                                                | `-l` (it runs `pr`)                                                                        |
+| `tail`                                                | `-f`, `-F`, `--follow`                                                                     |
+| `sort`                                                | `-o`, `-T`, `--output`, `--compress-program`, `--files0-from`, `--random-source`           |
+| `uniq`                                                | (a second operand or a glob keeps the line `execute`: the second name is the output file)  |
+| `tree`                                                | `-o`, `-R`, `--fromfile`, `--hintro`, `--houtro`                                           |
+| `date`                                                | `-s`, `--set`, `-f`, `--file`                                                              |
+| `file`                                                | `-C`, `--compile`, `-m`, `--magic-file`, `-f`, `--files-from`, `-z`                        |
+| `grep`                                                | –                                                                                          |
+| `rg`                                                  | `--pre`, `--pre-glob`, `--hostname-bin`, `-z`, `-L`, `--follow`                            |
+| `find`                                                | `-exec -execdir -ok -okdir -delete -fprint -fprint0 -fprintf -fls -files0-from -L -follow` |
+| `jq`                                                  | `-L`; `--rawfile` and `--slurpfile` outside read roots                                     |
 
 `git` is not in the table: agents read repository state through the hardened git tools (L08
 §5.12); `git` in a shell line is `execute`.
 
-**Glob rule.** Content readers (`cat head tail grep rg wc sha256sum md5sum cmp diff uniq sort jq file`) used
-recursively (`-r`, `-R`, `rg` without file operands) or with a glob operand are classified `read`
-only if no sensitive-pattern file (step 18 list) exists under the paths searched (checked with the
-lister, at most 10,000 entries; over the cap → `execute`). If one exists, the line carries reason
-`sensitive_file` (step 18).
+**Glob rule.** A content reader (`cat head tail grep rg wc sha256sum md5sum cmp diff uniq sort jq file`)
+with a glob operand, and one that walks folders, is classified `read` only if no sensitive-pattern
+file (step 18 list) exists under **each** folder it is given (checked with the lister, at most 10,000
+entries; over the cap → `execute`). `rg` always walks (but gives only names with `--files`), `diff`
+always reads both folders, and `grep` walks with `-r`, `-R` or `--directories=recurse`; without an
+operand they walk the working directory. If a sensitive file exists, the line carries reason
+`sensitive_file` (step 18). A link to a sensitive file counts where the reader opens it: behind a
+glob, for `diff` and for `grep -R`, and for the last two a link to a folder elsewhere makes the line
+`execute`. So does a name that begins with `-` behind a glob, because the program takes it for an
+option. A folder on a host cannot be scanned at once, so such a line is `execute` there; `cat file`
+and `grep x file` stay `read` (R5703).
 
 Without an active sandbox every shell command is `execute`. Check confinement
 for the operation being approved (R3270). A working native launcher cannot

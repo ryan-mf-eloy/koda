@@ -77,6 +77,8 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   let dangerous = !!(call.git?.skipHooks || call.git?.force);
   let gitConfigWrite = false;
   const recursiveTargets: string[] = [];
+  /** Sensitive files of a line that is not read-only and whose reader is known (§5.7.3). */
+  const unsureReads: string[] = [];
   if (call.command) {
     line = withCallEnv(
       parseCommandLine(call.command.line, call.command.target),
@@ -96,18 +98,17 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
     const sandboxed = sandboxApplies(call, ctx) && line.target === 'posix';
     const ro = sandboxed ? classifyReadOnly(line, judge) : null;
     let readOnly = ro?.readOnly === true;
-    if (ro && readOnly) {
-      for (const dir of ro.scanPaths) {
-        const scan = ctx.sensitiveUnder(dir);
-        if (scan === 'over_cap') readOnly = false;
-        if (scan === 'found') scanFound = true;
-      }
+    const reads = ro && (ro.readOnly || ro.unsure) ? ro : null;
+    for (const { path, ...how } of reads?.scanPaths ?? []) {
+      const scan = ctx.sensitiveUnder(path, how);
+      if (scan === 'over_cap') readOnly = false;
+      if (scan === 'found') scanFound = true;
     }
-    if (ro && readOnly) {
+    if (reads && readOnly) {
       if (classes.delete('execute')) classes.add('read');
-      paths.push(...ro.readPaths.map((path) => ({ path, access: 'read' as const })));
-    } else {
-      scanFound = false;
+      paths.push(...reads.readPaths.map((path) => ({ path, access: 'read' as const })));
+    } else if (reads) {
+      unsureReads.push(...reads.readPaths.filter(isSensitiveFile));
     }
     const danger = dangerousCommand(line, judge);
     dangerous ||= danger.dangerous;
@@ -125,9 +126,10 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   const instructionWrite =
     call.skillFolderWrite || fileWrites.some((p) => isInstructionFile(p.path));
   const sensitiveReads = [
-    ...new Set(
-      paths.filter((p) => p.access === 'read' && isSensitiveFile(p.path)).map((p) => p.path),
-    ),
+    ...new Set([
+      ...paths.filter((p) => p.access === 'read' && isSensitiveFile(p.path)).map((p) => p.path),
+      ...unsureReads,
+    ]),
   ];
   return {
     line,

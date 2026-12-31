@@ -1,13 +1,11 @@
 import { isId } from '@koda/contracts/ids';
 import { KodaError } from '../../kernel';
 import { samePath, resolveAgainst } from '../paths/scope';
-import { lstatSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import type { PolicyContext } from '../decide/types';
 import { effectiveMode as computeMode, type ModeCap } from '../modes/effective';
 import { countEntries } from '../paths/count';
-import { isSensitiveName } from '../paths/patterns';
+import { scanSensitive } from '../paths/scan';
 import { realpathAll, type PathFlavour, type RealpathAllOptions } from '../paths/resolve';
 import type { ScopeRoots } from '../paths/scope';
 import type { RunPolicyFacts } from '../ports';
@@ -21,8 +19,6 @@ import type { PolicyEnvironment } from '../ports';
  * Assembles the `PolicyContext` of one run from its facts and G's stores (L09 §5.1, §5.9). The
  * scope roots are the §5.9 table; the denylist is the built-in list plus the user's extra entries.
  */
-
-export const SCAN_CAP = 10_000;
 
 export interface MachineFacts {
   home: string;
@@ -149,33 +145,6 @@ export function scopeOf(facts: RunPolicyFacts, machine: MachineFacts): ScopeRoot
     cwd: facts.worktree ?? real([facts.outputDir])[0] ?? facts.outputDir,
     caseInsensitive: machine.caseInsensitive,
   };
-}
-
-/** §5.7.3 glob rule: is there a sensitive-pattern file under `dir` (lstat, capped)? */
-export function scanSensitive(dir: string): 'none' | 'found' | 'over_cap' {
-  let seen = 0;
-  const stack = [dir];
-  while (stack.length > 0) {
-    const current = stack.pop() ?? '';
-    let names: string[];
-    try {
-      names = readdirSync(current);
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      if (++seen > SCAN_CAP) return 'over_cap';
-      if (isSensitiveName(name)) return 'found';
-      const child = join(current, name);
-      try {
-        if (lstatSync(child).isDirectory() && name !== '.git' && name !== 'node_modules')
-          stack.push(child);
-      } catch {
-        // vanished: skip
-      }
-    }
-  }
-  return 'none';
 }
 
 export function policyContextFor(
