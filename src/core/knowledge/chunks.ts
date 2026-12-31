@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import Papa from 'papaparse';
-import { encode, decode, countTokens } from '../kernel';
+// A worker loads this file by its path, and there the index of the kernel cannot be resolved.
+import { encode, decode, countTokens } from '../kernel/o200k.ts';
 import type { ChunkInput } from '../memory';
 const asText = { disallowedSpecial: new Set<string>() };
 const tokens = (text: string) => countTokens(text, asText);

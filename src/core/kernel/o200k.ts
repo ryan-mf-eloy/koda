@@ -1,5 +1,5 @@
 import type * as o200k from 'gpt-tokenizer/encoding/o200k_base';
-import { onDemand } from './on-demand';
+import { onDemand } from './on-demand.ts';
 
 /** The ranks of this encoding are a file of 2.4 MB, which a start without a message never needs. */
 const encoding = onDemand<typeof o200k>('gpt-tokenizer/encoding/o200k_base');
