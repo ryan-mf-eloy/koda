@@ -44,6 +44,8 @@ export interface TaintStore extends Taint {
   clear(sessionId: string, tx: WriteTx): void;
   /** Whether reading `path` with this content taints the reader (a matching mark). */
   fileMarked(path: string, hostId: string | null, sha: string): boolean;
+  /** Whether `path` has a mark at all, for a person who looks for what to clear. */
+  hasFileMark(path: string, hostId: string | null): boolean;
   /** An untainted write or an outside change drops the mark. */
   dropFileMark(path: string, hostId: string | null, tx: WriteTx): void;
   /**
@@ -209,6 +211,11 @@ export function createTaintStore(ctx: StoreContext & { redactor: SecretRedactor 
         .get(hostId ?? '', path) as { sha256: string } | undefined;
       return row?.sha256 === sha;
     },
+
+    hasFileMark: (path, hostId) =>
+      db.conn
+        .prepare("SELECT 1 FROM tainted_files WHERE IFNULL(host_id, '') = ? AND path = ?")
+        .get(hostId ?? '', path) !== undefined,
 
     dropFileMark(path, hostId, tx) {
       tx.conn

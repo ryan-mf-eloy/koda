@@ -78,7 +78,7 @@ it('L10 binds review to one window, validates the entire selection and copies on
     { pinned: true, content: data.content, tainted: true },
   ]);
   expect(await c.knowledge.list({ agentId: added.id })).toMatchObject([
-    { untrusted: true, taintedFiles: 1 },
+    { untrusted: true, taintedFiles: 0 },
   ]);
   await expect(c.agents.importCommit(input)).rejects.toMatchObject({ code: 'import.expired' });
   core.dispose();

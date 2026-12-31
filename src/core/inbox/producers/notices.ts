@@ -106,9 +106,9 @@ function skill(
     titleKey: 'inbox.skill_external_edit',
     titleParams: { skill: name, ...(agent === undefined ? {} : { agent }) },
     coalesceKey: `skill:${skillId}`,
-    ...(agentId !== undefined && agent !== undefined
-      ? { href: `/agents/${agentId}`, agentId }
-      : { href: `/agents/skills?skill=${skillId}` }),
+    // The skill shows the changes and asks what to do with them (L12 §5.6, R5598).
+    href: `/agents/skills?skill=${skillId}`,
+    ...(agentId !== undefined && agent !== undefined ? { agentId } : {}),
   };
 }
 

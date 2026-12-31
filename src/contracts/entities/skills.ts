@@ -52,8 +52,17 @@ const history = z.strictObject({
   createdAt: z.iso.datetime(),
   note: z.string().max(1024).nullable(),
 });
+/** What a CLI, a command or a person changed in the working copy of a skill, kept aside (L12 §5.6). */
+const externalEdit = z.strictObject({
+  root: z.string().min(1).max(4096),
+  /** The version that the copy was made of; an edit of an older one can only be discarded. */
+  version: z.int().positive(),
+  detectedAt: z.iso.datetime(),
+});
 export const SkillDetailSchema = SkillSchema.extend({
   versions: z.array(history),
+  /** The oldest edit of each folder that still waits for an answer; empty away from this computer. */
+  externalEdits: z.array(externalEdit).max(50),
   required: z
     .array(
       z.strictObject({

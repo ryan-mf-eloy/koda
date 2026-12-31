@@ -5,6 +5,7 @@ import { readVerified, utf8 } from './files';
 import { MAX_SOURCE, userInvocable } from './format';
 import type { SkillAudience, SkillsModule } from './ports';
 import { reviewRow } from './approvals';
+import { externalEdits } from './external';
 import { active, read, requireAgent, type Context, type Row } from './records';
 
 type Queries = Pick<ContextService<'skills'>, 'list' | 'get' | 'file' | 'effective' | 'usage'>;
@@ -64,7 +65,12 @@ function detail(ctx: Context, row: Row, id?: string): SkillDetail {
   const versions = rows.map((item) =>
     SkillDetailSchema.shape.versions.element.parse({ ...item, createdAt: toIso(item.createdAt) }),
   );
-  return { ...view(ctx, row, id), versions, required: required(ctx, row, id) };
+  return {
+    ...view(ctx, row, id),
+    versions,
+    externalEdits: [],
+    required: required(ctx, row, id),
+  };
 }
 function matches(ctx: Context, query: string) {
   if (!query.trim()) return undefined;
@@ -224,7 +230,11 @@ export function createQueries(ctx: Context) {
       };
     },
     get({ id, version, approvalId }, { principal }) {
-      return detail(ctx, reviewRow(ctx, id, principal, version, approvalId));
+      const found = detail(ctx, reviewRow(ctx, id, principal, version, approvalId));
+      // The folders are paths of this computer, and only this computer can answer (L12 §5.6).
+      return principal === 'local-desktop' && approvalId === undefined
+        ? { ...found, externalEdits: externalEdits(ctx, id) }
+        : found;
     },
     async file({ id, version, path, approvalId }, { principal }) {
       const current = () => reviewRow(ctx, id, principal, version, approvalId);

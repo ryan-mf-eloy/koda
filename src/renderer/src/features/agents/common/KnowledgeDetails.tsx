@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem, KnowledgeSourceBrand } from '@/domain';
 import { useCommand, useQuery, runCommand, type OutputOf } from '@/services';
 import { Button, Checkbox, Dialog, Skeleton } from '@/design-system/primitives';
+import { KnowledgeMarks } from './KnowledgeMarks';
 import { KnowledgeReading } from './KnowledgeReading';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { usePage } from './use-page';
@@ -96,6 +97,7 @@ function Details({
           )
         }
       />
+      {item.taintedFiles > 0 && <KnowledgeMarks id={id} count={item.taintedFiles} />}
       {paused && (
         <KnowledgeResume
           key={JSON.stringify(paused)}

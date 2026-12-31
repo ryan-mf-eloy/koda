@@ -168,7 +168,7 @@ it('R4664: a default the user chose, and the first one of a workspace, are no ne
   expect(items()).toEqual([]);
 });
 
-it('L25 AC 21: a skill edited outside Koda opens its agent, or the library when it has none', () => {
+it('L25 AC 21: a skill edited outside Koda opens where the changes are kept or discarded', () => {
   record('skill.external_edit_detected', { skillId: OWN_SKILL, agentId: AGENT, root: '/w' });
   record('skill.external_edit_detected', { skillId: SKILL, root: '/w' });
   expect(items()).toMatchObject([
@@ -179,7 +179,7 @@ it('L25 AC 21: a skill edited outside Koda opens its agent, or the library when 
     },
     {
       kind: 'notice',
-      href: `/agents/${AGENT}`,
+      href: `/agents/skills?skill=${OWN_SKILL}`,
       title: { params: { skill: 'release-notes', agent: 'Ada' } },
     },
   ]);

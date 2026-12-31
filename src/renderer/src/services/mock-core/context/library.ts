@@ -37,6 +37,8 @@ const brands: KnowledgeBrand[] = [
 export class MockKnowledge {
   readonly rows = new Map<string, KnowledgeRow>();
   readonly addresses = new Map<string, MockFile[]>();
+  /** Paths of files that an agent wrote after content from outside (L09 §5.15). */
+  readonly marks = new Set<string>();
   readonly accounts = new Map<
     `acc_${string}`,
     { brand: KnowledgeBrand; entries: (Entry & { parentId?: string; file?: MockFile })[] }
@@ -188,7 +190,9 @@ function decode(file: MockFile) {
 function addDoc(state: MockState, row: KnowledgeRow, file: MockFile) {
   const text = decode(file),
     title = file.name.slice(0, 4096);
-  const tainted = row.item.untrusted;
+  // Only a mark of the file counts here; an item that is untrusted as a whole says so itself.
+  const path = `${row.item.location}/${title}`;
+  const tainted = state.knowledge.marks.has(path);
   const doc: KnowledgeDocument = {
     externalId: title,
     title,
@@ -196,6 +200,7 @@ function addDoc(state: MockState, row: KnowledgeRow, file: MockFile) {
     skipReason: text ? null : 'knowledge.empty',
     sizeBytes: file.bytes.length,
     tainted,
+    ...(tainted ? { markedPath: path } : {}),
   };
   row.docs.push(doc);
   for (let start = 0; start < text.length; start += 2048) {

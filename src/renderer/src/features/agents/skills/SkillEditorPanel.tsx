@@ -5,7 +5,7 @@ import type { Skill } from '@/domain';
 import { Retry } from '../common/Retry';
 import { saveSkill } from './skill-commands';
 import { skillView, useSkillLibrary } from './use-skill-library';
-import { useQuery, errorCode, type AgentView } from '@/services';
+import { useQuery, errorCode, type AgentView, type OutputOf } from '@/services';
 import {
   Button,
   ConfirmDialog,
@@ -18,6 +18,7 @@ import type { SkillPlacement } from '../lib/skills';
 import { useSkillsStore, type SkillEditorTarget } from '../store/skills-store';
 import { DeleteSkillDialog } from './DeleteSkillDialog';
 import { SkillHistory } from './SkillHistory';
+import { SkillExternalEdits } from './SkillExternalEdits';
 import { SkillFormFields } from './SkillFormFields';
 import { SkillMenu } from './SkillMenu';
 import { SkillReadView } from './SkillReadView';
@@ -59,6 +60,7 @@ export function SkillEditorPanel(props: SkillEditorPanelProps) {
       {...props}
       skills={library.skills}
       latest={current.data ? skillView(current.data) : undefined}
+      edits={current.data?.externalEdits ?? []}
       reload={current.refetch}
     />
   );
@@ -70,10 +72,12 @@ function SkillEdit({
   agents,
   skills,
   latest,
+  edits,
   reload,
 }: SkillEditorPanelProps & {
   skills: Skill[];
   latest: Skill | undefined;
+  edits: OutputOf<'skills.get'>['externalEdits'];
   reload: () => Promise<void>;
 }) {
   const { t } = useTranslation('agents');
@@ -184,6 +188,15 @@ function SkillEdit({
         }
       >
         <SkillNotice skill={skill} latest={latest} error={error} reload={reload} />
+        {skill && latest && (
+          <SkillExternalEdits
+            id={skill.id}
+            version={latest.version}
+            edits={edits}
+            dirty={state.dirty}
+            reload={reload}
+          />
+        )}
         {skill && <SkillHistory id={skill.id} dirty={state.dirty} />}
         {builtIn && skill ? (
           <SkillReadView skill={skill} />

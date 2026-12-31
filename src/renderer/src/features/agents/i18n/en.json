@@ -101,7 +101,17 @@
     "voiceSetup": "Enable a transcription model in Settings under Providers, then try again.",
     "voiceRoute": "Expected transcription model · {{model}}. Changes to the agent or provider settings can change the route.",
     "stagedOcr": "Image reading on this computer",
-    "stagedRemote": "Image reading with {{model}}"
+    "stagedRemote": "Image reading with {{model}}",
+    "marked": {
+      "title_one": "{{count}} file was written after untrusted content",
+      "title_other": "{{count}} files were written after untrusted content",
+      "hint": "An agent wrote them after it had read content from outside, so what they say is treated as untrusted. Clear the mark of a file that you have checked.",
+      "clear": "Clear mark",
+      "clearOf": "Clear the mark of {{name}}",
+      "desktop": "Clear the marks in Koda on the computer.",
+      "cleared": "Mark cleared. Koda is reading the files again.",
+      "failed": "The mark is still there. Try again."
+    }
   },
   "files": {
     "page": "File preview",
@@ -746,6 +756,16 @@
       "movedGlobal": "{{title}} is now in the library",
       "movedAgent": "{{title}} now belongs to {{name}}",
       "deleted": "{{title}} deleted"
+    },
+    "external": {
+      "title": "Changed outside Koda",
+      "body": "The working copy in {{folder}} was different from the saved skill on {{time}}. Koda put the saved version back and set the changes aside.",
+      "hint": "Keep them as a new version of this skill, with its scripts off until you review them, or discard them.",
+      "older": "This skill has changed since then, so these changes can only be discarded.",
+      "keep": "Keep as a new version",
+      "discard": "Discard changes",
+      "unfit": "Koda could not take these changes in. The files changed again, or one of them is not allowed in a skill.",
+      "failed": "The changes are still waiting. Try again."
     }
   },
   "routines": {

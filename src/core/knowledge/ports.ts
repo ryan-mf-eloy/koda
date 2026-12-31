@@ -67,7 +67,7 @@ export interface KnowledgeDeps extends EventPublisher, KnowledgeSources {
   worker?: IngestWorker;
   embeddings: Embeddings;
   redactor: Pick<SecretRedactor, 'redact' | 'containsSecret'>;
-  taint: Pick<TaintStore, 'fileMarked' | 'raise'>;
+  taint: Pick<TaintStore, 'fileMarked' | 'hasFileMark' | 'raise'>;
   estimateTokens(text: string): number;
   originalPath?(blobId: string): string | undefined;
   accountChange?(listener: (id: string, reason: 'expired' | 'removed') => void): () => void;

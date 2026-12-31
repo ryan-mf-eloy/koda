@@ -1,3 +1,4 @@
+import { isAbsolute, join, posix } from 'node:path';
 import { quote } from './consent';
 import * as z from 'zod';
 import { toIso, KodaError } from '../kernel';
@@ -15,6 +16,11 @@ import type { WriteTx } from '../db';
 import type { ContextService, ContextCaller } from '@koda/contracts/rpc/context-service';
 import type { KnowledgeDeps } from './ports';
 export type Service = ContextService<'knowledge'>;
+interface StoredDoc {
+  externalId: string;
+  contentHash: string;
+  tainted: number;
+}
 export type Item = {
   id: Id<'kno'>;
   agent_id: Id<'agt'>;
@@ -151,18 +157,36 @@ export function view(d: KnowledgeDeps, r: Item) {
 }
 export function queries(d: KnowledgeDeps): Pick<Service, 'list' | 'get' | 'docs' | 'chunk'> {
   const conn = d.db.conn;
-  function page(id: string, cursor = '0', limit = 200) {
+  /** The marked file behind a document: its own, or the archive that it came out of (§5.2 step 5). */
+  function markedPath(item: Item, doc: StoredDoc) {
+    if (!doc.tainted || !['local-folder', 'git'].includes(item.origin)) return;
+    if (!isAbsolute(item.location)) return;
+    const own = join(item.location, doc.externalId);
+    if (d.taint.fileMarked(own, null, doc.contentHash)) return own;
+    for (let at = posix.dirname(doc.externalId); at !== '.' && at !== '/'; at = posix.dirname(at)) {
+      const archive = join(item.location, at);
+      if (d.taint.hasFileMark(archive, null)) return archive;
+    }
+    return;
+  }
+  function page(item: Item, { cursor = '0', limit = 200, tainted = false, local = false } = {}) {
     if (!/^\d{1,8}$/.test(cursor)) throw new KodaError('rpc.invalid_input');
     const rows = conn
       .prepare(
-        `SELECT title,external_id externalId,status,skip_reason skipReason,size_bytes sizeBytes,tainted FROM knowledge_docs
- WHERE item_id=? AND substr(external_id,1,1)!=char(1) AND skip_reason IS NOT 'staging' ORDER BY id LIMIT ? OFFSET ?`,
+        `SELECT title,external_id externalId,status,skip_reason skipReason,size_bytes sizeBytes,tainted,content_hash contentHash FROM knowledge_docs
+ WHERE item_id=? AND substr(external_id,1,1)!=char(1) AND skip_reason IS NOT 'staging'${tainted ? " AND tainted=1 AND status='indexed'" : ''} ORDER BY id LIMIT ? OFFSET ?`,
       )
-      .all(id, limit + 1, Number(cursor)) as { tainted: number }[];
+      .all(item.id, limit + 1, Number(cursor)) as StoredDoc[];
     return {
-      items: rows
-        .slice(0, limit)
-        .map((r) => KnowledgeDocumentSchema.parse({ ...r, tainted: !!r.tainted })),
+      items: rows.slice(0, limit).map((row) => {
+        const { contentHash: _hash, ...doc } = row;
+        const path = local ? markedPath(item, row) : undefined;
+        return KnowledgeDocumentSchema.parse({
+          ...doc,
+          tainted: !!doc.tainted,
+          ...(path === undefined ? {} : { markedPath: path }),
+        });
+      }),
       nextCursor: rows.length > limit ? String(Number(cursor) + limit) : null,
     };
   }
@@ -181,15 +205,20 @@ export function queries(d: KnowledgeDeps): Pick<Service, 'list' | 'get' | 'docs'
         item = view(d, r);
       return {
         ...item,
-        docs: page(id),
+        docs: page(r),
         warnings: item.warnings ?? [],
         skipped: r.skipped_count,
         nextSyncAt: r.next_sync_at === null ? null : toIso(r.next_sync_at),
       };
     },
-    docs({ id, cursor, limit }) {
-      requireItem(d, id);
-      return page(id, cursor, limit);
+    docs({ id, cursor, limit, tainted }, { principal }) {
+      return page(requireItem(d, id), {
+        limit,
+        ...(cursor === undefined ? {} : { cursor }),
+        tainted: tainted === true,
+        // A phone learns no path of this computer, and could not clear the mark (L09 §5.15).
+        local: principal === 'local-desktop',
+      });
     },
     chunk({ itemId, chunk }) {
       requireItem(d, itemId);

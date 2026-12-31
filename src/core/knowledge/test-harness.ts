@@ -137,7 +137,7 @@ export function harness(
     refs.set(uploadId, ref);
     return ref;
   }
-  const taint = { raise: vi.fn(), fileMarked: vi.fn(() => false) };
+  const taint = { raise: vi.fn(), fileMarked: vi.fn(() => false), hasFileMark: vi.fn(() => false) };
   const paths = { redeem: vi.fn<KnowledgeDeps['paths']['redeem']>() };
   const link = vi.fn<KnowledgeDeps['link']>(async ({ url }) => ({
     status: 200 as const,

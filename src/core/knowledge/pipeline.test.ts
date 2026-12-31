@@ -57,6 +57,16 @@ it('L13 AC 4, L13 AC 26, L09 AC 74: unchanged folder bytes skip conversion and e
   expect(convert).not.toHaveBeenCalled();
   expect(h.embed).not.toHaveBeenCalled();
   expect(await h.get(id)).toMatchObject({ taintedFiles: 1, status: 'indexed' });
+  // The row menu names the file and clears its mark; a phone gets the document without the path.
+  const marked = { externalId: 'notes.md', tainted: true };
+  const only = { id, limit: 200, tainted: true } as const;
+  expect((await h.s.docs(only, caller)).items).toEqual([
+    expect.objectContaining({ ...marked, markedPath: path }),
+  ]);
+  const away = await h.s.docs(only, { ...caller, principal: 'device:test' });
+  expect(away.items).toEqual([expect.objectContaining(marked)]);
+  expect(away.items[0]).not.toHaveProperty('markedPath');
+  expect((await h.s.docs({ id, limit: 200 }, caller)).items).toHaveLength(2);
   await h.k.retrieve(h.query);
   expect(h.taint.raise).toHaveBeenCalledWith(
     expect.anything(),

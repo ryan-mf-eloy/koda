@@ -1,8 +1,9 @@
 import { lstatSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { SkillDetail } from '@koda/contracts/entities/skills';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { publishEvent } from '../db';
-import { KodaError } from '../kernel';
+import { KodaError, toIso } from '../kernel';
 import { stageFiles } from './attachments';
 import { authenticate, directoryKey, seal } from './cli-ownership';
 import { editRoot, owned } from './cli-root';
@@ -74,7 +75,23 @@ export function preserve(
     );
     for (const r of readers) ctx.cli?.taint(tx, r.sessionId, skillId, r.agentId);
     drop(tx, item);
+    ctx.feed.append(tx, [{ topic: 'skills', entityId: skillId, op: 'upsert' }]);
   });
+}
+
+/** The edits that wait, one for each folder: the next one follows after an answer. */
+export function externalEdits(ctx: Context, id: string): SkillDetail['externalEdits'] {
+  const rows = ctx.db.conn
+    .prepare(
+      `select root,version,detected_at at from skill_external_edits where skill_id=?
+  order by detected_at, rowid`,
+    )
+    .all(id) as { root: string; version: number; at: number }[];
+  const first = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) if (!first.has(row.root)) first.set(row.root, row);
+  return [...first.values()]
+    .slice(0, 50)
+    .map(({ root, version, at }) => ({ root, version, detectedAt: toIso(at) }));
 }
 
 type Edit = Omit<Checkout, 'refs'>;
@@ -116,8 +133,9 @@ export async function resolveEdit(ctx: Context, root: string, id: string, accept
     if (!changed.changes) throw new KodaError('db.conflict');
   };
   if (!accept)
-    return command(ctx, () => {
+    return command(ctx, (tx) => {
       consume();
+      ctx.feed.append(tx, [{ topic: 'skills', entityId: id, op: 'upsert' }]);
       return view(ctx, read(ctx, id));
     });
   const row = editable(read(ctx, id));

@@ -159,8 +159,13 @@ export const knowledgeHandlers = {
     return state.knowledge.owned(agentId).map((r) => r.item);
   },
   'knowledge.get': ({ id }, { state }) => detail(state.knowledge.get(id)),
-  'knowledge.docs': (input, { state }) =>
-    paginate(state.knowledge.get(input.id).docs, input, 200, 200),
+  'knowledge.docs': ({ tainted, ...input }, { state }) =>
+    paginate(
+      state.knowledge.get(input.id).docs.filter((doc) => !tainted || doc.tainted),
+      input,
+      200,
+      200,
+    ),
   'knowledge.chunk': ({ itemId, chunk }, { state }) =>
     state.knowledge.get(itemId).chunks.get(chunk) ?? fail('knowledge.not_found'),
   'knowledge.addFiles': (input, { state }) => addFiles(state, input),

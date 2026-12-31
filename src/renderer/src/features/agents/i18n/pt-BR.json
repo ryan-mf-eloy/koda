@@ -101,7 +101,17 @@
     "voiceSetup": "Em Configurações, acesse Provedores, ative um modelo de transcrição e tente novamente.",
     "voiceRoute": "Modelo de transcrição previsto · {{model}}. Alterações nas configurações do agente ou do provedor podem mudar o destino.",
     "stagedOcr": "Leitura de imagens neste computador",
-    "stagedRemote": "Leitura de imagens com {{model}}"
+    "stagedRemote": "Leitura de imagens com {{model}}",
+    "marked": {
+      "title_one": "{{count}} arquivo foi escrito depois de conteúdo não confiável",
+      "title_other": "{{count}} arquivos foram escritos depois de conteúdo não confiável",
+      "hint": "Um agente escreveu esses arquivos depois de ler conteúdo de fora, então o que eles dizem é tratado como não confiável. Remova a marca de um arquivo que você já conferiu.",
+      "clear": "Remover marca",
+      "clearOf": "Remover a marca de {{name}}",
+      "desktop": "Remova as marcas no Koda do computador.",
+      "cleared": "Marca removida. O Koda está lendo os arquivos de novo.",
+      "failed": "A marca continua lá. Tente de novo."
+    }
   },
   "files": {
     "page": "Prévia do arquivo",
@@ -746,6 +756,16 @@
       "movedGlobal": "{{title}} agora está na biblioteca",
       "movedAgent": "{{title}} agora pertence a {{name}}",
       "deleted": "{{title}} excluída"
+    },
+    "external": {
+      "title": "Alterada fora do Koda",
+      "body": "A cópia de trabalho em {{folder}} estava diferente da habilidade salva em {{time}}. O Koda recolocou a versão salva e separou as mudanças.",
+      "hint": "Guarde as mudanças como uma nova versão desta habilidade, com os scripts desativados até você revisar, ou descarte.",
+      "older": "Esta habilidade mudou depois disso, então só é possível descartar essas mudanças.",
+      "keep": "Guardar como nova versão",
+      "discard": "Descartar mudanças",
+      "unfit": "O Koda não pôde aceitar essas mudanças. Os arquivos mudaram de novo ou um deles não é permitido em uma habilidade.",
+      "failed": "As mudanças continuam esperando. Tente de novo."
     }
   },
   "routines": {

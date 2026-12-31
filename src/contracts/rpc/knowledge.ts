@@ -47,6 +47,8 @@ export const knowledgeContract = {
         id,
         cursor: CursorSchema.optional(),
         limit: z.int().min(1).max(200).default(200),
+        /** Only the documents of files that were written after untrusted content. */
+        tainted: z.literal(true).optional(),
       }),
     )
     .output(docs),

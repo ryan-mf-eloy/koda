@@ -68,6 +68,8 @@ export const KnowledgeDocumentSchema = z.strictObject({
   skipReason: z.string().max(256).nullable(),
   sizeBytes: count,
   tainted: z.boolean(),
+  /** The file on this computer whose own mark makes the document tainted, only for this computer. */
+  markedPath: z.string().min(1).max(4096).optional(),
 });
 export const KnowledgeSourceSchema = z.strictObject({
   brand: KnowledgeBrandSchema,

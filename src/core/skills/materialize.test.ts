@@ -14,6 +14,8 @@ import { fixtureGit } from '../../../test/fixtures/git';
 import { createLibrary, type Library } from './library';
 import { createMaterializer } from './materialize';
 import { fixture, form, local } from './testing';
+import type { ContextCaller } from '@koda/contracts/rpc/context-service';
+import { toIso } from '../kernel';
 
 let t: ReturnType<typeof migratedTestDb>, f: ReturnType<typeof fixture>, lib: Library;
 let cli: ReturnType<typeof createMaterializer>, a: ReturnType<typeof seedToolRun>, b: typeof a;
@@ -155,6 +157,11 @@ it('L12 AC 11: accepting the preserved edit creates an external tainted version 
     join(root, '.koda', 'skill-edits', '.claude', 'koda-report.external-'),
   );
   expect(readFileSync(join(edit.dir, 'SKILL.md'), 'utf8')).toBe(original + 'Edit.');
+  const waiting = async (caller: ContextCaller = local) =>
+    (await lib.service.get({ id }, caller)).externalEdits;
+  expect(await waiting()).toEqual([{ root: dir, version: 1, detectedAt: toIso(t.clock.now()) }]);
+  // Only this computer can answer, so a phone does not learn the folder.
+  expect(await waiting({ ...local, principal: 'device:test' })).toEqual([]);
   const result = await cli.resolveExternalEdit({ skillId: id, root: dir, accept: true }, local);
   expect(result.value).toMatchObject({
     version: 2,
@@ -166,6 +173,7 @@ it('L12 AC 11: accepting the preserved edit creates an external tainted version 
       .prepare('select author,tainted from skill_versions where skill_id=? and version=2')
       .get(id),
   ).toMatchObject({ author: 'external', tainted: 1 });
+  expect(await waiting()).toEqual([]);
   await cli.settle();
   expect(readFileSync(spec(), 'utf8')).toContain('Edit.');
   expect(existsSync(join(skill, 'helper.txt'))).toBe(false);

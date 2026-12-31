@@ -84,6 +84,7 @@ export const guardrailHandlers: MockHandlers = {
     ),
   'guardrails.clearFileTaint': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'guardrails.clearFileTaint', () => {
+      ctx.state.knowledge.marks.delete(str(input, 'path'));
       ctx.state.audit('taint.cleared', 'file', null);
       return result({ ok: true }, ctx.kernel.change('guardrails', null));
     }),

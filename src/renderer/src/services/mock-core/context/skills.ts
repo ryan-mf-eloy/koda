@@ -127,6 +127,13 @@ export const skillHandlers = {
       ...view(state, skill),
       scriptsTrusted: skill.version === latest.skill.version && skill.scriptsTrusted,
       versions: versions.map((e) => e.history),
+      externalEdits: [...state.skills.external]
+        .filter(([, edit]) => edit.skill.id === id)
+        .map(([root, edit]) => ({
+          root,
+          version: edit.skill.version,
+          detectedAt: edit.skill.updatedAt,
+        })),
       required: required(state, skill),
     };
   },
@@ -247,6 +254,7 @@ export const skillHandlers = {
     };
     if (accept) storeSkill(state, { skill, assets: pending.assets }, 'external');
     state.skills.external.delete(root);
-    return result(view(state, accept ? skill : current.skill), kernel.head);
+    const kept = accept ? skill : current.skill;
+    return result(view(state, kept), notifySkills(state, kept));
   },
 } satisfies ContextHandlers;

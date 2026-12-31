@@ -34,7 +34,7 @@ function setup() {
         .run(doc, item, owner, n, 'vocabulary ' + n);
     return item;
   }
-  const taint = { raise: vi.fn(), fileMarked: vi.fn() };
+  const taint = { raise: vi.fn(), fileMarked: vi.fn(), hasFileMark: vi.fn() };
   const deps = {
     ...t,
     random: seededRandom(22),
