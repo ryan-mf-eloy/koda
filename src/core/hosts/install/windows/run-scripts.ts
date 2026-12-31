@@ -28,7 +28,7 @@ function Serving {
   if(-not (Plain-Folder $run) -or -not (Plain-File $file)){ return 0 }
   if((Words $file) -notmatch '^(\\d{1,10}) (\\d{1,18})$'){ return 0 }
   $id=[long]$Matches[1]
-  $began=$Matches[2]
+  $script:began=$Matches[2]
   if($id -gt 4 -and $id -le 2147483647 -and (Started $id) -eq $began){ return $id }
   0
 }
@@ -110,7 +110,7 @@ while($waited.ElapsedMilliseconds -lt 120000){
   Start-Sleep -Milliseconds 100
 }
 $left=Serving
-if($left -ne 0){ End-Tree $left }
+if($left -ne 0){ End-Tree $left $began }
 Die 'failed'
 `;
 
@@ -142,12 +142,13 @@ if($port -ne 0){ Say "ok $port" }else{ Say 'ok' }
 
 export const stop = (namespace: string) => `${space(namespace)}${RUNNING}
 $id=Serving
+$since=$began
 if($id -eq 0){ Say 'ok absent'; exit 0 }
 try{ [IO.File]::WriteAllText((Join-Path $run '${STOP_FILE}'),'') }catch{}
 $waited=[Diagnostics.Stopwatch]::StartNew()
 while((Serving) -ne 0 -and $waited.ElapsedMilliseconds -lt 20000){ Start-Sleep -Milliseconds 200 }
 if((Serving) -ne 0){
-  End-Tree $id
+  End-Tree $id $since
   $waited=[Diagnostics.Stopwatch]::StartNew()
   while((Serving) -ne 0 -and $waited.ElapsedMilliseconds -lt 5000){ Start-Sleep -Milliseconds 200 }
 }

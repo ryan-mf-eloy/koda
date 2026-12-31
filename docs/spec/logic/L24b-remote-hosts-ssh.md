@@ -1327,8 +1327,9 @@ process and Job Objects (§5.30).
 1. The wrapper starts the command in its own process group (`setsid` on Linux, job control on
    macOS), with stdin from `<id>.in` (written first, when the call has input) and stdout/stderr to
    `<id>.out`/`<id>.err` (each capped at 8 MiB; the L08 truncation rule applies to what the model
-   sees). It writes each piece as it comes, and does not start a program for each one (R5439). The
-   `dd` of Ubuntu 26.04 collects pieces until it has 64 KiB, so there `head` does it (R5413).
+   sees). It writes each piece as it comes, and does not start a program for each one (R5439). One
+   `cat` writes the whole output, and the size limit of the shell (`ulimit -f`) ends the file: a
+   program that counts itself waits for a full block (R5413).
 2. It writes `<id>.pid` = `pgid` and the process start time (Linux `/proc/<pid>/stat` field 22,
    macOS `ps -o lstart=`); the Core stores both in `processes` (`pgid`, `proc_start_time`), which
    guards against pid reuse.

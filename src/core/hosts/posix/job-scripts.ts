@@ -54,12 +54,12 @@ const LEADS = `leads() {
  * Its arguments are the name of its files, the mask for new files, the search path and the command.
  * What it reads and writes itself is private. The command sees none of it, only its own streams.
  *
- * `keep` takes what a pipe has and writes each piece at once, so nothing waits in a buffer. One `dd`
- * takes as many pieces as there is room for blocks: a pipe of macOS gives 8 KiB at a time (R5439).
- * At the limit `keep` goes on reading: a command is not stopped because it says too much. `notrunc`:
- * the `dd` of Ubuntu 26.04 cuts its output to where it stopped, and at the end of the pipe that was
- * all of the file. That `dd` (uutils) also collects pieces until a block is full, so a command that
- * went on would say nothing (R5413). There `head` writes each piece at once, which other ones do not.
+ * `keep` writes each piece of a pipe at once, with one `cat` for all of it. No size may be asked of
+ * a program: the `dd` of macOS and of Ubuntu 26.04 then waits for a full block, and so does the
+ * `head` of others, and a command that goes on would say nothing (R5439, R5413). The system itself
+ * ends the file at the limit. Its unit is 512 bytes for POSIX and 1,024 for the `sh` of macOS, so
+ * the first write asks. At the limit `keep` goes on reading: a command is not stopped because it
+ * says too much.
  */
 export const WRAPPER = `k_base=$1
 k_mask=$2
@@ -68,21 +68,17 @@ shift 3
 umask 077
 ${STARTED}${LEADS}
 leads || exit 125
-case $(dd --version 2> /dev/null < /dev/null) in
-  *uutils*) some() { head -c "$1" 2> /dev/null; } ;;
-  *) some() { dd bs=65536 count="$((($1 + 65535) / 65536))" conv=notrunc 2> /dev/null; } ;;
-esac
+: > "$k_base.out" && : > "$k_base.err" && mkfifo "$k_base.o" "$k_base.e" || exit 125
+( trap '' XFSZ; ulimit -f 1 && printf %1024s x > "$k_base.out" ) 2> /dev/null
+k_unit=$(($(wc -c < "$k_base.out")))
 keep() {
-  k_size=0
-  while [ "$k_size" -lt ${OUTPUT_BYTES} ]; do
-    some "$((${OUTPUT_BYTES} - k_size))" >> "$1" || { : > "$k_base.full"; break; }
-    k_now=$(($(wc -c < "$1")))
-    [ "$k_now" -gt "$k_size" ] || return
-    k_size=$k_now
-  done
+  if [ "$k_unit" -gt 0 ]; then
+    ( trap '' XFSZ; ulimit -f "$((${OUTPUT_BYTES} / k_unit))"; cat > "$1" ) 2> /dev/null
+  else
+    dd bs=65536 count=${OUTPUT_BYTES / 65536} conv=notrunc > "$1" 2> /dev/null
+  fi || [ "$(($(wc -c < "$1")))" -ge ${OUTPUT_BYTES} ] || : > "$k_base.full"
   cat > /dev/null
 }
-: > "$k_base.out" && : > "$k_base.err" && mkfifo "$k_base.o" "$k_base.e" || exit 125
 printf '%s %s\\n' "$$" "$(started "$$")" > "$k_base.pid.tmp" && mv "$k_base.pid.tmp" "$k_base.pid" || exit 125
 k_in=/dev/null
 [ ! -f "$k_base.in" ] || k_in=$k_base.in
