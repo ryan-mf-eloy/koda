@@ -742,10 +742,19 @@ describe(
         h.core.db.conn.prepare('select hold_reason from runs where id = ?').pluck().get(runId),
       ).toBe('offline');
       expect(rowsOf(h, runId).ledger).toBe(3);
+      const asked = () => server.requests.filter((r) => r.method === 'GET').length;
+      const before = asked();
       h.clock.advance(5_000);
       expect(h.status(runId)).toBe('held');
       h.clock.advance(60_000);
-      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      await expect.poll(() => (tick(h, runId), asked()), POLL).toBeGreaterThan(before);
+      // A slow runner can lose this one question, and the next one comes after two minutes.
+      await expect
+        .poll(() => {
+          h.clock.advance(1_000);
+          return h.status(runId);
+        }, POLL)
+        .toBe('completed');
       expect(agentText(h, runId)).toContain('Back online.');
     });
   },
