@@ -250,6 +250,7 @@ export function buildM3(
     onResolved: deps.onResolved,
     clickedByPerson: deps.clickedByPerson,
     remoteCalls: deps.remoteCalls,
+    measured: (id) => deps.storage.accounting.ensureMeasured(id),
     signing,
     policy: guardrails.policy,
     engineRuns: deps.engineRuns,

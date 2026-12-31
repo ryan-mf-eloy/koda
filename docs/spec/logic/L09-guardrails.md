@@ -1072,7 +1072,8 @@ and the pin could not be applied (L11 §5.2).
    "Approval expired" with **Retry**, **Continue without it** (`approvals.continueWithout` →
    `queued`; kinds `tool`, `instructions.write` and `egress` only: a `limit` or `budget` approval
    has no call to deny, so it offers Retry and Stop) and **Stop**. Nothing is ever auto-allowed.
-   **Native Retry** runs `decide` again for the same call with the current state (as R76 states for
+   **Native Retry** measures the folders of the agent when nobody did in this start (R5672) and runs
+   `decide` again for the same call with the current state (as R76 states for
    the next-turn grant): `allow` records the decision and queues the run (head), which on dispatch
    runs the call without asking and continues with its result; `deny` delivers the denial and
    queues the run; `ask` creates a new pending approval built from the new reasons, so a flag turned off or a rule added since the expiry is

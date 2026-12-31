@@ -81,6 +81,8 @@ export interface SafetyDeps {
       by: Principal,
     ): Promise<void> | undefined;
   };
+  /** Settles once the folders of an agent were measured in this start (L09 §5.2 step 8). */
+  measured(agentId: string): Promise<void>;
   /** What the runs on hosts may still spend (L24b §5.17). */
   committed?: NonNullable<BudgetsDeps['committed']>;
   /** L's L01 §5.5 counts for the tray. */
@@ -193,6 +195,12 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     await work;
     return { value: { ok: true } as const, changeSeq: k.feed.head() };
   }
+  /** The call is decided again, and a folder that nobody measured yet counts as full (R5672). */
+  async function here(id: string, by: Principal) {
+    const { agentId } = approvals.get(id, by);
+    if (agentId) await deps.measured(agentId).catch(() => undefined);
+    return approvals.retry(id, by);
+  }
   const again = deps.linkedApprovals?.again;
   const facade: SafetyFacade = {
     ...{ budgets, limits, killSwitch: engaged },
@@ -200,7 +208,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
       ...approvals,
       retry(id, by) {
         const there = again?.(id, 'retry', by);
-        return there ? onHost(there) : approvals.retry(id, by);
+        return there ? onHost(there) : here(id, by);
       },
       continueWithout(id, by) {
         const there = again?.(id, 'continueWithout', by);
