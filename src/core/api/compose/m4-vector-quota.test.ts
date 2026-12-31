@@ -79,8 +79,10 @@ it(
   { timeout: 60_000 },
   async () => {
     const t = await desktop();
+    // The check waits this long after a start (R5514).
+    const settled = 15 * 60_000;
     await t.restart('restore');
-    t.clock.advance(0);
+    t.clock.advance(settled);
     const { agent } = await t.chat('Beacon');
     const { agent: other } = await t.chat('Harbor');
     const space = retained(t, agent.id, other.id);
@@ -118,7 +120,7 @@ it(
     add('fresh', 1);
     for (let i = 1; i <= 8; i++) {
       await t.restart('restore', { offlineMs: day });
-      t.clock.advance(0);
+      t.clock.advance(settled);
       expect({ hits: await hits(), cache: cache() }, 'Day ' + i).toEqual({
         hits: i < 7 ? [] : [id],
         cache: i < 7 ? ['expired', 'fresh'] : ['fresh'],
@@ -127,10 +129,10 @@ it(
     removeIndex();
     add('missed', 31);
     await t.restart('restore', { offlineMs: day });
-    t.clock.advance(0);
+    t.clock.advance(settled);
     expect(await hits()).toEqual([]);
     await t.restart('restore', { offlineMs: 7 * day });
-    t.clock.advance(0);
+    t.clock.advance(settled);
     expect(await hits()).toEqual([id]);
     expect(cache()).toEqual(['fresh']);
   },
