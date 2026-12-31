@@ -58,6 +58,7 @@ describe('crash reports (L29 §5.9.2)', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     expect(h.callsTo('settings.set')).toHaveLength(0);
     expect(button).not.toBeChecked();
+    await waitFor(() => expect(button).toHaveFocus());
 
     fireEvent.click(button);
     fireEvent.click(

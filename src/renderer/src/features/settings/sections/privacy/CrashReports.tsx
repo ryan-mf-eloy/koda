@@ -5,6 +5,7 @@ import { useQuery, type OutputOf } from '@/services';
 import { QueryNotice } from '../../components/QueryNotice';
 import { SettingRow } from '../../components/SettingRow';
 import { SettingSwitch } from '../../components/SettingSwitch';
+import { useDialogTrigger } from '../../lib/use-dialog-trigger';
 import { useSettingValues } from '../../lib/use-setting-values';
 import { RemoteAddress } from '../../remote/RemoteAddress';
 import { crashAddress } from './crash-address';
@@ -19,7 +20,15 @@ export function CrashReports() {
   const { t } = useTranslation('settings');
   const settings = useSettingValues();
   const status = useQuery('app.crashUploadStatus', {});
-  const [shown, setShown] = useState<'look' | 'ask'>();
+  const [open, setOpen] = useState(false);
+  // Kept while the dialog goes away, so that it does not change its words on the way.
+  const [asks, setAsks] = useState(false);
+  const button = useDialogTrigger(open && !asks);
+  const toggle = useDialogTrigger(open && asks);
+  const show = (asking: boolean) => {
+    setAsks(asking);
+    setOpen(true);
+  };
   const enabled = settings.values?.[ENABLED];
   const own = settings.values?.[ENDPOINT];
   const host = status.data?.endpointHost;
@@ -41,18 +50,19 @@ export function CrashReports() {
             ) : status.status === 'error' ? (
               <QueryNotice query={status} />
             ) : null}
-            <Button size="sm" variant="secondary" onClick={() => setShown('look')}>
+            <Button ref={button} size="sm" variant="secondary" onClick={() => show(false)}>
               {t('crash.what')}
             </Button>
           </div>
         }
       >
         <SettingSwitch
+          ref={toggle}
           rowId="crashReports"
           checked={enabled === true}
           disabled={typeof enabled !== 'boolean'}
           onCheckedChange={(next) => {
-            if (next) setShown('ask');
+            if (next) show(true);
             else void settings.write('crashReports', ENABLED, false);
           }}
         />
@@ -75,9 +85,9 @@ export function CrashReports() {
         }
       />
       <CrashReportDialog
-        open={shown !== undefined}
-        onClose={() => setShown(undefined)}
-        onTurnOn={shown === 'ask' ? () => settings.write('crashReports', ENABLED, true) : undefined}
+        open={open}
+        onClose={() => setOpen(false)}
+        onTurnOn={asks ? () => settings.write('crashReports', ENABLED, true) : undefined}
       />
     </>
   );
