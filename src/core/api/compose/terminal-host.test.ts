@@ -3,6 +3,7 @@ import type * as headless from '@xterm/headless';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { join } from 'node:path';
 import { it, expect, vi, onTestFinished } from 'vitest';
+import { record } from '../../../../test/fixtures/perf-record';
 import { migratedTestDb } from '../../db/testing';
 import { createDomainBus, realClock } from '../../kernel';
 import { createNodePtyBridge, createTerminals } from '../../terminals';
@@ -114,6 +115,9 @@ emit()
         durationMs: performance.now() - start,
       }) + '\n',
     );
+    record('B24.lost', produced - bytes, 1);
+    record('B24.parses', coreParseCalls, 1);
+    record('B24.p99', p99, 1);
     expect(await exited).toBe(0);
     expect(produced, 'The writer must report the accepted payload').toBe(blocks * 65536);
     expect(bytes).toBe(produced);
