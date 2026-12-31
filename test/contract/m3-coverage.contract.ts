@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { meta } from '@koda/contracts/rpc';
 import { connectionMeta } from '@koda/contracts/connection-meta';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { m6 } from './matrix';
+import { PHONE_ONLY, m6 } from './matrix';
 import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
@@ -15,9 +15,6 @@ const SERVES: RegExp[] = [
   /^app\.(exportDiagnostics|crashUploadStatus|previewCrashEnvelope|prepareRemoval)$/,
 ];
 const served = (path: string) => SERVES.some((area) => area.test(path));
-/** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
-const PHONE_ONLY =
-  /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => PHONE_ONLY.test(path) || (since === '0.12' && !served(path)),
   real: (path, since) => since === '0.12' && !served(path),

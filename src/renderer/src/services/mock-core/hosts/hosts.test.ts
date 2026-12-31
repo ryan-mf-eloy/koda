@@ -107,7 +107,7 @@ it('tests a draft without keeping a host and stops at the step that failed', asy
   expect((await t.client.hosts.list({})).length).toBe(count);
 });
 
-it('opens ports only on a host that is online, and closes them with the link', async () => {
+it('L24b §4.1, §5.9: connects a host for a port of it, and closes its ports with the link', async () => {
   const t = open();
   const hostId = fixtureId('hst', 'mac-mini') as `hst_${string}`;
   const { value } = await t.client.hosts.forwards.open({
@@ -118,9 +118,11 @@ it('opens ports only on a host that is online, and closes them with the link', a
   expect(value).toMatchObject({ remotePort: 3_000, state: 'open' });
   expect(value.localUrl).toContain(String(value.localPort));
   const idle = fixtureId('hst', 'cloud-1') as `hst_${string}`;
-  await expect(
-    t.client.hosts.forwards.open({ hostId: idle, remotePort: 80, idempotencyKey: t.key() }),
-  ).rejects.toMatchObject({ code: 'host.offline' });
+  const ask = (to: `hst_${string}`) =>
+    t.settle(t.client.hosts.forwards.open({ hostId: to, remotePort: 80, idempotencyKey: t.key() }));
+  expect(await ask(idle)).toMatchObject({ value: { value: { hostId: idle, state: 'open' } } });
+  expect(await stateOf(t, idle)).toBe('online');
+  expect(await ask((await t.add('nowhere.example.com')).id)).toEqual({ code: 'host.unreachable' });
   await t.settle(t.client.hosts.disconnect({ id: hostId, idempotencyKey: t.key() }));
   expect(
     (await t.client.hosts.forwards.list({ hostId })).filter((f) => f.state === 'open'),
@@ -210,7 +212,7 @@ it('L24b §5.29: a host without a build of its own takes Koda only after a yes, 
   expect((await t.client.hosts.get({ id: old })).coreState).toBe('install_failed');
 });
 
-it('L24b §5.34: brings a runtime once for two clicks, and none to a host that is away or Windows', async () => {
+it('L24b §5.34: brings a runtime once for two clicks, and none to a host that does not answer or Windows', async () => {
   const t = open();
   const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;
   const ask = (to: string) =>
@@ -223,7 +225,8 @@ it('L24b §5.34: brings a runtime once for two clicks, and none to a host that i
   const known = await t.client.hosts.get({ id });
   expect(known.managedRuntimes).toMatchObject([{ kind: 'uv', version: '0.13.16' }]);
   expect(known.offeredRuntimes.map(({ kind }) => kind)).toEqual(['node', 'uv']);
-  await expect(ask(fixtureId('hst', 'cloud-1'))).rejects.toMatchObject({ code: 'host.offline' });
+  const { id: away } = await t.add('nowhere.example.com');
+  expect(await t.settle(ask(away))).toEqual({ code: 'host.unreachable' });
   const windows = fixtureId('hst', 'win-build') as `hst_${string}`;
   t.core.state.hosts.get(windows).link.state = 'online';
   await expect(ask(windows)).rejects.toMatchObject({ code: 'host.unsupported_platform' });

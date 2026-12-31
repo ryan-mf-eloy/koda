@@ -9,7 +9,7 @@ import { runtimeHandlers } from './host-runtimes';
 import { autonomyHandlers, owedView } from './autonomy';
 import { create, update } from './edit';
 import { forwardHandlers } from './forwards';
-import { connect, drop } from './link';
+import { connect, drop, need } from './link';
 import { ALIASES } from './peer';
 import { testHost } from './test-run';
 import type { MockHost } from './state';
@@ -92,9 +92,9 @@ const forget: MockHandler = async (input, ctx) => {
 
 const FOLDERS = ['code', 'code/api', 'code/web', 'Documents', 'Downloads'];
 
-const browse: MockHandler = (input, ctx) => {
+const browse: MockHandler = async (input, ctx) => {
   const host = target(input, ctx);
-  if (host.link.state !== 'online') fail('host.offline');
+  await need(ctx, host);
   const home = host.capabilities?.folders?.home ?? '/home/dev';
   const path = str(input, 'path')
     .replace(/^~/, home)
@@ -160,7 +160,7 @@ export const hostHandlers: MockHandlers = {
   'hosts.probe': async (input, ctx) => {
     const host = target(input, ctx);
     if (host.kind === 'local') fail('host.not_found');
-    await connect(ctx, host);
+    await need(ctx, host);
     const { capabilities } = host;
     if (!capabilities) fail('host.offline');
     host.capabilities = { ...capabilities, probedAt: ctx.kernel.iso() };

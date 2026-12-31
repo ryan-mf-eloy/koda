@@ -3,7 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadMockCore } from './transport';
 import { validatingClient } from './validating-client';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
-import { m4, m5, m6, answered, coverageRows, type ContractMeta, type RunCase } from './matrix';
+import {
+  m4,
+  m5,
+  m6,
+  answered,
+  coverageRows,
+  unanswered,
+  type ContractMeta,
+  type RunCase,
+} from './matrix';
 
 describe('contract coverage accounting (L28 §5.4)', () => {
   it('counts passed helper calls and separates setup, skipped and failed tests from evidence', () => {
@@ -50,6 +59,24 @@ describe('contract coverage accounting (L28 §5.4)', () => {
     expect(row('absent')?.mock.called).toBe(0);
     expect(rows.filter(({ real }) => answered(real)).map(({ path }) => path)).toEqual(['negative']);
   });
+});
+
+it('L28 §5.4: names what no case answered, and lets the mock leave out what only a phone calls', () => {
+  const answer = (leg: 'mock' | 'real', path: string) => ({ leg, path, result: 'output' as const });
+  const calls = [
+    ...[answer('real', 'hosts.list'), answer('mock', 'hosts.list')],
+    ...[answer('real', 'hosts.get'), answer('mock', 'hosts.forget')],
+    answer('real', 'remote.verify'),
+  ];
+  const paths = [
+    'hosts.list',
+    'hosts.get',
+    'hosts.forget',
+    'remote.verify',
+    'remote.push.subscribe',
+  ];
+  const rows = coverageRows(paths, [{ state: 'passed', file: 'suite', calls }]);
+  expect(unanswered(rows)).toEqual(['hosts.forget', 'hosts.get', 'remote.push.subscribe']);
 });
 
 it.each([

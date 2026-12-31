@@ -7,7 +7,7 @@ import type { MockHandler, MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import { PORTABLE_ACK_VERSION } from '../../limits';
 import type { InputOf } from '../../procedures';
-import { wait } from './link';
+import { need, wait } from './link';
 import { peerOf } from './way';
 import type { MockHost, MockHosts } from './state';
 
@@ -106,10 +106,10 @@ const command = (
   accepts: (input: object) => boolean = () => false,
 ) =>
   ((input, ctx) =>
-    ctx.kernel.once(optionalKey(input), path, () => {
+    ctx.kernel.once(optionalKey(input), path, async () => {
       const host = ctx.state.hosts.get(str(input, 'id'));
       if (host.mode !== 'remote-core') fail('host.mode_unavailable', host.id);
-      if (host.link.state !== 'online') fail('host.offline', host.id);
+      await need(ctx, host);
       check(host, input);
       return result({ jobId: start(ctx.state.hosts, host, accepts(input)) }, ctx.kernel.head);
     })) satisfies MockHandler;

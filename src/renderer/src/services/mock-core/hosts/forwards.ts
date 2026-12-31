@@ -1,6 +1,7 @@
 import type { ForwardView } from '@koda/contracts/views/hosts';
 import type { MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
+import { need } from './link';
 import type { InputOf } from '../../procedures';
 
 const LIMIT = 32;
@@ -13,14 +14,14 @@ export const forwardHandlers: MockHandlers = {
       (row) => input.hostId === undefined || row.hostId === input.hostId,
     ),
   'hosts.forwards.open': (input, ctx) =>
-    ctx.kernel.once(optionalKey(input), 'hosts.forwards.open', () => {
+    ctx.kernel.once(optionalKey(input), 'hosts.forwards.open', async () => {
       const {
         hostId,
         remotePort,
         remoteHost = '127.0.0.1',
       } = input as InputOf<'hosts.forwards.open'>;
       const { hosts } = ctx.state;
-      if (hosts.requireTarget(hostId).link.state !== 'online') fail('host.offline');
+      await need(ctx, hosts.requireTarget(hostId));
       const own = [...hosts.forwards.values()].filter((row) => row.hostId === hostId);
       const same = own.find(
         (row) => row.remotePort === remotePort && row.remoteHost === remoteHost,

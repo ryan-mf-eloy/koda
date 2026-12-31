@@ -37,6 +37,11 @@ export async function connect(ctx: MockContext, host: MockHost, asked?: MockHost
   }
 }
 
+/** Work on a host connects it first (L24b §4.1). A person who has to answer is not there. */
+export async function need(ctx: MockContext, host: MockHost): Promise<void> {
+  if (host.link.state !== 'online') await connect(ctx, host);
+}
+
 /** One attempt, as the table of L24b §4.1 has it. It ends in a state that somebody has to answer. */
 async function attempt(ctx: MockContext, host: MockHost, asked?: MockHost): Promise<void> {
   const { hosts } = ctx.state;

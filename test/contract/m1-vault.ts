@@ -55,6 +55,10 @@ export async function checkVault({ client, home }: ContractBackend): Promise<voi
   await expect(client.secrets.reveal({ id })).rejects.toMatchObject({
     code: 'secret.not_revealable',
   });
+  // Only a sign-in may leave for the browser of a host.
+  await expect(client.secrets.setAllowOnHosts({ id, allow: true })).rejects.toMatchObject({
+    code: 'secret.kind_not_host_allowed',
+  });
   const changed = await client.vault.rekey({ passphrase, dropRecovery: true });
   expect(changed.value.rewrapped).toBeGreaterThanOrEqual(2);
   expect((await client.vault.status({})).recoverySet).toBe(false);

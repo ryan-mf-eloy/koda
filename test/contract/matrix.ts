@@ -22,6 +22,10 @@ export interface RunCase {
   calls: Observation[];
 }
 
+/** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
+export const PHONE_ONLY =
+  /^remote\.(verify|pairing\.(claim|registerWebauthn)|devices\.registerWebauthn|push\.(subscribe|unsubscribe))$/;
+
 export const m6 = new Set([...Object.keys(codeMeta), 'providers.subscriptionOptions']);
 export const m5 = new Set(Object.keys(connectionMeta));
 
@@ -173,6 +177,7 @@ export function coverageRows(paths: Iterable<string>, cases: RunCase[]) {
 }
 
 type Cell = ReturnType<typeof cell>;
+type Row = ReturnType<typeof coverageRows>[number];
 
 /**
  * A domain rejection is a case. A connection failure or an unread stream proves no shape, and
@@ -187,3 +192,9 @@ export function answered(data: Cell): boolean {
     )
   );
 }
+
+/** The procedures without an answer on a leg that serves them. */
+export const unanswered = (rows: Row[]): string[] =>
+  rows
+    .filter(({ path, real, mock }) => !answered(real) || !(answered(mock) || PHONE_ONLY.test(path)))
+    .map(({ path }) => path);

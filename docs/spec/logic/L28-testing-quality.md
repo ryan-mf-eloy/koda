@@ -423,9 +423,12 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   the test files that exercised the path. Calls through helpers count under the test that made
   them. Suite setup, skipped cases and failed cases are listed separately and grant no coverage.
   The check requires a validated result, a checked stream item or a catalogued rejection on each
-  leg for every shipped path. It reports the subset with validated outputs or frames on both
-  legs separately. Opening an iterator alone and a transport or internal failure give no credit.
-  The report contains paths, counts, file names and error codes only. The capabilities
+  leg for every shipped path. What only a phone calls has no mock (`PHONE_ONLY` in
+  `test/contract/matrix.ts`), so the real Core alone answers it. The CI job `contract` runs with
+  this reporter and fails when a path has no answer (R5628). It reports the subset with validated
+  outputs or frames on both legs separately. Opening an iterator alone and a transport or internal
+  failure give no credit. The report contains paths, counts, file names and error codes only. The
+  capabilities
   check requires the exact set of shipped procedures at their advertised versions on
   each test transport. During a freeze, assert the names and number of pending procedures
   separately. Their absence from capabilities is mandatory. Exercise a stub from each new

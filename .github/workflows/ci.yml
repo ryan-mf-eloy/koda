@@ -138,8 +138,9 @@ jobs:
       # Mock leg alone, then both legs: `test:contract:real` builds the Core with `--mode test`,
       # so the spawned Core honours KODA_TEST_PROVIDER_BASE and the providers, catalogue and
       # model-policy suites run their network cases against the fake provider server (L28 §5.3).
+      # The reporter fails the run when a procedure has no answer on a leg that serves it.
       - run: pnpm test:contract
-      - run: pnpm test:contract:real
+      - run: pnpm test:contract:real --reporter=default --reporter=./test/contract/matrix-reporter.ts
 
   # Remote hosts against OpenSSH in a container without a network (L28 §5.3 (b), R4469). The image
   # comes from `test/ssh-container/Dockerfile`; without Docker the job fails.
