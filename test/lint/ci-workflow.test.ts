@@ -71,6 +71,32 @@ it('N17: Linux and macOS require the active sandbox at the check step', () => {
   expect(check.steps.some((step) => step.name === 'Real sandbox suite ran or skipped')).toBe(true);
 });
 
+it('L27 §5.4: the job that measures the speed cannot write, and one that writes runs one program', () => {
+  const { jobs } = z
+    .object({
+      jobs: z.record(
+        z.string(),
+        z.object({
+          permissions: z.record(z.string(), z.string()).optional(),
+          if: z.string().optional(),
+          steps: z.array(z.object({ run: z.string().optional() })),
+        }),
+      ),
+    })
+    .parse(parseWorkflow(source));
+  const lines = (job: string) => jobs[job]?.steps.flatMap(({ run }) => run ?? []) ?? [];
+  expect(jobs['perf']?.permissions).toEqual({ contents: 'read' });
+  expect(lines('perf').at(-1)).toMatch(/^pnpm perf --runner ci-linux --history /);
+  expect(jobs['perf-trend']).toMatchObject({
+    if: "always() && github.ref == 'refs/heads/main'",
+    permissions: { contents: 'read', issues: 'write' },
+  });
+  expect(lines('perf-trend').slice(1)).toEqual([
+    'pnpm install --frozen-lockfile --ignore-scripts',
+    'node --experimental-strip-types --no-warnings perf/issues.ts',
+  ]);
+});
+
 it('L28 AC 13 / L29 AC 1: CI runs for main, claude/**, pull requests and dispatch', () => {
   expect(hasCiTriggers(source)).toBe(true);
 });

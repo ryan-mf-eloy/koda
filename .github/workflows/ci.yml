@@ -694,3 +694,85 @@ jobs:
           KODA_SMOKE_OPENROUTER_KEY: ${{ secrets.KODA_SMOKE_OPENROUTER_KEY }}
           KODA_SMOKE_MISTRAL_KEY: ${{ secrets.KODA_SMOKE_MISTRAL_KEY }}
           KODA_SMOKE_DEEPSEEK_KEY: ${{ secrets.KODA_SMOKE_DEEPSEEK_KEY }}
+
+  # The budgets of L27 §5.2. A counter over its budget fails the job. A time never does: it goes to
+  # the page of the job and to the history, which a cache carries from run to run.
+  perf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # In the environment, because every program can read the arguments of another.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - uses: actions/cache/restore@v4
+        with:
+          path: perf-history.json
+          key: perf-history-${{ github.run_id }}
+          restore-keys: perf-history-
+      - run: pnpm perf --runner ci-linux --history perf-history.json
+      - if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: perf-history.json
+          key: perf-history-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf
+          path: test-results/perf
+
+  # One issue for each time that became worse on `main` (L27 §5.4). It is the only job here that may
+  # write, so it runs one program and nothing of the app.
+  perf-trend:
+    needs: perf
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # In the environment, because every program can read the arguments of another.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: perf
+          path: test-results/perf
+      - run: node --experimental-strip-types --no-warnings perf/issues.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
