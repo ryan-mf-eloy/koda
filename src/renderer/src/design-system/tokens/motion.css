@@ -60,7 +60,8 @@
 /*
  * Reduced motion: the OS setting and Koda's own "Reduce motion" preference
  * (`data-motion='reduced'` on <html>, set by PreferencesEffects) behave the same.
- * Animations jump to their end state, loops stop, transitions are instant.
+ * Animations jump to their end state, loops stop, transitions are instant: any length above zero
+ * shows the old value for one more frame, on every element, because `all` is the initial property.
  */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -68,7 +69,7 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -79,6 +80,6 @@
 :root[data-motion='reduced'] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+  transition-duration: 0s !important;
   scroll-behavior: auto !important;
 }

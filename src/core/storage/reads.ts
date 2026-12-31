@@ -24,7 +24,8 @@ export const integrityRead: ReadDefinition<{ full: boolean }, IntegrityAnswer> =
   input: z.strictObject({ full: z.boolean() }),
   run({ conn, check }, { full }) {
     const pragma = full ? 'integrity_check' : 'quick_check';
-    const said = answersOf(conn, pragma);
+    freshIndexes(conn);
+    const said = answersOf(conn, pragma) ?? answersByTable(conn, pragma);
     if (!said?.every((line) => OF_AN_INDEX.test(line))) return { failed: pragma, indexes: [] };
     const broken = said.length === 0 ? [] : textIndexes(conn).filter(isBroken(conn, pragma));
     if (!full) return { failed: null, indexes: broken.map(({ name }) => name) };
@@ -51,10 +52,46 @@ function answersOf(conn: Connection, pragma: Pragma, table?: string): string[] |
   }
 }
 
+/**
+ * A text index that lost its own structure ends the whole check without an answer (R5718). Then each
+ * table is asked alone. An index of which nothing is said stays an unknown fault of the file.
+ */
+function answersByTable(conn: Connection, pragma: Pragma): string[] | undefined {
+  try {
+    const tables = conn
+      .prepare<[], string>(
+        "select name from sqlite_master where type = 'table' and sql not like 'create virtual%'",
+      )
+      .pluck()
+      .all();
+    const broken = textIndexes(conn).filter(isBroken(conn, pragma));
+    if (broken.length === 0) return undefined;
+    const said = tables.map((table) => answersOf(conn, pragma, table));
+    if (said.some((lines) => lines === undefined)) return undefined;
+    return [...said.flatMap((lines) => lines ?? []), ...broken.map(({ name }) => `fts5 ${name}`)];
+  } catch {
+    return undefined;
+  }
+}
+
 interface TextIndex {
   name: string;
   /** The table whose rows it holds. An index without one keeps their text itself. */
   rows: { table: string; key: string } | null;
+}
+
+/**
+ * FTS5 keeps the structure of an index in the connection, and looks whether another connection
+ * changed it when a query opens the table, but not when a check does. Without this the second check
+ * of a process calls every index broken that was written since the first (R5718).
+ */
+function freshIndexes(conn: Connection): void {
+  try {
+    for (const { name } of textIndexes(conn))
+      passes(() => conn.prepare(`select rowid from ${name} limit 1`).get() !== undefined);
+  } catch {
+    // A file that does not even give its schema. The check says so.
+  }
 }
 
 /** The names come from the schema, and each is one word. */

@@ -1,4 +1,12 @@
-import { closeSync, existsSync, openSync, writeFileSync, writeSync, ftruncateSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  ftruncateSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -7,7 +15,7 @@ import { MIGRATIONS } from '../db/testing';
 import { hashEntry, inspectArchive } from './archive-inspect';
 import { createKnownSchemas } from './schema-hash';
 import { AGENT_ARCHIVE_LIMITS, readValidatedZip } from './index';
-import { readZipDirectory } from './zip-read';
+import { openZipEntry, readZipDirectory } from './zip-read';
 
 /** Review M1 #5: what an archive declares is never what bounds the bytes read from it. */
 
@@ -170,5 +178,35 @@ describe('zip limits (L02 §5.10)', () => {
         messageRef: expect.objectContaining({ params: { problem: 'directory_too_large' } }),
       }),
     );
+  });
+});
+
+describe('an entry that cannot be read (L02 §5.10)', () => {
+  const text = Buffer.from('a page of notes\n'.repeat(400));
+  const read = async (file: string) => {
+    const entry = readZipDirectory(file)[0];
+    if (!entry) throw new Error('no entry');
+    return hashEntry(file, entry);
+  };
+
+  it('is a refused archive when its compressed bytes are damaged, and the Core lives on', async () => {
+    const file = join(dir.path, 'damaged.zip');
+    // Block type 3 does not exist, so the inflater fails at its first byte.
+    const data = Buffer.from(deflateRawSync(text));
+    data[0] = 0x07;
+    rawZip(file, [{ name: 'notes.md', method: 8, data, declared: text.length, crc: crc32(text) }]);
+    await expect(read(file)).rejects.toMatchObject({ code: 'export.invalid_archive' });
+  });
+
+  it('is a refused archive when the file is gone meanwhile', async () => {
+    const file = join(dir.path, 'gone.zip');
+    rawZip(file, [
+      { name: 'notes.md', method: 0, data: text, declared: text.length, crc: crc32(text) },
+    ]);
+    const entry = readZipDirectory(file)[0];
+    if (!entry) throw new Error('no entry');
+    const stream = openZipEntry(file, entry);
+    rmSync(file);
+    await expect(stream.toArray()).rejects.toMatchObject({ code: 'export.invalid_archive' });
   });
 });

@@ -228,6 +228,8 @@ export interface SecretsForStorage {
  */
 export interface ImportSanitizer {
   name: string;
+  /** Only for the archive of an import: a backup of this computer keeps what this step resets. */
+  importOnly?: true;
   sanitize(conn: WriteTx['conn']): readonly ImportReport['disabled'][number][];
   /**
    * Endpoints the report names before a key is typed (L02 AC 41: every imported provider

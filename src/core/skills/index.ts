@@ -12,6 +12,7 @@ import { createWrites } from './writes';
 export type * from './ports';
 export { skillInputs };
 export { clearSkillReviews } from './reviews';
+export { skillsImportSanitizer } from './import-sanitizer';
 
 export function createSkills(deps: SkillsDeps): SkillsModule {
   const lib = createLibrary(deps);

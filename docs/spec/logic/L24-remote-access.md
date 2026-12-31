@@ -562,7 +562,8 @@ from then on chats, answers approvals and receives push notifications from anywh
   test runs those very lines with the image (R5484). `--host` names the address, and `SIGHUP` reads the
   certificate again. **Allowed rooms (edge3#18):** the relay serves only
   the room ids it was started with (`--room <roomId>`, repeatable, ≤ 100; the desktop's relay setup
-  prints the exact command with this Core's room id). A Core attaching with a key whose room id is
+  prints the exact command with this Core's room id). An id that begins with a dash is read as an id
+  (R5740). A Core attaching with a key whose room id is
   not listed gets close code 4403 (`remote.room_not_allowed` in the Core's status), and any request
   for an unlisted `/r/<roomId>/` gets `403`. Strangers can neither create rooms nor exhaust
   room or socket slots.

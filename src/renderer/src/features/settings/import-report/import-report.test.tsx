@@ -54,6 +54,22 @@ describe('what an import turned off (L02 §5.10, §9, R5557)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('names the settings that an import did not take, each with its page', async () => {
+    await open('live=off&imported=1');
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    const row = (name: string) => within(dialog).getByText(name).closest('li')!;
+    expect(row('Send crash reports')).toHaveTextContent(/^Setting not taken from the archive/);
+    fireEvent.click(within(row('Send crash reports')).getByRole('link', { name: 'Open' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/settings/privacy');
+  });
+
+  it('says that the folder of this computer is used', async () => {
+    await open('live=off&imported=1');
+    const dialog = await screen.findByRole('dialog', { name: TITLE });
+    const row = within(dialog).getByText('Workspace folder').closest('li')!;
+    expect(row).toHaveTextContent('Koda uses what was set here, or the default');
+  });
+
   it('waits until the vault is open', async () => {
     const h = await open('live=off&imported=1&vault=locked');
     await h.client.storage.lastImportReport({});
@@ -91,12 +107,17 @@ describe('what an import turned off (L02 §5.10, §9, R5557)', () => {
         row('budgets', 'bud_1', 'covered_reset'),
         row('agents', 'agt_2', 'covered_reset'),
         row('job', 'job_1', 'job_removed'),
+        row('settings', 'remote.enabled', 'setting_reset'),
+        row('settings', 'remote.port', 'setting_reset'),
+        row('settings', 'updates.channel', 'setting_reset'),
       ],
     });
     expect(groups.map(({ table, to, items }) => [table, to, items.length])).toEqual([
       ['agents', '/agents', 2],
       ['budgets', '/settings/safety', 1],
       [undefined, undefined, 1],
+      [undefined, '/settings/remote', 2],
+      [undefined, '/settings/about', 1],
     ]);
   });
 });

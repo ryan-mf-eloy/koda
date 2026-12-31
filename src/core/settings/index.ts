@@ -1,6 +1,7 @@
 /** Settings, profile and first run (L26): the registry-validated settings store and its RPC facade. */
 export { createProfileStore } from './profile';
 export type { ShortcutHold } from './global-shortcuts';
+export { settingsImportSanitizer } from './import-sanitizer';
 export { createLanguages, type Languages } from './languages';
 export { createSettings, type SettingsDeps, type SettingsService } from './service';
 export { createGitConfig, withFullName } from './host-sources';

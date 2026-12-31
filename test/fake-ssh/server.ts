@@ -4,7 +4,7 @@ import ssh2 from 'ssh2';
 import type { AuthContext, AuthenticationType, Connection, ServerChannel } from 'ssh2';
 import { shortFolder } from '../fixtures/short-folder';
 import { fingerprintOf, makeSshKey, type TestKey } from './keys';
-import { createListeners } from './listen';
+import { createListeners, tie } from './listen';
 import { startLink, type Link } from './link';
 import { serveSession } from './session';
 import type { AuthAttempt, FakeSshAccount, FakeSshLog, FakeSshOptions } from './types';
@@ -124,10 +124,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
     socket.once('error', reject);
     socket.once('connect', () => {
       socket.off('error', reject);
-      socket.on('error', () => undefined);
-      const channel = accept();
-      channel.on('error', () => undefined);
-      channel.pipe(socket).pipe(channel);
+      tie(accept(), socket);
     });
   }
 
@@ -157,10 +154,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
         const socket = connect({ path: socketPath });
         socket.once('error', reject);
         socket.once('connect', () => {
-          const channel = accept();
-          channel.on('error', () => undefined);
-          socket.on('error', () => undefined);
-          channel.pipe(socket).pipe(channel);
+          tie(accept(), socket);
         });
       })
       .on('request', (accept, reject, name, info) => {

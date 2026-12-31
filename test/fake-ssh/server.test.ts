@@ -206,6 +206,33 @@ it('L28 §5.3: forwards to this computer only, by the name of a second host too'
   expect(bound).toBeGreaterThan(0);
 });
 
+posixOnly(
+  'L28 §5.3: ends a channel whose other side broke off and not only one that ended',
+  async () => {
+    // It closes with bytes that nobody read, so the system sends a reset and no end of the stream.
+    const peers = createServer({ pauseOnConnect: true }, (socket) => {
+      socket.on('error', () => undefined);
+      setTimeout(() => socket.destroy(), 100);
+    });
+    const server = await start();
+    const path = join(server.home, 'peer.sock');
+    await new Promise<void>((resolve) => peers.listen(path, resolve));
+    onTestFinished(() => void peers.close());
+    const one = await client(server);
+    const over = await new Promise<string>((resolve, reject) =>
+      one.openssh_forwardOutStreamLocal(path, (error, channel) => {
+        if (error) return reject(error);
+        channel.on('close', () => resolve('closed'));
+        channel.on('error', () => undefined);
+        channel.resume();
+        channel.write('nobody reads this');
+        setTimeout(() => resolve('still open'), 3_000);
+      }),
+    );
+    expect(over).toBe('closed');
+  },
+);
+
 it('L28 §5.3: answers a command from the test and a banner of Windows', async () => {
   const server = await start({
     ident: 'OpenSSH_for_Windows_9.5',

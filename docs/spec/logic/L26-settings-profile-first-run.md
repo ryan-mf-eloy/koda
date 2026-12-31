@@ -446,7 +446,7 @@ wipe dialog a host whose test was refused is "could not be checked", not one tha
   `diagnostics.crashUpload.endpoint`; the row shows what is sent, an example envelope
   (`app.previewCrashEnvelope`) and the last send status (`app.crashUploadStatus`); envelopes hold
   no content (L29 §5.9.2). The switch goes on in the dialog that shows both, and off at once
-  (R5376). Crash dumps and logs stay in the data and logs folders (L29 §5.9.1).
+  (R5376). An import never brings the switch or the address with it (L02 §5.10, R5725). Crash dumps and logs stay in the data and logs folders (L29 §5.9.1).
   The Privacy section states this in one row ("Koda sends no usage data. Crash reports only if
   you turn them on") and offers **Export diagnostics…** (L29
   `app.exportDiagnostics`), which writes a zip the user can attach to a bug report; its dialog says

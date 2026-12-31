@@ -19,6 +19,22 @@ No blocker, three majors and one minor.
 What stays as it is: a version that is ready goes in although its release was stopped afterwards; there
 is one feed for each system; the date of a feed is the one of the draft.
 
+## Round 1, 11B: what leaves the computer
+
+No blocker, one major and two minors.
+
+| ID            | Failure before correction                                                                                                                                                                                                                                   | Correction and case                                                                                                                                                                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 11B-1 · major | An import took over settings of the archive that open a way out: crash reports with the address of a stranger, the relay, the reach, the address of webhooks, the update channel, the folder of the workspace. Nobody was asked, and the report named none. | `001340d0` · R5725, R5726, R5727 · [`import-sanitizer.test.ts`](../../src/core/settings/import-sanitizer.test.ts), [`m11-import-settings.test.ts`](../../src/core/api/compose/m11-import-settings.test.ts), [`builtins.test.ts`](../../src/core/skills/builtins.test.ts) |
+| 11B-2 · minor | The diagnostics file kept a key with a quote, a backslash or a line break, when it had been saved after the line was written.                                                                                                                               | `5e00ce00` · R5728 · [`export.test.ts`](../../src/core/diagnostics/export.test.ts), [`redactor.test.ts`](../../src/core/secrets/redactor.test.ts)                                                                                                                        |
+| 11B-3 · minor | The mask of the home folder did not know the short name of Windows, nor the forms of Git Bash and WSL.                                                                                                                                                      | `b5ecbb37` · R5729 · [`mask.test.ts`](../../src/core/diagnostics/mask.test.ts)                                                                                                                                                                                           |
+
+The correction of 11B-1 found one more: L02 §5.10 said that an import takes the trust in the scripts of a skill away, and no step
+did it (R5727).
+
+What stays as it is: a line of the log keeps the message and the stack of an error, so the diagnostics file can name a folder
+outside the home folder, a host or an address. The dialog promises the saved keys and the home folder.
+
 ## Round 1, 11C: what an agent may do
 
 Three blockers, two majors and one minor.
@@ -35,6 +51,25 @@ Three blockers, two majors and one minor.
 What stays as it is: on a host a shell line is judged by the places that it names, and one that walks a
 folder asks below full access; the content of an archive is not known; `cp .env copy.txt` in the shell
 asks nothing in full access.
+
+## Round 1, 11D: the data of the person
+
+No blocker, four majors and two minors.
+
+| ID            | Failure before correction                                                                                                                                                   | Correction and case                                                                                                                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 11D-1 · major | After an update that was cut between two migrations, its hotfix removed the only copy that the version of the person can open, and kept a half-migrated one under its name. | `94f14875` · R5717 · [`pre-update.test.ts`](../../src/core/db/pre-update.test.ts)                                                                                                                              |
+| 11D-2 · major | One damaged file of the store made every export an archive that no Koda imports, and the export said that it was done.                                                      | `8714d33a`, `f2be4f53` · R5719 · [`damaged-blob.test.ts`](../../src/core/storage/damaged-blob.test.ts), [`PrivacySection.test.tsx`](../../src/renderer/src/features/settings/sections/PrivacySection.test.tsx) |
+| 11D-3 · major | "Delete everything" during an import was cut before its first step by the restart that the import asked for.                                                                | `8714d33a` · R5720 · [`replace.test.ts`](../../src/core/storage/replace.test.ts)                                                                                                                               |
+| 11D-4 · minor | An import kept the damaged bytes of a file although the archive had the right ones.                                                                                         | `8714d33a` · R5722 · [`damaged-blob.test.ts`](../../src/core/storage/damaged-blob.test.ts)                                                                                                                     |
+| 11D-5 · minor | Every daily backup said that it was made at midnight UTC.                                                                                                                   | `8714d33a` · R5721 · [`daily-backup.test.ts`](../../src/core/storage/daily-backup.test.ts)                                                                                                                     |
+| 11D-6 · major | A broken search index was not made again, nobody was told, and every search failed from then on.                                                                            | `c582ebf4`, `8714d33a` · R5718 · [`index-repair.test.ts`](../../src/core/storage/index-repair.test.ts)                                                                                                         |
+
+The correction of 11D-6 found one more: the second check of a process called every index broken that was
+written since the first.
+
+What nobody tried: a full disk at each step of a restore, an import and a way back; a wipe on Windows
+while a reader thread has the file open.
 
 ## Round 1, 11F: what the text promises and nobody built
 

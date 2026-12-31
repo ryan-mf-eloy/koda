@@ -1,5 +1,5 @@
 import { closeSync, createReadStream, fstatSync, openSync, readSync } from 'node:fs';
-import { Readable, Transform } from 'node:stream';
+import { pipeline, Readable, Transform } from 'node:stream';
 import { createInflateRaw } from 'node:zlib';
 import { KodaError } from '../kernel';
 
@@ -151,8 +151,14 @@ export function openZipEntry(path: string, entry: ZipEntry): Readable {
     return Readable.from([]);
   }
   const raw = createReadStream(path, { start, end: start + entry.compressedSize - 1 });
-  const bytes = entry.method === 0 ? raw : raw.pipe(createInflateRaw());
-  return bytes.pipe(capAt(entry));
+  const steps = entry.method === 0 ? [raw] : [raw, createInflateRaw()];
+  const bytes = capAt(entry);
+  // `pipe` keeps an error to the stream that has it, where nobody listens, and that ends the Core
+  // (R5724). Whoever reads gets it, and one that stops early closes the file.
+  for (const step of steps)
+    step.once('error', () => bytes.destroy(invalid('unreadable', entry.name)));
+  pipeline([...steps, bytes], () => undefined);
+  return bytes;
 }
 
 /** Fails `export.invalid_archive` once more bytes than the entry declares come out (a bomb). */

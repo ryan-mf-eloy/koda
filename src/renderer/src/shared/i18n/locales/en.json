@@ -344,7 +344,10 @@
       "work_cancelled": "Pending work from the previous database was cancelled.",
       "host_untrusted": "Host set to not trusted. Connect it again and confirm its key.",
       "covered_reset": "A permission from the archive was reset to its default.",
-      "bridge_pair_again": "Pair the people of this chat connection again"
+      "bridge_pair_again": "Pair the people of this chat connection again",
+      "setting_reset": "Setting not taken from the archive. It has its default until you change it.",
+      "setting_local": "This belongs to the computer. The one from the archive was not taken: Koda uses what was set here, or the default.",
+      "skill_scripts_untrusted": "The scripts of a skill do not run until you trust them again."
     },
     "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",
     "wipe": {

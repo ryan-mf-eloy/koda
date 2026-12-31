@@ -1,4 +1,5 @@
 import type { OutputOf } from '@/services';
+import { pageOfSetting } from './setting-rows';
 
 export type ImportReport = NonNullable<OutputOf<'storage.lastImportReport'>>;
 type Item = ImportReport['disabled'][number];
@@ -25,6 +26,7 @@ const PAGES: Record<string, string> = {
   tool_definitions: '/integrations',
   agents: '/agents',
   settings: '/settings/general',
+  skills: '/agents/skills',
   model_defaults: '/settings/providers',
   provider_credential: '/settings/providers',
   provider_credentials: '/settings/providers',
@@ -47,10 +49,12 @@ export function groupsOf(report: ImportReport): ReportGroup[] {
   for (const item of report.disabled) {
     // One message stands for every permission that went back to its default: say which kind.
     const table = item.labelKey === COVERED_RESET ? item.kind : undefined;
-    const key = `${item.labelKey}\n${table ?? PAGES[item.kind] ?? ''}`;
+    // Settings have a page each, so those of one page are together.
+    const to = (item.kind === 'settings' && pageOfSetting(item.id)) || PAGES[item.kind];
+    const key = `${item.labelKey}\n${table ?? ''}\n${to ?? ''}`;
     const group = groups.get(key) ?? {
       labelKey: item.labelKey,
-      ...(PAGES[item.kind] ? { to: PAGES[item.kind] } : {}),
+      ...(to ? { to } : {}),
       ...(table ? { table } : {}),
       items: [],
     };

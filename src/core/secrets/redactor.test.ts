@@ -66,6 +66,21 @@ describe('Aho-Corasick', () => {
 });
 
 describe('redactor (L03 §5.6)', () => {
+  it.each([
+    ['a quote and a backslash', 'Tr"ub4dor\\&3-horse'],
+    ['several lines', '{\n  "type": "service_account",\n  "id": "0123456789abcdef"\n}'],
+    ['plain letters', 'plainKEY-12345678'],
+  ])('L03 §5.6: a value with %s is found in the text of JSON too', (_what, value) => {
+    const r = createRedactor();
+    r.addSecret('one', 'My "own" \\ key', 'api-key', value);
+    const text = JSON.stringify({ args: { value: `for ${value}.` } });
+    expect(r.containsSecret(text)).toBe(true);
+    expect(JSON.parse(r.redact(text).text)).toEqual({
+      args: { value: 'for [secret:My  own    key].' },
+    });
+    expect(r.redact(value).text).toBe('[secret:My  own    key]');
+  });
+
   it('replaces a known value and its base64 and URL-encoded forms by [secret:<label>]', () => {
     const r = createRedactor();
     r.addSecret('sec_1', 'OpenAI', 'api-key', KEY);

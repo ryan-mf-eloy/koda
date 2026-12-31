@@ -3,6 +3,18 @@ import { createServer, type AddressInfo, type Server } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { Connection } from 'ssh2';
 
+/** Both ends of a forwarded connection. A reset has no end of the stream, and `pipe` waits for one. */
+export function tie(channel: Duplex, socket: Duplex): void {
+  for (const [side, other] of [
+    [channel, socket],
+    [socket, channel],
+  ] as const) {
+    side.on('error', () => undefined);
+    side.on('close', () => void other.end());
+  }
+  channel.pipe(socket).pipe(channel);
+}
+
 /** Listeners that a client asks for (`tcpip-forward` and the one for sockets), with their end. */
 export function createListeners(client: Connection) {
   const open = new Map<string, Server>();
@@ -12,9 +24,7 @@ export function createListeners(client: Connection) {
 
   const join = (socket: Duplex) => (error: Error | undefined, up: Duplex) => {
     if (error) return void socket.destroy();
-    socket.on('error', () => undefined);
-    up.on('error', () => undefined);
-    up.pipe(socket).pipe(up);
+    tie(up, socket);
   };
 
   return {

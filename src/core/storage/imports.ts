@@ -86,6 +86,8 @@ export interface ImportDeps {
   instanceId: () => string;
   workspaceFolder: () => Promise<string>;
   restart: CoreRestart;
+  /** Raised when the storage ends its work: for a wipe, or because the Core stops. */
+  stopping: AbortSignal;
   /** One replacement at a time (`replace-guard.ts`). */
   guard: ReplacementGuard;
   fault?: FaultPoint;
@@ -148,5 +150,7 @@ export async function runImport(
   }
   await fault('replace.afterRename');
   rmSync(archive.dir, { recursive: true, force: true });
-  deps.restart.request('import');
+  // A wipe that waited for this import asks for the restart when it is done. An earlier one would cut
+  // its steps (R5720). A Core that stops carries the import out when it starts again.
+  if (!deps.stopping.aborted) deps.restart.request('import');
 }

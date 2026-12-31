@@ -344,7 +344,10 @@
       "work_cancelled": "Trabalho pendente do banco de dados anterior cancelado.",
       "host_untrusted": "Host marcado como não confiável. Conecte de novo e confirme a chave dele.",
       "covered_reset": "Uma permissão do arquivo foi redefinida para o padrão.",
-      "bridge_pair_again": "Pareie de novo as pessoas desta conexão de chat"
+      "bridge_pair_again": "Pareie de novo as pessoas desta conexão de chat",
+      "setting_reset": "Configuração não trazida do arquivo. Ela fica no padrão até você mudar.",
+      "setting_local": "Isto pertence ao computador. O valor do arquivo não foi usado: o Koda usa o que estava definido aqui ou o padrão.",
+      "skill_scripts_untrusted": "Os scripts de uma skill não são executados até você confiar neles de novo."
     },
     "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir.",
     "wipe": {

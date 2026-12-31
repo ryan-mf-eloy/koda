@@ -36,6 +36,14 @@ it('takes 1 to 100 rooms, each once', () => {
   expect(parseOptions(['--behind-proxy', '--room', 'short'])).toHaveProperty('wrong');
 });
 
+it('takes the id of a room that begins with a dash', () => {
+  // One id in 64 does, and without help it reads like the name of another option.
+  const dashed = `-${'r'.repeat(42)}`;
+  expect(parseOptions(['--room', dashed, '--behind-proxy'])).toHaveProperty('rooms', [dashed]);
+  expect(parseOptions([`--room=${dashed}`, '--behind-proxy'])).toHaveProperty('rooms', [dashed]);
+  expect(parseOptions(['--room', '--behind-proxy'])).toHaveProperty('wrong');
+});
+
 it('does not repeat a wrong argument', () => {
   for (const args of [
     ['--sekret=x'],

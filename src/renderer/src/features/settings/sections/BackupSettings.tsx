@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Select, toast } from '@/design-system/primitives';
-import { storageJobSucceeded, useCommand, useDataLayer, useQuery } from '@/services';
+import { storageJobEnd, useCommand, useDataLayer, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
 import { useDates } from '@/shared/preferences';
 import { OnComputer } from '../components/OnComputer';
@@ -24,13 +24,20 @@ export function useStorageJob(success: string) {
   const follow = async (jobId: string) => {
     setBusy(true);
     try {
-      const ok = await storageJobSucceeded(jobId).catch(() => false);
-      toast(
-        ok
-          ? { title: success, tone: 'success' }
-          : { title: t('toasts.storageFailed'), tone: 'danger' },
-      );
-      return ok;
+      const end = await storageJobEnd(jobId).catch(() => undefined);
+      if (end?.status !== 'done') {
+        toast({ title: t('toasts.storageFailed'), tone: 'danger' });
+        return false;
+      }
+      // An export says how many files of the store were damaged (L02 §5.10).
+      if (end.progress?.phase === 'left_out')
+        toast({
+          title: success,
+          description: t('toasts.leftOut', { count: end.progress.done }),
+          tone: 'warning',
+        });
+      else toast({ title: success, tone: 'success' });
+      return true;
     } finally {
       setBusy(false);
     }

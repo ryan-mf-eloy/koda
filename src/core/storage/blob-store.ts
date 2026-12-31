@@ -34,6 +34,13 @@ function checkOwner(owner: BlobOwner): void {
   }
 }
 
+/** A sector that the disk does not give back is damage. Any other failure says nothing of the file. */
+const hashOf = (path: string) =>
+  hashFile(path).catch((error: unknown) => {
+    if ((error as { code?: unknown }).code === 'EIO') return undefined;
+    throw error;
+  });
+
 /**
  * The content-addressed blob store (L02 §5.6, states §4.1). Hashing and streaming to the temp
  * file run outside the per-hash mutex; everything that looks at or changes the final file or the
@@ -86,11 +93,10 @@ export function createBlobStore(deps: {
   const tmpPath = () => join(layout.blobsTmp, ids.ulid());
 
   /** Under the mutex: moves a verified temp file into place unless an `ok` copy is there. */
-  async function place(hex: string, tmp: string, rowMustBeOk: boolean): Promise<void> {
+  async function place(hex: string, tmp: string): Promise<void> {
     const final = blobPath(layout, hex);
     const row = getRaw.get(`blb_${hex}`) as Raw | undefined;
-    const keep = existsSync(final) && (rowMustBeOk ? row?.status === 'ok' : true);
-    if (keep) {
+    if (existsSync(final) && row?.status === 'ok') {
       rmSync(tmp, { force: true });
       return;
     }
@@ -120,7 +126,7 @@ export function createBlobStore(deps: {
       const { hex, size } = written;
       const id = `blb_${hex}`;
       await mutex.run(hex, async () => {
-        await place(hex, tmp, true);
+        await place(hex, tmp);
         db.write((tx) => {
           insertBlob.run(id, size, options.mime ?? 'application/octet-stream', clock.now());
           insertRef.run(id, owner.kind, owner.id, clock.now());
@@ -142,7 +148,7 @@ export function createBlobStore(deps: {
           detail: expectedId,
         });
       }
-      await mutex.run(hex, () => place(hex, tmp, false));
+      await mutex.run(hex, () => place(hex, tmp));
     },
     addRef(_tx, blobId, owner) {
       checkOwner(owner);
@@ -202,7 +208,7 @@ export function createBlobStore(deps: {
         const path = blobPath(layout, hex);
         const status = !existsSync(path)
           ? 'missing'
-          : (await hashFile(path)) === hex
+          : (await hashOf(path)) === hex
             ? 'ok'
             : 'corrupt';
         db.write(() => setStatus.run(status, clock.now(), id));
