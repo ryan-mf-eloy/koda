@@ -1,11 +1,13 @@
-# Koda product spec — UI phase
+# Koda product spec: the screens
 
 Koda is a desktop workspace where one person directs a team of AI agents: talks to them, hands them
 work, schedules routines, reviews their code and keeps an eye on cost.
 
-This spec describes **what every screen shows and how it behaves**. In this phase everything runs on
-mock data (`src/renderer/src/mocks`), but each interaction must feel real: buttons respond, state
-changes locally, transitions play.
+This spec describes **what every screen shows and how it behaves**. Where the data comes from, and
+what happens behind a button, is in the logic spec: [logic/L00-overview.md](./logic/L00-overview.md).
+Where the two differ, the logic spec is right. In the desktop app the screens read the Core. The
+browser preview (`pnpm dev:web`) and the UI tests run on a mock of it with sample data
+(`src/renderer/src/mocks`).
 
 | #   | Area                                                   | File                                               |
 | --- | ------------------------------------------------------ | -------------------------------------------------- |
@@ -30,7 +32,7 @@ Visual language, tokens, components and mascots: [../design-system.md](../design
 ## Vocabulary
 
 - **Agent** — a named teammate with a mascot, a role, instructions, a model, memory, knowledge,
-  tools, skills and routines. The seven sample agents: Nova (team lead), Rune (builder), Echo
+  tools, skills and routines. The seven agents of the sample data: Nova (team lead), Rune (builder), Echo
   (research), Juno (reviewer), Pixel (design), Sage (docs), Bolt (CI watch).
 - **Conversation** — a direct chat with one agent (`dm`), a **channel** with several agents and a
   lead who routes requests, or a coding **session** inside a project worktree.
@@ -48,7 +50,7 @@ Loading (skeleton shaped like the content) · empty (mascot + one line + one act
 overflow (long names truncate with a tooltip; long lists scroll inside their panel, never the window)
 · narrow window (down to 960×600).
 
-## Acceptance for the UI phase
+## What every screen has to meet
 
 1. Every route in `e2e/routes.ts` renders with no console errors in both themes and both languages.
 2. No literal colors or untranslated strings in feature code.
