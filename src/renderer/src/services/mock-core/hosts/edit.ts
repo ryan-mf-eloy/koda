@@ -40,8 +40,10 @@ function secretsOf(ctx: MockContext, draft: HostPatch, id?: string): string[] {
 
 function check(ctx: MockContext, draft: HostPatch, host?: MockHost): void {
   const { hosts } = ctx.state;
-  if ((draft.transport ?? 'ssh2') !== 'ssh2') fail('host.mode_unavailable');
   const { keyPath, defaultDir, jumpHostId, name } = draft;
+  const isSystem = (draft.transport ?? host?.transport) === 'system-ssh';
+  // The user's own `ssh` finds its jump hosts in the user's file (R4866).
+  if (isSystem && (jumpHostId === undefined ? host?.jumpHostId : jumpHostId)) invalid('jumpHostId');
   if (keyPath && !/^(\/|~\/|[A-Za-z]:[\\/])/.test(keyPath)) invalid('keyPath');
   if (defaultDir && !/^(\/|[A-Za-z]:[\\/])/.test(defaultDir)) invalid('defaultDir');
   const address = draft.address === undefined ? host?.address : draft.address;

@@ -6,6 +6,7 @@ import type { CoveredSigning } from './covered';
 import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
 import { acksOn } from './m10-bundle-logins';
+import { unsandboxedOn } from './m10-bundle-policy';
 import type { Kernel } from './types';
 
 /**
@@ -62,6 +63,7 @@ export function policySnapshots(
       limits: m3.safety.limits.get(),
       egress: once(agents.map(({ agentId }) => policy.egress.snapshot(agentId, null))),
       denylistExtra: denied(),
+      ...unsandboxedOn(m3, hostId),
       agents,
     };
   };

@@ -14,7 +14,7 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 
 | Marker    | Location | Evidence                                                        | Result                                                                                         |
 | --------- | -------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| m3-verify | L03:1541 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11. |
+| m3-verify | L03:1543 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11. |
 | m2-verify | L04:565  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                         |
 | m2-verify | L04:651  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                          |
 | m2-verify | L04:668  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                         |
@@ -22,6 +22,21 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 | m2-verify | L04:976  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.              |
 | m2-verify | L04:1031 | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.   |
 | m2-verify | L21:291  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                    |
+
+## M10
+
+The markers of M10 are gone from L24b, because each one now has an answer and the text says it. The
+job `ssh-windows` runs against the OpenSSH Server of a hosted Windows, and `ssh` against OpenSSH 8.4
+in a container. The marker of L29 §5.10 on the attestation of `uv` stays for the release job of M11.
+
+| Subject                                                          | Evidence                                                                                                               | Result                                                                                                           |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| A terminal on a host reads its first script as it is (L24b §5.6) | [Supervisor over OpenSSH](../../src/core/workspace/ssh/supervisor.ssh.ts), R5315, R5354                                | Verified on Debian 11 and Alpine. A shell with an editor of its own needed a change.                             |
+| How a command leaves the connection on Windows (L24b §5.30)      | [Driver on Windows](../../src/core/hosts/windows/driver.ssh-win.ts), [note](../research/spikes/windows-host.md), R5295 | The job of Win32-OpenSSH lets a process leave it. A normal user may not register the task and may not reach WMI. |
+| Short 8.3 names on both tiers (L24b §5.30)                       | [Driver on Windows](../../src/core/hosts/windows/driver.ssh-win.ts)                                                    | The answer for the short name of a folder is its long name.                                                      |
+| No crash dump of a Core on Windows (L24b §5.30)                  | R5076                                                                                                                  | Not done. The exclusion would change every `node.exe` of the user. The host card says so.                        |
+| A socket with a path between the desktop and a Core on Windows   | [Core on Windows](../../src/core/api/compose/m10-core.ssh-win.ts), R5070                                               | Not possible from Node. The port with the challenge of the link is the only way there.                           |
+| Forwarding of a socket with a path by Win32-OpenSSH (L24b §5.31) | [Probe](../../src/core/hosts/probe/probe.ts)                                                                           | Asked on every host at its first connection, so nothing depends on a general answer.                             |
 
 ## M7
 

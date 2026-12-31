@@ -27,7 +27,8 @@ const INSIDE = [
   'd=$1; stty rows "${2%x*}" cols "${2#*x}"',
   'if [ -n "$3" ]; then SHELL=$3; export SHELL; else unset SHELL; fi',
   'shift 3',
-  '{ echo "$$"; tty; } > "$d/part" && mv "$d/part" "$d/ready"',
+  // `echo` ends the line: the `tty` of Ubuntu 26.04 writes no line end into a file (R5558).
+  '{ echo "$$"; echo "$(tty)"; } > "$d/part" && mv "$d/part" "$d/ready"',
   '"$@"',
   'echo "$?" > "$d/exit"',
 ].join('\n');

@@ -12,6 +12,12 @@ import { AgentRef, Label, Ms, Text } from './shared';
 const DeniedPaths = z.array(Text(1_024)).max(200);
 
 /**
+ * What the person said about commands without a sandbox on that host (L09 §5.10). Absent while they
+ * said nothing: then the rule of its system counts.
+ */
+const UnsandboxedSchema = z.strictObject({ allowed: z.boolean(), acknowledged: z.boolean() });
+
+/**
  * What the host decides with (L09 §5.20, L24b §5.33). The rules, the limits and the permissions
  * are those of the desktop, verified there; a host holds no rule of its own. `at` orders two
  * snapshots, and until a newer one arrives the host keeps the narrower of the two.
@@ -24,6 +30,7 @@ export const PolicySnapshotV1Schema = z.strictObject({
   limits: GuardrailLimitsSchema,
   egress: z.array(EgressHostSchema).max(2_000),
   denylistExtra: DeniedPaths,
+  unsandboxed: UnsandboxedSchema.optional(),
   /** Each agent that may run there, with the permissions whose signature the desktop checked. */
   agents: z
     .array(
@@ -42,6 +49,7 @@ export const RunGuardrailsSchema = z.strictObject({
   limits: GuardrailLimitsSchema,
   egress: z.array(EgressHostSchema).max(2_000),
   denylistExtra: DeniedPaths,
+  unsandboxed: UnsandboxedSchema.optional(),
   permissions: AgentPermissionsSchema,
   taint: z.strictObject({
     state: TaintStateSchema,

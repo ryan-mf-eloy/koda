@@ -46,6 +46,20 @@ A stranger who sends noise costs 1.6 ms of the Core for each connection. After t
 address is blocked before the upgrade. Behind a tunnel without `remote.tunnelClientHeader` there is no
 address to block (L24 §5.7), so there the tunnel provider has to limit him.
 
+The same code in other engines, on the same computer while it was busy. Chromium slowed down its
+processor by the factor of the last two rows, which stands for a phone of the middle and of the lower
+end. It is no measurement of a phone.
+
+| Engine                   | Handshake, side of the phone (median, p95) | Both sides | Seal and open, 400 bytes | Texts of 1 MiB |
+| ------------------------ | ------------------------------------------ | ---------- | ------------------------ | -------------- |
+| Node 22.24.0             | 3.5 ms, 4.2 ms                             | 6.9 ms     | 17 µs                    | 146 MiB/s      |
+| Electron 45.7.0, Node    | 1.9 ms, 2.5 ms                             | 3.7 ms     | 15 µs                    | 114 MiB/s      |
+| Chromium 159             | 2.1 ms, 4.8 ms                             | 4.0 ms     | 24 µs                    | 95 MiB/s       |
+| Chromium, 4 times slower | 6.1 ms, 14.1 ms                            | 13.5 ms    | 42 µs                    | 25 MiB/s       |
+| Chromium, 6 times slower | 10.6 ms, 19.5 ms                           | 20.9 ms    | 51 µs                    | 21 MiB/s       |
+
+So the keys cost about one frame of the screen even there, and no other cipher is needed for speed.
+
 ## What only a real phone shows
 
 Nothing here was run on a phone.

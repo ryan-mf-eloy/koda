@@ -38,6 +38,9 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
   const key = host.hostKey;
   const items = [
     { label: t('facts.address'), value: addressLine(host), mono: true },
+    ...(host.transport === 'system-ssh'
+      ? [{ label: t('facts.connection'), value: t('transport.system-ssh') }]
+      : []),
     { label: t('facts.signIn'), value: t(`auth.${host.auth}`) },
     { label: t('facts.system'), value: caps ? `${caps.os} · ${caps.arch}` : t('facts.unknown') },
     { label: t('facts.shell'), value: caps?.shell ?? t('facts.unknown'), mono: true },

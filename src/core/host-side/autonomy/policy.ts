@@ -38,6 +38,7 @@ export function underPolicy(
       limits: policy.limits,
       egress: [...policy.egress.filter(({ scope }) => scope !== 'repo'), ...ofProject],
       denylistExtra: policy.denylistExtra,
+      ...(policy.unsandboxed ? { unsandboxed: policy.unsandboxed } : {}),
       permissions,
       taint: { state: 'clean', sources: [] },
     },

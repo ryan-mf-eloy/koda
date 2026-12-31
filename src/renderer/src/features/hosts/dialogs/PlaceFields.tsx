@@ -13,6 +13,7 @@ export function PlaceFields({ draft, errors, onChange }: Omit<FieldsProps, 'stor
     <div className="flex flex-col gap-3">
       <AliasField
         value={draft.alias}
+        isSystem={draft.transport === 'system-ssh'}
         onPick={(alias) => onChange(alias ? fromAlias(draft, alias) : { alias: '' })}
       />
       <Field label={t('form.name')} error={wrong('name')}>

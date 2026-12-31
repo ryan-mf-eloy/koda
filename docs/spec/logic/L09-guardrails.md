@@ -2089,7 +2089,10 @@ guardrail policy they implement.
   (R5102); no rule is created or widened on the desktop or in a later bundle.
 - **Budgets:** §5.13 "Host runs". **Kill switch:** sent at once while linked, owed and sent first on
   reconnect otherwise; the UI says it has not reached a disconnected host yet.
-- **Sandbox:** §5.10 rows "SSH host, agentless" (R70 3) and "SSH host, remote Core".
+- **Sandbox:** §5.10 rows "SSH host, agentless" (R70 3) and "SSH host, remote Core". What the user
+  said about commands without a sandbox on that host (`unsandboxed_targets`, §5.10) goes with every
+  bundle and with the policy of a host that runs on its own, and the host Core applies it to itself.
+  While the user said nothing, the rule of the host's own system counts (R5555).
 - **CLI runtimes on hosts** (R59): the L05 §5.14.5 column for that host is what §5.18 applies, and
   `full-access` there needs an acknowledgement covering the host's rows (L05 §5.14.3).
 - **Hosts that run on their own** (R62; L24b §5.33). A host whose "Run on its own" opt-in is on runs

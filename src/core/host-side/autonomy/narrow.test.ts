@@ -61,6 +61,19 @@ describe('an older policy beside the one of a host (L09 §5.20)', () => {
     expect(rules.map(({ id }) => id)).toEqual(['1', '3']);
   });
 
+  it('lets commands run without a sandbox only when both say so, and a no counts from either', () => {
+    const said = (a?: [boolean, boolean], b?: [boolean, boolean]) => {
+      const of = (at: number, one?: [boolean, boolean]) =>
+        policy(at, one ? { unsandboxed: { allowed: one[0], acknowledged: one[1] } } : {});
+      return narrower(of(5, a), of(3, b)).unsandboxed;
+    };
+    expect(said([true, true], [true, true])).toEqual({ allowed: true, acknowledged: true });
+    expect(said([true, true], [true, false])).toEqual({ allowed: true, acknowledged: false });
+    expect(said([true, true])).toBeUndefined();
+    expect(said(undefined, [false, true])).toEqual({ allowed: false, acknowledged: true });
+    expect(said([true, true], [false, true])?.allowed).toBe(false);
+  });
+
   it('keeps the smaller limits, every denied path, the shared addresses and a stop', () => {
     const at = (host: string, kind: string) =>
       ({ host, scope: 'global', scopeId: null, class: kind }) as never;

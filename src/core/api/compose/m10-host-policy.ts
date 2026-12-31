@@ -21,7 +21,7 @@ export function writeSetting(tx: WriteTx, now: number, key: string, value: unkno
 }
 
 export function writePolicy(
-  { clock }: { clock: Clock },
+  { clock, platform }: { clock: Clock; platform: string },
   tx: WriteTx,
   { agent, run, guardrails, tools }: RunBundleV1,
   repoId: string | null,
@@ -89,4 +89,19 @@ export function writePolicy(
   for (const [field, key] of Object.entries(LIMIT_KEYS))
     writeSetting(tx, now, key, guardrails.limits[field as keyof typeof LIMIT_KEYS]);
   writeSetting(tx, now, 'guardrails.denylistExtra', guardrails.denylistExtra);
+
+  // This computer is the host, so what was said about the host is said about it.
+  const said = guardrails.unsandboxed ?? { allowed: platform === 'win32', acknowledged: false };
+  tx.conn
+    .prepare(
+      `insert into unsandboxed_targets (target_key, allow_unsandboxed, ack_at, ack_source, mac)
+       values ('local', ?, ?, ?, ?)
+       on conflict (target_key) do update set allow_unsandboxed = excluded.allow_unsandboxed,
+         ack_at = excluded.ack_at, ack_source = excluded.ack_source, mac = excluded.mac`,
+    )
+    .run(
+      said.allowed ? 1 : 0,
+      ...(said.acknowledged ? [now, 'guardrails'] : [null, null]),
+      SNAPSHOT_MARK,
+    );
 }

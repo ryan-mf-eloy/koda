@@ -48,6 +48,16 @@ export interface PolicyRun {
   screen: boolean;
 }
 
+/** What a person said about commands without a sandbox on that host, when they said something. */
+export function unsandboxedOn(
+  m3: Pick<M3Area, 'procs'>,
+  hostId: string,
+): Pick<RunBundleV1['guardrails'], 'unsandboxed'> {
+  const { allowUnsandboxed: allowed, acknowledged } = m3.procs.targets.get(hostId);
+  // Nobody can say no there who has not said yes before.
+  return allowed || acknowledged ? { unsandboxed: { allowed, acknowledged } } : {};
+}
+
 export function bundlePolicy(
   k: Kernel,
   { m3, signing }: { m3: M3Area; signing: Pick<CoveredSigning, 'effective'> },
@@ -113,12 +123,13 @@ export function bundlePolicy(
   return {
     permissions,
     guardrails(run: PolicyRun): RunBundleV1['guardrails'] {
-      const { agentId, automationId, repoId, sessionId } = run;
+      const { agentId, automationId, hostId, repoId, sessionId } = run;
       return {
         rules: policy.rules.snapshot(agentId, automationId ?? undefined),
         limits: m3.safety.limits.get(),
         egress: policy.egress.snapshot(agentId, repoId),
         denylistExtra: denied(),
+        ...unsandboxedOn(m3, hostId),
         permissions: permissions(run),
         taint: taint(sessionId),
       };
