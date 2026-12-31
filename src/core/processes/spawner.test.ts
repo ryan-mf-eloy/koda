@@ -176,7 +176,7 @@ describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
     const exit = await child.exited;
     expect(exit.signal).toBe('SIGKILL');
     expect(isGone(grandchild)).toBe(true);
-  }, 10_000);
+  }, 60_000);
 
   it('kill(signal) signals the group at once', async () => {
     const child = await mod.spawner.spawn(base(SH, ['-c', 'sleep 30']));

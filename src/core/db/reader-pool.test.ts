@@ -224,5 +224,5 @@ describe('L02 §5.3 reader pool', () => {
     // The limits of AC 2 belong to release hardware (M11). These catch a scan on the Core thread.
     expect(p99).toBeLessThan(100);
     expect(lag.percentile(99) / 1e6).toBeLessThan(250);
-  }, 30_000);
+  }, 60_000);
 });

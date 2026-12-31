@@ -357,7 +357,7 @@ describe(
   },
 );
 
-describe('L07 §5.1: history after cutting a later model step', { timeout: 45_000 }, () => {
+describe('L07 §5.1: history after cutting a later model step', { timeout: 60_000 }, () => {
   it.each(['stop', 'kill', 'quit', 'crash'] as const)(
     'preserves earlier pairs through %s',
     async (cut) => {

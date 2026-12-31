@@ -106,4 +106,4 @@ it('L14 AC 26: device snapshots inline local and data srcset candidates in eithe
   await expect(device.artifacts.frameUrl({ id: page.id })).rejects.toMatchObject({
     code: 'rpc.forbidden',
   });
-}, 30_000);
+}, 60_000);

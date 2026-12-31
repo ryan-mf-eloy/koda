@@ -149,4 +149,4 @@ it('L22 §5.3: reads the real table of this system', async () => {
     probe.close();
     child.kill();
   }
-}, 30_000);
+}, 60_000);

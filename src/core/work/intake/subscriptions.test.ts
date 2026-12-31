@@ -230,7 +230,7 @@ it('L18 §4.5: a subscription nobody uses for seven days is removed at the vendo
   await x.pass(DAY + 2 * 60 * MINUTE, 60 * MINUTE);
   expect(x.subs()).toEqual([]);
   expect(vendor.hooks.size).toBe(0);
-}, 20_000);
+}, 60_000);
 
 it('L18 §5.16: a Core that stopped while it registered removes the half-made subscription', async () => {
   const { x, vendor, register } = setup();

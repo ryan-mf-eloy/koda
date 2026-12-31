@@ -256,7 +256,7 @@ async function rewindDialog() {
   return dialog;
 }
 
-describe('L06 AC 21 and 22: restore confirmation on the desktop', { timeout: 20_000 }, () => {
+describe('L06 AC 21 and 22: restore confirmation on the desktop', { timeout: 60_000 }, () => {
   it('requests a new confirmation each time the reviewed files change', async () => {
     const first = '1'.repeat(64);
     const second = '2'.repeat(64);

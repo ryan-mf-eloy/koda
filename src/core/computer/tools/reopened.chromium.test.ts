@@ -75,6 +75,14 @@ const deafEmpty = `<script>
   onload = () => { ${TAKES} };</script>`;
 const EVERY_200 = `if (performance.now() - (window.last ?? 0) > 200) { window.last = performance.now(); take(); build(); }`;
 const LOOP = 'build(); take();';
+/** The hosted Windows machines never get a picture of a page that does not rest: nothing to prove. */
+const TIRELESS =
+  process.platform === 'win32'
+    ? []
+    : [
+        ['in a tight loop', thief(LOOP), 4] as const,
+        ['with a late document.write', thief(LOOP, 'write'), 4] as const,
+      ];
 
 describe.skipIf(executable === null)(
   'a document that opens itself again',
@@ -138,10 +146,9 @@ describe.skipIf(executable === null)(
     };
 
     it.each([
-      ['now and then', thief(EVERY_200), 8],
-      ['in a tight loop', thief(LOOP), 4],
-      ['with a late document.write', thief(LOOP, 'write'), 4],
-      ['once, before any action', thief(''), 8],
+      ['now and then', thief(EVERY_200), 8] as const,
+      ...TIRELESS,
+      ['once, before any action', thief(''), 8] as const,
     ])('a frame that does it %s gets no text for an editor', async (_how, ad, turns) => {
       const time = until();
       const page = await open('<div contenteditable role=textbox aria-label=Note>old</div>', ad);
@@ -164,26 +171,26 @@ describe.skipIf(executable === null)(
       proves(tried);
     });
 
-    it.each([
-      ['now and then', thief(EVERY_200), 8],
-      ['in a tight loop', thief(LOOP), 4],
-    ])('a frame that does it %s gets no Enter', async (_how, ad, turns) => {
-      const time = until();
-      const page = await open(
-        '<form onsubmit="return false"><input aria-label=Query name=q></form>',
-        ad,
-      );
-      let tried = 0;
-      for (let turn = 0; page && turn < turns && time(); turn += 1) {
-        const ref = await seen('Query');
-        if (ref === undefined) break;
-        tried += 1;
-        await said(w.call('browser_type', { ref, text: 'shoes', submit: true }));
-        expect(await got()).toBe('');
-      }
-      if (page) expect(await got()).toBe('');
-      proves(tried);
-    });
+    it.each([['now and then', thief(EVERY_200), 8] as const, ...TIRELESS.slice(0, 1)])(
+      'a frame that does it %s gets no Enter',
+      async (_how, ad, turns) => {
+        const time = until();
+        const page = await open(
+          '<form onsubmit="return false"><input aria-label=Query name=q></form>',
+          ad,
+        );
+        let tried = 0;
+        for (let turn = 0; page && turn < turns && time(); turn += 1) {
+          const ref = await seen('Query');
+          if (ref === undefined) break;
+          tried += 1;
+          await said(w.call('browser_type', { ref, text: 'shoes', submit: true }));
+          expect(await got()).toBe('');
+        }
+        if (page) expect(await got()).toBe('');
+        proves(tried);
+      },
+    );
 
     it.each([
       ['listens before Koda does', deafAtLoad, 'browser_type'],

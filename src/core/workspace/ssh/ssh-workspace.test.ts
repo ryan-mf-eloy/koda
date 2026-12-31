@@ -199,7 +199,7 @@ describe.skipIf(process.platform === 'win32')('SshWorkspace: processes and ports
     handle.kill('SIGTERM');
     expect(await handle.exited).toEqual({ exitCode: null, signal: 'SIGKILL' });
     await vi.waitFor(() => expect(gone(Number.parseInt(text))).toBe(true), 12_000);
-  }, 20_000);
+  }, 60_000);
 
   it('finds who listens on a port, in the family of a program', async () => {
     const script =

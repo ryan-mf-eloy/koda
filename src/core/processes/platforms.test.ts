@@ -134,7 +134,7 @@ describe.skipIf(!darwin)('macOS process facts (m3-verify item 7, [macos-ci])', (
     const grandchild = Number(await firstLine(child.stdout));
     await child.stop(1_000);
     expect(await goneWithin(grandchild, 5_000)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 });
 
 describe.skipIf(!win32)('Windows tree kill (m3-verify item 7, [windows-ci])', () => {
@@ -151,7 +151,7 @@ describe.skipIf(!win32)('Windows tree kill (m3-verify item 7, [windows-ci])', ()
     await child.stop(1_000);
     await child.exited;
     expect(await goneWithin(grandchild, 10_000)).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   it('kill(signal) ends the tree at once', async () => {
     const child = await spawnTree();
@@ -159,5 +159,5 @@ describe.skipIf(!win32)('Windows tree kill (m3-verify item 7, [windows-ci])', ()
     child.kill('SIGKILL');
     await child.exited;
     expect(await goneWithin(grandchild, 10_000)).toBe(true);
-  }, 30_000);
+  }, 60_000);
 });

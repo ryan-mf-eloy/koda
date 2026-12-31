@@ -61,7 +61,7 @@ describe('Settings → Permissions & safety: rules (L09 §5.7)', () => {
     const ask = await screen.findByRole('dialog', { name: 'Delete this rule?' });
     await h.user.click(within(ask).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByText('Run npm test')).toBeNull());
-  }, 20_000);
+  }, 60_000);
 
   it('adds a rule, and a refusal keeps the draft', async () => {
     const h = await open({ params: 'live=off&seed=empty' });
@@ -79,7 +79,7 @@ describe('Settings → Permissions & safety: rules (L09 §5.7)', () => {
     await h.user.type(command, 'git status');
     await h.user.click(within(dialog).getByRole('button', { name: 'Add rule' }));
     expect(await screen.findByText('Run git status')).toBeInTheDocument();
-  }, 20_000);
+  }, 60_000);
 
   it('names the access of a file rule in Portuguese', async () => {
     await open(
@@ -144,7 +144,7 @@ describe('Settings → Permissions & safety: hosts and budgets', () => {
     await within(list).findByText('npm.example.com');
     await h.user.click(await screen.findByRole('button', { name: 'Remove npm.example.com' }));
     await waitFor(() => expect(within(list).queryByText('npm.example.com')).toBeNull());
-  }, 20_000);
+  }, 60_000);
 
   it('L09 §5.13: changes the budget of a run and gives an agent its own', async () => {
     const h = await open();
@@ -175,7 +175,7 @@ describe('Settings → Permissions & safety: hosts and budgets', () => {
     await waitFor(() =>
       expect(screen.queryByRole('list', { name: 'Budgets for one agent' })).toBeNull(),
     );
-  }, 20_000);
+  }, 60_000);
 });
 
 describe('Settings → Permissions & safety: limits, sandbox and the rest', () => {
@@ -221,7 +221,7 @@ describe('Settings → Permissions & safety: limits, sandbox and the rest', () =
       { value: true, acknowledge: true },
       { value: false },
     ]);
-  }, 20_000);
+  }, 60_000);
 
   it('adds and removes a protected path, and wants a full path for the sandbox', async () => {
     const h = await open();

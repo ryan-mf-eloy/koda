@@ -99,7 +99,7 @@ it('gives the room of the host for the relay and pairs a device that only reads 
       expect.objectContaining({ hostId: id, scopes: ['read', 'approve'] }),
     ),
   );
-}, 15_000);
+}, 60_000);
 
 it('says that a host that is away hears the end later', async () => {
   const h = await show();

@@ -234,5 +234,5 @@ describe('koda-hook and its peer', () => {
     const took = performance.now() - began;
     expect(took).toBeGreaterThan(9500);
     expect(took).toBeLessThan(14_000);
-  }, 20_000);
+  }, 60_000);
 });

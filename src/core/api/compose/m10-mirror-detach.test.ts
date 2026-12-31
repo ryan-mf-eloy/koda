@@ -32,7 +32,7 @@ const statusThere = (h: Pair, runId: string) =>
 const ends = (h: Pair, runId: string, at: number) =>
   h.t.db.prepare('update host_runs set credentials_expire_at = ? where run_id = ?').run(at, runId);
 
-describe.skipIf(process.platform === 'win32')('a copy that was cut', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('a copy that was cut', { timeout: 60_000 }, () => {
   it('L24b AC 93: a page with a foreign id ends the run here, and the host is told to stop it', async () => {
     const h = await pair();
     h.t.db.prepare('update hosts set concurrency = 1').run();

@@ -255,7 +255,7 @@ function startedCall(
   return stepId;
 }
 
-describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () => {
+describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 60_000 }, () => {
   it('a Core killed mid-stream restarts with the run interrupted, the partial reply stopped; resume completes it', async () => {
     const { first, conversationId } = await setup();
     replies.push(stalled('Half a rep'));

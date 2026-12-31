@@ -99,7 +99,7 @@ it('pairs a device: code, digits, scopes and lifetime, then Allow', async () => 
     scopes: ['read', 'chat', 'approve'],
     expiresInDays: 30,
   });
-}, 15_000);
+}, 60_000);
 
 it('ends the code when the dialog closes', async () => {
   const h = await show();

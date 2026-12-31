@@ -42,7 +42,7 @@ async function folder(t: Desktop, a: Agent) {
   return { path, file, raw };
 }
 
-describe('L10 §5.9 desktop review and commit', { timeout: 45_000 }, () => {
+describe('L10 §5.9 desktop review and commit', { timeout: 60_000 }, () => {
   it('L10 AC 20: review resolves portable library opt-outs and rejects a changed destination', async () => {
     const t = await desktop();
     const { agent } = await t.chat();

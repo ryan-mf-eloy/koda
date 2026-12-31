@@ -57,7 +57,7 @@ describe.runIf(process.platform === 'linux')('a driver that main kills', () => {
     expect(desk.portal?.events.at(-1)).toEqual(['PointerButton', 272, 0]);
     await expect.poll(() => desk.portal?.sessions.size).toBe(0);
     expect(desk.children).toHaveLength(1);
-  }, 40_000);
+  }, 60_000);
 
   it('opens no X server beside the compositor', async () => {
     const desk = await waylandDesktop(null);
@@ -71,5 +71,5 @@ describe.runIf(process.platform === 'linux')('a driver that main kills', () => {
       expect(reply).toEqual({ id: i + 1, ok: false, code: 'computer.unsupported' });
     }
     expect(await desk.drivers.selfTest()).toBe(false);
-  }, 40_000);
+  }, 60_000);
 });

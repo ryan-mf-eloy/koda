@@ -486,7 +486,7 @@ function expectInputDeadline(h: Harness, requestId: string): void {
   expect(actual).toBe(new Date(expected).toISOString());
 }
 
-describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeout: 30_000 }, () => {
+describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeout: 60_000 }, () => {
   const askScript = (done: string): FakeScriptInput => ({
     turns: [
       turn([

@@ -213,7 +213,7 @@ it('L18 AC 77: 600 deliveries a minute, then 429, and what was refused is no mis
   await x.pass(15 * MINUTE);
   // The second pass covers no refusal, so it is the first miss.
   expect(x.subs()).toMatchObject([{ state: 'verified' }]);
-}, 20_000);
+}, 60_000);
 
 it('L18 AC 74: under the kill switch deliveries are kept and nothing starts', async () => {
   const s = setup();

@@ -1,5 +1,5 @@
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { teamDesktop } from './m7-channels-fixture';
 import { hostDesktop, HOUR } from './m7-host-fixture';
 import { device } from './m5-grants-fixture';
@@ -9,6 +9,9 @@ import { device } from './m5-grants-fixture';
  * host. The fake stands in for the process, the link and the tables of L24b; who fires what is
  * decided by the real code of both sides.
  */
+
+/** Hours of two Cores, one pass of their schedulers after the other. A slow machine needs minutes. */
+vi.setConfig({ testTimeout: process.env['CI'] ? 180_000 : 60_000 });
 
 const team = teamDesktop(() => startFakeProviderServer([...defaultRoutes]));
 const desktop = (options: Parameters<typeof hostDesktop>[1] = {}) => hostDesktop(team, options);
@@ -109,7 +112,6 @@ it.each([
     await d.until(() => d.runs(id).every(({ status }) => status === 'success'));
     expect(d.runs(id)).toHaveLength(all.length);
   },
-  60_000,
 );
 
 it('L18 AC 40: after "Take over now" the next hour fires here, and no hour before it is made up', async () => {

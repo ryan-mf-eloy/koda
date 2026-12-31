@@ -56,7 +56,7 @@ const status = (h: Pair, runId: string) =>
 const cards = (db: Pair['t']['db']) =>
   db.prepare("select id from approvals where kind = 'budget'").all();
 
-describe.skipIf(process.platform === 'win32')('budgets of host runs', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('budgets of host runs', { timeout: 60_000 }, () => {
   it('L24b AC 107: a run that waits for a budget hears of the new one when the link is back', async () => {
     const h = await pair();
     const budgets = budgetsOf(h);

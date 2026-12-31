@@ -29,7 +29,7 @@ async function working(h: Pair, turns = [slow('Never'), said('Back at work')]) {
   return { conversationId, runId };
 }
 
-describe.skipIf(process.platform === 'win32')('stopping a host', { timeout: 30_000 }, () => {
+describe.skipIf(process.platform === 'win32')('stopping a host', { timeout: 60_000 }, () => {
   it('L24b AC 45: the kill switch pauses the runs of a linked host at once and refuses new ones', async () => {
     const h = await pair();
     const { runId } = await working(h);

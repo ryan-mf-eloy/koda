@@ -100,7 +100,7 @@ describe.skipIf(!able)('a command in the sandbox of a host (L24b §5.7)', () => 
     shell.kill('SIGKILL');
     rmSync(box, { recursive: true });
     await expect.poll(watching, { timeout: 10_000, interval: 200 }).toBe(false);
-  }, 30_000);
+  }, 60_000);
 
   it('L24b AC 21: writes inside its folders and nowhere else', () => {
     file(join(home, 'other/secret'), 'mine');

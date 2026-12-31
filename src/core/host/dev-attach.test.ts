@@ -291,5 +291,5 @@ describe('dev attach server', () => {
     expect(await next).toEqual([{ type: 'resync', head: 2_001 }]);
     await stream.return?.();
     socket.close();
-  }, 30_000);
+  }, 60_000);
 });

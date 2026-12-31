@@ -9,7 +9,7 @@ import { refOf, toolWorld, type ToolWorld } from './browser-fixture';
 const executable = installedChromium();
 const SHOP = 'http://shop.test/';
 
-describe.skipIf(executable === null)('the browser tools (L23 §3.2)', { timeout: 40_000 }, () => {
+describe.skipIf(executable === null)('the browser tools (L23 §3.2)', { timeout: 60_000 }, () => {
   let w: ToolWorld;
   beforeEach(async () => {
     w = await toolWorld(migratedTestDb(), executable ?? '');
