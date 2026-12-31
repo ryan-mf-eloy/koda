@@ -499,7 +499,7 @@
   "install_owed": "Vai para {{host}} na próxima conexão.",
   "removal_owed": "A remoção chega a {{host}} na próxima conexão.",
   "force_takeover_risk": "Este computador volta a iniciá-la agora. Até {{host}} voltar e saber disso, os dois podem executá-la, e o mesmo trabalho pode acontecer duas vezes.",
-  "ran_on_host": "Executou em {{host}} às {{time}}",
+  "ran_on_host": "Executou em {{host}} em {{time}}",
   "host": {
     "title": "Executa em um host",
     "state": "Cópia",
