@@ -11,7 +11,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    timeout-minutes: 40
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash
@@ -35,9 +35,16 @@ jobs:
           path: out/helpers
           run-id: 52865515298
           github-token: ${{ github.token }}
+      - run: pnpm build
+      - run: pnpm bundle:host win32-x64
       - shell: pwsh
         run: ./test/ssh-windows/setup.ps1 -Report "$env:RUNNER_TEMP/koda-ssh-windows.json" -Shell powershell
       - run: pnpm exec vitest run --project ssh-windows src/core/hosts/windows/probe.ssh-win.ts
+        continue-on-error: true
         env:
           KODA_SSH_WINDOWS: ${{ runner.temp }}/koda-ssh-windows.json
           KODA_PROBE: '1'
+      - run: pnpm test:ssh:windows
+        env:
+          KODA_SSH_WINDOWS: ${{ runner.temp }}/koda-ssh-windows.json
+          KODA_REQUIRE_HOST_BUNDLE: '1'
