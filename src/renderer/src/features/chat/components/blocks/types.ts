@@ -27,6 +27,8 @@ export interface BlockAnswers {
     blockId: string,
     values: Record<string, string | number | boolean | string[]>,
   ) => Promise<boolean>;
+  /** Ends a request without an answer. Undefined for one that only an answer or a stop ends. */
+  cancelOf?: (blockId: string) => (() => Promise<boolean>) | undefined;
   /** False for a request the Core cannot take an answer for yet. */
   canAnswer: (blockId: string) => boolean;
   /** True when the answer may wait for the undo window; false for a Secure Form (no undo). */

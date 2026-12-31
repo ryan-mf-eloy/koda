@@ -103,6 +103,7 @@
     "yes": "Sim",
     "no": "Não",
     "secretSent": "Enviado com segurança",
+    "onComputer": "Digite isto no Koda do seu computador. Um segredo nunca é digitado em outro dispositivo.",
     "secureTo": "Enviado somente para",
     "requestedBy": "pedido por {{name}}",
     "requestedByUnknown": "pedido por um agente"

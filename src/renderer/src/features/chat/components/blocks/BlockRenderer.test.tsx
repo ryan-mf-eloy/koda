@@ -79,6 +79,19 @@ describe('BlockRenderer', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('L06 §5.11.1, R5676: a question of the agent that nobody answered keeps its own words', () => {
+    renderBlock({
+      type: 'form',
+      id: 'frm_expired',
+      title: 'Which colour?',
+      closedReason: 'expired',
+      submitLabel: '',
+      fields: [{ id: 'colour', kind: 'text', label: 'Colour' }],
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('ExpiredWhich colour?');
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('L15 AC 38: cancelling a URL request discards a held answer without opening the link', async () => {
     const id = 'eli_url';
     const send = vi.fn().mockResolvedValue(true);

@@ -103,6 +103,7 @@
     "yes": "Yes",
     "no": "No",
     "secretSent": "Sent securely",
+    "onComputer": "Enter this in Koda on your computer. A secret is never typed on another device.",
     "secureTo": "Sent only to",
     "requestedBy": "requested by {{name}}",
     "requestedByUnknown": "requested by an agent"

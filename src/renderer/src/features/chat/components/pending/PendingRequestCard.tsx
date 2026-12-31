@@ -9,6 +9,7 @@ import { SkillApprovalReview } from '@/features/agents';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
+import { ON_THIS_COMPUTER } from '@/services';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { useAnswerEntries } from '@/shared/lib/deferred-answers';
 import { useReducedMotion } from '@/shared/preferences';
@@ -18,6 +19,7 @@ import {
   answerDecision,
   canAnswer,
   canUndo,
+  cancelOf,
   deferDecision,
   pendingAnnouncement,
   revealMessage,
@@ -111,9 +113,12 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
 
   // A held answer opens the card so its Undo is in reach.
   const expanded = open === current.key || answers[current.block.id]?.phase === 'held';
-  const answerLabel =
-    current.block.type === 'form'
-      ? t('pending.fillIn', { count: current.block.fields.length })
+  const fields = current.block.type === 'form' ? current.block.fields : [];
+  const elsewhere = !ON_THIS_COMPUTER && fields.some((field) => field.kind === 'secret');
+  const answerLabel = elsewhere
+    ? t('common:actions.open')
+    : current.block.type === 'form'
+      ? t('pending.fillIn', { count: fields.length })
       : t('pending.answer');
 
   return (
@@ -208,6 +213,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
             <FormBlock
               block={current.block}
               onSubmit={submit}
+              onCancel={cancelOf(current.block.id)}
               undoable={canUndo(current.block.id)}
               unavailable={!canAnswer(current.block.id)}
               expiresAt={() => approvalFacts(current.block.id)?.expiresAt}

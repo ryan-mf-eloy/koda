@@ -43,6 +43,7 @@ import { shellLineClasses } from './runner-classes';
 import { runEnvironment } from './runner-environment';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
+import { createInputBlocks } from './input-blocks';
 import { agentFormRunsOf } from './runner-inputs';
 import type { HostHome } from '../../host-side/home';
 import { nativeRoutingOf, resumeOnTest } from './runner-routing';
@@ -536,6 +537,7 @@ export function buildRunner(
       agentForms: agentFormRunsOf(k, deps.secrets.agentForms, {
         runs,
         limits: m3.safety.limits.loop,
+        blocks: m3.toolInputs.blocks,
       }),
     },
     storage: deps.storage,
@@ -584,6 +586,7 @@ export function buildRunner(
   m3.runner.egress.set({ raise: (input) => egressAsks.add(input.runId, input) });
   // L09 §5.8.2 step 2: approvals project their decision block onto the run's open message.
   m3.runner.blocks.attach(ui);
+  m3.toolInputs.blocks.set(createInputBlocks(k, engineRuns.writer));
   engineRuns.attachDriver(driver);
   // L03 §3, §5.10: click-to-load remote images over the same guarded fetch (`image-proxy`).
   const media = createMedia({

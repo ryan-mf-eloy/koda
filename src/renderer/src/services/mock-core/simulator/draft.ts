@@ -171,6 +171,17 @@ export class MessageDraft {
     this.pending = undefined;
   }
 
+  /** A stop ends the question too, and its card says that nobody answered (L06 §5.11.1). */
+  cancelQuestion(now: string): void {
+    const id = this.pending?.requestId;
+    this.pending = undefined;
+    this.blocks.forEach((block, index) => {
+      if ((block.type !== 'form' && block.type !== 'decision') || block.id !== id) return;
+      const closed = { ...block, closedReason: 'cancelled' as const, expiresAt: now };
+      this.setBlock(index, closed, 'message.block_snapshot');
+    });
+  }
+
   complete(status: 'complete' | 'stopped' | 'failed'): void {
     const message = this.message;
     if (!message) return;

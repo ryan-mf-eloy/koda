@@ -129,3 +129,10 @@ export function submitForm(id: string, values: AnswerValues): Promise<boolean> {
       return Promise.resolve(false);
   }
 }
+
+/** Cancels a Secure Form, from any device (L03 §4.2). No other request has a command for it. */
+export function cancelOf(id: string): (() => Promise<boolean>) | undefined {
+  if (requestKind(id) !== 'secure-form') return undefined;
+  return () =>
+    settle(() => runCommand('secrets.cancelRequested', { requestId: id as `sfm_${string}` }));
+}

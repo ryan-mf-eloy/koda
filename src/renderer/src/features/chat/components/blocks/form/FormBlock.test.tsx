@@ -6,6 +6,12 @@ import { UNDO_WINDOW_MS, flushHeldAnswers, resetAnswers } from '@/shared/lib/def
 import type { FormBlockData } from '../types';
 import { FormBlock } from './FormBlock';
 
+const here = vi.hoisted(() => ({ value: true }));
+vi.mock('@/services', async (original) => {
+  const all = await original<object>();
+  return Object.defineProperty({ ...all }, 'ON_THIS_COMPUTER', { get: () => here.value });
+});
+
 initI18n({}, 'en');
 
 const block: FormBlockData = {
@@ -54,6 +60,7 @@ describe('FormBlock', () => {
 });
 
 describe('FormBlock answered through the Core (L06 §5.11.1, L03 §5.4)', () => {
+  afterEach(() => void (here.value = true));
   const secretForm: FormBlockData = {
     type: 'form',
     id: 'sfm_01',
@@ -72,6 +79,39 @@ describe('FormBlock answered through the Core (L06 §5.11.1, L03 §5.4)', () => 
         <FormBlock block={secretForm} onSubmit={onSubmit as never} {...props} />
       </TooltipProvider>,
     );
+
+  it.each([
+    ['en', /^Enter this in Koda on your computer/, 'Cancel'],
+    ['pt-BR', /^Digite isto no Koda do seu computador/, 'Cancelar'],
+  ] as const)(
+    'L03 §4.2, R5676: a paired device shows where the secret goes and offers only Cancel (%s)',
+    async (locale, notice, cancel) => {
+      here.value = false;
+      initI18n({}, locale);
+      try {
+        const onSubmit = vi.fn();
+        const onCancel = vi.fn().mockResolvedValue(true);
+        renderSecret(onSubmit, { onCancel });
+        expect(screen.getByText(notice)).toBeInTheDocument();
+        expect(screen.queryByLabelText('API key')).toBeNull();
+        expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([cancel]);
+        fireEvent.submit(screen.getByRole('form', { name: 'Deploy key' }));
+        await userEvent.click(screen.getByRole('button', { name: cancel }));
+        expect(onCancel).toHaveBeenCalledOnce();
+        expect(onSubmit).not.toHaveBeenCalled();
+      } finally {
+        initI18n({}, 'en');
+      }
+    },
+  );
+
+  it('L03 §4.2: a cancel that the Core refused leaves the form to be filled in', async () => {
+    const onCancel = vi.fn().mockResolvedValue(false);
+    renderSecret(vi.fn(), { onCancel });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send key' })).toBeEnabled());
+    expect(screen.getByLabelText('API key')).toBeInTheDocument();
+  });
 
   it('shows where a secret goes before anything is typed, and masks the input', () => {
     renderSecret(vi.fn());

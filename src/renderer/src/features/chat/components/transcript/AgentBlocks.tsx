@@ -5,6 +5,7 @@ import {
   useChatStore,
   answerDecision,
   canAnswer,
+  cancelOf,
   canUndo,
   retryMessage,
   submitForm,
@@ -17,6 +18,7 @@ import { StreamingText } from './StreamingText';
 const answers: BlockAnswers = {
   decide: answerDecision,
   submit: submitForm,
+  cancelOf,
   canAnswer,
   undoable: canUndo,
   expiresAt: (id) => approvalFacts(id)?.expiresAt,

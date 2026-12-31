@@ -116,6 +116,7 @@ export class RunPlayer {
     this.halt();
     this.runs.documents.expire((read) => read.runId === this.runId);
     const at = this.deps.kernel.iso();
+    this.draft.cancelQuestion(at);
     this.draft.complete('stopped');
     this.tool?.cancel();
     this.closeModel('cancelled');

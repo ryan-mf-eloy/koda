@@ -329,6 +329,7 @@ export function registerUiTools(
     inputs: inputRunsOf(k, deps.m3.toolInputs.inputs, {
       runs: deps.engineRuns,
       limits: deps.m3.safety.limits.loop,
+      blocks: deps.m3.toolInputs.blocks,
     }),
   };
   const specs = [

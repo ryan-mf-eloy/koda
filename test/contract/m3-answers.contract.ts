@@ -158,9 +158,13 @@ for (const leg of LEGS) {
     });
 
     it('L08 §3.2: stopping an open question closes it without recording an answer', async () => {
-      const { client, requestId, runId, readRun } = await ask(team(), decision);
+      const { client, requestId, runId, readRun, blocks } = await ask(team(), decision);
       await client.runs.stop({ runId });
       await expect.poll(async () => (await readRun()).state, { timeout: 15_000 }).toBe('cancelled');
+      // Its card says so and offers nothing more (L06 §5.11.1).
+      await expect
+        .poll(async () => (await blocks()).find((block) => block.type === 'decision'))
+        .toMatchObject({ id: requestId, closedReason: 'cancelled' });
       await expect(client.toolInputs.answer({ requestId, optionId: 'yes' })).rejects.toMatchObject({
         code: 'tool.input_not_pending',
       });

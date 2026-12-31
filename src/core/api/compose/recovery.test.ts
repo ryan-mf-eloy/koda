@@ -604,6 +604,12 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 60_000 }, () =
       own.write((tx) => {
         tx.conn.prepare(`update ${table} set state = 'pending' where run_id = ?`).run(runId);
         tx.conn
+          .prepare(
+            `update messages set blocks = json_remove(blocks, '$[' || (select b.key from json_each(blocks) b
+               where b.value->>'type' = 'form') || '].closedReason') where run_id = ? and author_kind = 'agent'`,
+          )
+          .run(runId);
+        tx.conn
           .prepare('update tool_calls set status = ?, ended_at = null where step_id = ?')
           .run(call.status, call.step_id);
         tx.conn.prepare('update steps set status = ? where id = ?').run(call.status, call.step_id);
@@ -626,6 +632,15 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 60_000 }, () =
       expect(row(second.t, `select state from ${table} where run_id = ?`, runId)).toEqual({
         state: 'cancelled',
       });
+      // The transcript says it too (L06 §5.11.1): no screen offers the dead question again.
+      expect(
+        row(
+          second.t,
+          `select b.value->>'closedReason' reason from messages m, json_each(m.blocks) b
+            where m.run_id = ? and b.value->>'type' = 'form'`,
+          runId,
+        ),
+      ).toEqual({ reason: 'cancelled' });
       expect(
         row(second.t, 'select status, error_code from tool_calls where tool_name = ?', tool),
       ).toEqual({ status: 'failed', error_code: 'run.interrupted' });

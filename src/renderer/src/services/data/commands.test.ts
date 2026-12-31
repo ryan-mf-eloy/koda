@@ -269,6 +269,20 @@ describe('runCommand (L30 §4.2, §5.4)', () => {
     await Promise.all(queued);
   });
 
+  it('L03 R14, R5676: a paired device sends no secret, not even to be refused', async () => {
+    const h = createHarness({ target: 'pwa' });
+    await vi.advanceTimersByTimeAsync(0);
+    const { error } = await settle(
+      h.layer.runCommand('secrets.submitRequested', {
+        requestId: `sfm_${'0'.repeat(26)}`,
+        value: 'not-a-real-secret',
+      }),
+    );
+    expect(error?.code).toBe('rpc.forbidden');
+    expect(h.callsTo('secrets.submitRequested')).toEqual([]);
+    expect(h.toasts).toEqual([{ key: 'common.local_only' }]);
+  });
+
   it('L30 AC 35: sensitive commands carry no key and are never resent; the entry rolls back, refetches and one toast shows', async () => {
     let releaseUnlock = () => {};
     const h = createHarness({

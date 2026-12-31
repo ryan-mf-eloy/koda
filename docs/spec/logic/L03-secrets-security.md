@@ -359,8 +359,10 @@ do this later" says that permissions cannot be granted until a passphrase is cho
 
 First answer wins across windows and devices (single conditional `UPDATE … WHERE state='pending'`).
 Submission is local-only (R14): a secret typed on a phone would cross the relay and a device that
-can be lost, so paired devices render the block with "Enter this on your computer" (key
-`chat.secret_enter_on_computer`) and offer only Cancel.
+can be lost, so paired devices render the block without its fields, with "Enter this in Koda on your
+computer" and only Cancel. Their data layer also refuses every local-only command that carries a
+secret before it is sent: a refusal of the Core would come after the secret had left the phone
+(R5676).
 
 ### 4.3 Folder trust
 

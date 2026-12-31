@@ -3,6 +3,7 @@ import type { AgentForms } from '../../secrets';
 import type { EngineRuns } from '../../engine';
 import { isKodaError } from '../../kernel';
 import type { AgentInputsService } from '../../tools';
+import type { InputBlocks } from './input-blocks';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -10,6 +11,7 @@ type InputKernel = Pick<Kernel, 'db' | 'logger'>;
 interface InputDeps {
   runs: Late<EngineRuns>;
   limits: { enterRunning(runId: string): void; leaveRunning(runId: string): void };
+  blocks: Late<InputBlocks>;
 }
 
 const FROM = {
@@ -34,6 +36,7 @@ function inputLifecycle(k: InputKernel, deps: InputDeps, table: 'agent_inputs' |
       if (!k.db.conn.open) return;
       const runId = runOf.get(id) as string | null | undefined;
       if (!runId) return;
+      k.db.write((tx) => deps.blocks.get().close(tx, runId));
       const now = status.get(runId) as string | undefined;
       if (event && now && FROM[event].has(now)) {
         try {

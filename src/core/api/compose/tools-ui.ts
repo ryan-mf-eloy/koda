@@ -10,6 +10,7 @@ import {
 } from '../../tools';
 import type { AgentForms } from '../../secrets';
 import type { ToolInputsFacade } from '../routes/tools';
+import type { InputBlocks } from './input-blocks';
 import { late, type Late } from './late';
 import type { Kernel } from './types';
 
@@ -23,6 +24,8 @@ export interface ToolInputsModule {
   inputs: AgentInputsService & AgentInputs;
   facade: ToolInputsFacade;
   sessionLog: Late<SessionEventSink>;
+  /** Marks the blocks of the questions that ended without an answer (`input-blocks.ts`). */
+  blocks: Late<InputBlocks>;
 }
 
 /** Run facts read from the `runs` rows (L06 §2), which outlive a restart. */
@@ -48,6 +51,7 @@ export function buildToolInputs(
   replyThere: ReplyThere = () => undefined,
 ): ToolInputsModule {
   const sessionLog = late<SessionEventSink>('session-log');
+  const blocks = late<InputBlocks>('input-blocks');
   const inputs = createAgentInputs({
     db: k.db,
     feed: k.feed,
@@ -79,10 +83,13 @@ export function buildToolInputs(
     inputs: {
       ...inputs,
       cancelForRun(runId, tx) {
-        return inputs.cancelForRun(runId, tx) + forms.cancelForRun(runId, tx);
+        const ended = inputs.cancelForRun(runId, tx) + forms.cancelForRun(runId, tx);
+        if (blocks.isSet()) blocks.get().close(tx, runId);
+        return ended;
       },
     },
     facade,
     sessionLog,
+    blocks,
   };
 }

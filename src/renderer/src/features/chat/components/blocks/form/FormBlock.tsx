@@ -2,6 +2,7 @@ import { translateMessage } from '@/shared/i18n/translate-message';
 import { ClipboardList, Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/design-system/primitives';
+import { ON_THIS_COMPUTER } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import {
   dropHeldAnswer,
@@ -36,6 +37,8 @@ export interface FormBlockProps {
    * (a Secure Form, a secret field) sends at once and cannot be edited.
    */
   onSubmit?: (values: Record<string, string | number | boolean | string[]>) => Promise<boolean>;
+  /** Ends the request without an answer; absent when only an answer or a stop ends it. */
+  onCancel?: () => Promise<boolean>;
   /** True for a form whose answer may wait for the undo window: never one that carries a secret. */
   undoable?: boolean;
   /** The Core takes no answer for this request yet: the form is shown, not sendable. */
@@ -71,6 +74,7 @@ export function FormBlock({
   block: input,
   onChange,
   onSubmit,
+  onCancel,
   undoable,
   unavailable,
   expiresAt,
@@ -89,8 +93,11 @@ export function FormBlock({
   const [values, setValues] = useState(() => initialValues(block.fields));
   const [errors, setErrors] = useState<FormErrors>({});
   const [sending, setSending] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [sent, setSent] = useState(false);
   const secret = block.fields.some((field) => field.kind === 'secret');
+  // A secret typed on a phone would cross the relay: it is entered on the computer (L03 §4.2).
+  const elsewhere = secret && Boolean(onSubmit) && !ON_THIS_COMPUTER;
   // A secret is never held in renderer state: such a form answers at once.
   const deferred = Boolean(onSubmit) && Boolean(undoable) && !secret;
   const answer = useAnswerEntry<{ values: FormValues }>(deferred ? block.id : '');
@@ -112,6 +119,7 @@ export function FormBlock({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (elsewhere) return;
     const found = validateForm(block.fields, values);
     setErrors(found);
     const first = block.fields.find((field) => found[field.id]);
@@ -168,6 +176,15 @@ export function FormBlock({
     );
   }
 
+  const cancel = () => {
+    if (!onCancel || cancelling) return;
+    setCancelling(true);
+    // Once the Core took it, the block arrives closed and takes the place of this form.
+    void onCancel().then((ended) => {
+      if (!ended) setCancelling(false);
+    });
+  };
+
   const errorCount = Object.keys(errors).length;
 
   return (
@@ -187,16 +204,20 @@ export function FormBlock({
           ) : null}
         </div>
         <div className={cn('flex flex-col px-4', compact ? 'gap-3 py-3' : 'gap-4 py-4')}>
-          {block.fields.map((field) => (
-            <FormField
-              key={field.id}
-              field={field}
-              id={fieldId(field.id)}
-              value={values[field.id]}
-              error={errors[field.id] ? t('form.required') : undefined}
-              onChange={(value) => change(field.id, value)}
-            />
-          ))}
+          {elsewhere ? (
+            <p className="text-sm text-fg">{t('form.onComputer')}</p>
+          ) : (
+            block.fields.map((field) => (
+              <FormField
+                key={field.id}
+                field={field}
+                id={fieldId(field.id)}
+                value={values[field.id]}
+                error={errors[field.id] ? t('form.required') : undefined}
+                onChange={(value) => change(field.id, value)}
+              />
+            ))
+          )}
         </div>
         <div className="flex items-center justify-end gap-3 px-4 pb-4">
           {errorCount > 0 ? (
@@ -207,15 +228,22 @@ export function FormBlock({
           {unavailable ? (
             <p className="mr-auto text-xs text-fg-muted">{t('common:coming_soon')}</p>
           ) : null}
-          <Button
-            type="submit"
-            variant="primary"
-            loading={sending}
-            disabled={unavailable}
-            icon={secret ? <Lock strokeWidth={1.75} /> : undefined}
-          >
-            {block.submitLabel.trim() || t('common:actions.send')}
-          </Button>
+          {onCancel ? (
+            <Button variant="secondary" loading={cancelling} disabled={sending} onClick={cancel}>
+              {t('common:actions.cancel')}
+            </Button>
+          ) : null}
+          {elsewhere ? null : (
+            <Button
+              type="submit"
+              variant="primary"
+              loading={sending}
+              disabled={unavailable || cancelling}
+              icon={secret ? <Lock strokeWidth={1.75} /> : undefined}
+            >
+              {block.submitLabel.trim() || t('common:actions.send')}
+            </Button>
+          )}
         </div>
       </form>
     </BlockCard>

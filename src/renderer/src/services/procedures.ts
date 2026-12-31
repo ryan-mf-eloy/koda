@@ -17,7 +17,7 @@ import type { KodaClient, meta } from '@koda/contracts/rpc';
  * The renderer's copy of the procedure metadata it needs at run time (L30 §5.6): `kind`,
  * `sensitive`, `topics(input)` for queries and the entity a command touches. The contract's own
  * `meta` map (`@koda/contracts/rpc`) carries Zod-built functions, so the renderer may import it
- * only as a type. `kind` and `sensitive` are checked against it by the compiler (the mapped type
+ * only as a type. `kind`, `sensitive` and the `access` of a secret are checked against it by the compiler (the mapped type
  * below); `topics` by `test/contract/renderer-meta.contract.ts`.
  */
 
@@ -55,6 +55,14 @@ export type CommandValue<P extends CommandPath> =
   OutputOf<P> extends { value: infer V } ? V : never;
 
 type Sensitive<P extends ProcedurePath> = Meta[P] extends { sensitive: true } ? true : false;
+/** A command with a secret in its input that only this computer may send (L03 R14). */
+type Here<P extends ProcedurePath> = Meta[P] extends {
+  kind: 'command';
+  sensitive: true;
+  access: 'local-only';
+}
+  ? { access: 'local-only' }
+  : unknown;
 
 export interface RendererMeta<
   K extends ProcedureKind = ProcedureKind,
@@ -62,6 +70,8 @@ export interface RendererMeta<
 > {
   kind: K;
   sensitive: S;
+  /** Told for a command with a secret: the data layer sends no such command from a phone. */
+  access?: Meta[ProcedurePath]['access'];
   /** Queries: the feed topics the result depends on (L01 §5.8 grammar). */
   topics?: (input: Record<string, unknown>) => readonly string[];
   /**
@@ -71,7 +81,7 @@ export interface RendererMeta<
   entity?: (input: Record<string, unknown>) => string;
 }
 
-type Table = { [P in ProcedurePath]: RendererMeta<Meta[P]['kind'], Sensitive<P>> };
+type Table = { [P in ProcedurePath]: RendererMeta<Meta[P]['kind'], Sensitive<P>> & Here<P> };
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 const fixed =
@@ -84,7 +94,7 @@ const one = (collection: string, id: string) => () => `${collection}/${id}`;
 
 const q = { kind: 'query', sensitive: false } as const;
 const c = { kind: 'command', sensitive: false } as const;
-const secret = { kind: 'command', sensitive: true } as const;
+const secret = { kind: 'command', sensitive: true, access: 'local-only' } as const;
 const s = { kind: 'stream', sensitive: false } as const;
 
 const agentTopic = (input: Record<string, unknown>) => [`agent:${str(input['id'])}`];

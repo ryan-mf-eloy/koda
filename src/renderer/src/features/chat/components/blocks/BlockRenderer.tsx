@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { dropHeldAnswer, forgetSentAnswer, useAnswerEntry } from '@/shared/lib/deferred-answers';
-import { closedElicitation, type PendingBlock } from '../model';
+import { closedRequest, type PendingBlock } from '../model';
 import { McpAppBlock } from './mcp/McpAppBlock';
 import type { MessageBlock } from '@/domain';
 import { CodeBlock } from './code/CodeBlock';
@@ -42,11 +42,7 @@ export interface BlockRendererProps {
   onChange?: (next: MessageBlock) => void;
 }
 
-function ClosedElicitation({
-  id,
-  title,
-  reason,
-}: NonNullable<ReturnType<typeof closedElicitation>>) {
+function ClosedRequest({ id, title, reason }: NonNullable<ReturnType<typeof closedRequest>>) {
   const { t } = useTranslation('chat');
   const phase = useAnswerEntry(id)?.phase;
   useEffect(() => {
@@ -56,7 +52,9 @@ function ClosedElicitation({
   return (
     <div className="flex min-h-8 items-center gap-2 text-sm" role="status">
       <span className="text-fg-muted">{t(`pending.resolution.${reason}`)}</span>
-      <span className="text-fg-secondary">{translateMessage({ key: title })}</span>
+      <span className="text-fg-secondary">
+        {id.startsWith('eli_') ? translateMessage({ key: title }) : title}
+      </span>
     </div>
   );
 }
@@ -67,8 +65,8 @@ function Warning({ context }: { context: BlockContext }) {
 }
 
 function RequestBlock({ block, context, onChange }: BlockRendererProps & { block: PendingBlock }) {
-  const closed = closedElicitation(block);
-  if (closed) return <ClosedElicitation {...closed} />;
+  const closed = closedRequest(block);
+  if (closed) return <ClosedRequest {...closed} />;
   const { answers } = context;
   if (block.type === 'decision') {
     return (
@@ -86,6 +84,7 @@ function RequestBlock({ block, context, onChange }: BlockRendererProps & { block
       block={block}
       onChange={onChange}
       onSubmit={answers && ((values) => answers.submit(block.id, values))}
+      onCancel={answers?.cancelOf?.(block.id)}
       undoable={answers ? answers.undoable(block.id) : false}
       unavailable={answers ? !answers.canAnswer(block.id) : false}
       expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}

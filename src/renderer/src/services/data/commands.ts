@@ -90,7 +90,13 @@ export class CommandRunner {
   constructor(private readonly host: CommandHost) {}
 
   run<I>(path: CommandPath, input: I, options: RunCommandOptions<I> = {}): Promise<unknown> {
-    const sensitive = rendererMeta(path).sensitive;
+    const { sensitive, access } = rendererMeta(path);
+    // A secret that a phone sends has left it already, whatever the Core answers (L03 R14).
+    if (sensitive && access === 'local-only' && this.host.target === 'pwa') {
+      const refused = new KodaError('rpc.forbidden', { detail: 'not from a paired device' });
+      this.fail(path, commandEntity(path, input), [], refused, options);
+      return Promise.reject(refused);
+    }
     if (this.host.target === 'pwa' && !this.host.connection.isReady()) {
       return Promise.reject(new KodaError('core.unavailable', { detail: 'unreachable' }));
     }

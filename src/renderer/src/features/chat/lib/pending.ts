@@ -23,14 +23,15 @@ export interface PendingRequest {
   approval?: PendingApproval;
 }
 
-export function closedElicitation(block: MessageBlock) {
+/** A request that ended without an answer: its time ended, or it was cancelled (L06 §5.11.1). */
+export function closedRequest(block: MessageBlock) {
   if (block.type !== 'decision' && block.type !== 'form') return;
-  if (!block.id.startsWith('eli_') || !block.closedReason) return;
+  if (!block.closedReason) return;
   return { id: block.id, title: block.title, reason: block.closedReason };
 }
 
 export function isPending(block: MessageBlock): block is PendingBlock {
-  if (closedElicitation(block)) return false;
+  if (closedRequest(block)) return false;
   if (block.type === 'decision') return block.resolvedOptionId === undefined;
   if (block.type === 'form') return !block.submitted;
   return false;
