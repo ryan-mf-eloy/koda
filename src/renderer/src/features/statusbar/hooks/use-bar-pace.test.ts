@@ -67,6 +67,7 @@ it('L27 B21, R5680: the second counts from the change that was drawn, however lo
 it('L27 AC 4, R5680: a hidden bar takes the changes, sets no timer and shows them when it is seen', () => {
   const { result, unmount } = renderHook(() => useBarPace<number>());
   act(() => result.current.update(() => 1));
+  act(() => void vi.advanceTimersByTime(1_000));
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   act(() => void document.dispatchEvent(new Event('visibilitychange')));
   act(() => result.current.update(() => 2));
@@ -83,6 +84,7 @@ it('L27 B21: a clock of the computer that stands still or goes back holds no cha
   const { result, unmount } = renderHook(() => useBarPace<number>());
   act(() => result.current.update(() => 1));
   const wall = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 3_600_000);
+  const steady = vi.spyOn(performance, 'now').mockReturnValue(performance.now());
   act(() => result.current.update(() => 2));
   act(() => void vi.advanceTimersByTime(1_000));
   expect(result.current.value).toBe(2);
@@ -90,5 +92,6 @@ it('L27 B21: a clock of the computer that stands still or goes back holds no cha
   act(() => void vi.advanceTimersByTime(1_000));
   expect(result.current.value).toBe(3);
   wall.mockRestore();
+  steady.mockRestore();
   unmount();
 });

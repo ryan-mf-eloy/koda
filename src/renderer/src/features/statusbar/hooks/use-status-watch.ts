@@ -48,11 +48,13 @@ export function useStatusWatch(): StatusWatch {
   const detail = useRef<'memory' | null>(null);
   const reopened = useRef(() => {});
   const live = useConnection().state === 'ready';
+  const known = useRef(false);
 
   const onFrame = useCallback(
     (frame: StreamFrame) => {
       if (frame.type !== 'snapshot') return;
       const item = frame.value as StatusWatchItem;
+      known.current = true;
       update((current) => ({
         status: applyStatusItem(current?.status, item),
         moods: moodsNow(),
@@ -96,11 +98,13 @@ export function useStatusWatch(): StatusWatch {
       window.removeEventListener('blur', tell);
     };
   }, [tell]);
-  // What a running agent does comes from another stream, and it is one change with the values.
+  // What a running agent does comes from another stream, and it is one change with the values. Before
+  // the first values it is nothing to show, and it would make them wait a second.
   useEffect(
     () =>
       useAgentLiveStore.subscribe(({ live: moods }, before) => {
-        if (moods !== before.live) update((current) => ({ status: current?.status, moods }));
+        if (known.current && moods !== before.live)
+          update((current) => ({ status: current?.status, moods }));
       }),
     [update],
   );
