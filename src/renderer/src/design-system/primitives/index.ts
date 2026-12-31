@@ -63,6 +63,7 @@ export * from './HoverCard';
 export * from './Menu';
 export * from './Popover';
 export * from './Toast';
+export * from './InfoTip';
 export * from './Tooltip';
 
 // Navigation & layout

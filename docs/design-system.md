@@ -164,6 +164,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 - `Card` (`interactive`, `variant` `outline | flat | ghost`) with `CardHeader`, `CardTitle` (title level), `CardDescription` (secondary level), `CardBody`, `CardFooter` (no divider). `Separator`, `KeyValue` (`items`, `divided`).
 - `Progress` (`value` or indeterminate, `tone`), `Meter` (usage bar: `value` 0–100, `warnAt`, `criticalAt`, `valueText`), `RingProgress` (same thresholds, `size`, `children` in the middle).
 - `Skeleton` (`lines`; low-contrast blocks with a slow sheen), `Spinner` (`size`, `label`), `StatusDot` (`tone`, `size` 6/8, `pulse`, `label`), `StatusGlyph` (`status`: an `AgentStatus`, `label`).
+- `InfoTip` (`children`, `side`) — the explanation of a label behind a quiet mark: opens on hover, focus or a tap, and stays in the page for a screen reader. `Field` takes it as `info`.
 - `EmptyState` (`icon`, `title`, `description`, `action`, `size`), `Stat` (`label`, `value`, `hint`, `trend` shown as quiet coloured text, `invertTrend`), `AnimatedNumber` (`value`, `format`), `Timestamp` (`date`; relative, full date in `title`).
 - `DataTable` — `columns`, `rows`, `getRowId`, `onRowClick`, `selectedId`, `defaultSort`, `empty`, `density`. Sorting is built in (`sortRows`).
 
@@ -391,6 +392,9 @@ for "is replying" rows).
 | CI pipeline                                       | `CirclePlay`                                            |                                                                                     |
 | Terminal · branch                                 | `SquareTerminal` · `GitBranch`                          |                                                                                     |
 | Settings                                          | `Settings` (area) · `Settings2` (a section's options)   |                                                                                     |
+| Host · remote access · webhook                    | `Server` · `Smartphone` · `Webhook`                     |                                                                                     |
+| Permission · limit · storage · secret             | `ShieldCheck` · `Gauge` · `HardDrive` · `KeyRound`      | A permission mode: `permissionModeIcons`.                                           |
+| Computer use                                      | `MousePointerClick`                                     |                                                                                     |
 | Hand work to an agent ("Fix with agent", "Ask …") | `Bot`                                                   | Or the agent's `AgentAvatar` when it is a specific agent. `Wrench` for "fix".       |
 
 ### Brand logos and trademarks
@@ -430,10 +434,30 @@ Calm surfaces, few boxes, clear hierarchy. Feature screens follow these; reviewe
 - Separate with space first, a hairline second, a box last. Lists inside a card use dividers
   (`divide-y divide-line`) or spacing, not per-row borders.
 - Card footers have no divider line; settings groups are one bordered card with hairline-divided
-  rows (label + secondary on the left, control on the right, min height 52px).
+  rows (label on the left, control on the right).
 - Icons in a row: one leading icon or avatar, at most two trailing actions (on hover when not
   primary).
-- Empty states: one illustration or icon, one title (`text-base`), one sentence, one action.
+- Empty states: one illustration or icon, one title (`text-base`), at most one short sentence, one action. The same action is not in the header at the same time.
+
+**Words**
+
+A screen is read by its shape first. Words name things; they do not explain the screen.
+
+- A section has a title and no subtitle. A row is a label and its control. The explanation, if one
+  is needed, goes into an `InfoTip` after the label (settings rows and groups, `SectionFrame` and
+  `Field` do this by themselves).
+- Always in sight, never in an `InfoTip`: a state, an error, a cost, a risk, what an action that
+  cannot be undone does, and what the reader has to do next. `SettingRow` takes these as
+  `description`, or keeps its text with `explain`.
+- Say a thing once: not in the title, the row and the button. A value that repeats down a list
+  becomes the heading of the column, an icon with a tooltip, or nothing where it is the normal case.
+- A label is one to three words, a button one or two. No sentence that says what a control obviously does.
+- A number that belongs to a whole is drawn (`Meter`, `RingProgress`, `Sparkline`) with its figure
+  beside it. An unknown number is left out or shown as unknown, never as an empty drawing.
+- An action that is not used on most visits goes into the `Ellipsis` menu. A header shows one
+  primary action, at most two quiet ones, and the menu.
+- An `IconButton` alone is for actions that everyone knows (add, search, copy, refresh, close, more,
+  filter, open outside). Anything else keeps its word.
 
 **Controls**
 
@@ -445,7 +469,7 @@ Calm surfaces, few boxes, clear hierarchy. Feature screens follow these; reviewe
 - **Lists**: row height `h-row`, `rounded-md`, hover `bg-hover`, selected `bg-selected` + `text-fg`. Trailing meta in `text-xs text-fg-muted tabular`.
 - **Section headers**: `text-2xs font-medium text-fg-muted`, chevron on hover, actions on hover.
 - **Cards**: `bg-surface border border-line rounded-lg`; no shadow; title `text-base`, description `text-sm text-fg-secondary`.
-- **Forms**: label above control (`text-sm font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; `md` controls; settings rows are label+description left, control right, min height 52px.
+- **Forms**: label above control (`text-sm font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; `md` controls; settings rows are the label left (explanation in an `InfoTip`), control right.
 - **Empty states**: mascot (`sleeping` or `idle`, `xl`), one-line title, one-line hint, one primary action.
 - **Loading**: calm skeletons that match the final layout (blocks for text lines, circles for avatars); `MascotLoader` (`page`, `inline`, `typing`) when an agent or Koda is doing the work; `Spinner` only for generic system waits.
 - **Destructive actions**: `danger` variant + `ConfirmDialog` naming the thing being removed.

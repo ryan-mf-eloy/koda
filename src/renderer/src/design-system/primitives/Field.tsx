@@ -1,5 +1,6 @@
 import { createContext, use, useId, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { InfoTip } from './InfoTip';
 
 interface FieldContextValue {
   id: string;
@@ -17,6 +18,8 @@ export function useField(): FieldContextValue | null {
 export interface FieldProps {
   label: ReactNode;
   hint?: ReactNode;
+  /** Background that few people need: behind a mark after the label. */
+  info?: ReactNode;
   /** Replaces the hint and marks the control invalid. */
   error?: ReactNode;
   optional?: boolean;
@@ -32,6 +35,7 @@ export interface FieldProps {
 export function Field({
   label,
   hint,
+  info,
   error,
   optional = false,
   optionalLabel = 'Optional',
@@ -50,9 +54,12 @@ export function Field({
     >
       <div className={cn('flex flex-col gap-1.5', className)}>
         <div className="flex items-baseline justify-between gap-2">
-          <label htmlFor={id} className="text-sm font-medium text-fg-secondary">
-            {label}
-          </label>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <label htmlFor={id} className="text-sm font-medium text-fg-secondary">
+              {label}
+            </label>
+            <InfoTip>{info}</InfoTip>
+          </span>
           {optional ? <span className="text-xs text-fg-muted">{optionalLabel}</span> : null}
         </div>
         {children}

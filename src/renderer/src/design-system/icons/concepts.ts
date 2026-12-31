@@ -11,21 +11,29 @@ import {
   Cpu,
   FileDiff,
   FolderGit2,
+  Gauge,
   GitBranch,
   GitPullRequest,
   GraduationCap,
+  HardDrive,
   Hash,
   House,
   Inbox,
+  KeyRound,
   Lightbulb,
   ListChecks,
   MessageSquare,
+  MousePointerClick,
   Package,
   Repeat,
+  Server,
   ServerCog,
   Settings,
+  ShieldCheck,
+  Smartphone,
   SquareTerminal,
   Wallet,
+  Webhook,
   Workflow,
   Wrench,
   Zap,
@@ -75,6 +83,21 @@ export const conceptIcons = {
   terminal: SquareTerminal,
   branch: GitBranch,
   settings: Settings,
+  /** A computer the work runs on: this one, or one reached over SSH. */
+  host: Server,
+  /** What an agent may do. A specific mode: `permissionModeIcons`. */
+  permission: ShieldCheck,
+  /** Space on the disk. */
+  storage: HardDrive,
+  /** A budget or a cap. */
+  limit: Gauge,
+  /** Mouse, keyboard and screen of the desktop. */
+  computer: MousePointerClick,
+  /** Koda opened from another device. */
+  remote: Smartphone,
+  webhook: Webhook,
+  /** A key, a password or a token. */
+  secret: KeyRound,
 } satisfies Record<string, LucideIcon>;
 
 export type Concept = keyof typeof conceptIcons;

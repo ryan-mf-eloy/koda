@@ -1,13 +1,14 @@
 import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { InfoTip } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { isGroupVisible, useSettingsSearch } from '../lib/search-context';
 
 export interface SettingGroupProps {
   /** Group id from the settings index; the title is `groups.<id>`. */
   id: string;
-  /** Optional line under the title. */
+  /** Optional explanation, behind a mark after the title. */
   description?: ReactNode;
   /** A button at the end of the title line (e.g. "Add profile"). */
   action?: ReactNode;
@@ -41,8 +42,8 @@ export function SettingGroup({
       className={cn('flex flex-col gap-2', className)}
       aria-labelledby={`settings-group-${id}`}
     >
-      <div className="flex items-end gap-3 px-1">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-h-6 items-center gap-3 px-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <h3
             id={`settings-group-${id}`}
             className={cn('text-xs font-medium text-fg-muted', tone === 'danger' && 'text-danger')}
@@ -68,7 +69,7 @@ export function SettingGroup({
               t(`groups.${id}`)
             )}
           </h3>
-          {description && shown ? <p className="text-xs text-fg-muted">{description}</p> : null}
+          {shown ? <InfoTip>{description}</InfoTip> : null}
         </div>
         {action && shown ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>

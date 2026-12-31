@@ -50,7 +50,8 @@
     "collapse": "Collapse",
     "clear": "Clear",
     "apply": "Apply",
-    "undo": "Undo"
+    "undo": "Undo",
+    "explain": "What is this?"
   },
   "nav": {
     "home": "Home",

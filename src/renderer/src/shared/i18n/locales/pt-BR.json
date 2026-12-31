@@ -50,7 +50,8 @@
     "collapse": "Recolher",
     "clear": "Limpar",
     "apply": "Aplicar",
-    "undo": "Desfazer"
+    "undo": "Desfazer",
+    "explain": "O que é isto?"
   },
   "nav": {
     "home": "Início",
