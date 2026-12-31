@@ -1,8 +1,11 @@
 import { nativeDefinition } from '../../../../test/fixtures/tools/catalogue';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../kernel/testing';
+import { createCoveredRows, type VaultInfo } from '../../secrets';
+import { createCoveredSigning } from './covered';
+import { registerCoveredRows } from './row-mac';
 import {
   createInProcessClient,
   fakeHostBridge,
@@ -90,6 +93,27 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     expect((await client.settings.all({})).workspace['guardrails.denylistExtra']).toEqual([
       '~/secret',
     ]);
+  });
+
+  it('R5500: the statement that reads a covered row is prepared once for each table', async () => {
+    await open();
+    const registry = createCoveredRows();
+    if (t) registerCoveredRows(t.core.ports, registry);
+    const signing = createCoveredSigning({
+      db: db(),
+      registry,
+      vault: {
+        state: () => 'unlocked',
+        onUnlocked: () => () => {},
+      } as unknown as VaultInfo,
+    });
+    const prepare = vi.spyOn(db().conn, 'prepare');
+    for (let i = 0; i < 5; i += 1) {
+      signing.stored('agents', 'agt_' + i);
+      signing.stored('guardrail_rules', 'gr_' + i);
+    }
+    expect(prepare).toHaveBeenCalledTimes(2);
+    prepare.mockRestore();
   });
 
   it('L03 AC 32 / N18: the desktop sees the same narrowing after deletion as the policy', async () => {

@@ -194,6 +194,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
   }
   const arrange = (ctx: ExposureCtx) =>
     layout(deps, inventory(ctx, ctx.visible).map(detail), ctx.sessionId, ctx.contextWindow);
+  const synced = new Set<AnyToolSpec>();
   const registry: Registry = {
     register(raw) {
       const name = normaliseToolName(raw.name);
@@ -208,7 +209,13 @@ export function createRegistry(deps: RegistryDeps): Registry {
     },
     spec: (name) => specs.get(name),
     specs: () => [...specs.values()],
-    sync: () => syncDefinitions(deps, [...specs.values()]),
+    sync() {
+      // Ten owners register their tools one after the other and sync each time (R5500).
+      const fresh = [...specs.values()].filter((spec) => !synced.has(spec));
+      const result = syncDefinitions(deps, fresh);
+      for (const spec of fresh) synced.add(spec);
+      return result;
+    },
     list: () => inventory().map((e) => e.view),
     overrideSource(name) {
       const entry = one(name);

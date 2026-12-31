@@ -174,10 +174,13 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   }
   async function start() {
     started = true;
-    for (const id of deps.agents.ids())
+    for (const id of deps.agents.ids()) {
+      // It runs beside the first requests, so the Core can close in the middle of it.
+      if (stopped) return;
       await refresh(id).catch(() =>
         deps.logger.warn('artifact watch unavailable', { agentId: id }),
       );
+    }
   }
   async function stop() {
     stopped = true;

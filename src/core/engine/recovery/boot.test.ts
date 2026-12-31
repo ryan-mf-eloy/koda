@@ -46,6 +46,22 @@ describe('boot recovery (L06 §6.1)', () => {
     await expect(report.reaped).resolves.toEqual({ reaped: [], skipped: [] });
   });
 
+  it('R5500: a start finds what still streams without a look at the other messages', () => {
+    const plans: string[] = [];
+    h.db.observe({
+      elapsed: () => 0,
+      statement: (sql) => {
+        if (sql.includes("r.status = 'streaming'")) plans.push(sql);
+      },
+      transaction: () => {},
+    });
+    r.boot.recover(BOOT);
+    h.db.observe(undefined);
+    expect(plans).toHaveLength(1);
+    const plan = h.db.conn.prepare('explain query plan ' + plans[0]).all() as { detail: string }[];
+    expect(plan[0]?.detail).toContain('messages_streaming');
+  });
+
   it('step 2 (row 33): a running run of another boot is interrupted, recovery_count + 1', () => {
     const runId = r.runIn(dm, 'running');
     r.setAutoResume('off');

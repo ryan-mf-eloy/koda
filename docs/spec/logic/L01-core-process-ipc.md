@@ -493,7 +493,9 @@ before the database. The crash harness abandons work without marking a clean exi
 | 12  | 60 s after `ready`, set `boot.stable = true`                                                                                                                                                                                                                                                                                                                                                                                             | 1 ms                                                                        | logged                            |
 
 Total budget from spawn to `ready` without migrations: **≤ 400 ms p95** on the L27 reference
-machine and database (L27 budget B3). Step 10 never blocks `ready`.
+machine and database (L27 budget B3). Step 10 never blocks `ready`. The watches of the output
+folders begin after `ready`, one agent after the other (R5500). Packages that only some work needs
+load with that work (R5501).
 If step 6 sees `boot.lastShutdown = running`, the Core emits `core.recovered_from_crash` and queues
 `PRAGMA quick_check` on a worker after `ready` (L02 §5.9).
 `previousBootStable` is `true` when the previous boot reached step 12 or shut down cleanly. L06 uses

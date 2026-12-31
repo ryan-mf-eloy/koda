@@ -42,6 +42,24 @@ describe('registry (L08 §5.1)', () => {
     expect(changed).toBe(3);
   });
 
+  it('R5500: reads and writes only the tools that came since the last time', () => {
+    const { h, s } = setup();
+    const statements: string[] = [];
+    t.db.observe({
+      elapsed: () => 0,
+      statement: (sql) => statements.push(sql),
+      transaction: () => {},
+    });
+    h.registry.register(defineTool({ ...s.echo, name: 'late' }));
+    expect(h.registry.sync()).toEqual({ added: ['late'], changed: [] });
+    expect(statements.filter((sql) => /select .* from tool_definitions/is.test(sql))).toHaveLength(
+      1,
+    );
+    statements.length = 0;
+    expect(h.registry.sync()).toEqual({ added: [], changed: [] });
+    expect(statements.filter((sql) => sql.includes('tool_definitions'))).toEqual([]);
+  });
+
   it('L08 AC 46: names that collide after normalisation keep the first and reject the second', () => {
     const { h, s } = setup();
     expect(() => h.registry.register({ ...s.echo })).toThrow(
