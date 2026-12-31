@@ -1,9 +1,9 @@
 import { parseEventPayload, type EventName, type EventPayload } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
-import { slice, type Clock } from '../kernel';
+import { isKodaError, slice, type Clock } from '../kernel';
 import type { Db, EventCursors, WriteTx } from './ports';
-import { attempt } from './sqlite';
+import { attempt, mapDriverError } from './sqlite';
 
 const PAGE = 200;
 /** A handler that throws is tried this many times in all before its event is passed over. */
@@ -13,6 +13,10 @@ export const MAX_EVENT_ATTEMPTS = 3;
  * bursts, and would use up every attempt while the cause of the failure still lasts (R4579).
  */
 export const RETRY_MS = 1_000;
+/** While nothing can be written the wait doubles up to this one. */
+const LONGEST_RETRY_MS = 30_000;
+/** The database takes no write now. That says nothing about the event (R5766). */
+const UNWRITABLE: ReadonlySet<string> = new Set(['storage.disk_full', 'db.busy']);
 
 /** A stored event whose payload matched the catalogue. */
 export type StoredEvent<N extends EventName = EventName> = {
@@ -106,12 +110,15 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
     );
     /** Failed attempts of the event the consumer stands at. */
     let attempts = 0;
+    /** Writes that failed one after another because the database takes none. */
+    let refused = 0;
     let cancelRetry: (() => void) | undefined;
 
     function retryLater(): void {
       // A stopped hub has nobody to call the consumer later. Its next start tries again.
       if (!off) return;
-      cancelRetry = deps.clock.setTimer(RETRY_MS, () => {
+      const wait = Math.min(RETRY_MS * 2 ** refused, LONGEST_RETRY_MS);
+      cancelRetry = deps.clock.setTimer(wait, () => {
         cancelRetry = undefined;
         drain();
       });
@@ -139,8 +146,21 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
       }
     }
 
+    /** Nothing could be written, so the consumer stays where it is and looks again later. */
+    function stay(error: unknown): false {
+      deps.warn('event consumer waits, because nothing can be written', {
+        consumer: name,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      refused += 1;
+      retryLater();
+      return false;
+    }
+
     /** The event at the head of the page failed. False: it is tried again later. */
     function failed(event: StoredEvent, error: unknown): boolean {
+      const cause = mapDriverError(error);
+      if (isKodaError(cause) && UNWRITABLE.has(cause.code)) return stay(cause);
       attempts += 1;
       const fields = {
         consumer: name,
@@ -154,10 +174,19 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
         retryLater();
         return false;
       }
-      attempts = 0;
+      const rebuilt = consumer.rebuild !== undefined && init();
+      if (!rebuilt) {
+        try {
+          db.write((tx) => cursors.set(tx, name, event.seq));
+        } catch (refusal) {
+          // It is not passed over. It has one more attempt when the consumer looks again.
+          attempts = MAX_EVENT_ATTEMPTS - 1;
+          return stay(refusal);
+        }
+        stale = consumer.rebuild !== undefined;
+      }
+      attempts = refused = 0;
       deps.warn('event consumer passed over an event', fields);
-      stale = consumer.rebuild !== undefined && !init();
-      if (stale || !consumer.rebuild) db.write((tx) => cursors.set(tx, name, event.seq));
       return true;
     }
 
@@ -197,7 +226,10 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
           at = from;
           broken = { event: events[at] as StoredEvent, error };
         }
-        if (!broken) continue;
+        if (!broken) {
+          refused = 0;
+          continue;
+        }
         if (!failed(broken.event, broken.error)) return false;
         at += 1;
       }
@@ -228,8 +260,16 @@ export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
       toHead(): void {
         const at = cursors.get(name);
         // Without a position it was never built, and a position would say that it was.
-        if (at === undefined || attempts > 0 || at >= head()) return;
-        db.write((tx) => cursors.set(tx, name, head()));
+        if (at === undefined || attempts > 0 || cancelRetry || at >= head()) return;
+        try {
+          db.write((tx) => cursors.set(tx, name, head()));
+        } catch (error) {
+          // Only the trim waits for this, and the next event moves it too.
+          deps.warn('event consumer could not move its position', {
+            consumer: name,
+            error: error instanceof Error ? error.message : 'unknown',
+          });
+        }
       },
     };
   }

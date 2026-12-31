@@ -28,7 +28,7 @@ function sqliteCode(error: unknown): string | undefined {
 }
 
 /** Maps the driver's busy and full errors to their catalogued codes (L02 §3.1). */
-function mapDriverError(error: unknown): unknown {
+export function mapDriverError(error: unknown): unknown {
   const code = sqliteCode(error);
   if (code?.startsWith('SQLITE_BUSY')) return new KodaError('db.busy', { detail: code });
   if (code === 'SQLITE_FULL') return new KodaError('storage.disk_full', { detail: code });
