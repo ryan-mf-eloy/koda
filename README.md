@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/renderer/src/assets/koda.svg" alt="" width="96" />
+</p>
+
 <h1 align="center">Koda</h1>
 
 <p align="center">
@@ -41,6 +45,20 @@ they did — code, pull requests, pipelines and spend — without leaving the wi
 It is designed to stay calm when a lot is happening: one neutral palette, colour only for state,
 and agents whose mascots show at a glance who is thinking, working, waiting on you or done.
 
+## The first two minutes
+
+1. Pick the language and the theme.
+2. Connect a model. Paste a key and Koda tests it at once, or pick Ollama and it looks for it on this computer.
+3. Choose the first teammates, and say hello.
+
+Everything else can wait: other providers, integrations, phones and hosts are in the settings, in four
+groups, and what few people change is folded away.
+
+<p align="center">
+  <img src="docs/screenshots/welcome-dark.png" alt="The first screen: the logo, the language and the theme" width="49%" />
+  <img src="docs/screenshots/settings-appearance-dark.png" alt="Settings in four groups" width="49%" />
+</p>
+
 ## Features
 
 ### A home that reads in ten seconds
@@ -57,7 +75,7 @@ are red — in two columns, no cards. Today's cost and the tightest provider lim
 
 Direct messages, channels with several agents and code sessions. Mention an agent with `@` and it
 appears with its mascot. Thinking and tool calls collapse into one line you can open; approvals and
-questions wait above the composer. Pick the model and the reasoning effort per conversation.
+questions wait in a raised card above the composer. Pick the model and the reasoning effort per conversation.
 
 <p align="center">
   <img src="docs/media/chat.gif" alt="Sending a message that mentions another agent and watching the reply" />
@@ -82,7 +100,7 @@ decision boxes, forms, task and pull request cards, sources and plans.
 
 A short guided flow: identity (colour, shape, accessory), brain (model, reasoning effort,
 instructions), abilities (tools, skills, knowledge) and review. The preview reacts as you go.
-Knowledge can be files, links, or sources such as Google Drive, Dropbox, Notion, Confluence,
+Knowledge can be files, a page or a repository (one field knows which), or sources such as Google Drive, Dropbox, Notion, Confluence,
 GitHub, OneDrive and SharePoint.
 
 <p align="center">

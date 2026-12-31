@@ -1,8 +1,9 @@
 # Koda — guide for AI coding agents
 
 Koda is an open source desktop app (Electron, macOS + Windows) for working with a team of AI agents.
-The UI is complete. The **logic phase** is in progress: a headless **Core** process that owns all
-data and work, reached by the UI through a typed contract.
+A headless **Core** process owns all data and work, and the UI reaches it through a typed contract.
+Both are complete for a first release. What is left needs real accounts, machines and signing keys:
+`docs/plan/m11-work-breakdown.md` §6 and `docs/testing/manual-checklist.md`.
 
 Read before changing anything:
 
@@ -12,6 +13,7 @@ Read before changing anything:
 | a logic area                 | its `docs/spec/logic/Lxx-*.md` (index in L00 §7)                |
 | a screen                     | `docs/spec/NN-*.md`, `docs/design-system.md`, `CONTRIBUTING.md` |
 | architecture or a dependency | `docs/architecture.md`, `docs/adr/`                             |
+| packages, updates, a release | `docs/release.md`, `docs/spec/logic/L29-packaging-release.md`   |
 
 ## Commands
 
