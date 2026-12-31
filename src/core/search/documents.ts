@@ -65,6 +65,12 @@ export function indexedTimes(db: Db, kind: SearchDocKind, parentId: string) {
   return new Map(rows);
 }
 
+export const indexedTitle = (db: Db, kind: SearchDocKind, id: string) =>
+  db.conn
+    .prepare('select title from search_docs where kind = ? and entity_id = ?')
+    .pluck()
+    .get(kind, id) as string | undefined;
+
 const CLEAR_ROWS = 20;
 /** Removes some documents with their rows in both FTS tables; false when none was left. */
 export function clearSome(tx: WriteTx): boolean {

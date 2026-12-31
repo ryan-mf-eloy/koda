@@ -57,7 +57,8 @@ Owners implement it in `core/api/compose.ts`: L06 (conversation, message), L10 (
 L14 (artifact, L14 §3.3), L17 (task), L18 (automation), L20 (repo, pull_request). Indexing never
 reads another module's tables. A document that reads another kind's entity (a conversation's keywords
 hold its lead agent's name) is re-read when that entity changes: the source lists such entities
-through `SearchSource.dependents(topic, entityId)`.
+through `SearchSource.dependents(topic, entityId)`. Of an agent they hold only its name, so a row of
+the `agents` topic re-reads them only when the name is not the indexed one (R5515).
 
 | Kind         | Title                         | Body                                                    | Keywords                         | Source events (L18 §2.6)                          | Removed on                                     |
 | ------------ | ----------------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | ---------------------------------------------- |

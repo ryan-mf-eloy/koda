@@ -103,6 +103,37 @@ describe('search.query ranking (L25 §5.1)', async () => {
     expect(await titles('" *')).toEqual(['Parser fails on NEAR( and "quoted" * text']);
   });
 
+  it('L27 B15: reads the conversations of an agent again when its name changes, and not when it works', async () => {
+    const [ada, talk] = [agt(1), cnv(1)];
+    let name = 'Ada';
+    let read = 0;
+    const count = async (text: string) =>
+      (await q(text)).groups.reduce((sum, group) => sum + group.total, 0);
+    conversations.source.document = () => {
+      read += 1;
+      const words = { title: 'Winds', body: '', keywords: name };
+      return { ...words, parentId: null, hidden: false, updatedAt: 1 };
+    };
+    conversations.source.dependents = (topic, id) =>
+      topic === 'agents' && id === ada ? [talk] : [];
+    agents.put(ada, { title: name });
+    expect(await count('Ada')).toBe(2);
+    read = 0;
+    // A run writes the row of its agent several times.
+    for (let n = 0; n < 5; n++) agents.put(ada, { title: name, updatedAt: n });
+    expect(await count('Ada')).toBe(2);
+    expect(read).toBe(0);
+    name = 'Grace';
+    agents.put(ada, { title: name });
+    expect(await count('Grace')).toBe(2);
+    expect(await count('Ada')).toBe(0);
+    expect(read).toBeGreaterThan(0);
+    // An agent that is gone leaves its name nowhere.
+    name = '';
+    agents.drop(ada);
+    expect(await count('Grace')).toBe(0);
+  });
+
   it('groups agents before conversations, weights agents, caps each group and counts the total', async () => {
     for (let i = 1; i <= 7; i++) conversations.put(cnv(i), { title: `Launch plan ${i}` });
     agents.put(agt(1), { title: 'Launcher', keywords: 'Writer' });

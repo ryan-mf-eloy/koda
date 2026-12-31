@@ -1,7 +1,14 @@
 import { isId } from '@koda/contracts/ids';
 import type { Clock, Logger } from '../kernel';
 import type { ChangeFeed, ChangeRow, Db, KernelMeta, WriteTx } from '../db';
-import { clearSome, indexedTimes, rebuildFts, removeDocument, upsertDocument } from './documents';
+import {
+  clearSome,
+  indexedTimes,
+  indexedTitle,
+  rebuildFts,
+  removeDocument,
+  upsertDocument,
+} from './documents';
 import type { SearchSource } from './ports';
 import { createWriteQueue, type Step } from './queue';
 
@@ -129,6 +136,15 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     yield (tx) => meta.set(tx, CURSOR_KEY, to);
   }
 
+  /**
+   * The documents of others hold the name of an agent and nothing else of it. Each run of an agent
+   * writes its row too, and must not read all of its conversations again (R5515).
+   */
+  const sameName = (agents: SearchSource | undefined, id: string) => {
+    const name = agents?.document(id)?.title;
+    return name !== undefined && name === indexedTitle(db, 'agent', id);
+  };
+
   const apply = (rows: readonly ChangeRow[], to: number) => {
     const byTopic = new Map(
       deps
@@ -137,24 +153,21 @@ export function createIndexer(deps: IndexerDeps): Indexer {
           source.topic === null ? [] : [[source.topic, source]],
         ),
     );
-    const work = rows.flatMap((row) => {
-      const { entityId } = row;
-      if (entityId === null) return [];
-      const own = byTopic.get(row.topic);
-      const direct = own ? [{ source: own, entityId }] : [];
-      const dependent = deps
-        .sources()
-        .flatMap((source) =>
-          source.dependents
-            ? [
-                ...source.dependents(row.topic, entityId, (parent) =>
-                  indexedTimes(db, source.kind, parent),
-                ),
-              ].map((id) => ({ source, entityId: id }))
-            : [],
-        );
-      return [...direct, ...dependent];
-    });
+    const work = new Map<string, { source: SearchSource; entityId: string }>();
+    // A later row of the same entity reads the same document, so it is one write.
+    const add = (source: SearchSource, entityId: string) =>
+      work.set(`${source.kind} ${entityId}`, { source, entityId });
+    for (const { topic, entityId } of rows) {
+      if (entityId === null) continue;
+      const own = byTopic.get(topic);
+      if (own) add(own, entityId);
+      if (topic === 'agents' && sameName(own, entityId)) continue;
+      for (const source of deps.sources())
+        for (const id of source.dependents?.(topic, entityId, (parent) =>
+          indexedTimes(db, source.kind, parent),
+        ) ?? [])
+          add(source, id);
+    }
     // Rows of other collections only move the in-memory position; persisting it is not needed:
     // after a restart those rows are read again and still match nothing.
     const artifacts = rows.some((row) => row.topic === 'artifacts')
@@ -163,8 +176,8 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     const refreshPulls = rows.some((row) => row.topic === 'pulls' && row.entityId === null)
       ? byTopic.get('pulls')
       : undefined;
-    if (work.length > 0 || artifacts || refreshPulls)
-      queue.add({ steps: applied(work, artifacts, refreshPulls, to) });
+    if (work.size > 0 || artifacts || refreshPulls)
+      queue.add({ steps: applied([...work.values()], artifacts, refreshPulls, to) });
     cursor = to;
   };
 
