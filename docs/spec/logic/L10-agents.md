@@ -768,7 +768,7 @@ provenance in the same transaction. A non-desktop principal cannot confer script
 duplicating, saving or applying a template. Restoring a template reuses the same file references.
 They are released in the transaction that purges the template. Applying a template is client-side (`applyTemplate`) and the resulting form goes through
 `agents.create` with `origin = 'template'`. Delete sets `deleted_at`; `restoreTemplate` clears it
-within 24 h (`template.limit_reached` when 200 live templates already exist); a daily job purges older tombstones and releases blob refs.
+within 24 h (`template.limit_reached` when 200 live templates already exist); each use of the templates takes the older tombstones and releases their blob refs.
 
 ### 5.9 Export and import
 
