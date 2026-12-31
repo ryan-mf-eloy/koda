@@ -3,7 +3,6 @@ import { activityLine, legacyEntityId, useAgentViews, type StatusSnapshotEntity 
 import type { Agent } from '@/domain';
 import { isBusyMood, resolveAgentLive, useAgentLiveStore } from '@/shared/agents';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { useNow } from '@/shared/live';
 import type { RunningAgent } from '../components/AgentsItem';
 import { chipsAt } from '../lib/usage';
 import { useStatusWatch } from './use-status-watch';
@@ -40,17 +39,16 @@ function runningAgents(
  */
 export function useStatusModel() {
   const watch = useStatusWatch();
-  const { status } = watch;
+  const { status, now } = watch;
   const agents = useAgentViews().data ?? none;
   const moods = useAgentLiveStore((state) => state.live);
-  const now = useNow(1_000);
   // The bar prints minutes, so it needs a new list when a minute passes or a window resets.
   const usage = useMemo(() => chipsAt(status?.usage ?? none, now), [status?.usage, now]);
   const running = useMemo(
     () => runningAgents(status?.running ?? none, agents, moods),
     [agents, moods, status?.running],
   );
-  return { ...watch, now, agents, usage, running };
+  return { ...watch, agents, usage, running };
 }
 
 export type StatusModel = ReturnType<typeof useStatusModel>;

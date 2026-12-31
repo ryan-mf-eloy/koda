@@ -517,8 +517,9 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 - One metrics tick ≤ 15 ms of Core CPU on Linux, ≤ 30 ms on macOS/Windows (child process exec), all
   async.
 - Snapshot assembly for a client ≤ 2 ms; `usage.today` (L21) ≤ 10 ms and at most once per second.
-- Renderer: patches update the existing store; `AnimatedNumber` tweens; the 1 s countdown runs only
-  while the document is visible.
+- Renderer: patches and the clock change the bar together and at most once a second (L27 B21);
+  `AnimatedNumber` tweens; the clock moves every 5 s, because the bar prints minutes, and only while
+  the document is visible.
 
 ## 9. UI mapping
 

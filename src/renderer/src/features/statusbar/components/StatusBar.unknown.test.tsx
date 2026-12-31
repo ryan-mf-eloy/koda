@@ -46,7 +46,7 @@ const open = async (name: RegExp) => {
 beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   setDataLayerForTests(undefined);
-  vi.mocked(live.useNow).mockReset();
+  vi.mocked(live.clockNow).mockReset();
   vi.useRealTimers();
 });
 
@@ -59,12 +59,13 @@ describe('what the bar does not know (L22 §5.1, §6)', () => {
       processes: [{ category: 'core' as const, bytes: 500 * MB, count: 1, cpuPercent: 4 }],
       sampledAt,
     };
-    vi.mocked(live.useNow).mockImplementation(() => Date.parse(sampledAt) + 45_000);
+    vi.mocked(live.clockNow).mockImplementation(() => Date.parse(sampledAt) + 45_000);
     const { patch } = await mountFixedBar(sample);
     const item = () => screen.getByRole('button', { name: /^Memory/ });
     expect(item()).toHaveTextContent('500 MB');
-    vi.mocked(live.useNow).mockImplementation(() => Date.parse(sampledAt) + 46_000);
+    vi.mocked(live.clockNow).mockImplementation(() => Date.parse(sampledAt) + 46_000);
     await patch({ needsYou: 1 });
+    await advance(1_000);
     expect(item()).toHaveTextContent('—');
     expect(item()).not.toHaveTextContent('500 MB');
     const note = `Not measured since ${moment(sampledAt, new Date(Date.parse(sampledAt) + 46_000))}`;
