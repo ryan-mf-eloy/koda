@@ -100,7 +100,10 @@ export const terminalStep = (folder: string): Step => ({
       env: environment(),
     });
     let said = '';
-    child.stderr?.on('data', (text: Buffer) => (said = `${said}${text.toString()}`.slice(-500)));
+    child.stderr?.on(
+      'data',
+      (text: Buffer) => (said = `${said}${text.toString()}`.slice(0, 1_000)),
+    );
     const { port1: port, port2 } = new MessageChannelMain();
     let output = '';
     let over: string | undefined;

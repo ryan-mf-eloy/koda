@@ -7,8 +7,16 @@ archive=$1 target=$2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/core"
+unpack() {
+  if command -v unzip >/dev/null; then
+    unzip -q "$1" -d "$2"
+  else
+    # Git for Windows on ARM brings no `unzip`. The `tar` of Windows reads a zip, that of Git does not.
+    "$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$1")" -C "$(cygpath -w "$2")"
+  fi
+}
 case $target in
-  win32-*) unzip -q "$archive" -d "$work/core" ;;
+  win32-*) unpack "$archive" "$work/core" ;;
   *) tar -xzf "$archive" -C "$work/core" ;;
 esac
 cd "$work/core"

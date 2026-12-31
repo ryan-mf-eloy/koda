@@ -588,10 +588,11 @@ jobs:
           export GIT_CONFIG_VALUE_0
           git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
       - uses: pnpm/action-setup@v4
+      # Without the cache of pnpm: it carries what another job compiled, and that job may run on a newer
+      # Ubuntu, whose C library this one does not have.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Every package carries the helpers of every host, so they come from the job that built them.
       - uses: actions/download-artifact@v4

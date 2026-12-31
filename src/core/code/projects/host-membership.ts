@@ -20,8 +20,10 @@ export interface Membership {
 const denied = () => new KodaError('code.path_denied');
 
 export function hostMembership(workspace: Files, clock: Clock): Membership {
-  const { dirname, join, resolve } = pathsOf({ workspace });
   const known = new Map<string, { at: number; found: Promise<string> }>();
+
+  /** Asked at each look: what a new host runs is known after its first connection (R5620). */
+  const paths = () => pathsOf({ workspace });
 
   async function pointer(file: string) {
     const [real, stat] = await Promise.all([workspace.realpath(file), workspace.lstat(file)]);
@@ -39,6 +41,7 @@ export function hostMembership(workspace: Files, clock: Clock): Membership {
     if (real !== path || stat.kind !== 'dir') throw denied();
   }
   async function look(main: string, root: string) {
+    const { dirname, join, resolve } = paths();
     const common = join(main, '.git');
     if (main === root) {
       await Promise.all([folder(root), folder(common)]);

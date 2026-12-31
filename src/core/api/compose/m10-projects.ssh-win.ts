@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { fingerprintOf } from '../../../../test/fake-ssh';
 import { windowsHost } from '../../../../test/ssh-windows';
 import { realWindows, type RealWindows } from '../../hosts/posix/testing';
-import { KodaError, realClock } from '../../kernel';
+import { realClock } from '../../kernel';
 import { desktopFixture } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 import { key } from './m10-projects-fixture';
@@ -66,15 +66,6 @@ exit $LASTEXITCODE`);
     const { code } = t.client;
     // The desktop waits by its own clock, which goes on while the host works.
     let pause = () => {};
-    // An error loses its place in the code on the way to the client.
-    const thrown: string[] = [];
-    const { toJSON: told } = KodaError.prototype;
-    const spy = vi.spyOn(KodaError.prototype, 'toJSON').mockImplementation(function (
-      this: KodaError,
-    ) {
-      thrown.push(this.stack ?? this.code);
-      return told.call(this);
-    });
     const tick = () => {
       t.clock.advance(100);
       pause = realClock.setTimer(100, tick);
@@ -134,11 +125,10 @@ exit 0`),
       ];
       const rows = t.db.prepare('select path, state, branch from worktrees').all();
       const said = await Promise.all(facts.map((fact) => fact.catch(String)));
-      console.error([...said, JSON.stringify(rows), ...thrown].join('\n'));
+      console.error([...said, JSON.stringify(rows)].join('\n'));
       throw error;
     } finally {
       pause();
-      spy.mockRestore();
       await own(`cmd.exe /d /c rmdir /s /q "\\\\?\\${root}"`).catch(() => undefined);
     }
   },
