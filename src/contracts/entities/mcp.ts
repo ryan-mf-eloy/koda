@@ -85,7 +85,11 @@ export const McpDraftSchema = z.strictObject({
   url: url.optional(),
   urlFormId: secretFormId,
 });
-export const McpPatchSchema = McpDraftSchema.partial().extend({ cwd: command.nullish() });
+export const McpPatchSchema = McpDraftSchema.partial().extend({
+  cwd: command.nullish(),
+  /** `null` brings a server back to this computer. */
+  hostId: idSchema('hst').nullish(),
+});
 const positions = z.array(z.int().nonnegative()).max(512);
 export const McpConfigSchema = z.strictObject({
   ...settings,
