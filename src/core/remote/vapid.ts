@@ -1,3 +1,4 @@
+import { repository } from '../../../package.json';
 import { createECDH, createPrivateKey, sign, type KeyObject } from 'node:crypto';
 
 /** The key that tells a push service who sends (RFC 8292). The public part goes to each device. */
@@ -5,7 +6,7 @@ import { createECDH, createPrivateKey, sign, type KeyObject } from 'node:crypto'
 const CURVE = 'prime256v1';
 const LIFETIME_S = 12 * 60 * 60;
 /** Where a push service may complain (the address of the About screen). It names no person. */
-const CONTACT = 'https://github.com/koda-app/koda';
+const CONTACT = repository.url.replace(/\.git$/, '');
 
 export interface VapidKey {
   /** 65 bytes, base64url. */
