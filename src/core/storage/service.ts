@@ -8,7 +8,8 @@ import type { BackupFile, Backups } from './backups';
 import type { ArchiveRegistry, ImportDeps } from './imports';
 import { appStorageStats, storageStats } from './stats';
 import type { StorageLayout } from './layout';
-import type { DeviceSeal, PathGrants, StorageBridge, StorageService } from './ports';
+import type { DeviceSeal, PathGrants, RestoredGrant, ReviewRestore } from './ports';
+import type { StorageBridge, StorageService } from './ports';
 import type { Jobs, DiskMonitor, AgentAccounting } from './ports';
 import { runRestore } from './restore';
 import type { KnownSchemas } from './schema-hash';
@@ -34,6 +35,7 @@ export interface ServiceDeps {
   importDeps: ImportDeps;
   wipeDeps: WipeDeps;
   devices?: DeviceSeal | undefined;
+  reviewRestore?: ReviewRestore | undefined;
   /** `storage.export` jobs enqueued here from a redeemed grant (`handlers.ts`). */
   exportGrants: Set<string>;
   /** Last measured `<workspace>/agents` path (stats are synchronous). */
@@ -44,7 +46,7 @@ export interface ServiceDeps {
 async function confirm(
   bridge: StorageBridge,
   action: string,
-  params?: Record<string, number>,
+  params?: Record<string, number | string>,
   detailKey = `storage.confirm.${action}.detail`,
 ) {
   const { confirmed } = await bridge.call('os.confirm', {
@@ -55,19 +57,50 @@ async function confirm(
   if (!confirmed) throw new KodaError('rpc.cancelled', { detail: action });
 }
 
-/** L02 §4.4 step 7: how many devices the person will have to pair again. */
+const GRANTS_SHOWN = 10;
+/** Names only. A dialog has little room, so a long list ends with how many more there are. */
+function names(grants: readonly RestoredGrant[], group: RestoredGrant['group']): string {
+  const labels = grants.filter((one) => one.group === group).map((one) => one.label);
+  const more = labels.length - GRANTS_SHOWN;
+  return [...labels.slice(0, GRANTS_SHOWN), ...(more > 0 ? [`+${more.toString()}`] : [])].join(
+    ', ',
+  );
+}
+
+/**
+ * Asks for the restore. In the same-machine branch it shows what the backup allows and this
+ * database does not, and answers with that list (L03 §5.14, AC 39). It also says how many devices
+ * the person will have to pair again (L02 §4.4 step 7).
+ */
 async function confirmRestore(deps: ServiceDeps, backup: BackupFile) {
   const next = new Database(backup.path, { readonly: true, fileMustExist: true });
   let count: number;
+  let grants: readonly RestoredGrant[] | undefined;
   try {
     next.pragma('trusted_schema = OFF');
     count = deps.devices?.countRestore(deps.db.conn, next) ?? 0;
+    grants = deps.reviewRestore?.(next);
   } finally {
     next.close();
   }
-  if (count === 0) return confirm(deps.bridge, 'restore', { devices: 0 });
+  if (grants) {
+    const params = {
+      devices: count,
+      rules: names(grants, 'rules') || '-',
+      folders: names(grants, 'folders') || '-',
+      other: names(grants, 'other') || '-',
+    };
+    const branch = grants.length > 0 ? 'restore_wider' : 'restore_kept';
+    await confirm(deps.bridge, 'restore', params, `storage.confirm.${branch}.detail`);
+    return grants;
+  }
+  if (count === 0) {
+    await confirm(deps.bridge, 'restore', { devices: 0 });
+    return undefined;
+  }
   const key = count === 1 ? 'remote.restore_revokes_one' : 'remote.restore_revokes_other';
-  return confirm(deps.bridge, 'restore', { count }, key);
+  await confirm(deps.bridge, 'restore', { count }, key);
+  return undefined;
 }
 
 function redeem(paths: PathGrants | undefined, token: string, clientId: string) {
@@ -137,7 +170,7 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       }
       const { guard } = deps.importDeps;
       guard.check('restore');
-      await confirmRestore(deps, backup);
+      const confirmed = await confirmRestore(deps, backup);
       await guard.run('restore', () =>
         runRestore(
           {
@@ -146,6 +179,7 @@ export function createStorageService(deps: ServiceDeps): StorageService {
             devices: deps.devices && { seal: deps.devices, current: deps.db.conn },
           },
           backup,
+          confirmed,
         ),
       );
       return { ok: true };

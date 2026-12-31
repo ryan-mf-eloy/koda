@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { KodaError } from '../kernel';
 import type { BackupFile } from './backups';
 import type { ImportDeps } from './imports';
-import type { DeviceSeal } from './ports';
+import type { DeviceSeal, RestoredGrant } from './ports';
 import { stageNext } from './replace';
 import { sealReplacement } from './seal';
 import type { KnownSchemas } from './schema-hash';
@@ -12,8 +12,8 @@ import type { KnownSchemas } from './schema-hash';
  * `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, sealed with a new
  * `data.epoch`, and committed; the Core restarts and migrates it if it is older.
  *
- * This path takes the foreign branch until a same-machine restore can verify and re-sign
- * every covered row after native confirmation (L03 AC 39).
+ * With `confirmed` it takes the same-machine branch of L03 §5.14: the permissions of the backup come
+ * back, signed again, and the keys of the providers stay. Otherwise it takes the foreign branch.
  */
 export async function runRestore(
   deps: Omit<ImportDeps, 'blobs' | 'workspaceFolder'> & {
@@ -21,6 +21,7 @@ export async function runRestore(
     devices?: { seal: DeviceSeal; current: Database.Database } | undefined;
   },
   backup: BackupFile,
+  confirmed?: readonly RestoredGrant[],
 ): Promise<void> {
   const { devices } = deps;
   const fault = async (point: string) => deps.fault?.(point);
@@ -34,7 +35,8 @@ export async function runRestore(
   await sealReplacement(deps.layout, deps, {
     source: 'restore',
     instanceId: deps.instanceId(),
-    sanitizers: deps.sanitizers(),
+    sanitizers: deps.sanitizers(confirmed ? 'same-machine' : 'foreign'),
+    confirmed,
     sealDevices:
       devices && ((next, sealing) => devices.seal.sealRestore(devices.current, next, sealing)),
   });

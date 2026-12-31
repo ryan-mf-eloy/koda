@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
@@ -76,12 +76,19 @@ async function reopen(t: Desktop, vec: boolean) {
   }
 }
 
-async function restore(t: Desktop, id: string, vec: boolean) {
+/** A backup whose state has no signature is a foreign one (L02 §5.8). */
+async function restore(t: Desktop, id: string, vec: boolean, foreign = true) {
   const { value } = await t.client.storage.backup({});
   await t.waitForJob(value.jobId);
   const backup = (await t.client.storage.listBackups({})).items.find((b) => b.kind === 'manual')!;
   await remove(t, id);
   t.dialogs.confirmed = true;
+  if (foreign) {
+    const { manual } = storageLayout(dirname(t.db.name));
+    const file = new Database(join(manual, readdirSync(manual)[0] ?? ''));
+    file.prepare("update guardrail_state set mac = 'unsigned'").run();
+    file.close();
+  }
   await t.client.storage.restore({ backupId: backup.id, confirm: 'restore' });
   await reopen(t, vec);
 }
@@ -118,7 +125,7 @@ describe('L13 §5.5 and L14 §5.1 knowledge recovery', { timeout: 60_000 }, () =
       expect(chunks(t, other.id)).toHaveLength(1);
       expect(documents).toBe(2);
       expect((await t.client.memory.embeddingStatus({})).mode).toBe('text-only');
-      // Restore sanitizes provider credentials. Only a new model selection authorizes backfill.
+      // A foreign restore resets provider credentials. Only a new model selection authorizes backfill.
       if (vec) {
         await authorize(t, providerId, 'Restored loopback');
         expect(documents).toBe(2);
@@ -138,6 +145,21 @@ describe('L13 §5.5 and L14 §5.1 knowledge recovery', { timeout: 60_000 }, () =
       expect(ocrLedger(t)).toEqual([{ agent_id: north.agent.id, status: 'ok' }]);
     },
   );
+
+  it('keeps the keys and the vectors when the backup is verified on this computer', async () => {
+    let documents = 0;
+    const { t } = await embeddingDesktop((texts) => {
+      documents += texts.filter((text) => text.includes('Asterion')).length;
+    });
+    const { agent } = await t.chat('North');
+    const kept = await note(t, agent.id, 'Asterion cobalt estuary.');
+    const lost = await note(t, agent.id, 'Asterion amber tributary.');
+    await expect.poll(() => documents).toBe(2);
+    await restore(t, lost.id, true, false);
+    expect(chunks(t, kept.id)).toHaveLength(1);
+    expect(chunks(t, lost.id)).toHaveLength(1);
+    expect((await t.client.memory.embeddingStatus({})).mode).toBe('hybrid');
+  });
 
   it('keeps vector search during an interrupted copy without new document requests', async () => {
     let requests = 0;

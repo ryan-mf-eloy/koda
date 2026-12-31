@@ -154,6 +154,7 @@ export function buildStorage(
     temporary: transientContent,
     sanitizers: [providersSanitizer(deps.providers)],
     prepareSeal: deps.secrets.rowMac.prepareReplacement,
+    reviewRestore: deps.secrets.rowMac.reviewRestore,
     devices: restoreSeal,
     ...overrides.storage,
     participants: {

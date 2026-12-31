@@ -33,6 +33,7 @@ function macHost() {
   let fail = false;
   const writes: string[] = [];
   const bridge = fakeHostBridge({
+    'os.confirm': () => ({ confirmed: true }),
     'vault.anchorRead': () => anchor.read(),
     'vault.anchorWrite': ({ instanceId, anchor: value }) => {
       writes.push(instanceId);
@@ -245,3 +246,39 @@ describe('restore from the failed-start dialog', { timeout: 60_000 }, () => {
     expect(await client.storage.lastImportReport({})).toBeNull();
   });
 });
+
+describe(
+  'a restore in the running app with the anchor in the Keychain',
+  { timeout: 60_000 },
+  () => {
+    it('L03 AC 39: the rule comes back signed, and the anchor of the new epoch is written first', async () => {
+      const mac = macHost();
+      const { client, db } = await open(mac.bridge);
+      await client.vault.setup({ method: 'passphrase', passphrase: fixture });
+      const { value: rule } = await client.guardrails.createRule({
+        rule: { effect: 'allow', matcher: { kind: 'tool' }, toolName: 'read_file' },
+      });
+      const { manual } = storageLayout(data.path);
+      mkdirSync(manual, { recursive: true });
+      db.conn.prepare('vacuum into ?').run(join(manual, 'manual-20260101T000000000Z.db'));
+      await client.guardrails.deleteRule({ ruleId: rule.id });
+      const epoch = db.conn.prepare('select epoch from guardrail_state').pluck();
+      const before = epoch.get() as number;
+      const [backup] = (await client.storage.listBackups({})).items;
+      if (!backup) throw new Error('no backup');
+      await client.storage.restore({ backupId: backup.id, confirm: 'restore' });
+      core?.close();
+
+      const next = await open(mac.bridge);
+      await next.client.vault.unlock({ passphrase: fixture });
+      await expect
+        .poll(async () => (await next.client.guardrails.rules({})).items.map(({ id }) => id))
+        .toEqual([rule.id]);
+      const state = next.db.conn.prepare('select epoch from guardrail_state').pluck();
+      expect(state.get()).toBe(before + 1);
+      const invalid = "select count(*) from events where name = 'row_mac.invalid'";
+      expect(next.db.conn.prepare(invalid).pluck().get()).toBe(0);
+      expect((await next.client.guardrails.state({})).integrity.anchorUnconfirmed).toBeNull();
+    });
+  },
+);

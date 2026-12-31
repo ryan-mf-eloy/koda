@@ -277,6 +277,12 @@
         "title": "Restore this backup?",
         "detail": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements."
       },
+      "restore_kept": {
+        "detail": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. Your permissions go back to what they were then. None of them allows more than now. Devices to pair again: {{devices}}."
+      },
+      "restore_wider": {
+        "detail": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. Your permissions go back to what they were then, and these allow more than now.\nAlways-allow rules: {{rules}}\nTrusted folders: {{folders}}\nOther settings: {{other}}\nDevices to pair again: {{devices}}"
+      },
       "delete_backup": {
         "title": "Delete this backup?",
         "detail": "The backup file is removed from this computer. This can't be undone."

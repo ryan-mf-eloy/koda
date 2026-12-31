@@ -10,7 +10,13 @@ import { sealHosts } from './seal-hosts';
 import { sealTriggers } from './seal-triggers';
 import { sealLiveWork } from './seal-work';
 import type { StorageLayout } from './layout';
-import type { FaultPoint, ImportSanitizer, PrepareSeal, PreparedSeal } from './ports';
+import type {
+  FaultPoint,
+  ImportSanitizer,
+  PrepareSeal,
+  PreparedSeal,
+  RestoredGrant,
+} from './ports';
 import { writeMarker } from './replace';
 
 /**
@@ -32,6 +38,10 @@ export interface SealOptions {
   sanitizers: readonly ImportSanitizer[];
   /** Rows the earlier steps report (workspace files an import skipped). */
   reported?: ImportReport['disabled'];
+  /** Same-machine restore: signs the covered rows after every other step (L03 AC 39). */
+  sign?: ((conn: Database.Database) => void) | undefined;
+  /** Restore: what the person allowed in the same-machine branch. */
+  confirmed?: readonly RestoredGrant[] | undefined;
   /** Restore: revokes the devices that the replaced database does not vouch for. */
   sealDevices?: SealDevices | undefined;
   /** "Go back": the database keeps the version that wrote it, for the update after it. */
@@ -148,6 +158,7 @@ export function sealNext(
           devicesRevoked: report.devicesRevoked,
         });
       }
+      options.sign?.(conn);
       return report;
     })();
     return report;
@@ -164,10 +175,16 @@ export async function sealReplacement(
 ): Promise<void> {
   let seal: PreparedSeal | undefined;
   try {
-    seal = await deps.prepareSeal?.(options.instanceId);
+    seal = await deps.prepareSeal?.(options.instanceId, options.confirmed);
     sealNext(layout, deps, {
       ...options,
-      sanitizers: seal ? [...options.sanitizers, seal] : options.sanitizers,
+      // What was signed is checked before any step may change it, and signed again after all.
+      sanitizers: seal
+        ? seal.sign
+          ? [seal, ...options.sanitizers]
+          : [...options.sanitizers, seal]
+        : options.sanitizers,
+      sign: seal?.sign?.bind(seal),
     });
     await seal?.stageAnchor();
     await deps.fault?.('replace.afterSealing');

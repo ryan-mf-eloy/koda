@@ -7,7 +7,7 @@ import { KodaError, type CancelTimer, type Clock, type Logger } from '../../kern
 import { noFaults, type FaultPoints } from '../../kernel/faults';
 import type { RandomBytes } from '../crypto';
 import { canonicalRow, keyOf, type CoveredRows } from '../covered-rows';
-import type { SecretRedactor, SecretsHostBridge } from '../ports';
+import type { RestoredGrant, SecretRedactor, SecretsHostBridge } from '../ports';
 import {
   anchorUnavailable,
   bridgeAnchor,
@@ -23,6 +23,7 @@ import { createCoveredReader } from './reader';
 import { rotateCovered, type RekeyRows, type RekeyTarget } from './rekey';
 import { replacementSeal } from './replacement';
 import { createReporter } from './report';
+import { reviewSameMachine } from './same-machine';
 import { createCoveredSanitizer } from './sanitizer';
 import { dataEpochOf, sealCovered } from './seal';
 import { sealOnce } from './seal-legacy';
@@ -186,7 +187,12 @@ export function createRowMac(deps: RowMacDeps) {
       suspect: () => suspect,
     }),
     sanitizer: createCoveredSanitizer({ registry, now: () => clock.now() }),
-    async prepareReplacement(instanceId: string) {
+    /** What `backup` allows and this database does not. Undefined: a foreign restore (AC 39). */
+    reviewRestore(backup: Database.Database): RestoredGrant[] | undefined {
+      if (keys.state() !== 'unlocked' || integrity.capped()) return undefined;
+      return reviewSameMachine(db.conn, backup, registry, keys.activeKey());
+    },
+    async prepareReplacement(instanceId: string, confirmed?: readonly RestoredGrant[]) {
       await ready;
       const store = await anchor();
       const external = store.kind === 'bridge';
@@ -198,6 +204,13 @@ export function createRowMac(deps: RowMacDeps) {
         store: external
           ? bridgeAnchor({ bridge: deps.bridge, clock, instanceId: () => instanceId })
           : store,
+        same: confirmed && {
+          confirmed,
+          signing() {
+            keys.requireSigning();
+            return keys.activeKey();
+          },
+        },
         finish: external ? await protocol.reserveReplacement() : () => undefined,
       });
     },

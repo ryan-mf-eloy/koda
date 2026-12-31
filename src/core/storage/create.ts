@@ -34,6 +34,7 @@ import type {
   StorageSettings,
   WipeOutcome,
   WipeParticipants,
+  ReviewRestore,
 } from './ports';
 import { registerHandlers, type ContentMaintenance } from './handlers';
 import { createReplacementGuard } from './replace-guard';
@@ -69,6 +70,8 @@ export interface StorageDeps extends AccountingPorts {
   /** Temporary owners cleared on detached copies only, including exports. */
   temporary?: ImportSanitizer;
   prepareSeal?: PrepareSeal;
+  /** What a same-machine restore brings back (L03 AC 39). Absent: every restore is foreign. */
+  reviewRestore?: ReviewRestore;
   /** Which devices of a backup stay (L24 §5.13). Absent: a build without remote access. */
   devices?: DeviceSeal;
   projections?: ProjectionRebuilders;
@@ -196,7 +199,10 @@ export function createStorage(deps: StorageDeps): Storage {
     disk,
     backups,
     blobs,
-    sanitizers: () => [...(deps.temporary ? [deps.temporary] : []), ...(deps.sanitizers ?? [])],
+    sanitizers: (branch) => [
+      ...(deps.temporary ? [deps.temporary] : []),
+      ...(branch === 'foreign' ? (deps.sanitizers ?? []) : []),
+    ],
     ...opt('prepareSeal', deps.prepareSeal),
     instanceId,
     workspaceFolder,
@@ -272,6 +278,7 @@ export function createStorage(deps: StorageDeps): Storage {
     bridge: deps.bridge,
     paths: deps.paths,
     devices: deps.devices,
+    reviewRestore: deps.reviewRestore,
     importDeps,
     wipeDeps,
     exportGrants,

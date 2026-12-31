@@ -568,8 +568,7 @@ The failed-start dialog consumes its request once, under the data directory lock
 copy of the previous files and uses the foreign-restore sanitizers before opening the backup.
 An existing committed swap or wipe takes precedence. On desktop the lock spans any Keychain
 round trip and no client attaches until the new database opens. If the bridge fails, the old
-files stay in place and the next boot does not replay the request. The same-machine restore
-branch is scheduled for M11 (L03 AC 39).
+files stay in place and the next boot does not replay the request.
 
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
 of their own. `koda.db.next` may be at any head this binary knows (a backup taken before the
@@ -1013,7 +1012,12 @@ profile path at boot without trusting a path from a marker (R1312).
   covered rows are readable and verified, and every covered row of the backup verifies under the
   current key: the native confirm of the restore first lists the covered rows of the backup that
   allow more than the current ones, and on Yes the sealing step re-versions and re-signs every
-  covered row of the backup and advances the anchor. **Foreign branch** — anything else, which
+  covered row of the backup and advances the anchor. The confirm has the key
+  `storage.confirm.restore_wider.detail` with the names of the rules, the folders and the other
+  settings, or `storage.confirm.restore_kept.detail` when nothing is wider. In this branch the
+  provider credentials keep their secrets, because the vault of the backup opens here. The user rows
+  of `media_allowlist` and `runtime_disclosures` go in both branches: they carry no signature
+  (R5528). **Foreign branch** — anything else, which
   includes every restore chosen from a boot-failure dialog (failed migration, damaged database,
   crash loop, database newer than the binary; L01 §4, §6, L29 §5.5), where the vault has not been
   opened: the registry reset actions of `import.sanitize` (§5.10) and L03's sealing step run, and

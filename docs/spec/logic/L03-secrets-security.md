@@ -1539,8 +1539,16 @@ above:
 - _Native tool classes._ An empty native class override resets to `NULL` when sealing. Native
   tools always include their code-declared classes. Nonempty valid additions and disabled
   tools survive the reset (L02 AC 33).
-- _Not yet built._ The same-machine restore branch (a restore takes the foreign branch), the
-  native `koda-keychain` addon and the Keychain anchor at vault reset (M11, `m3-verify` 10). The import and
+- _Same-machine restore_ (`row-mac/same-machine.ts`, R5528). The test before the confirm and the
+  sealing transaction ask the same question: the state and every covered row of both databases
+  verify under the key that signs now, and that key is the active one of the backup. A row that is
+  unsigned and at or below its default passes, because the next load would only sign it. The check
+  of the staged copy runs before any other sealing step and the signatures are written after the
+  last one. When the backup allows something that the confirm did not show, the restore ends with
+  `db.conflict` and the person can ask again. The new epoch is one above the higher of the two. The
+  confirm also names what narrows now and is missing in the backup, such as an `ask` rule or a kill
+  switch that is engaged.
+- _Not yet built._ The native `koda-keychain` addon and the Keychain anchor at vault reset (M11, `m3-verify` 10). The import and
   foreign restore paths exercise the Keychain bridge with a fake host. Their pending reset
   survives step 1 of the first signature after a verified reset (ADR 0014).
 

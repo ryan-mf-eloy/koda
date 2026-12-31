@@ -49,8 +49,8 @@ it('L24 AC 40 / L02 AC 38: a device that was removed after the backup stays out 
   await t.client.storage.restore({ backupId, confirm: 'restore' });
   expect(asked(t)).toContainEqual(
     expect.objectContaining({
-      detailKey: 'remote.restore_revokes_one',
-      params: { count: 1 },
+      detailKey: 'storage.confirm.restore_kept.detail',
+      params: { devices: 1, rules: '-', folders: '-', other: '-' },
     }),
   );
   await t.restart('restore');

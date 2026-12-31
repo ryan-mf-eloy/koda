@@ -28,23 +28,7 @@ export function createCoveredSanitizer(deps: {
   return {
     name: 'covered-rows',
     sanitize(conn: Database.Database): CoveredSanitizerItem[] {
-      const items: CoveredSanitizerItem[] = [];
-      if (tableExists(conn, 'runtime_disclosures'))
-        conn.prepare('delete from runtime_disclosures').run();
-      if (tableExists(conn, 'media_allowlist')) {
-        const hosts = conn
-          .prepare("select host from media_allowlist where source = 'user'")
-          .pluck()
-          .all() as string[];
-        conn.prepare("delete from media_allowlist where source = 'user'").run();
-        for (const host of hosts) {
-          items.push({
-            kind: 'media_host',
-            id: host.slice(0, 256),
-            labelKey: 'storage.import.media_removed',
-          });
-        }
-      }
+      const items = resetUnsigned(conn);
       // A known M3–M5 archive predates some grants. Seal the tables it already carries
       // before the replacement can be published, preserving the reset report.
       const registry = createCoveredRows();
@@ -71,6 +55,23 @@ export function createCoveredSanitizer(deps: {
       return items;
     },
   };
+}
+
+/** What the person allowed that carries no signature: nothing can show who wrote it. */
+export function resetUnsigned(conn: Database.Database): CoveredSanitizerItem[] {
+  if (tableExists(conn, 'runtime_disclosures'))
+    conn.prepare('delete from runtime_disclosures').run();
+  if (!tableExists(conn, 'media_allowlist')) return [];
+  const hosts = conn
+    .prepare("select host from media_allowlist where source = 'user'")
+    .pluck()
+    .all() as string[];
+  conn.prepare("delete from media_allowlist where source = 'user'").run();
+  return hosts.map((host) => ({
+    kind: 'media_host',
+    id: host.slice(0, 256),
+    labelKey: 'storage.import.media_removed',
+  }));
 }
 
 function tableExists(conn: Database.Database, name: string): boolean {

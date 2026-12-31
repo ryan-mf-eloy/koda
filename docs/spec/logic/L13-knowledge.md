@@ -617,7 +617,7 @@ space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable wit
 After restoring a backup and reopening the profile, a search without an item filter
 must still exclude other agents’ chunks, including when sqlite-vec is unavailable.
 Reopening an indexed scan must preserve its chunks without repeating OCR. When
-restore resets provider credentials, keep retrieval text-only if no local model is
+a foreign restore resets provider credentials, keep retrieval text-only if no local model is
 available. Reconnecting and selecting a provider model authorizes a new backfill
 under the usual L11 confirmation rules (R497).
 
