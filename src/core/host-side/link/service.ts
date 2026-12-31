@@ -49,6 +49,8 @@ export interface HostLinkServer {
   /** One connection of the socket or the port. Resolves when it is the link, or when it is over. */
   accept(ws: WebSocket): Promise<void>;
   readonly live: LinkChannel | undefined;
+  /** When the live one came. */
+  readonly since: number | undefined;
   stop(): void;
 }
 
@@ -58,6 +60,7 @@ export function createHostLinkServer(deps: HostLinkDeps): HostLinkServer {
   const open = new Set<WebSocket>();
   let stopped = false;
   let cancelIdle: CancelTimer = () => undefined;
+  let cameAt: number | undefined;
   const router = linkRouter(
     hostServesContract,
     { system: { v1: deps.services.v1 }, hostlink: deps.services.hostlink },
@@ -115,6 +118,7 @@ export function createHostLinkServer(deps: HostLinkDeps): HostLinkServer {
     channel.onPong(() => state.seen(clock.now()));
     if (!(await slot.take(channel))) return logger.info('a second desktop asked for the link');
     if (stopped) return channel.close(LINK_CLOSE.shutdown);
+    cameAt = clock.now();
     cancelIdle();
     if (mismatched(checked.value)) state.quiesce(true);
     deps.onLink?.(channel, checked.value);
@@ -134,6 +138,9 @@ export function createHostLinkServer(deps: HostLinkDeps): HostLinkServer {
     },
     get live() {
       return slot.live();
+    },
+    get since() {
+      return slot.live() && cameAt;
     },
     stop() {
       stopped = true;

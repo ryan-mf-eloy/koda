@@ -751,6 +751,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     engineRuns: engineRuns.runs,
     hosts: hostRunsLate.get,
     ...(asks ? { home: asks.home } : {}),
+    linkedAt: served?.linkedAt,
     vendorWrites: {
       wrote: (stepId) => eventsLate.get().writes.wrote(stepId),
       record: (tx, stepId) => eventsLate.get().writes.record(tx, stepId),
@@ -1298,7 +1299,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     logins: endedLogins(k, cli.installs),
     alone,
   });
-  if (hostSide) served?.linkedBy(hostSide.linked);
+  if (hostSide) served?.linkedBy(hostSide);
   if (hostSide) ofHost?.sentBy(hostSide.arrived);
   /** Runs, and every program they started here. A quit does it, and so does "Delete everything". */
   async function endWork(budgetMs: number) {

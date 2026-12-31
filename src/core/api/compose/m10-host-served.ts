@@ -48,7 +48,8 @@ export interface ServedByHost {
   /** The way to a model server of the desktop. */
   desktopServer: DesktopServer;
   /** Says whether the desktop is there, once somebody listens for it. */
-  linkedBy(linked: () => boolean): void;
+  linkedBy(link: { linked(): boolean; linkedAt(): number | undefined }): void;
+  linkedAt(): number | undefined;
   /** What came for a field of a page here, until its call takes it (L23 §5.11). */
   fills: FillStore;
   serve(deps: {
@@ -79,7 +80,7 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
   const servers = late<LaunchManager>('servers of the runs');
   const tools = toolsOfRuns(k);
   const limits = hostLimits(k, createGivenCaps(k.db).of);
-  let linked = () => false;
+  let link: Parameters<ServedByHost['linkedBy']>[0] | undefined;
   const fills = createFillStore(k);
   k.bus.on('core.stopping', () => fills.close());
 
@@ -97,9 +98,10 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
       services.get().onFinished(runId);
       tools.finished(runId, servers.get());
     },
-    desktopServer: serversOfDesktop(k, () => linked()),
+    desktopServer: serversOfDesktop(k, () => link?.linked() ?? false),
+    linkedAt: () => link?.linkedAt(),
     linkedBy(live) {
-      linked = live;
+      link = live;
     },
     serve({ engine, net, storage, secrets, skills, checkouts, programs, ...deps }) {
       const { safety, questions, connections } = deps;
@@ -118,14 +120,14 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
           for (const id of ids) void launcher.invalidate(id).catch(() => undefined);
         },
       });
-      const link = createLinkState(k.db);
+      const state = createLinkState(k.db);
       const served = createHostRunServices({
         ...{ db: k.db, clock: k.clock, logger: k.logger.child({ module: 'host-runs' }) },
         ...{ engine, blobs, credentials: held, questions, fills },
         snapshot,
         changeSeq: () => k.feed.head(),
         killSwitch: safety.killSwitch.isEngaged,
-        killSwitchHere: () => (safety.killSwitch.isEngaged() ? link.heldHere() : undefined),
+        killSwitchHere: () => (safety.killSwitch.isEngaged() ? state.heldHere() : undefined),
         usage: createOutgoingUsage(k.db),
         budgetRaised: (runId) => safety.budgets.raised(runId),
         approvals: { ...safety.approvals, answer: safety.approvals.answerForwarded },

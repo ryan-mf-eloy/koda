@@ -17,7 +17,8 @@ import type { Kernel } from './types';
  *   run's last completed model step (`holdDwell`), so a condition that persists never loops.
  *   Past its dwell an `offline` run is not dispatched to find out: the provider is probed (its
  *   model list, no ledger row, nothing written) and the hold clears only once it answers; a
- *   failed probe waits another, longer dwell;
+ *   failed probe waits another, longer dwell. When the way out has just come back (`returnedAt`:
+ *   the network of this computer, or on a host its desktop), it is asked at once and then often;
  * - row 29: after every committed `budget.changed` (a limit raised, a budget disabled, the period
  *   rollover), each `held(budget)` run whose agent-day and workspace-month budgets no longer hold
  *   it returns to `queued` in place;
@@ -35,6 +36,10 @@ export const HOLD_DWELL_MS: Readonly<Record<string, number>> = {
 export const MAX_HOLD_DWELL_MS = 30 * 60_000;
 /** §4.2 "a probe succeeds (every 60 s)": the first `offline` probe. */
 export const OFFLINE_RETRY_MS = HOLD_DWELL_MS['offline'] ?? 60_000;
+
+/** For so long after the way out came back, an `offline` hold asks again this often (R5716). */
+export const RETURN_MS = 60_000;
+export const RETURN_ASK_MS = 5_000;
 
 /** The dwell before the `n`th attempt (1-based) of a condition hold. */
 export function holdDwell(reason: string, n: number): number {
@@ -71,6 +76,8 @@ export function wireRunHolds(
     reachable(runId: string): Promise<boolean>;
     activeCredential(runId: string): string | null;
     vaultLocked(): boolean;
+    /** When the network of this computer, or on a host its desktop, came back. */
+    returnedAt?(): number | undefined;
     /** The SSH host that the run works on cannot be reached now. */
     hostAway(runId: string): boolean;
     /** On a host: whether a run still waits for its desktop (L06 row 31b). */
@@ -90,6 +97,8 @@ export function wireRunHolds(
     heldSince: number;
     attempt: number;
     nextAt: number;
+    /** When it was held, or was asked for the last time. */
+    lastAt: number;
     probe: 'idle' | 'probing' | 'answered';
   }
   const backoff = new Map<string, Backoff>();
@@ -113,6 +122,7 @@ export function wireRunHolds(
       heldSince,
       attempt,
       nextAt: heldSince + holdDwell(reason, attempt),
+      lastAt: heldSince,
       probe: 'idle',
     };
     backoff.delete(runId);
@@ -124,6 +134,14 @@ export function wireRunHolds(
     }
     return next;
   };
+  /** The model server of a desktop answers a moment after the desktop itself, so once is not enough. */
+  const returned = (now: number): boolean => {
+    const at = deps.returnedAt?.();
+    return at !== undefined && now - at < RETURN_MS;
+  };
+  const due = (entry: Backoff, now: number): boolean =>
+    now >= entry.nextAt ||
+    (entry.reason === 'offline' && returned(now) && now - entry.lastAt >= RETURN_ASK_MS);
   /** An `offline` run past its dwell: probe the provider; clear only once it answers. */
   const probeOffline = (runId: string, entry: Backoff): HoldReason | null => {
     if (entry.probe === 'answered') return null;
@@ -136,8 +154,10 @@ export function wireRunHolds(
         deps.engineRuns.scheduler.poke();
         return;
       }
-      entry.attempt += 1;
-      entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
+      const now = k.clock.now();
+      if (!returned(now)) entry.attempt += 1;
+      entry.lastAt = now;
+      entry.nextAt = now + holdDwell('offline', entry.attempt);
       entry.probe = 'idle';
     };
     void deps.reachable(runId).then(settled, () => settled(false));
@@ -162,7 +182,7 @@ export function wireRunHolds(
     if (reason === 'credentials' && lockedCall.get(runId, heldSince))
       return deps.vaultLocked() ? 'credentials' : null;
     const entry = track(runId, reason, heldSince);
-    if (k.clock.now() < entry.nextAt) return reason as HoldReason;
+    if (!due(entry, k.clock.now())) return reason as HoldReason;
     return reason === 'offline' ? probeOffline(runId, entry) : null;
   }
 

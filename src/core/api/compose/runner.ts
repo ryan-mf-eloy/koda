@@ -119,6 +119,8 @@ export function buildRunner(
     hosts?: () => HostRunsService;
     /** On a host: what its runs wait for from the desktop. */
     home?: Pick<HostHome, 'inputOf' | 'holds'>;
+    /** On a host: since when its desktop is linked. */
+    linkedAt?: (() => number | undefined) | undefined;
   },
 ): RunnerArea {
   const { m3, engineRuns } = deps;
@@ -254,7 +256,12 @@ export function buildRunner(
   const egressAsks = egressCollector(k.db);
   // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
   const modelOfRun = k.db.conn.prepare('select model_id from runs where id = ?').pluck();
+  let onlineAt: number | undefined;
+  const offOnline = k.bus.on('network.changed', ({ online }) => {
+    onlineAt = online ? k.clock.now() : undefined;
+  });
   const holds = wireRunHolds(k, {
+    returnedAt: () => deps.linkedAt?.() ?? onlineAt,
     activeCredential: routing.activeCredential,
     vaultLocked: () => deps.secrets.vault.state() !== 'unlocked',
     hostAway: (runId) => deps.hosts?.().away(runId) ?? false,
@@ -617,6 +624,7 @@ export function buildRunner(
     close() {
       offUnlock();
       offTest();
+      offOnline();
       holds.close();
       driver.close();
       web.guarded.close();

@@ -22,6 +22,8 @@ import type { CoreOverrides, HostSide, Kernel } from './types';
 export interface HostSideArea extends HostSide {
   /** The desktop is there now. */
   linked(): boolean;
+  /** Since when. */
+  linkedAt(): number | undefined;
   /** All that this host has sent so far is there. False: the link is gone, or it stands still. */
   arrived(): Promise<boolean>;
   stop(): void;
@@ -173,6 +175,7 @@ export function buildHostSide(
   return {
     accept: (ws) => server.accept(ws),
     linked: () => server.live !== undefined,
+    linkedAt: () => server.since,
     arrived: () => server.live?.answers(ARRIVED_MS) ?? Promise.resolve(false),
     onExit: (listener) => void listeners.add(listener),
     stop: () => server.stop(),

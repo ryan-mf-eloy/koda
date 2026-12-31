@@ -42,6 +42,7 @@ function setup(reachable = () => Promise.resolve(true)) {
   const cleared: string[] = [];
   let probe: HoldProbe | undefined;
   const condition = { critical: false, ready: true, away: false };
+  const way: { back?: number } = {};
   holds = wireRunHolds(db, {
     m3: {
       safety: {
@@ -64,6 +65,7 @@ function setup(reachable = () => Promise.resolve(true)) {
     } as unknown as EngineRuns,
     vaultLocked: () => false,
     hostAway: () => condition.away,
+    returnedAt: () => way.back,
     activeCredential: () => (condition.ready ? 'active' : null),
     storage: { diskGuard: { state: () => (condition.critical ? 'critical' : 'ok') } },
     providers: late<Providers>('providers'),
@@ -78,7 +80,7 @@ function setup(reachable = () => Promise.resolve(true)) {
   };
   const heldByHost = () => holds?.heldByHost(RUN);
   const seen = { blocking, changed, cleared, poke, heldByHost };
-  return { db: db.db, clock: db.clock, condition, budget, ...seen };
+  return { db: db.db, clock: db.clock, condition, way, budget, ...seen };
 }
 
 describe('held(budget) re-evaluation (L06 row 29, adv-m3 r2 N5)', () => {
@@ -164,6 +166,53 @@ describe('offline probes (L06 §4.2, adv-m3 r2 N4)', () => {
     await Promise.resolve();
     expect(s.poke).toHaveBeenCalledOnce();
     expect(s.blocking()).toBeNull();
+  });
+
+  it('asks at once when the way out comes back, and often until the server behind it is there', async () => {
+    const reach = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);
+    const s = setup(reach);
+    s.db.conn.prepare("update runs set hold_reason = 'offline' where id = ?").run(RUN);
+    const pass = async (after: number) => {
+      s.clock.advance(after);
+      const found = s.blocking();
+      await Promise.resolve();
+      return found;
+    };
+    // Away for a night: the next question was half an hour off.
+    for (const minutes of [1, 2, 4, 8, 16, 30]) await pass(minutes * 60_000);
+    expect(reach).toHaveBeenCalledTimes(6);
+    await pass(60_000);
+    expect(reach).toHaveBeenCalledTimes(6);
+
+    s.way.back = s.clock.now();
+    expect(await pass(1)).toBe('offline');
+    expect(reach).toHaveBeenCalledTimes(7);
+    await pass(4_998);
+    expect(reach).toHaveBeenCalledTimes(7);
+    reach.mockResolvedValue(true);
+    expect(await pass(2)).toBe('offline');
+    expect(reach).toHaveBeenCalledTimes(8);
+    expect(s.blocking()).toBeNull();
+  });
+
+  it('goes back to the dwell when nobody answers for a minute after the way out came back', async () => {
+    const reach = vi.fn<() => Promise<boolean>>().mockResolvedValue(false);
+    const s = setup(reach);
+    s.db.conn.prepare("update runs set hold_reason = 'offline' where id = ?").run(RUN);
+    s.way.back = s.clock.now();
+    for (let at = 5; at <= 120; at += 5) {
+      s.clock.advance(5_000);
+      s.blocking();
+      await Promise.resolve();
+    }
+    // Every 5 s in the first minute, once a minute later, and then after two.
+    expect(reach).toHaveBeenCalledTimes(12);
+    s.clock.advance(110_000);
+    s.blocking();
+    expect(reach).toHaveBeenCalledTimes(12);
+    s.clock.advance(5_000);
+    s.blocking();
+    expect(reach).toHaveBeenCalledTimes(13);
   });
 
   it('ignores a late response after the runner has closed', async () => {
