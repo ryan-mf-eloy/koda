@@ -1,4 +1,5 @@
-// Only structured media slots are owners. A digest in text, a URL or action has no authority.
+// Only structured media slots are owners. The file of a `render_block` names its bytes by their id
+// and belongs to its message as a picture does (R5580). A digest in text, a URL or action has no authority.
 const imageFields = [
   ['images', 'images', 'src'],
   ['cards', 'cards', 'image'],
@@ -6,6 +7,7 @@ const imageFields = [
   ['links', 'links', 'favicon'],
   ['link', '', 'image'],
   ['link', '', 'favicon'],
+  ['file', '', 'blobId'],
 ] as const;
 
 function slots(filter: string) {
@@ -13,7 +15,9 @@ function slots(filter: string) {
     .map(([type, array, field]) => {
       const item = array ? 'i' : 'b';
       const nested = array ? `, json_each(b.value, '$.${array}') i` : '';
-      return `select m.id,m.conversation_id,m.session_id,m.run_id,b.key idx,${item}.value->>'${field}' src
+      const value = `${item}.value->>'${field}'`;
+      const src = field === 'blobId' ? `'koda-blob://'||(${value})` : value;
+      return `select m.id,m.conversation_id,m.session_id,m.run_id,b.key idx,${src} src
       from messages m,json_each(m.blocks) b${nested}
       where ${filter} m.status<>'deleted' and b.type='object'
         and b.value->>'type'='${type}' and ${item}.type='object'`;

@@ -1353,7 +1353,7 @@ filling the fields marked _Core_:
 | `images`  | images[{ source, alt }] where source is a path in scope, `art_…`, `blb_…` or an https URL | _Core_: `id`, `src` (`koda-blob://`), `width`, `height`, `video`                    | ≤ 12, each ≤ 10 MB                             |
 | `audio`   | title, source (path, `art_…`, `blb_…`), transcript?                                       | _Core_: `durationSeconds`, 64-bar `waveform`                                        | ≤ 100 MB                                       |
 | `sources` | sources[{ title, url }]                                                                   | _Core_: site, favicon, brand                                                        | ≤ 30                                           |
-| `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime                                                       | —                                              |
+| `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime, blobId                                               | kept up to 10 MB                               |
 
 A file source, image source or card image that names a local path is a read. Every such path is
 resolved against the working root for the L09 decision, including its denylist and sensitive-file
@@ -1366,6 +1366,11 @@ and its restricted subfolder. Apply the read policy to the resolved path, includ
 retry. Before publishing, require the same current version, content digest, path and byte count.
 Use the verified file's MIME and name. Apply the image limit before reading a raster, and check
 the file taint by path and digest as for `read_file`. Never substitute a mirror or an old version.
+
+The Core keeps the bytes of a file up to 10 MB as a blob of the message, as they were when the agent
+showed it, and `blobId` names them. A larger file is only named. Bytes that are no picture never get
+the type of one, whatever the file is called. The chat opens the blob as an attachment, never as a
+page. A block without `blobId`, which is every older one, names the file and has no control (R5580).
 
 Rules for remote resources (link previews, `og:image`, images, favicons), aligned with L03 §5.10:
 

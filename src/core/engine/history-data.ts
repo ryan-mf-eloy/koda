@@ -37,11 +37,14 @@ function blobUri(value: string) {
   return id;
 }
 
-const passive = new Set(['text', 'code', 'stats', 'table', 'chart', 'file']);
+const passive = new Set(['text', 'code', 'stats', 'table', 'chart']);
 
 function staticBlock(b: MessageBlockEntity, ids: Set<string>): MessageBlockEntity {
   if (passive.has(b.type)) return b;
   switch (b.type) {
+    case 'file':
+      if (b.blobId) ids.add(b.blobId);
+      return b;
     case 'audio':
       return checkedAudio(b, ids);
     case 'cards':

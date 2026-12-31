@@ -86,7 +86,49 @@ it('L08 §5.11: current artifact yields verified file metadata and a marked imag
   );
   expect(
     t.db.prepare("select count(*) from blob_refs where owner_kind='image_block'").pluck().get(),
-  ).toBe(1);
+  ).toBe(2);
+});
+it('L14 AC 37: the file of a block opens as it was, is copied by a fork and goes with its last chat', async () => {
+  const { t, render, path, conversationId } = await setup();
+  const note = join(path, '..', 'note.html');
+  writeFileSync(note, '<p>First</p>');
+  const { blocks, call } = await render({ type: 'file', source: note });
+  expect(call).toMatchObject({ status: 'done', error_code: null });
+  const { blobId } = blocks[0] as { blobId: `blb_${string}` };
+  writeFileSync(note, '<p>Second, and longer</p>');
+  const read = () => t.client.blobs.read({ blobId, offset: 0, length: 100 });
+  expect(Buffer.from((await read()).bytes, 'base64').toString()).toBe('<p>First</p>');
+  const owners = () =>
+    t.db.prepare('select owner_kind from blob_refs where blob_id=?').pluck().all(blobId);
+  // The call gave its copy to the message.
+  expect(owners()).toEqual(['image_block']);
+  const log = t.db.prepare('select payload from session_events').pluck().all().join('');
+  expect(log).toContain(blobId);
+  expect(log).not.toContain('<p>First');
+
+  const { value } = await t.client.conversations.fork({
+    fromMessageId: t.db
+      .prepare("select id from messages where conversation_id=? and author_kind='agent'")
+      .pluck()
+      .get(conversationId) as `msg_${string}`,
+  });
+  expect(owners()).toEqual(['image_block', 'image_block']);
+  await t.client.conversations.delete({ id: value.id });
+  await read();
+  await t.client.conversations.delete({ id: conversationId });
+  await expect(read()).rejects.toMatchObject({ code: expect.stringMatching(/^blob\./) });
+});
+it('L08 §5.11: a file over the limit is named and not kept', async () => {
+  const { render, path } = await setup();
+  const large = join(path, '..', 'large.bin');
+  writeFileSync(large, Buffer.alloc(10 * 1024 * 1024 + 1));
+  const { blocks } = await render({ type: 'file', source: large });
+  expect(blocks[0]).toEqual({
+    type: 'file',
+    name: 'large.bin',
+    sizeBytes: 10 * 1024 * 1024 + 1,
+    mime: 'application/octet-stream',
+  });
 });
 it('L08 AC 14: foreign, stale and oversized artifact references never materialize a block', async () => {
   const { t, art, render } = await setup();

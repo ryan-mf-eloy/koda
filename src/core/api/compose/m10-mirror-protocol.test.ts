@@ -170,6 +170,29 @@ describe.skipIf(process.platform === 'win32')('what a host may say', TIME, () =>
     expect(Buffer.from((await read()).bytes, 'base64')).toEqual(bytes.subarray(0, 1_024));
   });
 
+  it('L14 AC 37: the file that a block of a host names comes when a person opens it', async () => {
+    const h = await pair();
+    await h.load([slow('A file')]);
+    const conversationId = await h.talk();
+    const blobId = `blb_${digest(NOTE)}` as const;
+    await h.p
+      .cores()
+      .current(h.p.id)!
+      .call.hostlink.blobs.put({
+        ...{ id: blobId, offset: 0, chunk: new Uint8Array(NOTE), final: true },
+      });
+    const runId = await endedAway(h, conversationId);
+    rewrite(h, runId, 'message.block_closed', (payload: object) => ({
+      ...payload,
+      block: { type: 'file', name: 'n.txt', sizeBytes: NOTE.length, mime: 'text/plain', blobId },
+    }));
+    await h.back();
+    await h.until(() => h.run(runId)).toMatchObject({ status: 'completed' });
+    expect(h.t.db.prepare('select 1 from blobs where id = ?').get(blobId)).toBeUndefined();
+    const { bytes } = await h.t.client.blobs.read({ blobId, offset: 0, length: 100 });
+    expect(Buffer.from(bytes, 'base64')).toEqual(NOTE);
+  });
+
   it('L24b AC 98: the bundle is sent again as the same bytes after a restart of the desktop', async () => {
     const h = await pair();
     await h.load([said('Once')]);
