@@ -135,6 +135,23 @@ describe('export of diagnostics', () => {
     expect(zip).not.toContain(JSON.stringify(secret).slice(1, -1));
   });
 
+  it('L29 §5.9.1: a file that cannot be written ends the export and not the Core', async () => {
+    let tmp = '';
+    const t = setup({
+      // The disk goes away between the first file and the logs.
+      about() {
+        rmSync(tmp, { recursive: true });
+        return Promise.resolve({});
+      },
+    });
+    tmp = t.dirs.tmp;
+    t.log(0, `${JSON.stringify({ msg: 'a line' })}\n`.repeat(3));
+    await expect(t.run(here, 'window')).rejects.toMatchObject({
+      ...{ code: 'app.export_failed', detail: 'ENOENT' },
+    });
+    expect(readdirSync(t.target)).toEqual([]);
+  });
+
   it('L29 AC 15: a line that is cut is cleaned as text, and a name can make a secret', async () => {
     const redactor = createRedactor();
     redactor.addSecret('one', 'Key', 'api-key', SECRET);

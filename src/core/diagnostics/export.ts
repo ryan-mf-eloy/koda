@@ -1,8 +1,8 @@
-import { once } from 'node:events';
 import { createReadStream, createWriteStream, existsSync, realpathSync } from 'node:fs';
 import { lstat, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
+import { pipeline } from 'node:stream/promises';
 import type { BridgeParams, BridgeResult } from '@koda/contracts/host-bridge';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import {
@@ -60,15 +60,15 @@ export interface ExportInput {
 
 /** A log file with each line cleaned, in a file of its own: a day of logs can be large. */
 async function cleaned(from: string, to: string, clean: (line: string) => string): Promise<void> {
-  const out = createWriteStream(to, { flags: 'wx', mode: 0o600 });
-  try {
-    const lines = createInterface({ input: createReadStream(from), crlfDelay: Infinity });
-    for await (const line of lines) if (!out.write(`${clean(line)}\n`)) await once(out, 'drain');
-    out.end();
-    await once(out, 'close');
-  } finally {
-    out.destroy();
+  async function* lines() {
+    for await (const line of createInterface({
+      input: createReadStream(from),
+      crlfDelay: Infinity,
+    }))
+      yield `${clean(line)}\n`;
   }
+  // One pipeline: an error of the file while nobody waits for it would end the Core (R5724).
+  await pipeline(lines, createWriteStream(to, { flags: 'wx', mode: 0o600 }));
 }
 
 async function dumpsOf(folder: string, since: number): Promise<ZipPart[]> {
