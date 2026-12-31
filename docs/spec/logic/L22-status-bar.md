@@ -147,7 +147,7 @@ interface StatusSnapshot {
     lastSyncAt: ISODate | null;
     leaseEndsAt: ISODate | null; // the host's install lease end: last reconcile + autonomy_max_offline_days (R83); null for "until I change it"
   }[];
-  remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent until M10 / when remote access was never set up
+  remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent when remote access was never set up
   version: string;
   sampledAt: ISODate | null; // last process sample
 }

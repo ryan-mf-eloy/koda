@@ -198,11 +198,11 @@ deselected (§5.10).
 **`agent_imports`** — `id` `imp_<ulid>`, `client_id` TEXT, `job_id` TEXT NULL, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
 `state` (`staged`\|`committed`\|`discarded`\|`expired`), `created_at`, `expires_at` (+1 h).
 
-The one-hour deadline applies to open reviews. Until M7 provides the routine tables, a committed row
-retains only `{agentId, routines}` in its manifest, with each routine `enabled: false` and
+The one-hour deadline applies to open reviews. Before the routine tables existed (M7), a committed row
+retained only `{agentId, routines}` in its manifest, with each routine `enabled: false` and
 `pausedReason: 'import'`. The client binding, job, path and review text are cleared. Only portable
 trigger fields survive. No scheduler reads these rows. Duplicating an agent copies these definitions
-disabled. Deletion removes them in the final transaction. M7 adopts them into L18 with fresh ids and
+disabled. Deletion removes them in the final transaction. L18 adopts them with fresh ids and
 requires local review before activation (R277). The automations module does it in
 the transaction of the import, and at its start for what an earlier version left, because a migration
 is SQL only (ADR 0004) and cannot parse a schedule or take an id.

@@ -995,7 +995,7 @@ OS-level sandbox, configured by Koda · **A** detected after the fact; Koda inte
 | Directory scope for file tools (`scope`)             | M (realpath, symlink, TOCTOU checks)                | M for Read/Write/Edit/Glob/Grep inputs via hook; N for Bash side effects           | O for writes (workspace-write roots); N for reads                                                  | M for `read`/`write` requests; N for shell side effects    | M only via client `fs/*`; N otherwise                                 |
 | File denylist, L09 §5.9 (`denylist`)                 | M                                                   | M for file tools; N for Bash                                                       | N for reads, O for writes outside roots                                                            | M for file requests; N for shell                           | M via client `fs/*` only                                              |
 | CLI's own process sandbox (`cli_sandbox`)            | —                                                   | O when Claude Code's sandbox setting is on (Koda sets it in `--settings`)          | O (Seatbelt/Landlock)                                                                              | N                                                          | N                                                                     |
-| Koda sandbox around the CLI, §5.9.1 (`koda_sandbox`) | M (sandbox-runtime where available, L09 §5.10)      | N until the M6 spike passes for the OS                                             | N until the M6 spike passes for the OS                                                             | N until the M6 spike passes for the OS                     | N                                                                     |
+| Koda sandbox around the CLI, §5.9.1 (`koda_sandbox`) | M (sandbox-runtime where available, L09 §5.10)      | N (§5.9.1)                                                                         | N (§5.9.1)                                                                                         | N (§5.9.1)                                                 | N                                                                     |
 | Network egress allow-list (`egress`)                 | M                                                   | M for WebFetch/WebSearch via hook domain check; N for Bash network                 | O on/off only (sandbox network off unless the agent has `network` grant)                           | M for `url` requests; N for shell                          | N                                                                     |
 | Taint: sensitive action asks (`taint`)               | M                                                   | M (hook sees later calls; Koda sees tool results in the stream)                    | A (approvals only for escalations)                                                                 | M                                                          | N                                                                     |
 | Loop limits (`loops`)                                | M                                                   | A (interrupt on the counted events)                                                | A                                                                                                  | A                                                          | A                                                                     |
@@ -1068,20 +1068,15 @@ copilot; `minimal` = acp generic, Grok Build, and any runtime whose mediation is
 
 #### 5.9.1 Koda sandbox around the CLI process
 
-Decision: Koda wraps the CLI process in L09's process sandbox **only** where the M6 spike shows that
-the CLI's own sandbox still works inside it (nested Seatbelt profiles and nested bubblewrap are
-unproven). The spike records the result per runtime and OS in `runtimes.json` `kodaSandbox`.
+Decision: Koda puts no CLI into L09's process sandbox. A CLI starts a sandbox of its own, and whether
+one works inside another (nested Seatbelt profiles, nested bubblewrap) needs a signed-in CLI of each
+vendor on each system. That was never measured, so `kodaSandbox` in `runtimes.json` is empty for every
+runtime, and the Core has no path for another value (R5650).
 
-| OS      | `claude-cli`         | `codex`           | `copilot`         | `acp` / Grok |
-| ------- | -------------------- | ----------------- | ----------------- | ------------ |
-| macOS   | no until M6 spike    | no until M6 spike | no until M6 spike | no           |
-| Linux   | no until M6 spike    | no until M6 spike | no until M6 spike | no           |
-| Windows | no (L09 §5.10: none) | no                | no                | no           |
-
-While a cell is "no", the matrix row above is N for it, and `full-access` on that runtime needs the
-acknowledgement of §5.15, which lists `koda_sandbox: N` among the rows (§5.7 rule 1). A "no" is a
-measured fact about nesting sandboxes, recorded by the spike, not a withheld capability: when a
-later spike passes, a `runtimes.json` update turns the cell to "yes" and the row to `M`.
+The row `koda_sandbox` of the matrix is therefore N for every CLI, here and on a host, and
+`full-access` needs the acknowledgement of §5.15, which lists `koda_sandbox: N` (§5.7 rule 1). The
+cells below that say "M when" describe what a later measurement may change. It comes with the code
+that wraps a CLI and with a test on the system in question.
 
 For the current launchers the permission callback describes an operation
 executed by the CLI outside Koda's sandbox (R3270). Mark that fact in the
@@ -1951,13 +1946,13 @@ mediated CLI writes (agents6#2; L09 §5.15 effect 5 owns the port, L14 §5.6 the
 never runs a candidate in the workspace folder and imports drop `runtime_installs` (storage6#6;
 L02 §5.10 owns the list). Open:
 
-- **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
+- **M6 spike** — filled `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`,
   `oneShot`, `isolatedHome`, `copilotTransport`, `installCommand`, `fullAccessAckVersion`;
-  confirms the §5.9.2 tool names per pinned CLI, the one-shot flags of §5.13, and the skill
+  confirmed the §5.9.2 tool names per pinned CLI, the one-shot flags of §5.13, and the skill
   directory each CLI reads in its working root, which L12 §5.6 materialises into (L12 §11). It also
-  confirms each CLI's permission-callback timeout can be set above L09's longest approval expiry
+  confirmed each CLI's permission-callback timeout can be set above L09's longest approval expiry
   (§5.12); where it cannot, the adapter records the limit in `runtimes.json` and L06 treats the
-  callback's own timeout like row 12a. Owner: M6 lead.
+  callback's own timeout like row 12a. `kodaSandbox` stayed without a measurement (§5.9.1, R5650).
 
 ### Contracts (coordinator, at the owning milestone)
 
