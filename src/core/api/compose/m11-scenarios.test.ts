@@ -115,6 +115,8 @@ it('L28 AC 8, 14, S6: a lead gives work to two members up to the limit, and a st
   const { runId: root } = await d.send(team, 'Plan the regatta');
   const of = (agentId: string) => d.workers().filter(({ agent_id: id }) => id === agentId);
   await d.until(() => of(cleo)[0]?.state === 'finished' && of(bob)[0]?.state === 'running');
+  // Two calls of Ada and one of each worker. A script that Bob did not take would answer Ada later.
+  await d.until(async () => (await d.prompts()).length === 4);
   // The third assignment is over the limit of one request.
   expect(d.workers()).toHaveLength(2);
   expect(
