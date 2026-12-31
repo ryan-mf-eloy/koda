@@ -51,6 +51,15 @@ export const MAIN_STRINGS_EN = {
   'storage.confirm.import.title': 'Import this archive?',
   'storage.confirm.import.detail':
     "Koda restarts and replaces your current data with the archive's contents.",
+  'privacy.export_folder_title': 'Choose a folder for the diagnostics',
+  'privacy.export_dumps_title': 'Include the crash dumps?',
+  'privacy.export_dumps_risk':
+    'Crash dumps can contain passwords, API keys and conversation text and are not redacted. Give this file only to people you trust.',
+  'privacy.remove_title': 'Prepare the removal of Koda?',
+  'privacy.remove_and_wipe':
+    'Koda cancels its wake-ups, leaves the login items, ends its access to your services and deletes all of its data on this computer. You cannot undo this.',
+  'privacy.remove_keep_data':
+    'Koda cancels its wake-ups and leaves the login items. Your data stays on this computer.',
   'storage.confirm.wipe.title': 'Delete all Koda data?',
   'storage.confirm.wipe.detail':
     "Every agent, conversation, setting and secret is deleted from this computer and Koda starts over. This can't be undone.",
@@ -152,6 +161,15 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'storage.confirm.import.title': 'Importar este arquivo?',
   'storage.confirm.import.detail':
     'O Koda reinicia e substitui seus dados atuais pelo conteúdo do arquivo.',
+  'privacy.export_folder_title': 'Escolha uma pasta para o diagnóstico',
+  'privacy.export_dumps_title': 'Incluir os despejos de memória?',
+  'privacy.export_dumps_risk':
+    'Os despejos de memória podem conter senhas, chaves de API e textos de conversas, e nada é removido deles. Entregue este arquivo só a quem você confia.',
+  'privacy.remove_title': 'Preparar a remoção do Koda?',
+  'privacy.remove_and_wipe':
+    'O Koda cancela seus despertares, sai dos itens de início de sessão, encerra o acesso aos seus serviços e exclui todos os seus dados deste computador. Não é possível desfazer.',
+  'privacy.remove_keep_data':
+    'O Koda cancela seus despertares e sai dos itens de início de sessão. Seus dados continuam neste computador.',
   'storage.confirm.wipe.title': 'Excluir todos os dados do Koda?',
   'storage.confirm.wipe.detail':
     'Todos os agentes, conversas, configurações e segredos são excluídos deste computador e o Koda recomeça do zero. Não é possível desfazer.',

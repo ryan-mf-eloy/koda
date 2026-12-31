@@ -48,7 +48,7 @@ describe('filterSettings', () => {
   });
 
   it('matches section titles and requires every word', () => {
-    expect(filterSettings(settingsIndex, 'privacy', t).has('telemetry')).toBe(true);
+    expect(filterSettings(settingsIndex, 'privacy', t).has('crashReports')).toBe(true);
     expect(filterSettings(settingsIndex, 'reduce motion', t)).toEqual(new Set(['reduceMotion']));
   });
 

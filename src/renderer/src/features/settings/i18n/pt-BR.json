@@ -28,7 +28,97 @@
     "add": "Adicionar agentes"
   },
   "privacy": {
-    "export_warning": "Esta exportação não é criptografada. Conversas, memórias e resultados de ferramentas podem incluir informações privadas ou segredos que você colou."
+    "export_warning": "Esta exportação não é criptografada. Conversas, memórias e resultados de ferramentas podem incluir informações privadas ou segredos que você colou.",
+    "export_folder_title": "Escolha uma pasta para o diagnóstico",
+    "export_dumps_title": "Incluir os despejos de memória?",
+    "export_dumps_risk": "Os despejos de memória podem conter senhas, chaves de API e textos de conversas, e nada é removido deles. Entregue este arquivo só a quem você confia.",
+    "remove_title": "Preparar a remoção do Koda?",
+    "remove_and_wipe": "O Koda cancela seus despertares, sai dos itens de início de sessão, encerra o acesso aos seus serviços e exclui todos os seus dados deste computador. Não é possível desfazer.",
+    "remove_keep_data": "O Koda cancela seus despertares e sai dos itens de início de sessão. Seus dados continuam neste computador."
+  },
+  "crash": {
+    "nothingElse": "O Koda não envia dados de uso. Ele só envia relatórios de falha se você ligar o envio.",
+    "what": "O que é enviado",
+    "whatTitle": "O que há em um relatório de falha",
+    "turnOnTitle": "Enviar relatórios de falha?",
+    "whatText": "Um relatório para cada falha. Ele tem isto e nada mais.",
+    "turnOn": "Enviar relatórios",
+    "parts": {
+      "error": "O tipo e o código do erro, e os pontos do código do próprio Koda que levaram a ele",
+      "native": "Em uma falha do próprio app, nomes de arquivos de programa e posições neles",
+      "process": "Que parte do Koda falhou, se estava em modo de segurança e por quanto tempo, mais ou menos, tinha rodado",
+      "version": "A versão do Koda, do formato dos dados e das partes de que ele é feito",
+      "system": "O nome e a versão principal do seu sistema, e o tipo de processador",
+      "when": "A hora da falha e um identificador do relatório"
+    },
+    "never": "O Koda nunca envia conversas, arquivos, chaves, nomes ou pastas deste computador, nem o texto de um erro.",
+    "ip": "O servidor que recebe o relatório vê o endereço de internet deste computador, como em qualquer conexão.",
+    "example": "Exemplo",
+    "exampleText": "Um relatório inteiro, de um erro que não aconteceu.",
+    "addressInvalid": "Este não é o endereço de um projeto. Ele tem a forma https://chave@servidor/número.",
+    "addressOfVersion": "Vazio quer dizer {{host}}, o endereço desta versão do Koda.",
+    "goesTo": "Os relatórios vão para {{host}}.",
+    "noAddress": "Ainda não há um endereço. Os relatórios esperam neste computador por 30 dias no máximo.",
+    "waiting_one": "{{count}} relatório espera o envio.",
+    "waiting_many": "{{count}} relatórios esperam o envio.",
+    "waiting_other": "{{count}} relatórios esperam o envio.",
+    "refused": "O último envio falhou: o servidor respondeu {{status}}.",
+    "nobodyAnswered": "O último envio falhou: ninguém respondeu.",
+    "lastSent": "Último relatório enviado",
+    "neverSent": "Nenhum relatório foi enviado ainda."
+  },
+  "diagnostics": {
+    "open": "Exportar…",
+    "title": "Exportar diagnóstico",
+    "saved": "Diagnóstico salvo",
+    "text": "O Koda salva um zip em uma pasta que você escolhe. Você decide quem recebe.",
+    "parts": {
+      "about": "Versões do Koda e do seu sistema",
+      "speed": "Operações lentas e a carga dos últimos dez minutos",
+      "logs": "Registros dos últimos três dias, sem as chaves salvas e sem o nome da sua pasta pessoal"
+    },
+    "dumps": "Incluir os despejos de memória dos últimos sete dias",
+    "dumpsRisk": "Eles podem conter senhas, chaves de API e textos de conversas, e nada é removido deles.",
+    "choose": "Escolher pasta"
+  },
+  "removal": {
+    "open": "Remover o Koda",
+    "title": "Remover o Koda deste computador",
+    "start": "Continuar",
+    "again": "Tentar de novo",
+    "text": "O Koda cancela os horários em que acorda este computador e deixa de abrir quando você inicia a sessão. Depois você exclui o app.",
+    "hosts": "O Koda nos seus hosts",
+    "hostsText": "O Koda também está em {{hosts}}. Ele continua lá, e as automações que rodam lá sozinhas seguem até o tempo delas acabar.",
+    "forget": "Remover o Koda destes hosts primeiro",
+    "forgetText": "Um host que não responde agora é limpo quando voltar a responder, enquanto seus dados estiverem aqui.",
+    "wipe": "Excluir também meus dados do Koda",
+    "wipeText": "Agentes, conversas, configurações e chaves salvas. Não é possível desfazer.",
+    "done": "O Koda está pronto para ser removido",
+    "partly": "Uma parte não funcionou",
+    "next": "Agora saia do Koda e exclua o app.",
+    "nextNew": "O Koda abre de novo sem os seus dados. Depois saia dele e exclua o app.",
+    "steps": {
+      "wake-timers": {
+        "done": "O Koda não acorda mais este computador.",
+        "failed": "O Koda não conseguiu cancelar os horários em que acorda este computador."
+      },
+      "login-item": {
+        "done": "O Koda não abre mais quando você inicia a sessão.",
+        "failed": "O Koda não conseguiu sair dos itens de início de sessão. Remova-o nas configurações do seu sistema."
+      },
+      "hosts": {
+        "done": "O Koda saiu dos seus hosts.",
+        "failed": "Alguns hosts não responderam. Em Configurações, Hosts está o que ainda há neles."
+      },
+      "secrets": {
+        "done": "O acesso aos seus serviços e dispositivos terminou.",
+        "failed": "Parte do acesso não pôde ser encerrada, e por isso seus dados foram mantidos. Tente de novo ou use Excluir todos os dados."
+      },
+      "data": {
+        "done": "Seus dados foram excluídos.",
+        "failed": "Seus dados não foram excluídos, ou não todos."
+      }
+    }
   },
   "clear": {
     "all": "Todos os agentes",
@@ -187,7 +277,7 @@
     "branches": "Branches",
     "commits": "Commits",
     "pullRequests": "Pull requests",
-    "telemetry": "Diagnóstico",
+    "diagnostics": "Diagnóstico",
     "storage": "Armazenamento",
     "danger": "Zona de perigo",
     "updates": "Atualizações",
@@ -408,9 +498,21 @@
       "label": "Abrir pull requests como rascunho",
       "description": "Os agentes abrem rascunhos até você marcar como pronto."
     },
-    "telemetry": {
-      "label": "Relatórios de falhas",
-      "description": "O Koda não envia dados de uso. O envio de relatórios de falhas será opcional."
+    "crashReports": {
+      "label": "Enviar relatórios de falha",
+      "description": "Quando o Koda falha, ele envia um relatório curto para o endereço abaixo. Desligar exclui os relatórios que esperam."
+    },
+    "crashAddress": {
+      "label": "Endereço dos relatórios de falha",
+      "description": "Um projeto do Sentry, ou de um servidor que funcione como o Sentry."
+    },
+    "exportDiagnostics": {
+      "label": "Exportar diagnóstico",
+      "description": "Um zip para um relato de erro. O Koda salva o arquivo e não o envia a ninguém."
+    },
+    "crashFolder": {
+      "label": "Pasta dos relatórios de falha",
+      "description": "O que o Koda guarda neste computador sobre as próprias falhas."
     },
     "exportData": {
       "label": "Exportar todos os dados",
@@ -423,6 +525,10 @@
     "deleteAll": {
       "label": "Apagar todos os dados",
       "description": "Remove tudo o que o Koda guardou neste computador."
+    },
+    "removeKoda": {
+      "label": "Remover o Koda deste computador",
+      "description": "Faça isto antes de excluir o app: encerra o que o Koda configurou no seu sistema."
     },
     "checkUpdates": {
       "label": "Procurar atualizações",
@@ -1102,7 +1208,6 @@
     "login_item": "Seu computador não deixou o Koda mudar isto. Confira os itens de login nas configurações do sistema."
   },
   "privacyData": {
-    "comingSoon": "Em breve",
     "unknown": "Desconhecido",
     "empty": "Nenhum host permitido",
     "noBackups": "Nenhum backup ainda",

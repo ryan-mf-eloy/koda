@@ -757,7 +757,8 @@ Remote hosts are not touched by uninstalling the desktop; their autonomous autom
 running until their lease ends (`autonomy_max_offline_days`, L24b §5.33.8), and "Remove Koda from
 this computer" lists them with what is still owed to each (`hosts.owed`, `HostOwedView`: vault
 entries, installs, uninstalls, deferred calls, revocations; L24b §3.1) and offers "Forget all
-hosts" first (L24b §5.23); a host that cannot be reached is listed with `hosts.abandon` and the
+hosts" first (L24b §5.23), which is part of deleting the data, because nothing else remembers them
+(R5377); a host that cannot be reached is listed with `hosts.abandon` and the
 orphan timer that will clean it up on its own (L24b §5.23).
 
 ## 6. Failure and recovery

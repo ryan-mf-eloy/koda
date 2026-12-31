@@ -9,7 +9,10 @@ import { LEGS } from './transport';
 
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 /** Packages D1 and U1 of M11 name here what they serve. */
-const SERVES: RegExp[] = [];
+const SERVES: RegExp[] = [
+  /^diagnostics\./,
+  /^app\.(exportDiagnostics|crashUploadStatus|previewCrashEnvelope|prepareRemoval)$/,
+];
 const served = (path: string) => SERVES.some((area) => area.test(path));
 /** What only a phone calls. The mock is the window of the computer, so it does not serve these. */
 const PHONE_ONLY =
@@ -18,7 +21,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (path, since) => PHONE_ONLY.test(path) || (since === '0.12' && !served(path)),
   real: (path, since) => since === '0.12' && !served(path),
 };
-const SERVED: Record<string, number> = { mock: 621, real: 627 };
+const SERVED: Record<string, number> = { mock: 628, real: 634 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

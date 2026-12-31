@@ -21,6 +21,7 @@ import { agentHandlers } from './handlers/agents';
 import { fixtureHandlers } from './handlers/fixtures';
 import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
+import { diagnosticsHandlers } from './handlers/diagnostics';
 import { automationHandlers } from './handlers/automations';
 import { bridgeHandlers } from './handlers/bridge';
 import { channelHandlers } from './handlers/channels';
@@ -159,6 +160,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...agentHistoryHandlers,
     ...agentTemplateHandlers,
     ...appHandlers,
+    ...diagnosticsHandlers,
     ...storageHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,
