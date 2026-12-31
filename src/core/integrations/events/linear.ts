@@ -216,7 +216,9 @@ export function linearSource(deps: AccountEventDeps): SourceDefinition {
       };
     },
     async ingest({ accountId, resource }, { body }, signal) {
-      const { action, type, data, updatedFrom } = WebhookSchema.parse(body);
+      const parsed = WebhookSchema.safeParse(body);
+      if (!parsed.success) return [];
+      const { action, type, data, updatedFrom } = parsed.data;
       if (type === 'Comment') {
         const comment = WebhookComment.safeParse(data);
         return action === 'create' && comment.success

@@ -17,7 +17,8 @@ const TYPES = 20;
 const EventSchema = z.looseObject({
   id: z.string(),
   type: z.string(),
-  created: z.number(),
+  /** In seconds. A larger number is no time that JavaScript knows. */
+  created: z.number().min(0).max(1e12),
   livemode: z.boolean().optional(),
   data: z.object({ object: z.looseObject({ id: z.string().optional() }) }),
 });
