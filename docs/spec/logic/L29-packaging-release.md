@@ -703,9 +703,11 @@ the project's Pages site on pushes to `main` that touch `site/**`, after it comp
 - `app.exportDiagnostics` writes `koda-diagnostics-<ts>.zip` to the chosen folder: `app.about`
   output, the last 3 days of logs passed through the L03 secret redactor with the home folder
   replaced by `~` (in each file the values are cleaned before they are written as JSON, because a
-  quote or a line break in a secret has another form in the text of JSON, R5728; the home folder of Windows also with its short name, `ANASOU~1`,
-  and as Git Bash, WSL and Cygwin write it, `/mnt/c/Users/…`, R5729), `perf.slow` with the marks and samples (L27), and, only with `includeCrashDumps`
-  and after a system dialog, the minidumps of the last 7 days (R5365). Minidumps are copied as-is and are **not redacted**: the option's text (message key
+  quote or a line break in a secret has another form in the text of JSON, R5728; the home folder
+  of Windows also with its short name, `ANASOU~1`, and as Git Bash, WSL and Cygwin write it,
+  `/mnt/c/Users/…`, R5729), `perf.slow` with the marks and samples (L27), and, only with
+  `includeCrashDumps` and after a system dialog, the minidumps of the last 7 days (R5365).
+  Minidumps are copied as-is and are **not redacted**: the option's text (message key
   `privacy.export_dumps_risk`) says dumps "can contain passwords, API keys and conversation text
   and are not redacted", and the option is off by default.
 - Crash dumps older than 30 days are deleted at launch.
