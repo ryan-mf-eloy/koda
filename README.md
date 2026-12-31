@@ -313,8 +313,7 @@ docs/              product spec, design system, architecture, decisions
 ```
 
 The renderer uses typed queries, commands and streams. On desktop the Core owns data and
-provider calls. A feature awaiting its Core implementation shows an unavailable or empty
-state. The browser preview supplies fixtures through the mock transport.
+provider calls. The browser preview supplies fixtures through the mock transport.
 
 The Core indexes local knowledge and agent memories. Text search works without
 the optional embedding model. A provider model sends the selected text to that
