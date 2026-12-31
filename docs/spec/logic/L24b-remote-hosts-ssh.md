@@ -2878,6 +2878,13 @@ together have 22 s, less than the time of a question to the host. The command li
 holds only the name of the pipe. A connection asks once: after a first `none`, its later commands run
 with the connection right away (R5295, R5296).
 
+The task is `koda-<ns>-<prc_id>` in the folder `\Koda` of the scheduler, or beside that folder where
+the user may not write in it. The script deletes the task as soon as its process answers. A connection
+that is lost in that moment leaves the task, so the first script of the next connection deletes every
+task of this namespace that starts with `koda-<ns>-`, and so does the script that takes the start with
+the host away, which runs when Koda leaves a host. Such a task has no trigger, so it never runs again,
+and it holds nothing but the name of a pipe (R5443).
+
 **Tier 2: how a detached command gets its script and environment (hosts-b #12).** A scheduled task
 inherits neither the bootstrap's stdin nor its environment, and its definition (stored by the Task
 Scheduler) and arguments are readable, so neither may carry a secret. The existing carrier is kept:

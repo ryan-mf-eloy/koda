@@ -13,12 +13,12 @@ const DETACH_MS = 60_000;
 /** Leaves a command that does nothing behind, and hears which way worked. */
 export async function detachOf(
   { link, clock, tier }: WorkDeps,
-  use: { dir: string; id: string; cwd: string },
+  use: { dir: string; id: string; cwd: string; namespace: string },
 ): Promise<WindowsCaps['detach']> {
-  const { dir, id, cwd } = use;
-  const job = `probe-${id}`;
+  const { dir, cwd, namespace } = use;
+  const id = `probe-${use.id}`;
   const nothing = { argv: ['cmd.exe', '/d', '/c', 'exit', '0'], cwd, env: {} };
-  const request = requestOf(nothing, { dir, id: job, job });
+  const request = requestOf(nothing, { dir, id, job: `${namespace}-${id}` });
   const answer = await askOnce(link, clock, tier, ['detach', 'run'], request, {
     ...{ class: 'short', timeoutMs: DETACH_MS },
   });

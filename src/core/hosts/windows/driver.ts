@@ -172,7 +172,7 @@ export async function openWindowsDriver(
     programs,
     async traits() {
       const now = await work();
-      const detach = await detachOf(now, { dir: run, id: deps.ids.ulid(), cwd: home });
+      const detach = await detachOf(now, { dir: run, id: deps.ids.ulid(), cwd: home, namespace });
       stays = detach === 'none';
       return traitsOf(now.tier, detach, (await hook()) !== undefined);
     },
