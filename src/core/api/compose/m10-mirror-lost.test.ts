@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { KodaError } from '../../kernel';
-import { createInProcessClient } from '../testing';
 import { mirrorPair, replaced, said } from './m10-mirror-fixture';
 
 /**
@@ -50,7 +49,7 @@ const statusThere = (h: Pair, runId: string) =>
 /** The switch that this desktop engaged there before. It is off here now. */
 async function engagedThere(h: Pair): Promise<void> {
   h.t.db.prepare("update host_sync set kill_switch_sent = 'engaged'").run();
-  await createInProcessClient(h.p.host.core).guardrails.engageKillSwitch({});
+  await h.p.cores().current(h.p.id)!.call.hostlink.killSwitch({ engaged: true });
 }
 const refusal = (asked: Promise<unknown>) =>
   asked.then(

@@ -167,6 +167,32 @@ describe('engage', () => {
     await kill.engage(DEVICE);
     expect(heard).toEqual([true, true]);
   });
+
+  it('R5616: who engages it is told first and every time, also while it is engaged', async () => {
+    kill.onAsked((by) => order.push(by));
+    kill.onAsked(() => {
+      throw new Error('a listener that fails');
+    });
+    await kill.engage(DEVICE);
+    expect(order).toEqual([DEVICE, 'cancel', 'pause', 'abort']);
+    await kill.engage(DEVICE);
+    expect(order.filter((one) => one === DEVICE)).toHaveLength(2);
+    expect(kill.isEngaged()).toBe(true);
+  });
+
+  it('R5616: a release that is refused in its transaction changes nothing', async () => {
+    await kill.engage(DEVICE);
+    const heard: boolean[] = [];
+    kill.subscribe((engaged) => heard.push(engaged));
+    await kill.release('local-desktop', () => false);
+    expect(kill.isEngaged()).toBe(true);
+    expect(stored()).toMatchObject({ kill_engaged: 1, engaged_by: DEVICE });
+    expect(events('guardrails.kill_released')).toBe(0);
+    expect(heard).not.toContain(false);
+    await kill.release('local-desktop', () => true);
+    expect(kill.isEngaged()).toBe(false);
+    expect(heard).toEqual([false]);
+  });
 });
 
 describe('locked vault', () => {

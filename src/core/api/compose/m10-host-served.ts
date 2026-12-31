@@ -1,6 +1,7 @@
 import type { EngineRuns } from '../../engine';
 import type { ApprovalsService, BudgetsService, KillSwitchService, CapsOf } from '../../guardrails';
 import { createFillStore, type FillStore } from '../../host-side/computer';
+import { createLinkState } from '../../host-side/link';
 import {
   createGivenCaps,
   createHostRunServices,
@@ -117,12 +118,14 @@ export function servedByHost(k: Kernel): ServedByHost | undefined {
           for (const id of ids) void launcher.invalidate(id).catch(() => undefined);
         },
       });
+      const link = createLinkState(k.db);
       const served = createHostRunServices({
         ...{ db: k.db, clock: k.clock, logger: k.logger.child({ module: 'host-runs' }) },
         ...{ engine, blobs, credentials: held, questions, fills },
         snapshot,
         changeSeq: () => k.feed.head(),
         killSwitch: safety.killSwitch.isEngaged,
+        killSwitchHere: () => (safety.killSwitch.isEngaged() ? link.heldHere() : undefined),
         usage: createOutgoingUsage(k.db),
         budgetRaised: (runId) => safety.budgets.raised(runId),
         approvals: { ...safety.approvals, answer: safety.approvals.answerForwarded },

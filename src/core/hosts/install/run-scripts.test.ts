@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -321,6 +322,19 @@ onPosix('R5432: the place of a host', () => {
     writeFileSync(at('n', NS, 'core-version'), VERSION);
     expect(await isThere()).toBe(true);
   });
+
+  // Root can search every folder.
+  it.skipIf(process.getuid?.() === 0).each([[[]], [['n']], [['n', NS]]])(
+    'has no answer when a folder on the way is closed (%j)',
+    async (parts) => {
+      mkdirSync(at('n', NS, 'data'), { recursive: true });
+      writeFileSync(at('n', NS, 'data/link.key'), 'x');
+      chmodSync(at(...parts), 0o600);
+      const answer = await isThere().catch((error: unknown) => error);
+      chmodSync(at(...parts), 0o700);
+      expect(answer).toMatchObject({ code: expect.stringMatching(/^host\./) });
+    },
+  );
 
   it('has no answer when the home folder is not there', async () => {
     rmSync(home, { recursive: true });

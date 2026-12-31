@@ -67,6 +67,7 @@ export const isThere = (namespace: string) => `
 case $HOME in /*) ;; *) die home ;; esac
 [ -d "$HOME" ] && [ -x "$HOME" ] || die home
 [ ! -d "$HOME/.koda" ] || [ -x "$HOME/.koda" ] || die denied
+[ ! -d "$HOME/.koda/n" ] || [ -x "$HOME/.koda/n" ] || die denied
 ns=$HOME/.koda/n/${namespace}
 [ ! -d "$ns" ] || [ -x "$ns" ] || die denied
 if [ -f "$ns/core-version" ] || [ -f "$ns/data/link.key" ]; then say 'ok there'; else say 'ok absent'; fi

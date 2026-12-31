@@ -1,4 +1,5 @@
 import type { SandboxScript } from './launch-script';
+import { STAND } from './stand-script';
 
 /** The sandbox of a Linux host. It begins empty, and only what the command may use is put into it. */
 
@@ -18,8 +19,8 @@ led() {
   done < "$k_box/led"
   return 1
 }
-fence() {
-  cat "$k_box/ways" "$k_box/told" | sed -n 's/^L //p' > "$k_box/led"
+${STAND}fence() {
+  sed -n 's/^L //p' "$k_box/way" "$k_box/told" > "$k_box/led"
   {
     hold --unshare-all --die-with-parent --proc /proc --dev /dev
     [ -n "$k_pty" ] || hold --new-session
@@ -29,12 +30,13 @@ fence() {
     while IFS= read -r k_p; do hold --ro-bind "$k_p" "$k_p"; done < "$k_box/held"
     # A denied path goes last, so nothing opens it again. The list holds where a link leads, too.
     sorted d | while IFS= read -r k_p; do
-      if [ -h "$k_p" ] || led "$k_p"; then :
-      elif [ -d "$k_p" ]; then
+      if [ -h "$k_p" ] || led "$k_p"; then continue; fi
+      # One that another command took away in this moment.
+      ! grep -qxF -- "S $k_p" "$k_box/stands" || put "$k_p"
+      if [ -d "$k_p" ]; then
         hold --tmpfs "$k_p"
         printf '%s\\n' "$k_p" >> "$k_box/closed"
       elif [ -e "$k_p" ]; then hold --ro-bind /dev/null "$k_p"
-      elif below "$k_p"; then printf '%s\\n' "$k_p" >> "$k_box/absent"
       fi
     done
     while IFS= read -r k_p; do hold --ro-bind /dev/null "$k_p"; done < "$k_box/shut"

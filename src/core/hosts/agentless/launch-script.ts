@@ -47,7 +47,8 @@ survey() {
     done
   done < "$k_box/gits" >> "$k_box/absent"
   # An entry is closed where it leads, and where it led before a command that is still there.
-  ways || return 1
+  ways && stand || return 1
+  [ -z "$k_put" ] || ways || return 1
   # Others read this file, so it is there as a whole or not at all.
   sed -n '/^[LT] /p' "$k_box/way" > "$k_box/ways.new" && mv "$k_box/ways.new" "$k_box/ways" || return 1
   sed -n 's/^E //p' "$k_box/way" >> "$k_box/d"
@@ -73,7 +74,10 @@ survey() {
 export interface SandboxScript {
   /** The full path of its program, or its name. */
   tool: string;
-  /** `fence` writes what the program is told, and `boxed` runs a command in it. */
+  /**
+   * `stand` puts something where a denied path is not there yet, `fence` writes what the program is
+   * told, and `boxed` runs a command in it.
+   */
   functions: string;
   /** Runs one command in a sandbox that keeps nothing away. */
   bare: string;
@@ -102,6 +106,7 @@ umask 077
 k_stop=
 trap 'k_stop=1' HUP INT TERM
 refuse() {
+  unstand
   : > "$k_box/refused"
   rm -f "$k_box/before" "$k_box/ways"
   exit 125

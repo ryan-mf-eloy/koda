@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import type { Db } from '../../db';
+import type { Db, WriteTx } from '../../db';
 
 /**
  * What the Core of a host keeps about its desktop (L24b §2.7). Both tables hold one text for each
@@ -17,6 +17,8 @@ type Key =
   | 'maxOfflineMs'
   | 'idleExitMs'
   | 'closedSessionRetentionMs'
+  | 'switchedHere'
+  | 'switchLifted'
   | (typeof AUTONOMY)[number];
 
 export interface LinkState {
@@ -31,6 +33,15 @@ export interface LinkState {
   /** The runs that the offline limit paused last (§5.26). */
   pausedOffline(runIds: readonly string[]): void;
   offlinePaused(): string[];
+  /** Somebody engaged the kill switch on this host itself, also while it was engaged (§5.26). */
+  switchedHere(): void;
+  /** Which time that was, while a person at the desktop has not released it. */
+  heldHere(): number | undefined;
+  /**
+   * A release of the desktop. `seen` is the last time that the person who released it knew of. False
+   * when somebody engaged it here since then: the switch stays.
+   */
+  liftHere(tx: WriteTx, seen: number): boolean;
   /** Installed automations fire nothing until both sides match (L24b §5.22). */
   quiesced(): boolean;
   quiesce(on: boolean): void;
@@ -49,11 +60,13 @@ export function createLinkState(db: Db): LinkState {
       )
       .run(key, value);
 
+  const get: LinkState['get'] = (key) =>
+    Ms.optional()
+      .catch(undefined)
+      .parse(read(tableOf(key), key));
+
   return {
-    get: (key) =>
-      Ms.optional()
-        .catch(undefined)
-        .parse(read(tableOf(key), key)),
+    get,
     seen(at) {
       db.write(() => {
         write('link_state', 'lastLinkedAt', String(at));
@@ -68,6 +81,18 @@ export function createLinkState(db: Db): LinkState {
     pausedOffline: (runIds) =>
       db.write(() => write('link_state', 'offlinePausedRunIds', JSON.stringify(runIds))),
     offlinePaused: () => Ids.parse(read('link_state', 'offlinePausedRunIds')),
+    switchedHere: () =>
+      db.write(() => write('link_state', 'switchedHere', String((get('switchedHere') ?? 0) + 1))),
+    heldHere() {
+      const times = get('switchedHere') ?? 0;
+      return times > (get('switchLifted') ?? 0) ? times : undefined;
+    },
+    liftHere(_tx, seen) {
+      const times = get('switchedHere') ?? 0;
+      if (times > Math.max(seen, get('switchLifted') ?? 0)) return false;
+      if (times > 0) write('link_state', 'switchLifted', String(times));
+      return true;
+    },
     quiesced: () => read('autonomy_state', 'quiesced') === '1',
     quiesce(on) {
       if ((read('autonomy_state', 'quiesced') === '1') === on) return;

@@ -1259,6 +1259,17 @@ that finds Git's names. Only when a file there has a name elsewhere does it walk
 too. Locally it remembers the answer until the file gets another name. The rules for a Mac follow from
 the language of its profiles and are tested as text and by the macOS jobs.
 
+**A denied path that is not there yet (R5617).** A Mac closes it by its name. The sandbox of Linux
+closes only what exists, so an empty file or folder stands there while a command runs: for the local
+sandbox the library puts it there, on an agentless host the script of the command. The command can
+neither write nor replace it. What a person writes into it meanwhile stays where it is and is closed
+like every denied file. The last command that needs it takes it away again, unless somebody used it;
+its time of change (3 February 2001) tells it from an empty file of a person. Hidden folders above it
+(`~/.config`) are made as well. Below another folder that is not there yet nothing is put, because a
+command can want to make that folder itself. A program of the person that insists on making such a name
+new fails until the command has ended. Before this, Koda moved the new file of the person to another
+name, which every later command could read.
+
 **Where a denied link led stays closed (R5440).** A command can take a link away again and again, and
 what looks at the link in such a moment finds a plain file. So nothing may depend on one look:
 
@@ -1282,10 +1293,10 @@ A place that an entry led to can be an ordinary folder which the person still ne
 the person changed the link. To open it again they take the entry from the list and add it again. For an
 entry that is built in, or after too many places, they start Koda again when the command has ended.
 Residual: closed are paths and the names that existed when the command began, so a denied file that
-another program replaces (Linux), makes or links into a writable folder while a command runs is open
-to that command, content that a person moves or copies out of a denied path is no longer denied, and a
-second name in a folder that is only readable, or of a file which this user or macOS keeps Koda from
-listing, is not looked for. After a crash of the Core that ran it, a command in the local sandbox
+another program replaces (Linux), or makes or links below a folder that is not there yet (Linux),
+while a command runs is open to that command. Content that a person moves or copies out of a denied
+path is no longer denied. A second name in a folder that is only readable, or of a file which this user
+or macOS keeps Koda from listing, is not looked for. After a crash of the Core that ran it, a command in the local sandbox
 leaves no note, so a link that it had away at that moment is not made again.
 
 `.env*` files inside roots are not denied; reading them asks (step 18). An `outputDir` or extra dir

@@ -63,9 +63,11 @@ it('R5416: a path that leads to another file by now has no identity', () => {
   expect(exactStat(other, regular(one))).toBeNull();
 });
 
-it('R5416: a small number is taken as it is', () => {
+it('R5416: a time that rounds up to the next millisecond is the same time', () => {
   const [one] = files();
+  host.first = 1_767_139_200_123n;
   const stat = regular(one);
-  expect(exactStat(one, stat)).toBe(stat);
-  expect(fileIdentity(stat)).toBe(fileIdentity(lstatSync(one, { bigint: true })));
+  const rounded = Object.assign(stat, { birthtimeMs: 1_767_139_200_124 });
+  const exact = exactStat(one, rounded);
+  expect(exact && fileIdentity(exact)).toBe(fileIdentity(lstatSync(one, { bigint: true })));
 });

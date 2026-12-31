@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { createInProcessClient } from '../testing';
 import { quiet, startedBy } from './m10-alone-fixture';
@@ -112,6 +112,78 @@ describe.skipIf(process.platform === 'win32')('the kill switch of a host itself'
     expect(h.run(runId)).toMatchObject({ status: 'paused' });
     await h.t.client.runs.resume({ runId });
     await h.until(() => h.run(runId)).toMatchObject({ status: 'completed' });
+  });
+
+  const sent = (h: Pair) =>
+    h.t.db.prepare('select kill_switch_sent from host_sync where host_id = ?').pluck().get(h.p.id);
+
+  it('R5616: a release whose answer was lost does not lift what a device engaged afterwards', async () => {
+    const h = await pair();
+    await h.t.client.guardrails.engageKillSwitch({});
+    await h.until(() => sent(h)).toBe('engaged');
+    // The host does what it is told, and the link breaks before the desktop hears of it.
+    const { db } = h.p.host.core;
+    const write = db.write.bind(db);
+    const spy = vi.spyOn(db, 'write').mockImplementation(((work: never) => {
+      const value: unknown = write(work);
+      if (!engaged(h)) {
+        spy.mockRestore();
+        h.p.server.link.cut({ refuse: true });
+      }
+      return value;
+    }) as typeof db.write);
+    await release(h);
+    await h.until(() => engaged(h)).toBe(false);
+    await h.until(() => h.p.cores().current(h.p.id)).toBeUndefined();
+    expect(sent(h)).toBe('engaged');
+    await byDevice(h);
+    const before = calls(h, 'hostlink.killSwitch');
+    await h.back();
+    await h.until(() => sent(h)).toBe('off');
+    // The old release was said again, and lifted nothing.
+    expect(calls(h, 'hostlink.killSwitch')).toBe(before + 1);
+    expect(engaged(h)).toBe(true);
+    expect(await card(h)).toBe(true);
+    await release(h);
+    await h.until(() => engaged(h)).toBe(false);
+    await h.until(() => card(h)).toBeUndefined();
+  });
+
+  it('R5616: a release that is owed lifts what the person knew of, also after a restart, and nothing later', async () => {
+    const h = await pair();
+    await byDevice(h);
+    await h.until(() => card(h)).toBe(true);
+    await h.away();
+    await release(h);
+    await h.t.restart();
+    await h.back();
+    await h.until(() => engaged(h)).toBe(false);
+    expect(await card(h)).toBeUndefined();
+
+    await byDevice(h);
+    await h.until(() => card(h)).toBe(true);
+    await h.away();
+    await release(h);
+    // It is engaged already, and this one counts all the same.
+    await byDevice(h);
+    await h.back();
+    await h.until(() => sent(h)).toBe('off');
+    expect(engaged(h)).toBe(true);
+    expect(await card(h)).toBe(true);
+    await release(h);
+    await h.until(() => engaged(h)).toBe(false);
+  });
+
+  it('R5616: a device engages it while the desktop holds it, and the host says so at once', async () => {
+    const h = await pair();
+    await h.t.client.guardrails.engageKillSwitch({});
+    await h.until(() => sent(h)).toBe('engaged');
+    expect(await card(h)).toBeUndefined();
+    await byDevice(h);
+    await h.until(() => card(h)).toBe(true);
+    await release(h);
+    await h.until(() => engaged(h)).toBe(false);
+    await h.until(() => card(h)).toBeUndefined();
   });
 
   const reasons = (h: Pair) =>

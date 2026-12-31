@@ -19,6 +19,7 @@ export interface WatchItem {
   automationRunsHead: number;
   approvals: Approval[];
   killSwitch: boolean;
+  killSwitchHere?: number;
 }
 export interface WatchFrame {
   type: 'items';
@@ -47,7 +48,7 @@ function openSessions(db: Db, only?: readonly string[]): WatchItem['sessions'] {
 }
 
 export function createWatch(
-  deps: Pick<HostRunsDeps, 'db' | 'changeSeq' | 'usage' | 'killSwitch'>,
+  deps: Pick<HostRunsDeps, 'db' | 'changeSeq' | 'usage' | 'killSwitch' | 'killSwitchHere'>,
   heads: {
     runsHead(): number;
     /** The open and the newest settled ones, or those that are named. */
@@ -61,12 +62,14 @@ export function createWatch(
 
   function frameOf(sessions: WatchItem['sessions'], approvals: Approval[]): WatchFrame {
     const changeSeq = deps.changeSeq();
+    const here = deps.killSwitchHere();
     const item = (from: number): WatchItem => ({
       ...{ changeSeq, runsHead: heads.runsHead(), usageHead: deps.usage.head() },
       automationRunsHead: endedRuns.get() as number,
       sessions: sessions.slice(from, from + PER_ITEM),
       approvals: from === 0 ? approvals : [],
       killSwitch: deps.killSwitch(),
+      ...(here === undefined ? {} : { killSwitchHere: here }),
     });
     const items = [item(0)];
     for (let from = PER_ITEM; from < sessions.length; from += PER_ITEM) items.push(item(from));

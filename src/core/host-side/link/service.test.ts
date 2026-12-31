@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { createLinkState } from './state';
 import { desktopAt, HOST_META, hostEnd, type HostEndRig } from './testing';
 
 let h: MigratedTestDb;
@@ -113,6 +114,30 @@ describe("the host's end of the link", () => {
       ok: true,
       pausedRunIds: [],
     });
+  });
+
+  it('R5616: a release lifts what was engaged on the host up to the time that it names', async () => {
+    const { call, hello } = await desktop();
+    const said = async () => {
+      const { killSwitch, killSwitchHere } = await hello();
+      return { killSwitch, killSwitchHere };
+    };
+    const state = createLinkState(h.db);
+    await call.hostlink.killSwitch({ engaged: true });
+    expect(await said()).toEqual({ killSwitch: true, killSwitchHere: undefined });
+    // A device engages it as well. The release that is on its way does not know of that.
+    state.switchedHere();
+    await call.hostlink.killSwitch({ engaged: false });
+    expect(await said()).toEqual({ killSwitch: true, killSwitchHere: 1 });
+    state.switchedHere();
+    await call.hostlink.killSwitch({ engaged: false, seen: 1 });
+    expect(await said()).toEqual({ killSwitch: true, killSwitchHere: 2 });
+    await call.hostlink.killSwitch({ engaged: false, seen: 2 });
+    expect(await said()).toEqual({ killSwitch: false, killSwitchHere: undefined });
+    // What is lifted stays so for a release that is said again, and the next time counts on.
+    await call.hostlink.killSwitch({ engaged: false, seen: 2 });
+    state.switchedHere();
+    expect(state.heldHere()).toBe(3);
   });
 
   it('L24b §5.13: ends by itself after the idle time, but not with a run', async () => {

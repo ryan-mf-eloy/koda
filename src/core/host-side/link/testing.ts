@@ -23,8 +23,9 @@ export async function hostEnd(h: { db: Db; logger: Logger }, patch: Partial<Host
   let engaged = false;
   const killSwitch: HostKillSwitch = {
     engaged: () => engaged,
-    set: (on) => {
-      engaged = on;
+    here: () => state.heldHere(),
+    set: (on, _by, seen = 0) => {
+      engaged = on || !h.db.write((tx) => state.liftHere(tx, seen));
       return Promise.resolve();
     },
   };

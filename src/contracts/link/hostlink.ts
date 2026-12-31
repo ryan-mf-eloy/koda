@@ -26,6 +26,7 @@ import {
   OkSchema,
   OwnedJson,
   RunRef,
+  SwitchedHereSchema,
   pageOf,
 } from './shared';
 
@@ -61,13 +62,20 @@ export const hostlinkContract = {
         schemaVersion: Label,
         dataDirId: Label,
         killSwitch: z.boolean(),
+        killSwitchHere: SwitchedHereSchema.optional(),
         offlinePausedRunIds: z.array(RunRef).max(1_000),
         vault: z.enum(['none', 'ok', 'key_file_insecure', 'host_key_mismatch', 'orphan_deleted']),
         quiesced: z.boolean(),
       }),
     ),
   killSwitch: oc
-    .input(z.strictObject({ engaged: z.boolean() }))
+    .input(
+      z.strictObject({
+        engaged: z.boolean(),
+        /** A release lifts what was engaged on the host itself up to this time (R5616). */
+        seen: SwitchedHereSchema.optional(),
+      }),
+    )
     .output(OkSchema.extend({ pausedRunIds: z.array(RunRef).max(1_000) })),
   shutdown: oc.input(z.strictObject({ drain: z.boolean() })).output(OkSchema),
   blobs: {

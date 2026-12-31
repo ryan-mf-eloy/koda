@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../../kernel/testing';
 import type { HostFence } from '../ports';
+import { discardJobs } from '../posix/job-scripts';
 import { launchBoxed } from './launch';
 
 const { platform } = process;
@@ -148,6 +149,76 @@ describe.skipIf(!able)('a denied path below a folder that can be written (L09 §
     file('work/conf/later/secrets/key');
     expect(run('mv conf/later moved || echo held')).toBe('held\n');
     expect(run('cat moved/secrets/key conf/later/secrets/key || echo closed')).toBe('closed\n');
+  });
+
+  describe.skipIf(platform !== 'linux')('R5617: a denied path that is not there yet', () => {
+    const env = () => ({ PATH: process.env['PATH'], HOME: home });
+    /** A command that waits. It says that it runs, and what it does when it may go on. */
+    async function during(id: string, script: string) {
+      const wait = `touch began${id}; while [ ! -e go${id} ]; do sleep 0.05; done; ${script}`;
+      const [program = '', ...args] = next(wait);
+      const child = spawn(program, args, { env: env(), stdio: ['ignore', 'pipe', 'ignore'] });
+      const said: Buffer[] = [];
+      child.stdout.on('data', (chunk: Buffer) => said.push(chunk));
+      const ended = new Promise((resolve) => child.once('close', resolve));
+      await expect.poll(() => existsSync(join(work, `began${id}`)), { timeout: 15_000 }).toBe(true);
+      return async () => {
+        writeFileSync(join(work, `go${id}`), '');
+        await ended;
+        return Buffer.concat(said).toString();
+      };
+    }
+
+    it('stays where a person makes it while a command runs, and no command reads it', async () => {
+      mkdirSync(join(work, 'app'));
+      deny('work/app/.env');
+      const end = await during('1', 'cat app/.env; echo end');
+      writeFileSync(join(work, 'app/.env'), 'TOKEN');
+      expect(await end()).toBe('end\n');
+      expect(readdirSync(join(work, 'app'))).toEqual(['.env']);
+      expect(readFileSync(join(work, 'app/.env'), 'utf8')).toBe('TOKEN');
+      expect(run('cat app/.env app/.koda-*/*; echo end')).toBe('end\n');
+    });
+
+    it('is not for the command to make, and nothing is left of it', () => {
+      deny('work/.env', 'work/.config/gh', 'work/.docker/config.json', 'work/other/key');
+      const make = 'echo x > .env; mv .env a; rm .env; mkdir -p .config/gh/x; mv .config b';
+      expect(run(`${make}; echo x > .docker/config.json; cat .env; ls -A .config/gh`)).toBe('');
+      expect(readdirSync(work)).toEqual([]);
+      // What a program keeps beside it stays, and a folder of the project is for the command to make.
+      expect(run('echo y > .config/tool; mkdir other && cat .config/tool')).toBe('y\n');
+      expect(readdirSync(work).sort()).toEqual(['.config', 'other']);
+      expect(readdirSync(join(work, '.config'))).toEqual(['tool']);
+    });
+
+    it('is closed until the last of two commands has ended', async () => {
+      deny('work/.aws', 'work/.env');
+      const first = await during('1', 'echo one');
+      const second = await during('2', 'echo x > .env; ls -A .aws; echo two');
+      expect(await first()).toBe('one\n');
+      expect(existsSync(join(work, '.env'))).toBe(true);
+      expect(await second()).toBe('two\n');
+      expect(existsSync(join(work, '.env')) || existsSync(join(work, '.aws'))).toBe(false);
+    });
+
+    it('is taken away for a command that somebody killed, and a file of a person never is', async () => {
+      deny('work/.env', 'work/.netrc', 'work/.npmrc');
+      writeFileSync(join(work, '.npmrc'), '');
+      const [program = '', ...args] = next('touch began; sleep 60');
+      const child = spawn(program, args, { env: env(), stdio: 'ignore', detached: true });
+      const ended = new Promise((resolve) => child.once('exit', resolve));
+      await expect.poll(() => existsSync(join(work, 'began')), { timeout: 15_000 }).toBe(true);
+      process.kill(-child.pid!, 'SIGKILL');
+      await ended;
+      expect(existsSync(join(work, '.env'))).toBe(true);
+      writeFileSync(join(work, '.netrc'), 'mine');
+      const clear = discardJobs({ os: 'linux', path: null, run: join(home, '.koda/run') }, [
+        `prc_${count}`,
+      ]);
+      spawnSync('/bin/sh', { input: clear, env: env() });
+      expect(readdirSync(work).sort()).toEqual(['.netrc', '.npmrc', 'began']);
+      expect(readFileSync(join(work, '.netrc'), 'utf8')).toBe('mine');
+    });
   });
 
   it('R5345: a denied path stays closed when another program moves its folder meanwhile', () => {
