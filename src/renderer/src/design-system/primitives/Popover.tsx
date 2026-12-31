@@ -2,6 +2,7 @@ import { Popover as RPopover } from 'radix-ui';
 import type { ReactElement, ReactNode } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { floatingMotion, floatingSurface } from './floating';
+import { handleOpenAutoFocus, skipInfoTip } from './initial-focus';
 
 export interface PopoverProps {
   /** The element that toggles the popover (rendered with `asChild`). */
@@ -23,6 +24,8 @@ export interface PopoverProps {
   contentClassName?: string;
   /** Prevent focusing the first element on open (e.g. for passive info). */
   preventAutoFocus?: boolean;
+  /** Focus the panel, not its first control: for a panel that is read before it is used. */
+  focusPanel?: boolean;
 }
 
 /** Floating panel anchored to a trigger, for small forms and pickers. */
@@ -40,6 +43,7 @@ export function Popover({
   className,
   contentClassName,
   preventAutoFocus,
+  focusPanel,
 }: PopoverProps) {
   return (
     <RPopover.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange} modal={modal}>
@@ -51,10 +55,17 @@ export function Popover({
           align={align}
           sideOffset={sideOffset}
           collisionPadding={8}
-          onOpenAutoFocus={preventAutoFocus ? (event) => event.preventDefault() : undefined}
+          onOpenAutoFocus={
+            preventAutoFocus
+              ? (event) => event.preventDefault()
+              : focusPanel
+                ? (event) => handleOpenAutoFocus(event, 'container')
+                : skipInfoTip
+          }
           className={cn(
             floatingSurface,
             floatingMotion,
+            'outline-none',
             'origin-(--radix-popover-content-transform-origin) p-3 text-sm',
             className,
             contentClassName,

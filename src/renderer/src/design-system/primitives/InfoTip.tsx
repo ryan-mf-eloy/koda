@@ -34,6 +34,7 @@ export function InfoTip({ children, side = 'top', className }: InfoTipProps) {
       >
         <button
           type="button"
+          data-info-tip=""
           aria-label={t('actions.explain')}
           aria-describedby={id}
           // A tap has no hover, and a mouse press closes a tooltip: the click opens it again.
