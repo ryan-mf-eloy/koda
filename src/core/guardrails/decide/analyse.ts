@@ -1,5 +1,6 @@
 import type { ToolClass } from '@koda/contracts/entities/tool';
-import { dangerousCommand, recursiveDeleteTargets, writesGitConfig } from '../argv/dangerous';
+import { dangerousCommand, writesGitConfig } from '../argv/dangerous';
+import { bulkDeleteFolders } from '../argv/deletes';
 import type { PathJudge } from '../argv/judge';
 import { withCallEnv } from '../argv/command';
 import { parseCommandLine } from '../argv/parse';
@@ -112,11 +113,8 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
     dangerous ||= danger.dangerous;
     if (danger.publish) classes.add('publish');
     gitConfigWrite = writesGitConfig(line, judge);
-    for (const command of expandedCommands(line)) {
-      for (const word of recursiveDeleteTargets(command) ?? []) {
-        if (word?.literal) recursiveTargets.push(judge.resolve(word.text));
-      }
-    }
+    for (const command of expandedCommands(line))
+      recursiveTargets.push(...bulkDeleteFolders(command, judge));
   }
   if (call.recursiveDelete) {
     recursiveTargets.push(...call.paths.filter((p) => p.access === 'delete').map((p) => p.path));

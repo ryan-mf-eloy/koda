@@ -3,7 +3,7 @@ import { KodaError } from '../../kernel';
 import { exactRunner } from '../argv/grammar';
 import { programBase } from '../argv/command';
 import { normaliseWinParameter, normaliseWinProgram } from '../argv/pwsh-aliases';
-import type { ShellTarget, SimpleCommand } from '../argv/types';
+import { handedOnAsWritten, type ShellTarget, type SimpleCommand } from '../argv/types';
 import { isWrapperProgram } from '../argv/wrappers';
 import { globBase, globMatches, toSlashes } from './glob';
 
@@ -151,7 +151,7 @@ export function commandMatches(
   if (strict && (command.program?.opaque || command.args.some((w) => w.opaque))) return false;
   for (let i = 0; i < m.args.length; i++) {
     const word = command.args[i];
-    if (!word || (strict && !word.literal)) return false;
+    if (!word || (strict && !handedOnAsWritten(word, target))) return false;
     const arg = m.args[i] ?? '';
     const equal =
       strict && m.rest === 'none'

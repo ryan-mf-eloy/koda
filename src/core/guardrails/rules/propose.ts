@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import type { ReasonCode, RuleFields } from '@koda/contracts/entities/guardrails';
 import type { Id } from '@koda/contracts/ids';
+import { handedOnAsWritten } from '../argv/types';
 import { isWrapperProgram } from '../argv/wrappers';
 import type { Analysis } from '../decide/analyse';
 import type { CallFacts } from '../decide/types';
@@ -32,7 +33,8 @@ function commandRule(a: Analysis, agentId: Id<'agt'> | null): RuleFields | null 
   if (!line || line.opaque || line.commands.length !== 1 || !command?.program || !command.base)
     return null;
   if (command.assignments.length > 0 || command.redirects.length > 0) return null;
-  if (!command.program.literal || command.args.some((w) => !w.literal)) return null;
+  if (!command.program.literal) return null;
+  if (command.args.some((w) => !handedOnAsWritten(w, line.target))) return null;
   const program = command.program.text;
   const argv = command.args.map((w) => w.text);
   // A leading option may consume the apparent positional argument. Keep exactly the

@@ -72,6 +72,7 @@ export function tokenizePwsh(line: string): PwshTokens {
     }
     let text = '';
     let quoted = false;
+    let glob = false;
     while (i < n && line.charAt(i) !== ' ' && line.charAt(i) !== '\t') {
       const d = line.charAt(i);
       if (d === "'" || d === '"') {
@@ -102,6 +103,7 @@ export function tokenizePwsh(line: string): PwshTokens {
         continue;
       }
       if (OPAQUE_CHARS.has(d) || !isAscii(d)) opaque = true;
+      if (d === '*' || d === '?' || d === '[') glob = true;
       text += d;
       i++;
     }
@@ -110,8 +112,10 @@ export function tokenizePwsh(line: string): PwshTokens {
     // `-Recurse:1`, `-Path:C:\x`: a parameter with an attached value is not read (N10).
     if (!quoted && /^-[^:]+:/.test(text)) opaque = true;
     // A quoted command word is a string expression, not a command: `literal` false marks it.
-    const literal = !(quoted && words.length === 0);
-    words.push({ text, literal, glob: false, assignment: null });
+    // A cmdlet reads an unquoted `~` as the home folder and a wildcard as every match.
+    const home = !quoted && text.startsWith('~');
+    const literal = !(quoted && words.length === 0) && !glob && !home;
+    words.push({ text, literal, glob, assignment: null });
   }
   return { words, opaque };
 }

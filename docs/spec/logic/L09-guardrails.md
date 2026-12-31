@@ -855,7 +855,11 @@ attached value (`-Recurse:1`, `-Path:C:\x`), `>`, `<`, `#`, `,`, a typographic q
 PowerShell also reads as quotes, inside a string or not), the token `--%`, or a parameter token that is a
 case-insensitive prefix of `-EncodedCommand` of length ≥ 2 (`-e`, `-en`, `-enc`, …, also with `/`;
 an en dash, em dash or horizontal bar is non-ASCII, so such a line is opaque),
-or if its command word is not a literal name or path or is a command-string wrapper (below). Program matching on `win32` is
+or if its command word is not a literal name or path or is a command-string wrapper (below). An
+unquoted `~` at the start of a word and a word with an unquoted `*`, `?` or `[` are **not literal**:
+the command that gets them reads the home folder and every match (R5700). A rule still compares
+such a word, character by character, because PowerShell hands it on as written: `dir *.ts` in a rule
+matches the line `dir *.ts` and nothing else. Program matching on `win32` is
 case-insensitive, strips one trailing `.exe`, `.cmd`, `.bat` or `.ps1`, and resolves the fixed
 built-in alias table (compiled in, pinned from the default aliases of Windows PowerShell 5.1 and
 PowerShell 7: e.g. `ri rm rmdir del erase rd` → `Remove-Item`, `iex` → `Invoke-Expression`, `iwr
@@ -964,7 +968,11 @@ when an inner command matches, or when the words of its arguments name a program
 words name a publish command (`npm`/`pnpm`/`yarn`/`cargo` `publish`, `twine upload`, `gem push`,
 `nuget push`) gets class `publish` too, so `canPublish = false` denies it. A path operand that
 is not a literal (`rm -rf "$DIR"`, `rm -rf *`) or is absent (`xargs rm -rf`) counts as outside write
-roots; `git` global options (`-C <dir>`, `-c <k=v>`, `--git-dir`, `--work-tree`, `--no-pager`, …)
+roots. For `Remove-Item` quotes do not make `~` or a wildcard literal, because the cmdlet reads
+them itself, and a path whose place its text does not give counts as outside too (`\Users`, `D:x`,
+`\\server\share`, `HKCU:\Software`, `FileSystem::C:\`). Without `-Recurse` a wildcard is a delete in
+the folder that holds it: outside the write roots it matches this table, inside step 20 counts that
+folder (R5700). A link on the way to a target is followed, and the target itself is not; `git` global options (`-C <dir>`, `-c <k=v>`, `--git-dir`, `--work-tree`, `--no-pager`, …)
 are skipped before the subcommand, so `git -C x push -f` and `git -c k=v push -f` match "`git
 push`"; `find … -delete` is a recursive delete of its start paths. A long option matches under
 any abbreviation getopt accepts (`rm --rec`, `git push --forc`), and "piped into a shell" counts

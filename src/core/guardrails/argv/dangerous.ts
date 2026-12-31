@@ -1,8 +1,14 @@
 import { hasGitComponent, type PathJudge } from './judge';
-import { lineWords } from './command';
+import { lineWords, programBase } from './command';
 import { parseCommandLine } from './parse';
-import { normaliseWinParameter } from './pwsh-aliases';
-import { expandedCommands, type CommandLine, type SimpleCommand, type Word } from './types';
+import { deletesOutside } from './deletes';
+import {
+  expandedCommands,
+  type CommandLine,
+  type ShellTarget,
+  type SimpleCommand,
+  type Word,
+} from './types';
 
 /**
  * The dangerous-pattern table (L09 §5.7.4, step 21), the git-configuration writes of §5.9 (step
@@ -95,50 +101,6 @@ export function gitSubcommand(command: SimpleCommand): { sub: string; args: Word
   return sub ? { sub: sub.text, args: args.slice(i + 1) } : null;
 }
 
-/** Path operands of a recursive delete (`rm -r`, `find -delete`, `Remove-Item -Recurse`, `rd /s`). */
-export function recursiveDeleteTargets(command: SimpleCommand): (Word | null)[] | null {
-  const name = command.base;
-  const args = command.args;
-  const operands = (list: readonly Word[]) => {
-    const found = list.filter((a) => !a.text.startsWith('-') && !a.text.startsWith('/'));
-    return found.length > 0 ? found : [null];
-  };
-  if (
-    name === 'rm' &&
-    hasArg(args, (t) => longOption(t, '--recursive') || shortCluster(t, '[rR]'))
-  ) {
-    return args.filter((a) => !a.text.startsWith('-')).length > 0
-      ? args.filter((a) => !a.text.startsWith('-'))
-      : [null];
-  }
-  if (name === 'find' && hasArg(args, (t) => t === '-delete')) {
-    const end = args.findIndex((a) => /^[-(!]/.test(a.text));
-    const starts = end < 0 ? args : args.slice(0, end);
-    return starts.length > 0
-      ? starts
-      : [{ text: '.', literal: true, glob: false, assignment: null }];
-  }
-  if (name === 'remove-item') {
-    const written = command.program?.text.toLowerCase().replace(/\.(exe|cmd|bat)$/, '') ?? '';
-    const cmdStyle =
-      ['rd', 'rmdir', 'del', 'erase'].includes(written) && hasArg(args, (t) => /^\/s$/i.test(t));
-    const recurse = hasArg(args, (t) => normaliseWinParameter('remove-item', t) === '-recurse');
-    if (!recurse && !cmdStyle) return null;
-    const pathIndex = args.findIndex((a) =>
-      ['-path', '-literalpath'].includes(normaliseWinParameter('remove-item', a.text)),
-    );
-    if (pathIndex >= 0) return [args[pathIndex + 1] ?? null];
-    return operands(args);
-  }
-  return null;
-}
-
-function outsideOrRoot(word: Word | null, judge: PathJudge): boolean {
-  if (!word || !word.literal) return true;
-  const abs = judge.resolve(word.text);
-  return !judge.inWriteRoots(abs) || judge.isWriteRoot(abs);
-}
-
 function gitDangerous(command: SimpleCommand): boolean {
   const git = gitSubcommand(command);
   if (!git) return false;
@@ -165,8 +127,7 @@ function gitDangerous(command: SimpleCommand): boolean {
 function commandDangerous(command: SimpleCommand, line: CommandLine, judge: PathJudge): boolean {
   const name = command.base ?? '';
   const args = command.args;
-  const targets = recursiveDeleteTargets(command);
-  if (targets && targets.some((t) => outsideOrRoot(t, judge))) return true;
+  if (deletesOutside(command, judge)) return true;
   if (gitDangerous(command)) return true;
   if (
     (name === 'chmod' || name === 'chown') &&
@@ -250,11 +211,11 @@ export interface DangerResult {
  * program that executes its arguments (`strace rm -rf ~`, `caffeinate git push -f`) never hides
  * one from step 21. Asking for `echo rm -rf ~` in `full-access` is the accepted cost.
  */
-function argumentCommands(command: SimpleCommand): SimpleCommand[] {
+function argumentCommands(command: SimpleCommand, target: ShellTarget): SimpleCommand[] {
   const out: SimpleCommand[] = [];
   command.args.forEach((word, k) => {
     if (!word.literal) return;
-    const base = word.text.slice(word.text.lastIndexOf('/') + 1);
+    const base = programBase(word.text, target);
     if (!DANGEROUS_NAMES.has(base)) return;
     out.push({
       ...command,
@@ -307,7 +268,10 @@ export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerRes
         return { dangerous: true, publish };
     } else {
       const top = line.commands[0];
-      const argWords = (top?.args ?? []).flatMap((w) => lineWords(w.text, line.target));
+      // `cmd` reads `/cdel` as `/c del` and drops each caret.
+      const said = (text: string) =>
+        top?.base === 'cmd' ? text.replace(/^\/[ck]/i, '').replaceAll('^', '') : text;
+      const argWords = (top?.args ?? []).flatMap((w) => lineWords(said(w.text), line.target));
       if (top?.inner.length === 0 && argWords.some((w) => DANGEROUS_NAMES.has(w)))
         return { dangerous: true, publish };
     }
@@ -315,7 +279,7 @@ export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerRes
   const dangerous = commands.some(
     (c) =>
       commandDangerous(c, line, judge) ||
-      argumentCommands(c).some((arg) => commandDangerous(arg, line, judge)),
+      argumentCommands(c, line.target).some((arg) => commandDangerous(arg, line, judge)),
   );
   return { dangerous, publish };
 }
