@@ -606,6 +606,6 @@
   "namespace": {
     "use": "Usar um novo espaço",
     "title": "Usar um novo espaço em {{name}}?",
-    "text": "As automações instaladas em {{name}} ficam com a outra cópia do Koda; as daqui rodam neste computador. As conversas que trabalham lá deixam de acompanhar esse host. Instale o Koda lá de novo e ligue \"Funcionar sozinho\" se quiser."
+    "text": "As automações instaladas em {{name}} ficam lá para a outra cópia do Koda. As suas passam a rodar no seu computador. As conversas que trabalham lá deixam de acompanhar esse host. Instale o Koda lá de novo e ligue \"Funcionar sozinho\" se quiser."
   }
 }

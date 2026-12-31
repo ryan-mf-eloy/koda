@@ -606,6 +606,6 @@
   "namespace": {
     "use": "Use a new namespace",
     "title": "Use a new namespace on {{name}}?",
-    "text": "Automations installed on {{name}} stay with the other copy of Koda; they will run on this computer. Conversations that work there stop following it. Install Koda there again, and turn on \"Run on its own\" if you want it."
+    "text": "The automations installed on {{name}} stay there for the other copy of Koda. Yours run on your computer from now on. Conversations that work there stop following it. Install Koda there again, and turn on \"Run on its own\" if you want it."
   }
 }

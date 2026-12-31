@@ -974,7 +974,7 @@
     },
     "maxOfflineHours": {
       "label": "Pausar execuções em um host após",
-      "description": "Quando este computador fica ausente por esse tempo. Um host conectado recebe o novo valor na próxima conexão."
+      "description": "Quando o seu computador fica ausente por esse tempo. Um host conectado recebe o novo valor na próxima conexão."
     },
     "coreIdleExitHours": {
       "label": "Parar o Koda em um host após",
@@ -982,7 +982,7 @@
     },
     "sessionRetentionDays": {
       "label": "Manter sessões encerradas em um host por",
-      "description": "A conversa continua neste computador."
+      "description": "A conversa continua no seu computador."
     },
     "watchPollSeconds": {
       "label": "Procurar arquivos alterados a cada",

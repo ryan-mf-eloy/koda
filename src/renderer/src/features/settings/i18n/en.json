@@ -974,7 +974,7 @@
     },
     "maxOfflineHours": {
       "label": "Pause runs on a host after",
-      "description": "When this computer is away for this long. A connected host learns a new value at its next connection."
+      "description": "When your computer is away for this long. A connected host learns a new value at its next connection."
     },
     "coreIdleExitHours": {
       "label": "Stop Koda on a host after",
@@ -982,7 +982,7 @@
     },
     "sessionRetentionDays": {
       "label": "Keep closed sessions on a host for",
-      "description": "The conversation stays on this computer."
+      "description": "The conversation stays on your computer."
     },
     "watchPollSeconds": {
       "label": "Look for changed files every",
