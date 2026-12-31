@@ -95,6 +95,7 @@ describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout:
     const shell = `${process.env.SystemRoot}\\System32\\cmd.exe`;
     const child = await spawn(shell, args);
     expect((await readAll(child.stdout)).trim()).toBe('["x^y !z! & echo broken"]');
+    await child.exited;
   });
 
   it('ends with the Core, also what a finished command left behind', async () => {
@@ -127,7 +128,10 @@ describe.skipIf(!native)('L01 AC 18: a child of the Core on Windows', { timeout:
     const { spawn, jobOf } = setUp({ helper: false });
     const child = await spawn(process.execPath, ['-e', STAYS]);
     expect(jobOf(child.processId)).toBeNull();
+    const grandchild = Number(await firstLine(child.stdout));
     await child.stop();
     await child.exited;
+    // It works in the folder of this test, which cannot go before it.
+    await gone(grandchild);
   });
 });
