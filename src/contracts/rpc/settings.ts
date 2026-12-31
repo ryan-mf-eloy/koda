@@ -183,11 +183,12 @@ export const onboardingComplete = oc
 export const appAbout = oc.input(NoInput).output(AppAboutSchema);
 
 /**
- * §3. Main opens the OS file manager. Agent outputs require local authority.
+ * §3. Main opens the OS file manager, or for `notices` the third-party notices of the package
+ * themselves. Agent outputs require local authority.
  * Errors include `agent.not_found`, `storage.invalid_dir` and `core.no_host`.
  */
 export const RevealPathInputSchema = z.discriminatedUnion('which', [
-  commandInput({ which: z.enum(['data', 'logs', 'crashes', 'workspace']) }),
+  commandInput({ which: z.enum(['data', 'logs', 'crashes', 'workspace', 'notices']) }),
   commandInput({ which: z.literal('agentOutput'), agentId: idSchema('agt') }),
 ]);
 export const appRevealPath = oc.input(RevealPathInputSchema).output(commandResult(OkSchema));
