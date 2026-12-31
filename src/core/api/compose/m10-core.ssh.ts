@@ -143,8 +143,8 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     await publish(container, before, next);
     const h = await open();
     // A question is work, and unlike a model call it outlives the end of the desktop.
-    const command = { command: 'touch one && echo one' };
-    server.script('POST', CHAT, chatCompletionCall('llama', 'shell', command));
+    const file = { path: 'notes.md', content: 'One\n' };
+    server.script('POST', CHAT, chatCompletionCall('llama', 'write_file', file));
     server.script('POST', CHAT, chatCompletionStream('llama', 'Done there'));
     const runId = await h.send('Take your time');
     await h.until(() => h.run(runId)).toBe('waiting_approval');
