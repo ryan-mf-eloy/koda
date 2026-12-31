@@ -75,6 +75,7 @@
   },
   "facts": {
     "address": "Endereço",
+    "connection": "Conexão",
     "signIn": "Entrada",
     "system": "Sistema",
     "shell": "Shell",
@@ -213,6 +214,7 @@
     "aliasNone": "Nenhuma",
     "aliasMissing": "{{name}} não está mais na sua configuração de SSH.",
     "aliasUnsupported": "O Koda não oferece suporte a estas opções da entrada: {{options}}",
+    "aliasSystem": "O programa ssh deste computador oferece. Escolha-o em \"Conectar com\".",
     "aliasJump": "Passa por {{jump}}.",
     "aliasProxy": "Executa um programa para conectar. O Koda mostra o programa antes da primeira conexão.",
     "name": "Nome",
@@ -503,5 +505,12 @@
     "why": "Só o Koda usa este programa. Nada mais muda no host. Versões seguintes com o mesmo primeiro número chegam sozinhas.",
     "confirm": "Instalar",
     "done": "O {{name}} está pronto neste host."
+  },
+  "transport": {
+    "label": "Conectar com",
+    "ssh2": "Koda",
+    "ssh2Hint": "O Koda faz a conexão e lê a sua configuração de SSH.",
+    "system-ssh": "O programa ssh deste computador",
+    "system-sshHint": "Para opções que o Koda não aceita. Ele roda com toda a sua configuração de SSH e com cada programa que ela inicia. Os hosts intermediários também vêm de lá."
   }
 }

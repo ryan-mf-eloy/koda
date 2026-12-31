@@ -1,15 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { Checkbox, Field, Input, RadioGroup, Select } from '@/design-system/primitives';
+import { Checkbox, Field, Input, RadioGroup } from '@/design-system/primitives';
 import type { HostDetailView } from '@/services';
 import { HostFolderField } from '../components/HostFolderField';
-import { LOCAL_HOST, useHosts } from '../hooks/use-hosts';
 import { MAX_CONCURRENCY } from '../lib/draft';
 import { EnvFields } from './EnvFields';
 import type { FieldsProps } from './SignInFields';
 
-const DIRECT = '-';
-
-/** The way through another host and what applies to the work on this one. */
+/** What applies to the work on this host. */
 export function WorkFields({
   draft,
   errors,
@@ -17,25 +14,8 @@ export function WorkFields({
   onChange,
 }: Omit<FieldsProps, 'stored'> & { host: HostDetailView | undefined }) {
   const { t } = useTranslation('hosts');
-  const { hosts } = useHosts();
-  const others = hosts?.filter(({ id }) => id !== LOCAL_HOST && id !== host?.id) ?? [];
   return (
     <div className="flex flex-col gap-3">
-      {others.length > 0 || draft.jumpHostId ? (
-        <Field label={t('form.jump')} hint={t('form.jumpHint')}>
-          <Select
-            value={draft.jumpHostId || DIRECT}
-            onValueChange={(id) => onChange({ jumpHostId: id === DIRECT ? '' : id })}
-            options={[
-              { value: DIRECT, label: t('form.jumpNone') },
-              ...others.map(({ id, name }) => ({ value: id as string, label: name })),
-              ...(draft.jumpHostId && !others.some(({ id }) => id === draft.jumpHostId)
-                ? [{ value: draft.jumpHostId, label: t('unknown') }]
-                : []),
-            ]}
-          />
-        </Field>
-      ) : null}
       <HostFolderField
         label={t('form.defaultDir')}
         hint={t(host?.status === 'online' ? 'form.defaultDirHint' : 'form.defaultDirOffline')}

@@ -2,17 +2,20 @@ import { useTranslation } from 'react-i18next';
 import { Field, Select } from '@/design-system/primitives';
 import { useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { platform } from '@/shared/lib/platform';
 import type { SshAlias } from '../lib/draft';
 
 const NONE = '-';
 
 export interface AliasFieldProps {
   value: string;
+  /** The `ssh` of this computer reads the file by itself, so nothing of the entry is left out. */
+  isSystem: boolean;
   onPick: (alias: SshAlias | undefined) => void;
 }
 
 /** The entries of `~/.ssh/config`. What Koda does not support is said before the host is saved. */
-export function AliasField({ value, onPick }: AliasFieldProps) {
+export function AliasField({ value, isSystem, onPick }: AliasFieldProps) {
   const { t } = useTranslation('hosts');
   const { data, error } = useQuery('hosts.sshConfigAliases', {});
   const picked = data?.find(({ alias }) => alias === value);
@@ -45,15 +48,16 @@ export function AliasField({ value, onPick }: AliasFieldProps) {
           ]}
         />
       </Field>
-      {picked && picked.unsupported.length > 0 ? (
+      {!isSystem && picked && picked.unsupported.length > 0 ? (
         <p role="alert" className="text-xs text-warning">
-          {t('form.aliasUnsupported', { options: picked.unsupported.join(', ') })}
+          {t('form.aliasUnsupported', { options: picked.unsupported.join(', ') })}{' '}
+          {platform === 'win' ? null : t('form.aliasSystem')}
         </p>
       ) : null}
       {picked?.proxyJump ? (
         <p className="text-xs text-fg-muted">{t('form.aliasJump', { jump: picked.proxyJump })}</p>
       ) : null}
-      {picked?.proxyCommand ? (
+      {!isSystem && picked?.proxyCommand ? (
         <p className="text-xs text-fg-muted">{t('form.aliasProxy')}</p>
       ) : null}
     </div>

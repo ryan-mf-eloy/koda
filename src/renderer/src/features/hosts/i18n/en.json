@@ -75,6 +75,7 @@
   },
   "facts": {
     "address": "Address",
+    "connection": "Connection",
     "signIn": "Sign-in",
     "system": "System",
     "shell": "Shell",
@@ -213,6 +214,7 @@
     "aliasNone": "None",
     "aliasMissing": "{{name}} is no longer in your SSH configuration.",
     "aliasUnsupported": "Koda does not support these options of the entry: {{options}}",
+    "aliasSystem": "The ssh program of this computer does. Choose it under \"Connect with\".",
     "aliasJump": "Goes through {{jump}}.",
     "aliasProxy": "Runs a program to connect. Koda shows it to you before the first connection.",
     "name": "Name",
@@ -503,5 +505,12 @@
     "why": "Only Koda uses it. Nothing else on the host changes. Later versions with the same first number come by themselves.",
     "confirm": "Install",
     "done": "{{name}} is ready on this host."
+  },
+  "transport": {
+    "label": "Connect with",
+    "ssh2": "Koda",
+    "ssh2Hint": "Koda makes the connection itself and reads your SSH configuration.",
+    "system-ssh": "The ssh program of this computer",
+    "system-sshHint": "For options that Koda does not support. It runs with your whole SSH configuration, and with every program that it starts. Jump hosts come from there too."
   }
 }

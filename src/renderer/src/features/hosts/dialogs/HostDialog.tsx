@@ -7,6 +7,7 @@ import { useHostForm } from '../hooks/use-host-form';
 import { PlaceFields } from './PlaceFields';
 import { SignInFields } from './SignInFields';
 import { TestSteps } from './TestSteps';
+import { WayFields } from './WayFields';
 import { WorkFields } from './WorkFields';
 
 export interface HostDialogProps {
@@ -102,6 +103,7 @@ function Form({ host, onClose }: { host: HostDetailView | undefined; onClose: ()
           stored={host?.secretStored === true && host.auth === draft.auth}
           onChange={change}
         />
+        <WayFields draft={draft} host={host} onChange={change} />
         <WorkFields draft={draft} errors={errors} host={host} onChange={change} />
         {testable ? null : <p className="text-xs text-fg-muted">{t('test.saveFirst')}</p>}
         {errors.length > 0 ? (

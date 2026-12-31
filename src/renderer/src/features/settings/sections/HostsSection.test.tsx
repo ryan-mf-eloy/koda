@@ -139,6 +139,27 @@ it('takes an entry of the SSH configuration, and runs its command only after it 
   expect(h.callsTo('hosts.confirmProxyCommand')).toHaveLength(0);
 });
 
+it('L24b §5.2: connects with the ssh program of this computer, which finds its own jump hosts', async () => {
+  const h = await show();
+  fireEvent.click(screen.getByRole('button', { name: 'Add host' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Add host' }));
+  type('Name', 'builder');
+  type('Address', 'new-builder.example.com');
+  expect(await dialog.findByRole('combobox', { name: 'Connect through' })).toBeVisible();
+  const ways = within(dialog.getByRole('radiogroup', { name: 'Connect with' }));
+  expect(ways.getByRole('radio', { name: /^Koda/ })).toBeChecked();
+  fireEvent.click(ways.getByRole('radio', { name: /^The ssh program of this computer/ }));
+  expect(dialog.queryByRole('combobox', { name: 'Connect through' })).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: 'Add host' }));
+  await row('builder');
+  expect(h.callsTo('hosts.create')).toMatchObject([
+    { input: { host: { transport: 'system-ssh', jumpHostId: null } } },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Details of builder' }));
+  const added = within(await row('builder'));
+  expect(await added.findByText('The ssh program of this computer')).toBeVisible();
+});
+
 it('removes a host and says what the host still owes', async () => {
   await show();
   fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for win-build' }), {

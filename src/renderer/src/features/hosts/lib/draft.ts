@@ -22,6 +22,8 @@ export interface HostDraft {
   keyPath: string;
   passphrase: string;
   password: string;
+  /** `system-ssh`: the `ssh` of this computer connects, with everything in the user's file. */
+  transport: 'ssh2' | 'system-ssh';
   jumpHostId: string;
   defaultDir: string;
   /** `remote-core`: Koda installs itself there and works without this computer. */
@@ -47,6 +49,7 @@ export const blankDraft: HostDraft = {
   keyPath: '',
   passphrase: '',
   password: '',
+  transport: 'ssh2',
   jumpHostId: '',
   defaultDir: '',
   mode: 'agentless',
@@ -65,6 +68,7 @@ export const draftOf = (host: HostDetailView): HostDraft => ({
   username: host.username ?? '',
   auth: host.auth,
   keyPath: host.keyPath ?? '',
+  transport: host.transport,
   jumpHostId: host.jumpHostId ?? '',
   defaultDir: host.defaultDir ?? '',
   mode: host.mode ?? 'agentless',
@@ -112,6 +116,7 @@ export function toPatch(draft: HostDraft, secretFormId?: `sfm_${string}`) {
     username: text(draft.username),
     auth: draft.auth,
     keyPath: draft.auth === 'key' ? text(draft.keyPath) : null,
+    transport: draft.transport,
     jumpHostId: (draft.jumpHostId || null) as HostInput['jumpHostId'],
     sshConfigAlias: draft.alias || null,
     defaultDir: text(draft.defaultDir),

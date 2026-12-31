@@ -133,6 +133,44 @@ xdg-desktop-portal` and with a changed scale. The next start works.
   again and start. `libinput list-devices` shows "Koda virtual input" only during the session. Repeat
   the steps for the stop and for the input, with the layout of the first and of the second place.
 
+## Phones and hosts
+
+These steps extend M13, M14, M15, M23 and M24. The spikes on [ssh2](../research/spikes/ssh2.md), the
+[OpenSSH client](../research/spikes/openssh-client.md), [Windows hosts](../research/spikes/windows-host.md)
+and [hosts in a container](../research/spikes/container-host.md) say what the hosted jobs already show.
+
+- **M13, phone.** Install the PWA on iOS and on Android, close it and open it again without a network.
+  It shows its last state and says that the desktop is away. Receive a push while it is closed, on
+  iOS with the installed app. Turn the biometric check on, lock the phone and open the app.
+- **M13, answer.** Let an agent ask for an approval, answer it on the phone, then ask again and answer
+  at the desktop first. The phone shows that it is too late.
+- **M13, sleep.** Put the computer to sleep for ten minutes with the phone connected. After it wakes
+  the phone connects without a new pairing.
+- **M14, relay.** Run the relay from the image on a server with a public certificate and behind a
+  reverse proxy. Pair over a mobile network, change to Wi-Fi in the middle of an answer and read the
+  whole answer afterwards. Stop the relay: the desktop says so in Settings.
+- **M15, sign-in.** Connect with a key of the agent of the system, Pageant, a security key, a key with
+  a password, a password and a jump host. Then the same host with **System OpenSSH**. A changed host
+  key stops each of them before anything is sent.
+- **M15, both modes.** On each system run a command, edit a file, open a terminal, forward a port and
+  stop a command that has children. Install the Core of the host, repeat, then cut the network for a
+  minute during an answer. The answer is complete afterwards and nothing ran twice.
+- **M15, Windows.** Turn an antivirus program on that scans scripts, and repeat with a policy that
+  blocks `koda-winsup.exe`. Files, commands and the end of a tree of programs work with both. Try a
+  person without administrator rights and a home folder on another drive.
+- **M15, no sandbox.** On a host where the sandbox does not start, a command is refused with the
+  reason. Allow commands without a sandbox for that host in Settings, and it runs. Take it back.
+- **M23, alone.** Turn **Run on its own** on for a host, install an automation for the next quarter of
+  an hour, quit Koda and restart the host. On Linux do it with lingering on and off, on macOS log in,
+  on Windows log on and repeat with the task that runs without a logon. The automation ran once, and
+  the desktop shows its run after the next start.
+- **M23, leave.** Turn it off, remove the host, and look on it: no service, no task, no `~/.koda`
+  folder of this desktop and no process stays.
+- **M24, desktop control.** Give `Koda Desk` the screen and the input on macOS, refuse each once and
+  read the reason. On Windows start a session with nobody logged on: it is refused. The sign is
+  visible on the screen of the host, and **Stop** at the desktop ends the session there.
+- **M24, take-over.** Take over a page of the browser on a host, sign in by hand and give it back.
+
 ## Context checks on reference devices
 
 These checks extend M17 and M18 above. Record the exact build, OS, device and
