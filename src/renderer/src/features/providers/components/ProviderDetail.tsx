@@ -4,6 +4,7 @@ import type { Provider } from '@/domain';
 import { Button, PageBody } from '@/design-system/primitives';
 import { useProviders } from '../store';
 import { cliOnly } from './SubscriptionAccount';
+import { ConcurrencyCard } from './ConcurrencyCard';
 import { ConnectionCard } from './ConnectionCard';
 import { LocalConnectionCard } from './LocalConnectionCard';
 import { ModelsSection } from './ModelsSection';
@@ -63,6 +64,7 @@ export function ProviderDetail({ provider }: ProviderDetailProps) {
         <ConnectionCard key={provider.id} provider={provider} />
       )}
       <UsageCard provider={provider} />
+      <ConcurrencyCard key={`limits-${provider.id}`} provider={provider} />
       <ModelsSection key={`models-${provider.id}`} provider={provider} />
     </PageBody>
   );

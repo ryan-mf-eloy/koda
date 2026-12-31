@@ -1,5 +1,6 @@
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { McpRuntimes } from './mcp/McpRuntimes';
+import { useHostName } from '@/features/hosts';
+import { McpRuntimeHelp } from './mcp/McpRuntimeHelp';
 import { McpAuth } from './mcp/McpAuth';
 import { Check } from 'lucide-react';
 import { useState } from 'react';
@@ -79,7 +80,11 @@ export function McpServerRow({ server }: McpServerRowProps) {
   const openLog = useIntegrations((state) => state.openLog);
   const [panel, setPanel] = useState<Panel>();
   const close = () => setPanel(undefined);
-  const { id, name, endpoint } = server;
+  const { id, name, hostId } = server;
+  const nameOf = useHostName();
+  const endpoint = hostId
+    ? t('mcpRow.onHost', { host: nameOf(hostId), endpoint: server.endpoint })
+    : server.endpoint;
   const failure = server.errorRef ? translateMessage(server.errorRef) : server.error;
   const description =
     server.status === 'error'
@@ -110,7 +115,7 @@ export function McpServerRow({ server }: McpServerRowProps) {
           closeLabel={t('common:actions.close')}
         >
           {panel === 'runtime' ? (
-            <McpRuntimes />
+            <McpRuntimeHelp hostId={server.hostId} error={server.errorRef} />
           ) : panel === 'signIn' && !isManaged(server) ? (
             <McpAuth id={id} />
           ) : panel === 'review' || isManaged(server) ? (

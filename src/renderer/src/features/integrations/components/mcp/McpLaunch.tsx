@@ -8,10 +8,10 @@ import {
   SegmentedControl,
   Switch,
 } from '@/design-system/primitives';
-import { useQuery } from '@/services';
-import { translateMessage } from '@/shared/i18n/translate-message';
 import type { McpDraft, ArgRow } from '../../lib/mcp';
 import { EnvVarRows } from '../EnvVarRows';
+import { McpPlace } from './McpPlace';
+import { McpSandbox } from './McpSandbox';
 import { McpSecret } from './McpSecret';
 
 interface Props {
@@ -81,12 +81,11 @@ function Arguments({ draft: { args }, set }: Props) {
 
 export function McpLaunch({ draft, set }: Props) {
   const { t } = useTranslation('integrations');
-  const guards = useQuery('guardrails.state', {});
-  const local = guards.data?.sandbox.find((row) => row.target === 'local');
   const binary = draft.kind === 'binary';
   const docker = draft.kind === 'oci';
   return (
     <>
+      <McpPlace draft={draft} set={set} />
       <Field label={t('mcpManage.launch')}>
         <SegmentedControl
           fullWidth
@@ -130,19 +129,7 @@ export function McpLaunch({ draft, set }: Props) {
         <EnvVarRows rows={draft.env} onChange={(env) => set({ env })} />
         <p className="text-xs text-fg-muted">{t('mcpDialog.envHint')}</p>
       </div>
-      <Switch
-        checked={draft.sandbox}
-        disabled={local?.status !== 'active'}
-        label={t('mcpManage.sandbox')}
-        onCheckedChange={(sandbox) => set({ sandbox })}
-      />
-      {local?.status !== 'active' && (
-        <p className="text-xs text-fg-muted">
-          {local?.reasonKey
-            ? t('mcpManage.sandboxReason', { reason: translateMessage({ key: local.reasonKey }) })
-            : t('mcpManage.sandboxNone')}
-        </p>
-      )}
+      <McpSandbox draft={draft} set={set} />
     </>
   );
 }

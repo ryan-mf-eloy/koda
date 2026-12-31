@@ -70,6 +70,12 @@ describe('approvalBlock (follow-up C: the egress card shows its host and options
     );
   });
 
+  it('L09 §9: the option "Always allow" says which rule it saves', () => {
+    const rule = 'Always allow saves a rule for this agent: Connect to api.example.com';
+    const said = approvalBlock(approval({ rule }), t, hostName).options.map((o) => o.description);
+    expect(said).toEqual([undefined, rule, undefined]);
+  });
+
   it('L23 §5.11: the card of a fill names what is filled in, and the host that this computer knows', () => {
     const details = [
       { label: 'Host', value: 'mac-mini' },

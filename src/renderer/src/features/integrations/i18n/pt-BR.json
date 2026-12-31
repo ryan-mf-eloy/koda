@@ -220,7 +220,6 @@
     "workspace": "Espaço de trabalho",
     "agent": "Agente",
     "project": "Projeto",
-    "projectId": "ID do repositório (rep_…)",
     "launch": "Executar com",
     "binary": "Executável",
     "npm": "npm",
@@ -239,8 +238,6 @@
     "isSecret": "Secreto",
     "argHint": "Use um campo por argumento. Marque os segredos antes de digitá-los.",
     "sandbox": "Executar em ambiente isolado",
-    "sandboxReason": "{{reason}} Você também pode escolher Docker.",
-    "sandboxNone": "O Koda não tem sandbox para comandos neste sistema. Você também pode escolher Docker.",
     "consent": "Revisar acesso",
     "confirmTest": "Permitir um teste",
     "fields": "Preencha cada segredo novo ou substituído.",
@@ -248,7 +245,6 @@
     "cwd": "Diretório de trabalho",
     "sandboxHosts": "Hosts permitidos",
     "appOrigins": "Origens de apps",
-    "host": "Host",
     "integrity": "Integridade",
     "lockHash": "Hash do arquivo de dependências",
     "lockedDependencies": "Dependências fixadas",
@@ -992,7 +988,8 @@
     "start": "Iniciar",
     "stop": "Parar",
     "startLabel": "Iniciar {{name}}",
-    "openLabel": "Log de {{name}}"
+    "openLabel": "Log de {{name}}",
+    "onHost": "{{host}} · {{endpoint}}"
   },
   "accounts": {
     "title": "Contas",
@@ -1091,5 +1088,33 @@
     "templateName": "Nome do modelo",
     "templateLanguage": "Idioma",
     "templateInvalid": "Digite o nome como na Meta (letras minúsculas, números e _) e um idioma como en ou pt_BR."
+  },
+  "mcpPlace": {
+    "label": "Roda em",
+    "onHostHint": "O comando, seus arquivos e a pasta de trabalho são os de {{host}}. Coloque um segredo em uma variável: outros usuários de {{host}} podem ler os argumentos.",
+    "noSandbox": "Não há sandbox aqui.",
+    "noSandboxWindows": "O Koda não tem sandbox para Windows.",
+    "useDocker": "Uma imagem Docker também fica isolada.",
+    "reachHint": "O que o servidor pode acessar de dentro. Sem nenhuma entrada, ele fica sem rede.",
+    "removeEntry": "Remover {{name}}",
+    "noRuntime": "{{host}} não tem um Node ou uv que este servidor possa usar. Instale-o lá e tente de novo.",
+    "noDocker": "Não há Docker nem Podman que o Koda possa usar em {{place}}. O Koda não instala um.",
+    "noProjects": "Adicione primeiro um projeto em Código."
+  },
+  "mcpAdvanced": {
+    "title": "Avançado",
+    "callSeconds": "Tempo de uma chamada (segundos)",
+    "callSecondsHint": "O Koda encerra uma chamada que demora mais.",
+    "idleMinutes": "Parar sem uso (minutos)",
+    "idleMinutesHint": "A próxima chamada inicia o servidor de novo. 0 o mantém rodando.",
+    "concurrency": "Chamadas ao mesmo tempo",
+    "concurrencyHint": "As outras chamadas esperam a vez.",
+    "range": "Digite um número de {{min}} a {{max}}.",
+    "rangeOrZero": "Digite 0 ou um número de {{min}} a {{max}}.",
+    "scripts": "Rodar scripts de instalação",
+    "scriptsHint": "Alguns pacotes precisam deles. Eles rodam código do pacote durante a instalação.",
+    "changes": "Aceitar descrições de ferramentas alteradas",
+    "changesHint": "O Koda pergunta mesmo assim quando uma ferramenta alterada pode fazer mais do que antes.",
+    "originsHint": "O que as páginas que este servidor mostra em um chat podem acessar."
   }
 }

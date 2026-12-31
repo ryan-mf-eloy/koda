@@ -6,6 +6,7 @@ import { DangerSection } from '../sections/DangerSection';
 import { IdentitySection } from '../sections/IdentitySection';
 import { InstructionsSection } from '../sections/InstructionsSection';
 import { KnowledgeSection } from '../sections/KnowledgeSection';
+import { LimitsSection } from '../sections/LimitsSection';
 import { MemorySection } from '../sections/MemorySection';
 import { ModelSection } from '../sections/ModelSection';
 import { OverviewSection } from '../sections/OverviewSection';
@@ -40,6 +41,7 @@ export function SectionContent({ section, onSelectSection, onCloseAudience }: Se
         {section === 'permissions' ? (
           <PermissionsSection onCloseAudience={onCloseAudience} />
         ) : null}
+        {section === 'limits' ? <LimitsSection /> : null}
         {section === 'danger' ? <DangerSection /> : null}
       </motion.div>
     </AnimatePresence>

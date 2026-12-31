@@ -3,7 +3,7 @@ import { Button } from '@/design-system/primitives';
 import { useDataLayer, useQuery, type HostView } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { hostQuestion, hostState, isAstray, type HostStep } from '../lib/state';
+import { hostQuestion, hostState, isAstray, isRival, type HostStep } from '../lib/state';
 import { useHere, useHostName } from '../hooks/use-hosts';
 import { answerHost } from '../lib/questions';
 
@@ -22,6 +22,7 @@ export function HostNotice({ host, onStep }: HostNoticeProps) {
   const asked = hostQuestion(host);
   // The way back is a step of the person too. Behind a jump host it is that one's.
   const astray = isAstray(host) && !host.via;
+  const rival = isRival(host) && !host.via;
   const at = host.via ?? host.id;
   // The list knows that a key is refused, and only the host itself why.
   const { data: verdict } = useQuery(
@@ -52,7 +53,7 @@ export function HostNotice({ host, onStep }: HostNoticeProps) {
           {text}
         </p>
       ) : null}
-      {(asked || astray) && target === 'pwa' ? (
+      {(asked || astray || rival) && target === 'pwa' ? (
         <p className="text-xs text-fg-secondary">{t('common:local_only')}</p>
       ) : asked && question && (asked !== 'reenable' || onStep) ? (
         <Button
@@ -61,6 +62,11 @@ export function HostNotice({ host, onStep }: HostNoticeProps) {
           onClick={() => (asked === 'reenable' ? onStep?.('reenable') : answerHost(host, asked))}
         >
           {t(`answer.${question}`)}
+        </Button>
+      ) : null}
+      {rival && onStep && target !== 'pwa' ? (
+        <Button size="sm" variant="secondary" onClick={() => onStep('namespace')}>
+          {t('namespace.use')}
         </Button>
       ) : null}
       {astray && onStep && target !== 'pwa' ? (

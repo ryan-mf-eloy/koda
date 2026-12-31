@@ -20,6 +20,7 @@ import { CommandError, needsReview } from '../shared/CommandError';
 import { CommitButton, type CommitAlternative } from './CommitButton';
 import { CommitIdentity } from './CommitIdentity';
 import { RecentCommits } from './RecentCommits';
+import { ReplaceRemote } from './ReplaceRemote';
 import { StashMenu } from './StashMenu';
 
 export interface CommitPanelProps {
@@ -90,6 +91,13 @@ export function CommitPanel({
       tone: 'success',
     });
   }
+  async function send(forceWithLease = false) {
+    if (fork) return;
+    setLast('push');
+    const input = { worktreeId, ...(forceWithLease ? { forceWithLease } : {}) };
+    if (await push.run({ ...input, idempotencyKey: layer.newKey() }))
+      toast({ title: t('commit.pushed', { branch: state.branch }), tone: 'success' });
+  }
   async function primary() {
     if (locked) return;
     switch (changes.stage) {
@@ -98,11 +106,7 @@ export function CommitPanel({
       case 'commit':
         return save();
       case 'push':
-        if (fork) return;
-        setLast('push');
-        if (await push.run({ worktreeId, idempotencyKey: layer.newKey() }))
-          toast({ title: t('commit.pushed', { branch: state.branch }), tone: 'success' });
-        return;
+        return send();
       case 'create-pr': {
         if (!creating || waiting || fork || !pull.title.trim() || !pull.base.trim()) return;
         setLast('create');
@@ -214,6 +218,14 @@ export function CommitPanel({
       )}
       {fork && <p className="text-xs text-fg-muted">{t('commit.fork')}</p>}
       <CommandError error={error} />
+      <ReplaceRemote
+        branch={state.branch}
+        defaultBranch={repo.defaultBranch}
+        behind={state.behind}
+        error={error}
+        busy={locked || fork}
+        onReplace={() => void send(true)}
+      />
       {needsReview(error) && error !== dismissed && (
         <ProjectSettings
           repoId={repo.id}

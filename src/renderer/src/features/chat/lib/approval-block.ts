@@ -43,6 +43,7 @@ export function approvalBlock(
         answer === 'always-allow' && card.hostId
           ? t('pending.option.always-allow-host', { host: hostName(card.hostId) })
           : t(`pending.option.${answer}`),
+      ...(answer === 'always-allow' && card.rule ? { description: card.rule } : {}),
       ...(answer === 'deny' || answer === 'stop' ? { tone: 'danger' as const } : {}),
       ...(answer === 'allow-once' || answer === 'continue' || answer === 'happened'
         ? { recommended: true }

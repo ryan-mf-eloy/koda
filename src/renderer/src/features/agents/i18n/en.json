@@ -111,7 +111,9 @@
       "desktop": "Clear the marks in Koda on the computer.",
       "cleared": "Mark cleared. Koda is reading the files again.",
       "failed": "The mark is still there. Try again."
-    }
+    },
+    "lastSync": "Read on {{date}}",
+    "nextSync": "Next time on {{date}}"
   },
   "files": {
     "page": "File preview",
@@ -307,6 +309,7 @@
     "artifacts": "Artifacts",
     "storage": "Storage",
     "permissions": "Permissions",
+    "limits": "Limits",
     "danger": "Danger zone"
   },
   "sectionHints": {
@@ -322,6 +325,7 @@
     "artifacts": "Documents, code and assets the agent has produced.",
     "storage": "Disk space the agent uses and the folders it may write to.",
     "permissions": "What the agent may do without asking you first.",
+    "limits": "How much this agent may do before it stops and asks.",
     "danger": "Irreversible actions. Take a breath first."
   },
   "home": {
@@ -957,6 +961,45 @@
       "goneNote": "Koda does not find this profile, so the agent uses its own."
     }
   },
+  "limits": {
+    "run": "Work",
+    "taskLimit": {
+      "label": "Runs at the same time",
+      "hint": "A chat, a task and a routine each take one. More of them wait."
+    },
+    "maxSteps": {
+      "label": "Steps in one run",
+      "hint": "Each answer of the model and each use of a tool is a step. Then the agent asks to go on."
+    },
+    "maxRunMinutes": {
+      "label": "Minutes in one run",
+      "hint": "Waiting for you does not count. A routine can have a shorter time."
+    },
+    "unit": {
+      "taskLimit": "runs",
+      "maxSteps": "steps",
+      "maxRunMinutes": "min"
+    },
+    "range": "Between {{min}} and {{max}}.",
+    "day": {
+      "title": "Budget per day",
+      "common": "Up to {{amount}} a day, as every agent.",
+      "own": "Up to {{amount}} a day, only for this agent.",
+      "off": "No limit per day.",
+      "none": "No budget per day is set.",
+      "spent": "{{amount}} spent today.",
+      "amount": "Its own budget per day",
+      "save": "Save budget",
+      "remove": "Use the one for every agent",
+      "saved": "Budget saved",
+      "removed": "The budget for every agent counts again",
+      "more": "Runs, tokens and what counts are in",
+      "settings": "Settings",
+      "saveNow": "Saved at once, not with the other changes.",
+      "localOnly": "Only on the computer that runs Koda. A paired device can't change this.",
+      "unavailable": "The budget could not be read."
+    }
+  },
   "danger": {
     "reset": "Reset memory",
     "resetHint_one": "Forget {{count}} memory. Instructions and knowledge stay.",
@@ -983,7 +1026,10 @@
     "deleteConfirm": "Delete {{name}}?",
     "deleteConfirmHint": "This permanently deletes {{name}} with its memory, knowledge and routines. Conversations stay in your history.",
     "typeName": "Type {{name}} to confirm",
-    "deleted": "{{name}} deleted"
+    "deleted": "{{name}} deleted",
+    "archiveBusy": "{{name}} is working",
+    "archiveBusyHint": "Its work stops now and is not finished later. Then the agent is archived.",
+    "archiveStop": "Stop and archive"
   },
   "viewer": {
     "previous": "Previous artifact",

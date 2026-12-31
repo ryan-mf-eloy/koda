@@ -1,4 +1,6 @@
 import { isId, type InputOf, type OutputOf } from '@/services';
+import { LOCAL_HOST } from '@/features/hosts';
+import { limitTexts, limitsValid, limitValues, type LimitTexts } from './mcp-limits';
 
 type Config = OutputOf<'mcp.getServer'>['config'];
 type Payload = InputOf<'mcp.testDraft'>['draft'];
@@ -16,7 +18,7 @@ export interface ArgRow {
   secret: boolean;
   set?: boolean;
 }
-export interface McpDraft {
+export interface McpDraft extends LimitTexts {
   name: string;
   transport: McpTransport;
   kind: Launch['kind'];
@@ -35,6 +37,13 @@ export interface McpDraft {
   headers: SecretRow[];
   registryRef?: string;
   cwd: string;
+  /** Where it runs (L15 §5.15). `hst_local` is this computer. */
+  hostId: string;
+  /** What a sandbox or a container may reach. */
+  sandboxHosts: string[];
+  appOrigins: string[];
+  runInstallScripts: boolean;
+  autoAcceptToolChanges: boolean;
 }
 
 export function emptyDraft(): McpDraft {
@@ -56,6 +65,12 @@ export function emptyDraft(): McpDraft {
     env: [{ id: 0, key: '', set: false }],
     headers: [],
     cwd: '',
+    hostId: LOCAL_HOST,
+    sandboxHosts: [],
+    appOrigins: [],
+    runInstallScripts: false,
+    autoAcceptToolChanges: false,
+    ...limitTexts({}),
   };
 }
 
@@ -80,6 +95,12 @@ export function draftFromConfig(config: Config): McpDraft {
     ...launchFields(launch),
     cwd: config.cwd ?? '',
     sandbox: config.sandbox ?? false,
+    hostId: config.hostId ?? LOCAL_HOST,
+    sandboxHosts: config.sandboxHosts ?? [],
+    appOrigins: config.appOrigins ?? [],
+    runInstallScripts: config.runInstallScripts ?? false,
+    autoAcceptToolChanges: config.autoAcceptToolChanges ?? false,
+    ...limitTexts(config),
     registryRef: config.registryRef,
     authKind: config.authKind ?? 'none',
     url: config.secretUrl ? '' : (config.url ?? ''),
@@ -107,12 +128,15 @@ export function isValidUrl(url: string) {
 }
 export function isDraftComplete(draft: McpDraft) {
   if (!isValidServerName(draft.name)) return false;
+  if (!limitsValid(draft)) return false;
   if (draft.scope.kind === 'agent' && !isId('agt', draft.scope.id)) return false;
   if (draft.scope.kind === 'project' && !isId('rep', draft.scope.id)) return false;
   return draft.transport === 'stdio'
     ? !!draft.command.trim()
     : draft.secretUrl || isValidUrl(draft.url);
 }
+/** Only packages have scripts that run while they are installed. */
+export const isPackage = (kind: McpDraft['kind']) => kind === 'npm' || kind === 'pypi';
 function launchFor({ kind, command, version, digest, bin }: McpDraft): Launch {
   const name = command.trim();
   if (kind === 'binary') return { kind, command: name };
@@ -124,6 +148,9 @@ export function toDraft(draft: McpDraft, forms: Record<string, string>): Payload
   const base = {
     name: draft.name.trim(),
     scope: draft.scope,
+    appOrigins: draft.appOrigins,
+    autoAcceptToolChanges: draft.autoAcceptToolChanges,
+    ...limitValues(draft),
     ...(draft.registryRef && { registryRef: draft.registryRef }),
   };
   if (draft.transport === 'http')
@@ -143,7 +170,10 @@ export function toDraft(draft: McpDraft, forms: Record<string, string>): Payload
     ...base,
     transport: 'stdio',
     launch: launchFor(draft),
+    ...(draft.hostId === LOCAL_HOST ? {} : { hostId: draft.hostId as `hst_${string}` }),
     sandbox: draft.sandbox,
+    sandboxHosts: draft.sandboxHosts,
+    runInstallScripts: draft.runInstallScripts && isPackage(draft.kind),
     ...(draft.cwd.trim() && { cwd: draft.cwd.trim() }),
     args: draft.args.map((row) =>
       row.secret ? { secret: true, secretFormId: forms['args' + row.id] } : row.text,

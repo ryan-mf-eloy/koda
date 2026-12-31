@@ -1,6 +1,7 @@
 import type {
   DecisionExplain,
   GuardrailRule,
+  RuleFields,
   RuleMatcher,
 } from '@koda/contracts/entities/guardrails';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
@@ -88,18 +89,16 @@ export function explain(state: MockState, call: Request, killed: boolean): Decis
     };
   if (ASKING_TOOLS.has(call.name)) {
     const path = call.args.path;
-    const proposedRule =
+    const forAgent = { agentId: call.agentId as `agt_${string}`, effect: 'allow' as const };
+    const proposedRule: RuleFields =
       call.name === 'write_file' && typeof path === 'string'
-        ? {
-            effect: 'allow' as const,
-            matcher: { kind: 'path' as const, glob: path, access: 'write' as const },
-          }
-        : undefined;
+        ? { ...forAgent, matcher: { kind: 'path', glob: path, access: 'write' } }
+        : { ...forAgent, matcher: { kind: 'tool' }, toolName: call.name };
     return {
       decision: 'ask',
       reasons: ['mode_ask'],
       alwaysOffered: true,
-      ...(proposedRule ? { proposedRule } : {}),
+      proposedRule,
     };
   }
   return { decision: 'allow', reasons: [], alwaysOffered: false };

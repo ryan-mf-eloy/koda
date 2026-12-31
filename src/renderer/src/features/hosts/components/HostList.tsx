@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Skeleton } from '@/design-system/primitives';
 import type { HostDetailView, HostView } from '@/services';
 import { HostDialog } from '../dialogs/HostDialog';
+import { NamespaceDialog } from '../dialogs/NamespaceDialog';
 import { RemoveHostDialog } from '../dialogs/RemoveHostDialog';
 import { LOCAL_HOST, useHere, useHosts } from '../hooks/use-hosts';
 import { HostDot } from './HostDot';
@@ -70,6 +71,7 @@ export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
       {dialog && (asked.action === 'archive' || asked.action === 'forget') ? (
         <RemoveHostDialog {...dialog} what={asked.action} />
       ) : null}
+      {dialog && asked.action === 'namespace' ? <NamespaceDialog {...dialog} /> : null}
       {dialog && asked.action === 'reenable' && open
         ? autonomy.reenable(target.id, () => setOpen(false))
         : null}

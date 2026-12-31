@@ -6,6 +6,7 @@ import { useProviderViews } from '@/services';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SummaryList } from '../components/SummaryList';
+import { ProviderRequests } from './ProviderRequests';
 
 const tone: Record<Provider['status'], BadgeTone> = {
   connected: 'success',
@@ -28,13 +29,16 @@ export function ProvidersSection() {
   }));
 
   return (
-    <SettingGroup id="providers">
-      <SettingRow
-        id="providersList"
-        below={
-          <SummaryList items={items} linkTo="/providers" linkLabel={t('summary.manageModels')} />
-        }
-      />
-    </SettingGroup>
+    <>
+      <SettingGroup id="providers">
+        <SettingRow
+          id="providersList"
+          below={
+            <SummaryList items={items} linkTo="/providers" linkLabel={t('summary.manageModels')} />
+          }
+        />
+      </SettingGroup>
+      <ProviderRequests />
+    </>
   );
 }

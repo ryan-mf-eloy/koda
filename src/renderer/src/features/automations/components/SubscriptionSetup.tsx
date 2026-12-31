@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, Field } from '@/design-system/primitives';
 import { ON_THIS_COMPUTER, runCommand, useCommand, type OutputOf } from '@/services';
+import { useDates } from '@/shared/preferences';
 import { CopyField } from './CopyField';
 import { SecretField } from './SecretField';
 import { VendorSecret } from './SenderSecret';
@@ -22,8 +23,9 @@ export function SubscriptionStateBadge({ state }: Pick<SubscriptionInfo, 'state'
 export function SubscriptionSetup({ subscription }: { subscription: SubscriptionInfo }) {
   const { t } = useTranslation('automations');
   const id = useId();
+  const dates = useDates();
   const verify = useCommand('eventSubscriptions.verify');
-  const { url, events, secretId, needsSecret, registration, state } = subscription;
+  const { url, events, secretId, needsSecret, registration, state, lastDeliveryAt } = subscription;
   const manual = registration === 'manual';
   // Meta asks for a token of its own; it is the last part of the address (R4305).
   const verifyToken = subscription.source === 'whatsapp' ? url?.split('/').at(-1) : undefined;
@@ -74,6 +76,11 @@ export function SubscriptionSetup({ subscription }: { subscription: Subscription
             runCommand('eventSubscriptions.setSecret', { id: subscription.id, secretFormId })
           }
         />
+      ) : null}
+      {lastDeliveryAt ? (
+        <p className="text-xs text-fg-muted">
+          {t('subscription.lastDelivery', { date: dates.dateTime(lastDeliveryAt) })}
+        </p>
       ) : null}
       {state === 'verified' ? null : (
         <div className="flex flex-col items-start gap-1.5">

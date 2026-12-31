@@ -1,9 +1,11 @@
+import type { AGENT_LIMITS as AgentLimits } from '@koda/contracts/entities/agent';
 import type { BRIDGE_LIMITS as BridgeLimits } from '@koda/contracts/entities/chat-bridge';
 import type {
   AUTONOMY_ACK_VERSION as AutonomyAckVersion,
   HOST_LIMITS as HostLimits,
   ORPHAN_ACK_VERSION as OrphanAckVersion,
 } from '@koda/contracts/entities/hosts';
+import type { PROVIDER_LIMITS as ProviderLimits } from '@koda/contracts/entities/provider';
 import type {
   MESSAGE_MATCH_MAX as MessageMatchMax,
   SEARCH_HOME_MAX as SearchHomeMax,
@@ -19,6 +21,21 @@ import type { WORKERS_PAGE_MAX as WorkersPageMax } from '@koda/contracts/rpc/cha
  * Zod, which stays out of the bundle. Each type is the literal of the contract, so another value
  * there does not compile here.
  */
+
+type RunLimit = 'taskLimit' | 'maxSteps' | 'maxRunMinutes';
+export const AGENT_RUN_LIMITS: Pick<typeof AgentLimits, RunLimit> = {
+  taskLimit: { min: 1, max: 8 },
+  maxSteps: { min: 5, max: 500 },
+  maxRunMinutes: { min: 1, max: 240 },
+};
+
+type ConnectionLimit = 'maxInFlight' | 'maxConcurrentRuns';
+export const CONNECTION_LIMITS: {
+  [K in ConnectionLimit]: Pick<(typeof ProviderLimits)[K], 'min' | 'max'>;
+} = {
+  maxInFlight: { min: 1, max: 32 },
+  maxConcurrentRuns: { min: 1, max: 16 },
+};
 
 export const CHANNEL_LIMITS: typeof ChannelLimits = { titleMax: 80, members: 12 };
 

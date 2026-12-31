@@ -1,4 +1,6 @@
-import { errorCode, runCommand, type ApprovalAnswer } from '@/services';
+import { toast } from '@/design-system/primitives';
+import { errorCode, runCommand, ruleNotice, type ApprovalAnswer } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { answerEntry, holdAnswer, isUnloading } from '@/shared/lib/deferred-answers';
 
@@ -79,7 +81,10 @@ export function answerDecision(
             ...(clickAt === undefined ? {} : { clickAt }),
           },
           leaving(),
-        ),
+        ).then((value) => {
+          const notice = ruleNotice(value);
+          if (notice) toast({ tone: 'warning', title: translateMessage(notice) });
+        }),
       );
     case 'decision':
       return settle(() =>

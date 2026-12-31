@@ -7,6 +7,7 @@ import { QueryNotice } from '../components/QueryNotice';
 import { SettingRow } from '../components/SettingRow';
 import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { useStorageJob } from './BackupSettings';
+import { DataLimits } from './privacy/DataLimits';
 
 export function StorageMaintenance({ refresh }: { refresh: () => Promise<void> }) {
   const { t } = useTranslation('settings');
@@ -87,6 +88,7 @@ export function StorageMaintenance({ refresh }: { refresh: () => Promise<void> }
           onConfirm={remove}
         />
       </SettingRow>
+      <DataLimits />
     </>
   );
 }

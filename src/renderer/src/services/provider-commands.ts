@@ -67,7 +67,13 @@ export async function addConnection(input: {
 
 export async function updateConnection(
   id: string,
-  patch: { name?: string; baseUrl?: string | null; enabled?: boolean },
+  patch: {
+    name?: string;
+    baseUrl?: string | null;
+    enabled?: boolean;
+    maxInFlight?: number;
+    maxConcurrentRuns?: number;
+  },
 ): Promise<Provider> {
   return toProviderView(
     await runCommand('providers.updateConnection', { id: connectionId(id), ...patch }),

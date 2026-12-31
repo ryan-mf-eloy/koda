@@ -1,11 +1,11 @@
 import { Archive, Eraser, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
-import { Dialog, Input, Field, Button, ConfirmDialog, toast } from '@/design-system/primitives';
+import { Dialog, Input, Field, Button, toast } from '@/design-system/primitives';
 import { runCommand, useQuery } from '@/services';
 
 import { useDraft } from '../store/draft-context';
+import { ArchiveAgentDialog } from './ArchiveAgentDialog';
 import { DeleteAgentDialog } from './DeleteAgentDialog';
 import { SectionFrame } from './SectionFrame';
 
@@ -31,7 +31,6 @@ function DangerRow({
 
 export function DangerSection() {
   const { t } = useTranslation('agents');
-  const navigate = useNavigate();
   const draft = useDraft((state) => state.draft);
   const [typed, setTyped] = useState('');
   const original = useDraft((s) => s.original);
@@ -122,24 +121,9 @@ export function DangerSection() {
           <Input value={typed} onChange={(event) => setTyped(event.target.value)} />
         </Field>
       </Dialog>
-      <ConfirmDialog
+      <ArchiveAgentDialog
         open={dialog === 'archive'}
         onOpenChange={(open) => !open && setDialog(null)}
-        title={t('danger.archiveConfirm', { name: draft.name })}
-        description={t('danger.archiveConfirmHint')}
-        confirmLabel={t('danger.archiveAction')}
-        cancelLabel={t('common:actions.cancel')}
-        tone="neutral"
-        onConfirm={() => {
-          // `agents.archive` (L10 §4.1); a refusal (lead of a channel, busy) is toasted for us.
-          void runCommand('agents.archive', { id: draft.coreId }).then(
-            () => {
-              toast({ title: t('danger.archived', { name: draft.name }) });
-              void navigate('/agents');
-            },
-            () => undefined,
-          );
-        }}
       />
       <DeleteAgentDialog
         open={dialog === 'delete'}

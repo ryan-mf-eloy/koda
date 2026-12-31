@@ -64,6 +64,12 @@ export async function setBaseUrl(providerId: string, baseUrl: string): Promise<s
   }
 }
 
+/** How many runs and requests the connection takes at the same time (L04 §5.10). */
+export const setConcurrency = (
+  providerId: string,
+  patch: { maxInFlight?: number; maxConcurrentRuns?: number },
+) => attempt(() => providerCommands.updateConnection(providerId, patch));
+
 export const syncModels = (providerId: string) =>
   attempt(() => providerCommands.syncModels(providerId));
 

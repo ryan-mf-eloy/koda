@@ -1311,7 +1311,7 @@ ownerId: credentialId })`), the Core asks main for the native confirm (L03 §5.3
 rotateOnLimit; plan?: { name; monthlyUsd: number | null; nameSource: 'runtime' | 'user' } }[]`,
    `usageState: 'reported' | 'unknown' | 'stale' | 'not-applicable'`, `maxConcurrentRuns`. Added at
    the M2 freeze (R99): `enabled`, `removable` and `maxInFlight` on the connection (the page hides
-   Remove on seeded rows and edits the limits), and `lastError?` (a catalogued code), `lastTestedAt?`
+   Remove on seeded rows and edits the limits in the card "At the same time", R5639), and `lastError?` (a catalogued code), `lastTestedAt?`
    and `latencyMs?` on each credential; a locked vault or a missing secret shows as `status:
 'error'` with `lastError` `vault.locked` / `secret.not_found`, derived without writing the row.
 5. `UsageWindow`: `used: number | null`, `resetsInSeconds: number | null`, add `observedAt?:

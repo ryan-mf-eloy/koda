@@ -13,6 +13,7 @@ export const editorSections = [
   'artifacts',
   'storage',
   'permissions',
+  'limits',
   'danger',
 ] as const;
 

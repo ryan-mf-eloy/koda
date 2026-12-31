@@ -72,6 +72,13 @@ export class MockRuns {
       .some((log) => log.runs.some((run) => run.agentId === agentId && !isTerminal(run)));
   }
 
+  /** Ends every open run of the agent (`agents.archive` with `cancelRuns`). */
+  stopAgent(agentId: string): void {
+    for (const log of this.deps.sessions.all())
+      for (const run of log.runs)
+        if (run.agentId === agentId && !isTerminal(run)) this.stop(run.id);
+  }
+
   /** Creates a run for the reply; it starts at once when the session is free. */
   enqueue(
     log: ConversationLog,

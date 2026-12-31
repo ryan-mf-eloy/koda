@@ -1,5 +1,6 @@
 import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { Translate } from './agents';
+import { proposedRuleText } from './rule-text';
 
 /** What a question is about when the name of its tool does not say it (L23 §5.5, §5.9). */
 export type ApprovalAbout = 'fill' | 'screen';
@@ -35,6 +36,8 @@ export interface ApprovalCardView {
   options: ApprovalAnswer[];
   /** Always allow is shown only when offered (L09 §5.8; never for spend or tainted egress). */
   alwaysOffered: boolean;
+  /** The rule that Always allow would save (L09 §5.7.1). Absent for a question of a host. */
+  rule?: string;
   expiresAt: string | null;
   pending: boolean;
   answer: ApprovalAnswer | null;
@@ -76,6 +79,9 @@ export function toApprovalCard(approval: Approval, translate: Translate): Approv
       ? approval.options
       : approval.options.filter((option) => option !== 'always-allow'),
     alwaysOffered: approval.alwaysOffered,
+    ...(approval.alwaysOffered && approval.proposedRule && !approval.hostId
+      ? { rule: proposedRuleText(approval.proposedRule, translate) }
+      : {}),
     expiresAt: approval.expiresAt,
     pending: approval.state === 'pending',
     answer: approval.answer,

@@ -168,10 +168,27 @@ function changesReach(host: MockHost, patch: HostPatch): boolean {
   );
 }
 
-export function update(ctx: MockContext, host: MockHost, patch: HostPatch): void {
+/** The Koda there and what it runs stay with the other copy (L24b §5.22). */
+function leaveNamespace(ctx: MockContext, host: MockHost): void {
+  host.core = { state: 'none' };
+  host.autonomyOn = false;
+  host.boot = 'none';
+  host.cleanupPending = false;
+  delete host.corePlace;
+  ctx.state.installs.forget(host.id);
+}
+
+export function update(
+  ctx: MockContext,
+  host: MockHost,
+  { patch, resetNamespace }: Pick<InputOf<'hosts.update'>, 'patch' | 'resetNamespace'>,
+): void {
   check(ctx, patch, host);
-  const reach = changesReach(host, patch);
-  if (reach && host.runs > 0 && host.link.error !== 'host.place_changed') fail('host.busy');
+  const reach = changesReach(host, patch) || resetNamespace === true;
+  const astray = host.link.error === 'host.place_changed';
+  if (reach && host.runs > 0 && !astray) fail('host.busy');
+  if (resetNamespace && astray) fail('host.place_changed');
   write(ctx, host, patch, host.id);
+  if (resetNamespace) leaveNamespace(ctx, host);
   if (reach) drop(ctx, host, 'edited');
 }

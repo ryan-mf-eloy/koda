@@ -1,12 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import type { OutputOf } from '@/services';
+import { useHostName } from '@/features/hosts';
 import { translateMessage } from '@/shared/i18n/translate-message';
 
 type Summary = NonNullable<OutputOf<'mcp.getServer'>['consentSummary']>;
 export function McpConsent({ summary }: { summary: Summary }) {
   const { t } = useTranslation('integrations');
+  const nameOf = useHostName();
   const details = [
-    [t('mcpManage.host'), summary.host],
+    [t('mcpPlace.label'), summary.host && nameOf(summary.host)],
     [t('mcpManage.cwd'), summary.cwd],
     [t('mcpDialog.env'), summary.envKeys.join(', ')],
     [t('mcpManage.sandboxHosts'), summary.sandboxHosts.join(', ')],

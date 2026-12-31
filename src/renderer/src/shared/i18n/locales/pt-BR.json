@@ -685,7 +685,20 @@
         "host": "Conectar a {{host}}",
         "recipient": "Enviar para {{target}}",
         "tool": "Usar {{toolName}}"
-      }
+      },
+      "access": {
+        "read": "Ler",
+        "write": "Gravar",
+        "delete": "Excluir"
+      },
+      "proposed": {
+        "agent": "“Sempre permitir” salva uma regra para este agente: {{rule}}",
+        "agentAny": "“Sempre permitir” salva uma regra para este agente: {{rule}}, com quaisquer outros argumentos",
+        "everyone": "“Sempre permitir” salva uma regra para todos os agentes: {{rule}}",
+        "everyoneAny": "“Sempre permitir” salva uma regra para todos os agentes: {{rule}}, com quaisquer outros argumentos"
+      },
+      "notSaved": "Permitido só desta vez. O Koda não pôde salvar a regra porque o cofre está bloqueado.",
+      "toConfirm": "Permitido só desta vez. A regra vale depois que você a confirmar no computador."
     },
     "detail": {
       "reviewFiles": "O comando terminou. Permitir que o Koda leia estas versões dos arquivos de instruções e de CI alterados? Total de arquivos",

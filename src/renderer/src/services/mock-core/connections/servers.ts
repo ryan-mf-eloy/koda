@@ -121,6 +121,7 @@ export const serverHandlers = {
       if (config.authKind === 'oauth') view.attention = 'auth';
       if (
         config.launch?.kind === 'pypi' &&
+        !config.hostId &&
         ctx.state.connections.runtimes.some((r) => r.kind === 'uv' && r.source === 'none')
       )
         view.attention = 'runtime-missing';

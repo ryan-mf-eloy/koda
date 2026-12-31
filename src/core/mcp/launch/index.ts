@@ -59,7 +59,8 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     if (current) await editNamespace(d, current, row, (tx) => storeServer(tx, d, row, current));
     else saveServer(d, row);
     if (preview && !row.config.runInstallScripts) {
-      await d.installations.remember(row.id, preview).catch(() => {});
+      // The one from before may be on another computer, so it never serves this review.
+      await d.installations.remember(row.id, preview).catch(() => d.installations.drop(row.id));
       prepared.preview = undefined;
     } else if (current) await d.installations.drop(row.id);
     return result(row.id);

@@ -126,7 +126,7 @@ export const hostHandlers: MockHandlers = {
       answer(create(ctx, (input as InputOf<'hosts.create'>).host), ctx),
     ),
   'hosts.update': command('hosts.update', (host, input, ctx) =>
-    update(ctx, host, (input as InputOf<'hosts.update'>).patch),
+    update(ctx, host, input as InputOf<'hosts.update'>),
   ),
   'hosts.archive': archive,
   'hosts.forget': forget,

@@ -24,6 +24,8 @@ A list, or the detail of one provider (no two-pane split).
     item 5). API key field (masked, reveal through the native confirm, replace), optional base URL, "Test connection" → inline
     result (✓ "Connected · 182 ms" or ✗ with the error). OpenRouter error: "Invalid API key" +
     "Update key".
+  - **At the same time**: how many agents work on this connection (1–16) and how many requests are open (1–32).
+    Saved when the field is left; on the computer of the Core only.
   - **Usage limits** (when reported): each window as a Meter with reset time.
   - **Models**: quiet rows — `ModelIcon`, name, meta "1M context · $3 / $15", capability icons
     present on the model only (vision, tools, reasoning = lightbulb, audio, code, fast) each with a

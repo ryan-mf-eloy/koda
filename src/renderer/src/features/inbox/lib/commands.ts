@@ -1,4 +1,6 @@
-import { errorMessage, runCommand, type CoreInboxItem } from '@/services';
+import { toast } from '@/design-system/primitives';
+import { errorMessage, ruleNotice, runCommand, type CoreInboxItem } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { answerEntry, holdAnswer, isUnloading } from '@/shared/lib/deferred-answers';
 import { currentDates } from '@/shared/preferences';
@@ -62,7 +64,10 @@ export function answer(item: InboxEntry, optionId: DecisionOption, clickAt?: num
           'approvals.answer',
           { approvalId, answer: optionId, ...(clickAt === undefined ? {} : { clickAt }) },
           isUnloading() ? { immediate: true } : undefined,
-        ),
+        ).then((value) => {
+          const notice = ruleNotice(value);
+          if (notice) toast({ tone: 'warning', title: translateMessage(notice) });
+        }),
       ),
     { expiresAt: approvalFacts(approvalId)?.expiresAt },
   );

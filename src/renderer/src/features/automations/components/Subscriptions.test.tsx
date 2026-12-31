@@ -177,3 +177,18 @@ it('L18 §9: lists the webhooks with their state and removes one after a yes', a
   await advance(500);
   expect(removed).toEqual([expect.objectContaining({ id: row().id })]);
 });
+
+it('L18 §9: the details say when the last delivery came, and nothing before the first one', async () => {
+  let lastDeliveryAt: string | null = '2026-07-20T10:00:00.000Z';
+  const instead = {
+    'eventSubscriptions.list': () => [row({ state: 'verified', lastDeliveryAt })],
+  };
+  await mountScreen(<SubscriptionList />, { instead });
+  await press('Details');
+  expect(screen.getByText(/^Last delivery on /)).toBeVisible();
+  cleanup();
+  lastDeliveryAt = null;
+  await mountScreen(<SubscriptionList />, { instead });
+  await press('Details');
+  expect(screen.queryByText(/^Last delivery/)).toBeNull();
+});

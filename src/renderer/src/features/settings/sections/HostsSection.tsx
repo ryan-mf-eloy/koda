@@ -3,6 +3,7 @@ import { SettingGroup } from '../components/SettingGroup';
 import { AbandonDialog } from './hosts/AbandonDialog';
 import { AutonomyPanel } from './hosts/AutonomyPanel';
 import { HostClis } from './hosts/HostClis';
+import { HostTimes } from './hosts/HostTimes';
 import { OwedHosts } from './hosts/OwedHosts';
 import { ReenableDialog } from './hosts/ReenableDialog';
 import { LocalOnly } from '../components/LocalOnly';
@@ -30,6 +31,7 @@ export function HostsSection() {
           }}
         />
       </SettingGroup>
+      <HostTimes />
       <OwedHosts />
     </LocalOnly>
   );

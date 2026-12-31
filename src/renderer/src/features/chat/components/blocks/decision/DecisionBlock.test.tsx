@@ -27,6 +27,26 @@ const renderDecision = (props: Partial<Parameters<typeof DecisionBlock>[0]> = {}
   );
 
 describe('DecisionBlock', () => {
+  it.each([true, false])(
+    'L09 §9: the rule of "Always allow" is read before the answer (compact %s)',
+    (compact) => {
+      const rule = 'Always allow saves a rule for this agent: Write docs/**';
+      const options = [
+        { id: 'allow-once', label: 'Allow once' },
+        { id: 'always-allow', label: 'Always allow', description: rule },
+      ];
+      const { unmount } = renderDecision({ compact, block: { ...block, id: 'apr_9', options } });
+      expect(screen.getByText(rule)).toBeVisible();
+      expect(screen.getByRole('button', { name: /^Always allow/ })).toHaveAccessibleDescription(
+        rule,
+      );
+      unmount();
+      // An option that an agent wrote has no such line.
+      renderDecision({ compact, block: { ...block, options } });
+      expect(screen.queryByText(rule)).toBeNull();
+    },
+  );
+
   it('L23 §5.5, §5.11: the pinned card shows what the person answers, when that is in the rows', () => {
     const details = [
       { label: 'Full control of that computer', value: '' },

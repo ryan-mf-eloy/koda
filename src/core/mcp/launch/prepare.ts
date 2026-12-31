@@ -40,13 +40,17 @@ export function patchDraft(row: Server, patch: unknown) {
     url: _masked,
     ...config
   } = mcpEditBase(masked(row), changes.transport);
+  const hostId = changes.hostId === null ? undefined : (changes.hostId ?? config.hostId);
+  // A folder is one of the computer that it was chosen on.
+  const cwd = hostId === config.hostId ? config.cwd : undefined;
   return McpDraftSchema.parse({
     ...config,
     args: args.map((a, i) => (secretArgs.includes(i) ? { secret: true } : a)),
     headers: headers.map(({ name }) => ({ name })),
     env: env.map(({ key }) => ({ key })),
     ...changes,
-    cwd: changes.cwd === null ? undefined : (changes.cwd ?? config.cwd),
+    hostId,
+    cwd: changes.cwd === null ? undefined : (changes.cwd ?? cwd),
   });
 }
 export function onHost(d: Deps) {

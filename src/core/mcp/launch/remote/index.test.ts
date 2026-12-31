@@ -118,4 +118,63 @@ describe.skipIf(process.platform === 'win32')('an npm server on a host', () => {
     }
     (await m.acquire(id, 'use')).release();
   });
+
+  it('L15 §5.15: a server that moves is another one: new hash, new review, and the old one ends', async () => {
+    const { h, m, home, draft } = await setup();
+    const { value } = await m.createServer(
+      { ...h.draft, hostId: draft.hostId, cwd: home },
+      desktop,
+    );
+    const { id } = value;
+    const accept = async (configHash: string) => {
+      await m.consent({ id, configHash }, desktop);
+      h.enabled(id);
+    };
+    const place = async () => (await m.getServer({ id }, desktop)).config;
+    await accept(value.configHash);
+    const old = await m.acquire(id, 'use');
+    const close = vi.spyOn(old.peer, 'close');
+    old.release();
+
+    // What a patch leaves out stays.
+    const same = await m.updateServer({ id, patch: { callTimeoutMs: 5000 } }, desktop);
+    expect(same.value).toMatchObject({ configHash: value.configHash, enabled: true });
+    expect(await place()).toMatchObject({ hostId: draft.hostId, cwd: home });
+    (await m.acquire(id, 'use')).release();
+    expect(close).toHaveBeenCalledOnce();
+
+    const hashes = new Set([value.configHash]);
+    const other = h.ids.next('hst');
+    for (const hostId of [other, null, draft.hostId ?? null]) {
+      const live = await m.acquire(id, 'use');
+      const end = vi.spyOn(live.peer, 'close');
+      live.release();
+      const moved = (await m.updateServer({ id, patch: { hostId } }, desktop)).value;
+      expect(end).toHaveBeenCalled();
+      expect(moved).toMatchObject({ enabled: false, attention: 'consent' });
+      const config = await place();
+      expect(config.hostId).toBe(hostId ?? undefined);
+      // The folder was one of the other computer.
+      expect(config.cwd).toBeUndefined();
+      expect(hashes).not.toContain(moved.configHash);
+      hashes.add(moved.configHash);
+      await expect(m.acquire(id, 'use')).rejects.toBeInstanceOf(KodaError);
+      await accept(moved.configHash);
+    }
+  });
+
+  it('L15 §5.15: a package that moves to another host is locked and installed there again', async () => {
+    const { h, m, draft, installs, folders } = await setup();
+    const { value } = await m.createServer(draft, desktop);
+    const [before] = folders();
+    const { value: moved } = await m.updateServer(
+      { id: value.id, patch: { hostId: h.ids.next('hst') } },
+      desktop,
+    );
+    expect(installs()).toHaveLength(2);
+    // Not `npm ci`: the lock of the other host is not taken along.
+    expect(installs()[1]).toMatch(/^npm install /);
+    expect(folders()).not.toContain(before);
+    expect(moved.configHash).not.toBe(value.configHash);
+  });
 });

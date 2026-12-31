@@ -602,5 +602,10 @@
       "read_only": "The disk there is read only."
     },
     "undo": "An administrator may have set {{name}} to start Koda without a sign-in. Koda cannot take that back. This command does. On Linux it also ends what else of your account starts there by itself:"
+  },
+  "namespace": {
+    "use": "Use a new namespace",
+    "title": "Use a new namespace on {{name}}?",
+    "text": "The automations installed on {{name}} stay there for the other copy of Koda. Yours run on your computer from now on. Conversations that work there stop following it. Install Koda there again, and turn on \"Run on its own\" if you want it."
   }
 }

@@ -654,7 +654,8 @@
     "show": "Details",
     "removeTitle": "Remove this webhook?",
     "removeManual": "Koda stops accepting its events. Delete the webhook at the service yourself.",
-    "removeKoda": "Koda deletes the webhook at the service and looks for events by itself again where it can."
+    "removeKoda": "Koda deletes the webhook at the service and looks for events by itself again where it can.",
+    "lastDelivery": "Last delivery on {{date}}"
   },
   "loginOffer": {
     "title": "Launch Koda at login so schedules run?",

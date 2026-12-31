@@ -171,7 +171,13 @@
     "fork": "O push está indisponível para um pull request de um fork.",
     "pullTitle": "Título do pull request",
     "pullBody": "Descrição",
-    "base": "Branch de destino"
+    "base": "Branch de destino",
+    "replace": "Substituir a branch remota",
+    "replaceAsk": "Substituir {{branch}} no remoto?",
+    "replaceLoses_one": "{{count}} commit de lá não está na sua branch. Ele sai da branch remota.",
+    "replaceLoses_other": "{{count}} commits de lá não estão na sua branch. Eles saem da branch remota.",
+    "replaceUnknown": "Commits de lá que não estão na sua branch saem dela. O Koda para se o remoto mudou desde a última busca.",
+    "replaceConfirm": "Substituir"
   },
   "panel": {
     "worktree": "Worktree",

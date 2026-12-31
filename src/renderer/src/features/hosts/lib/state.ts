@@ -38,11 +38,15 @@ export const isMoving = (state: HostState) => MOVING.includes(state);
 export type LinkQuestion = 'trust' | 'changed-key' | 'proxy';
 export type HostQuestion = LinkQuestion | 'reenable';
 /** The steps that the page of the hosts takes for what stands under a host. */
-export type HostStep = 'reenable' | 'edit' | 'give-up' | 'later';
+export type HostStep = 'reenable' | 'edit' | 'give-up' | 'later' | 'namespace';
 
 /** Another computer answers, and the one with its automations is out of reach (L24b §5.23.1). */
 export const isAstray = (host: Pick<HostView, 'error'>) =>
   host.error?.key.replace(/^errors\./, '') === 'host.place_changed';
+
+/** A copy of this Koda with the same data uses the host (L24b §5.22). */
+export const isRival = (host: Pick<HostView, 'error'>) =>
+  host.error?.key.replace(/^errors\./, '') === 'host.link_busy';
 
 /** What only the person can answer before the connection goes on. */
 export function hostQuestion(host: HostView): HostQuestion | undefined {

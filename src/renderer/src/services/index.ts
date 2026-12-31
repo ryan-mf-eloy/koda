@@ -150,6 +150,7 @@ export {
   toApprovalCard,
   type ApprovalCardView,
 } from './views/approvals';
+export { ruleNotice } from './views/rule-text';
 export { applyStatusItem, toAgentLiveView, type AgentLiveView } from './views/status';
 export type {
   AgentLiveItem,
@@ -177,7 +178,7 @@ export type { RunView } from '@koda/contracts/entities/session';
 export type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 export type { InboxItem as CoreInboxItem } from '@koda/contracts/entities/inbox';
 export { ON_THIS_COMPUTER } from './principal';
-export { BRIDGE_LIMITS, CHANNEL_LIMITS, WORKER_LIMITS } from './limits';
+export { AGENT_RUN_LIMITS, BRIDGE_LIMITS, CHANNEL_LIMITS, WORKER_LIMITS } from './limits';
 // Automations, routines and event sources as the Core sends them (L18 §2, L30 §5.9 row 11).
 export type {
   Automation as CoreAutomation,

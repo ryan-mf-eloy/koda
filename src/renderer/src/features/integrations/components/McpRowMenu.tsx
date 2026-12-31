@@ -19,7 +19,11 @@ type Flags = Pick<
   'enabled' | 'origin' | 'attention' | 'scope' | 'sandboxed' | 'accountId'
 >;
 export type ServerRow = McpServer &
-  Partial<Flags> & { starting?: boolean; errorRef?: OutputOf<'mcp.getServer'>['error'] };
+  Partial<Flags> & {
+    hostId?: string;
+    starting?: boolean;
+    errorRef?: OutputOf<'mcp.getServer'>['error'];
+  };
 export type Panel = 'review' | 'edit' | 'signIn' | 'runtime';
 export interface McpRowMenuProps {
   server: ServerRow;
