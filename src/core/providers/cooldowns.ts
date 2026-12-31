@@ -1,6 +1,9 @@
 import { toIso } from '../kernel';
 import { emitStored, type ProvidersContext } from './context';
 
+/** The longest window of a plan is a month. A provider that names a later reset is wrong (R5756). */
+export const FARTHEST_RESET_MS = 32 * 86_400_000;
+
 /**
  * A provider may give a reset without reporting a usage fraction. Preserve the routing hint
  * separately from reported windows and their histories (L04 §5.9). The connection is part of
@@ -19,7 +22,8 @@ export function createCooldowns(ctx: ProvidersContext) {
     const id = key(credentialId, modelId);
     const at =
       active.get(id) ?? (lookup.get(credentialId, window(modelId)) as number | null | undefined);
-    if (at == null || at <= ctx.clock.now()) {
+    const now = ctx.clock.now();
+    if (at == null || at <= now || at > now + FARTHEST_RESET_MS) {
       active.delete(id);
       return null;
     }
@@ -37,7 +41,7 @@ export function createCooldowns(ctx: ProvidersContext) {
     if (!cred || (resetAt === null && !usageLimit)) return;
     const now = ctx.clock.now();
     ctx.db.write((tx) => {
-      if (resetAt !== null && resetAt > now) {
+      if (resetAt !== null && resetAt > now && resetAt <= now + FARTHEST_RESET_MS) {
         const at = Math.max(resetAt, until(modelId, credentialId) ?? resetAt);
         tx.conn
           .prepare(

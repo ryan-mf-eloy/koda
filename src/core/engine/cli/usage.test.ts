@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { RuntimeEvent } from '@koda/contracts/entities/runtime';
 import { migratedTestDb } from '../../db/testing';
+import { KodaError } from '../../kernel';
+import { cliFailure } from './usage';
 import { fixture } from './testing';
 let h: ReturnType<typeof fixture>;
 beforeEach(() => {
@@ -227,4 +229,12 @@ it('R3082: compaction counts are not replaced by the no-usage fallback', async (
   expect(report).toHaveBeenCalledWith(h.run(id).session_id, { beforeTokens: 15, afterTokens: 2 });
   expect(h.deps.runtimeReport).not.toHaveBeenCalled();
   expect(rows()).toMatchObject([{ estimated: 1, estimate_reason: 'no-usage' }]);
+});
+
+it('L04 §5.9: a reset that is further away than any plan has holds no run (R5756)', () => {
+  const [now, day] = [Date.UTC(2026, 0, 1), 86_400_000];
+  const held = (resetAt: number) =>
+    cliFailure(new KodaError('provider.usage_limit', { params: { resetAt } }), now).resetAt;
+  expect(held(now + 31 * day)).toBe(now + 31 * day);
+  expect(held(now + 4_000 * day)).toBeNull();
 });

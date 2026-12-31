@@ -39,10 +39,12 @@ export function failureOf(error: unknown): Failure {
     kind: 'transient',
     code,
     network: isKodaError(error) && isOffline(error),
-    ...(typeof wait === 'number' && Number.isFinite(wait) ? { waitMs: wait } : {}),
+    ...(typeof wait === 'number' && Number.isFinite(wait)
+      ? { waitMs: Math.min(wait, BACKOFF_MAX) }
+      : {}),
   };
 }
 
-/** Doubles with each attempt up to an hour. A longer wait that the tracker asked for wins. */
+/** Doubles with each attempt up to an hour. A longer wait that the tracker asked for wins (R5756). */
 export const waitAfter = (attempts: number, asked = 0): number =>
   Math.max(asked, Math.min(BACKOFF_MAX, BACKOFF_MIN * 2 ** Math.max(0, attempts - 1)));

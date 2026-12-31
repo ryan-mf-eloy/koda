@@ -1402,7 +1402,8 @@ documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as par
 - Read `x-ratelimit-remaining`/`x-ratelimit-reset` (GitHub) and `RateLimit-Remaining`/
   `RateLimit-Reset` (GitLab): below 10 % remaining, all intervals use the background column; at 0,
   polling stops until reset and `forgeStatus` is `rate-limited`. Secondary limits (403/429 with
-  `retry-after`) wait `retry-after` + up to 5 s jitter. At most 4 concurrent requests per account.
+  `retry-after`) wait `retry-after` + up to 5 s jitter. A header stops an account for at most one
+  hour, the window of the vendors, and a stored time further away does not count (R5756). At most 4 concurrent requests per account.
 - Mutating commands invalidate the affected rows and poll them once immediately.
 - L18's `EventSource.poll(resource, etag)` (§3.2 ports) is served from the same `forge_sync`
   rows, so a resource polled for the UI and for a trigger is fetched once; the first poll after a

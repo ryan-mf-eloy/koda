@@ -252,3 +252,75 @@ describe('R4731: a project without a usable account', () => {
     expect(jobs(f)).toEqual(['idle']);
   });
 });
+
+describe('how long a header can stop an account (L20 §5.12, R5756)', () => {
+  const HOUR = 3_600_000;
+  const limited = (reset: string) => ({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset });
+  const fine = { 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000' };
+
+  it('L20 §5.12: a reset time far away stops it for an hour, also after a restart', async () => {
+    let headers: Record<string, string> = limited('7999999999999');
+    const f = fixture(() => Response.json([], { headers }));
+    // A 200 with a list, and a header that a proxy or a server got wrong.
+    await f.events.poll(f.repoId, 'issues');
+    headers = fine;
+    expect(f.projects.status(f.repoId)).toMatchObject({ state: 'rate-limited' });
+    f.clock.advance(HOUR + 5_000);
+    f.restart();
+    expect(f.projects.status(f.repoId)).toMatchObject({ state: 'ok' });
+    await f.events.poll(f.repoId, 'issues');
+    expect(f.send).toHaveBeenCalledTimes(2);
+    const stored = 'select max(rate_reset_at) from forge_sync';
+    expect(f.db.conn.prepare(stored).pluck().get()).toBeNull();
+  });
+
+  it.each(['7999999999', 'Fri, 31 Dec 2399 23:59:59 GMT'])(
+    'L20 §5.12: a Retry-After of %s stops it for an hour too',
+    async (value) => {
+      const f = fixture(
+        () => new Response(null, { status: 429, headers: { 'retry-after': value } }),
+      );
+      await expect(f.events.poll(f.repoId, 'issues')).rejects.toMatchObject({
+        code: 'rpc.rate_limited',
+      });
+      const { resetAt } = f.projects.status(f.repoId);
+      const wait = Date.parse(resetAt ?? '') - f.clock.now();
+      expect(wait).toBeGreaterThanOrEqual(HOUR);
+      expect(wait).toBeLessThanOrEqual(HOUR + 5_000);
+    },
+  );
+
+  it('L20 §5.12: a time that was stored before heals when it is read, and the view polls again', async () => {
+    const f = fixture((_, path) =>
+      path.endsWith('/runs')
+        ? Response.json({ workflow_runs: [] }, { headers: fine })
+        : Response.json([], { headers: fine }),
+    );
+    await f.events.poll(f.repoId);
+    const before = f.send.mock.calls.length;
+    const far = f.clock.now() + 1_000 * HOUR;
+    f.db.conn.prepare('update forge_sync set rate_reset_at=?,next_poll_at=?').run(far, far);
+    f.restart();
+    expect(f.projects.status(f.repoId)).toMatchObject({ state: 'ok' });
+    f.visible(f.repoId);
+    f.start();
+    f.clock.advance(10_000);
+    await expect.poll(() => f.send.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('L20 §5.12: a reset within the hour is obeyed to the end', async () => {
+    let headers: Record<string, string> = {};
+    const f = fixture(() => Response.json([], { headers }));
+    const reset = Math.ceil(f.clock.now() / 1_000) + 3_000;
+    headers = limited(String(reset));
+    await f.events.poll(f.repoId, 'issues');
+    headers = fine;
+    f.clock.set(reset * 1_000 - 1);
+    expect(f.projects.status(f.repoId)).toMatchObject({ state: 'rate-limited' });
+    await f.events.poll(f.repoId, 'issues').catch(() => undefined);
+    expect(f.send).toHaveBeenCalledTimes(1);
+    f.clock.set(reset * 1_000);
+    await f.events.poll(f.repoId, 'issues');
+    expect(f.send).toHaveBeenCalledTimes(2);
+  });
+});

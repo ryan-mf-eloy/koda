@@ -17,6 +17,9 @@ import { identity } from './state';
 type Report = Extract<RuntimeEvent, { type: 'usage.reported' }>;
 type Limit = Extract<RuntimeEvent, { type: 'rate_limit.reported' }>;
 
+/** No plan has a longer window than a month. A run is not held for one that a CLI names (R5756). */
+const FARTHEST_RESET_MS = 32 * 86_400_000;
+
 export function cliFailure(
   error: KodaError,
   now: number,
@@ -27,7 +30,7 @@ export function cliFailure(
     typeof reset === 'number' &&
     Number.isSafeInteger(reset) &&
     reset > now &&
-    reset < Date.UTC(10000, 0, 1)
+    reset <= now + FARTHEST_RESET_MS
       ? reset
       : null;
   return { kind: 'failed', error, resetAt };
