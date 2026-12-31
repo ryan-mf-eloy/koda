@@ -701,6 +701,19 @@ describe('the server', () => {
     expect(t.clock.nextDueIn()).toBeUndefined();
   });
 
+  it.each(['shutdown', 'abandon'] as const)(
+    'L01 §5.5: a code for the room of a host leaves no timer after a %s, although no server ran (R5753)',
+    async (end) => {
+      const { remote } = await serverRig(t);
+      const expiresAt = t.clock.now() + 60_000;
+      const id = 'pai_01JF0000000000000000000001';
+      remote.pairing.offer({ id, tokenHash: random(32), expiresAt }, 'https://a.example', 'system');
+      expect(t.clock.nextDueIn()).toBe(60_000);
+      await remote[end]();
+      expect(t.clock.nextDueIn()).toBeUndefined();
+    },
+  );
+
   it('leaves nothing behind when it is off', async () => {
     const { remote, port, values, phone, pair } = await start();
     pair(testKey(5));

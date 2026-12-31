@@ -121,6 +121,11 @@ export function createPairing(deps: PairingDeps) {
     ...createRoomPairings(deps, { rows, get, step, settled, tell, expireDue, endLive, begin }),
     expireDue,
     stop: () => endLive('replace'),
+    /** The Core ends, and its database with it. One for the room of a host has no server to end it. */
+    halt(): void {
+      timer?.();
+      timer = undefined;
+    },
     prune: () => db.write((tx) => rows.prune(tx, clock.now() - DAY_MS)),
     /** Does this key belong to the phone that waits for the answer? */
     claimedBy(key: Uint8Array): boolean {
