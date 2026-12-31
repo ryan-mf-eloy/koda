@@ -13,13 +13,13 @@ function setup(over: Partial<Parameters<typeof prepareRemoval>[0]> = {}) {
   const run = prepareRemoval({
     clock,
     wipeData: true,
-    available: true,
     lock: () => true,
     connect: async () => {
       order.push('core');
       return call;
     },
     stop: async () => void order.push('stop'),
+    finish: () => (order.push('finish'), true),
     print: (line) => void lines.push(line),
     ...over,
   });
@@ -75,12 +75,30 @@ describe('--prepare-removal', () => {
     expect(t.order).toEqual(['stop']);
   });
 
-  it('L01 AC 35: starts nothing beside a running Koda, nor without the procedure of L29', async () => {
-    for (const over of [{ lock: () => false }, { available: false }]) {
-      const t = setup(over);
-      expect(await t.run).toBe(1);
-      expect(t.order).toEqual([]);
-      expect(t.lines).toHaveLength(1);
-    }
+  it('L01 AC 35: starts nothing beside a running Koda', async () => {
+    const t = setup({ lock: () => false });
+    expect(await t.run).toBe(1);
+    expect(t.order).toEqual([]);
+    expect(t.lines).toEqual(['prepare-removal: Koda is running; quit it first']);
+  });
+
+  it('L29 AC 20: empties the data folder only after a wipe that is whole and a Core that has ended', async () => {
+    const answer = (ok: boolean) => async () => ({
+      steps: [
+        { key: 'secrets', ok },
+        { key: 'data', ok },
+      ],
+    });
+    const whole = setup({ connect: async () => answer(true) });
+    expect(await whole.run).toBe(0);
+    expect(whole.order).toEqual(['stop', 'finish']);
+
+    const kept = setup({ connect: async () => answer(false) });
+    expect(await kept.run).toBe(1);
+    expect(kept.order).toEqual(['stop']);
+
+    const left = setup({ connect: async () => answer(true), finish: () => false });
+    expect(await left.run).toBe(1);
+    expect(left.lines.at(-1)).toBe('prepare-removal: the data folder could not be emptied');
   });
 });

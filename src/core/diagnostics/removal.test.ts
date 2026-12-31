@@ -173,6 +173,18 @@ describe('removal', () => {
       expect((await wiped(left)).steps.at(-1)).toEqual({ key: 'data', ok: false });
   });
 
+  it('L29 AC 20: a file that Chromium holds is no failure, and one that a window wrote is', async () => {
+    const left = (target: string) =>
+      setup({
+        wipe: () =>
+          Promise.resolve([{ step: 'delete', target, ok: false, errorKey: 'core.internal' }]),
+      }).removal.prepare(all, 'window');
+    for (const target of ['lockfile', 'Network', 'GPUCache', 'Code Cache', 'DIPS-wal'])
+      expect((await left(target)).steps.at(-1), target).toEqual({ key: 'data', ok: true });
+    for (const target of ['Local Storage', 'blobs', 'mcp-root', 'Cache of Ana'])
+      expect((await left(target)).steps.at(-1), target).toEqual({ key: 'data', ok: false });
+  });
+
   it('L29 §5.11: a wipe that throws is a failed step', async () => {
     const t = setup({ wipe: () => Promise.reject(new KodaError('storage.dir_unavailable')) });
     expect((await t.removal.prepare(all, 'window')).steps.at(-1)).toEqual({

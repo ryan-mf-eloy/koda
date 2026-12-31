@@ -163,11 +163,12 @@ it('L29 AC 20: the removal of the app ends wakes and login item, and with the wi
   expect(t.methods()).toEqual(['os.confirm', 'power.cancelAllWakes', 'loginItem.remove']);
   expect(t.restart.request).not.toHaveBeenCalled();
   writeFileSync(join(t.dataDir, 'vault-extra'), CANARY);
-  const wipe = await t.client.app.prepareRemoval({ wipeData: true, forgetHosts: false });
+  const wipe = await t.client.app.prepareRemoval({ wipeData: true, forgetHosts: true });
   expect(wipe.value.steps.map(({ key, ok }) => [key, ok])).toEqual([
     ...[
       ['wake-timers', true],
       ['login-item', true],
+      ['hosts', true],
       ['secrets', true],
       ['data', true],
     ],

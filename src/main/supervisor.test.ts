@@ -13,6 +13,7 @@ import {
 function setup(
   handleCall: (method: string, params: unknown) => Promise<unknown> = () =>
     Promise.reject(new KodaError('core.no_host')),
+  over: { once?: true } = {},
 ) {
   const clock = new FakeMainClock();
   const cores = fakeCores();
@@ -31,6 +32,7 @@ function setup(
     newClientId: () => `client-id-${++ids}`,
     onSystemPort: (port) => systemPorts.push(port),
     onCrash: (info) => crashes.push(info),
+    ...over,
   });
   const window = (id: number) => ({
     id,
@@ -379,6 +381,27 @@ describe('supervisor (L01 §4.1)', () => {
     normal.exit(0);
     await stopped;
     expect(t.crashes).toHaveLength(5);
+  });
+
+  it('L01 AC 35: a client without a window says so, and the Core of a removal is the only one', async () => {
+    for (const code of [CORE_EXIT.restartNormally, 1]) {
+      const t = setup(undefined, { once: true });
+      t.supervisor.requestPort({ ...t.window(-2), windowless: true });
+      t.supervisor.start();
+      const child = t.cores.last();
+      child.send(READY);
+      expect(child.posted.map(({ message }) => message)).toContainEqual(
+        expect.objectContaining({
+          ...{ type: 'attachClient', windowId: null, principal: 'local-desktop' },
+        }),
+      );
+      // The wipe asks for a new start, which would make the database again.
+      child.exit(code);
+      t.clock.advance(60_000);
+      expect(t.cores.children).toHaveLength(1);
+      expect(t.events).toEqual(['failed:exit']);
+      await t.supervisor.stop();
+    }
   });
 
   it('ignores malformed Core messages and messages from an old Core', () => {

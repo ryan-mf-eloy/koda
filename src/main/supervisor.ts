@@ -288,6 +288,10 @@ export class Supervisor<P> {
       return;
     }
     if (state === 'failed' || state === 'blocked' || state === 'stopped') return;
+    if (this.deps.once) {
+      this.enter('failed');
+      return this.deps.ui.failed(undefined);
+    }
     if (code === CORE_EXIT.restartNormally && this.serving) {
       // `system.leaveSafeMode` (or a Core-initiated restart): start normally, history cleared.
       this.history.clear();

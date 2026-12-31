@@ -321,12 +321,14 @@ Main-only duties that need no Core (edge6, round 8):
   one — before any restart, so no key or button stays held; the session itself is ended by L06
   recovery on the next boot (L23 §6).
 - **`--prepare-removal [--wipe-data]`** (L29 §5.11): a main flag used by the Windows uninstaller and
-  the `deb` `prerm`. Main opens no window and no tray, starts the Core as usual (utility process with
+  the `deb` `prerm`. Main opens no window and no tray, starts one Core as a utility process with
   this bridge, so the steps' bridge calls — `power.cancelAllWakes`, `loginItem.remove`,
-  `vault.anchorDelete` — work), attaches one windowless `local-desktop` client (§3.1), calls
+  `vault.anchorDelete` — work. That Core is in safe mode (§5.3), so that no run, automation or host
+  link begins while Koda leaves, and none follows it when it ends (R5372). Main attaches one windowless `local-desktop` client (§3.1), calls
   `app.prepareRemoval { wipeData, forgetHosts: false }` (L29), prints each step's result and exits
-  within 60 s (non-zero on failure or timeout). Until L29 builds the procedure (M11), the flag starts
-  no Core, changes nothing, says so and exits 1 (R4549). It never runs alongside a running Koda: the
+  within 60 s (non-zero on failure or timeout). After a wipe that is whole, and when the Core has
+  ended, main deletes what the wipe leaves for the next start: the database, the lock, the marker
+  and the logs (L02 §5.11, R5373). It never runs alongside a running Koda: the
   single-instance lock (§5.1) makes it exit with a message instead.
 - **`userData/update-state.json`** is main's file, outside the database (so restore and import keep
   it): the highest accepted feed `feedSeq` and the `rolledBackFrom` version of L29 §5.5's guided

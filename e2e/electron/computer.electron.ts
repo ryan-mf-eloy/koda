@@ -229,17 +229,6 @@ test('L23 §8: main takes a picture of the screen', async ({ desktop }) => {
   await app.close();
 });
 
-test('L01 AC 35: --prepare-removal opens no window, changes nothing yet and says so', async ({
-  desktop,
-}) => {
-  const app = await desktop.launch();
-  await mainWindow(app);
-  const answer = await desktop.runFlag(app, ['--prepare-removal', '--wipe-data']);
-  expect(answer.code).toBe(1);
-  expect(answer.output).toContain('nothing was changed');
-  await app.close();
-});
-
 test('L01 AC 27, L23 AC 23: a person answers in the panel and the keys stay where they were', async ({
   desktop,
 }) => {

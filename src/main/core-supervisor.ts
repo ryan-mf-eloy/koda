@@ -8,6 +8,7 @@ import {
   type MessagePortMain,
   type WebContents,
 } from 'electron';
+import type { KodaClient } from '@koda/contracts/rpc';
 import type { Activity, MainToCoreMessage, MainToCoreMethod } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
@@ -18,6 +19,7 @@ import { LineRing, writeCrashFile } from './crash-file';
 import { realMainClock } from './crash-history';
 import type { DeskHandlers } from './desk-handlers';
 import { createPowerBlocker } from './power-blocker';
+import type { ReleaseHandlers } from './release-handlers';
 import type { MainStrings } from './strings';
 import {
   Supervisor,
@@ -42,6 +44,14 @@ export interface SupervisorOptions {
   desk?: DeskHandlers | undefined;
   /** Desktop use (L23). Read at each call: it needs the app to be ready, and this object. */
   computer?: () => Computer | undefined;
+  /** The updater and the crash reports (L29). */
+  release?: Partial<ReleaseHandlers>;
+  /** A Core has a process now. */
+  onCore?: (core: { pid: number; safeMode: boolean }) => void;
+  /** Main's own client, for each Core, until the signal. */
+  onSystem?: (client: KodaClient, signal: AbortSignal) => void;
+  /** For `--prepare-removal`: one Core, in safe mode so that no work begins (L01 §3.6). */
+  once?: true;
   ui: SupervisorUi;
   log: (message: string) => void;
 }
@@ -53,9 +63,10 @@ export interface SupervisorOptions {
  */
 export class CoreSupervisor {
   private readonly machine: Supervisor<MessagePortMain>;
-  readonly system = createSystemClient(realMainClock);
+  readonly system: ReturnType<typeof createSystemClient>;
 
   constructor(private readonly options: SupervisorOptions) {
+    this.system = createSystemClient(realMainClock, options.onSystem);
     this.machine = new Supervisor<MessagePortMain>({
       clock: realMainClock,
       spawn: (args, events) => this.spawn(args, events),
@@ -69,6 +80,7 @@ export class CoreSupervisor {
         strings: options.strings,
         desk: options.desk,
         computer: lateComputer(() => options.computer?.()),
+        release: options.release,
       }),
       ui: options.ui,
       log: options.log,
@@ -77,6 +89,7 @@ export class CoreSupervisor {
       onGone: () => options.computer?.()?.coreGone(),
       onSystemPort: (port) => this.system.setPort(port),
       onCrash: (info) => this.writeCrash(info),
+      once: options.once,
     });
   }
 
@@ -171,6 +184,12 @@ export class CoreSupervisor {
     this.machine.requestPort({ id: -1, isGone: () => false, deliver: (port) => deliver(port) });
   }
 
+  /** The `local-desktop` client without a window of `--prepare-removal` (L01 §3.6). */
+  requestWindowlessPort(deliver: (port: MessagePortMain) => void): void {
+    const target = { id: -2, windowless: true as const, isGone: () => false };
+    this.machine.requestPort({ ...target, deliver: (port) => deliver(port) });
+  }
+
   /** Asks the Core to drain and exit; kills it after the deadline. Never restarts afterwards. */
   stop(reason: 'quit' | 'update' | 'restart' | 'os-shutdown' = 'quit', deadlineMs = 15_000) {
     return this.machine.stop(reason, deadlineMs);
@@ -200,6 +219,7 @@ export class CoreSupervisor {
     args: { coreEpoch: number; safeMode: boolean },
     events: ChildEvents,
   ): CoreChild<MessagePortMain> {
+    const safeMode = args.safeMode || this.options.once === true;
     const argv = [
       '--flavour',
       'desktop',
@@ -210,14 +230,19 @@ export class CoreSupervisor {
       '--app-version',
       this.options.appVersion,
       ...(this.options.buildId ? ['--build-id', this.options.buildId] : []),
-      ...(args.safeMode ? ['--safe-mode', '--safe-mode-reason', 'crash-loop'] : []),
+      ...(safeMode
+        ? ['--safe-mode', '--safe-mode-reason', args.safeMode ? 'crash-loop' : 'user']
+        : []),
     ];
     const child = utilityProcess.fork(join(import.meta.dirname, 'core.js'), argv, {
       serviceName: 'Koda Core',
       stdio: 'pipe',
       env: desktopCoreEnvironment(process.env, process.platform),
     });
-    if (!args.safeMode) child.once('spawn', () => attachPtyHost(child));
+    child.once('spawn', () => {
+      if (!safeMode) attachPtyHost(child);
+      if (child.pid !== undefined) this.options.onCore?.({ pid: child.pid, safeMode });
+    });
     const ring = new LineRing();
     child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(chunk));
     child.stderr?.on('data', (chunk: Buffer) => {

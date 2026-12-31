@@ -44,15 +44,15 @@ export async function launchAgain(
 
 /** A start of the same binary for one flag. It ends by itself. */
 export async function runFlag(
-  app: ElectronApplication,
+  program: string,
   env: Record<string, string>,
   profile: string,
   args: string[],
 ) {
-  const child = spawn(app.process().spawnfile, [...desktopArgs(profile), ...args], {
+  const child = spawn(program, [...desktopArgs(profile), ...args], {
     env,
     stdio: ['ignore', 'pipe', 'ignore'],
-    timeout: 20_000,
+    timeout: 65_000,
     killSignal: 'SIGKILL',
   });
   let output = '';

@@ -62,6 +62,8 @@ export interface ChildEvents {
 
 export interface ClientTarget<P> {
   readonly id: number;
+  /** Main itself asks, for `--prepare-removal`: no person sees a window (L01 §3.6). */
+  readonly windowless?: true;
   deliver(port: P, meta: CorePortMessage): void;
   isGone(): boolean;
 }
@@ -92,4 +94,6 @@ export interface SupervisorDeps<P> {
   onGone?(): Promise<void> | undefined;
   /** The Core exited without being asked to (L01 §2 `crash/core-<ts>.json`). */
   onCrash?(info: { code: number | null; state: SupervisorState }): void;
+  /** The one Core of `--prepare-removal` (L01 §3.6): when it ends, none follows it. */
+  once?: true | undefined;
 }

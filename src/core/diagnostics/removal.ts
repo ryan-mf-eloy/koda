@@ -38,8 +38,21 @@ const TOLD_BEFORE: ReadonlySet<string> = new Set([
   ...['revoke', 'integrations', 'devices', 'hosts'],
   ...['loginItem.remove', 'power.cancelAllWakes'],
 ]);
+/**
+ * Files that Chromium opens in main at each start, so that Windows does not delete them while Koda
+ * runs. They hold nothing of a person, and the uninstaller takes them with the folder. What a
+ * window writes is not among them.
+ */
+const HELD =
+  /^(?:lockfile|Singleton\w+|Local State|Preferences|Network|Cache|(?:Code|GPU|Dawn\w*|\w*Shader) ?Cache|Shared Dictionary|DIPS.*)$/;
 const kept = (rows: Outcome) =>
-  rows.filter(({ ok, step, target }) => !ok && !TOLD_BEFORE.has(step) && !TOLD_BEFORE.has(target));
+  rows.filter(
+    ({ ok, step, target }) =>
+      !ok &&
+      !TOLD_BEFORE.has(step) &&
+      !TOLD_BEFORE.has(target) &&
+      !(step === 'delete' && HELD.test(target)),
+  );
 
 /** `app.prepareRemoval` (L29 §5.11). */
 export function createRemoval(deps: RemovalDeps) {

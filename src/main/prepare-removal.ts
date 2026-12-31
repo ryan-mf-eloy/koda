@@ -26,24 +26,21 @@ export function removalFlags(argv: readonly string[]): { wipeData: boolean } | u
 export async function prepareRemoval(deps: {
   clock: MainClock;
   wipeData: boolean;
-  /** The Core of this version has the procedure (L29). Without it nothing is started. */
-  available: boolean;
   /** False when Koda runs already. */
   lock(): boolean;
   connect(): Promise<PrepareRemoval>;
   stop(deadlineMs: number): Promise<void>;
+  /** After a wipe, when the Core has ended: deletes the files that its next start would delete. */
+  finish(): boolean;
   print(line: string): void;
 }): Promise<number> {
   const { clock, print } = deps;
-  if (!deps.available) {
-    print('prepare-removal: this version of Koda has no clean-up; nothing was changed');
-    return 1;
-  }
   if (!deps.lock()) {
     print('prepare-removal: Koda is running; quit it first');
     return 1;
   }
   let code = 1;
+  let wiped = false;
   let cancel: () => void = () => undefined;
   const late = new Promise<'late'>((resolve) => {
     cancel = clock.setTimer(REMOVAL_LIMIT_MS - STOP_MS, () => resolve('late'));
@@ -60,6 +57,7 @@ export async function prepareRemoval(deps: {
     else {
       for (const { key, ok } of result.steps) print(`${key}: ${ok ? 'ok' : 'failed'}`);
       if (result.steps.every(({ ok }) => ok)) code = 0;
+      wiped = result.steps.some(({ key, ok }) => key === 'data' && ok);
     }
   } catch {
     // The error can name a path or a host.
@@ -68,5 +66,9 @@ export async function prepareRemoval(deps: {
     cancel();
   }
   await deps.stop(STOP_MS).catch(() => undefined);
+  if (wiped && !deps.finish()) {
+    print('prepare-removal: the data folder could not be emptied');
+    return 1;
+  }
   return code;
 }
