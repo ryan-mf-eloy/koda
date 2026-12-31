@@ -75,7 +75,7 @@ function rebuildOne(ctx: EngineCtx, tx: WriteTx, sessionId: string, conversation
   let after = 0;
   for (;;) {
     const events = ctx.log.readAll(sessionId, after, READ_PAGE);
-    for (const event of events) projectEvent(tx, event, conversationId);
+    for (const event of events) projectEvent(tx, event, conversationId, () => {});
     const last = events.at(-1);
     if (!last || events.length < READ_PAGE) break;
     after = last.seq;
