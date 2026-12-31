@@ -588,10 +588,10 @@ worker, 60 s timeout, one retry on CI). It launches the built app (`out/`) with
 `KODA_DATA_DIR=<temp>` (and `--no-sandbox` on Linux) and checks that the renderer, served from
 `app://koda`, reaches the real Core in its `utilityProcess` and shows `system.info` in Settings →
 About; that this still works after a renderer reload (same Core pid, epoch 1); and after the Core
-process is killed, when the supervisor restarts it (new pid, epoch 2, state `running`). In CI it
-runs in the `check` job on the `ubuntu-latest` leg only, after `pnpm build`: first
+process is killed, when the supervisor restarts it (new pid, epoch 2, state `running`). In CI the
+suite is the job `e2e-electron` on Linux, macOS and Windows (R5666): first
 `node node_modules/electron/install.js` (the Electron binary is downloaded on first use), then
-`xvfb-run -a pnpm e2e:electron`. The rest of this section is the target the suite grows into.
+`pnpm e2e:electron`, on Linux under `xvfb-run -a`. The rest of this section is what the suite covers.
 
 - `pnpm e2e:electron` builds with `KODA_TEST_HOOKS=1`, launches with `KODA_DATA_DIR=<temp>`, and
   loads fake-model scripts through `test.fakeModel.load`.

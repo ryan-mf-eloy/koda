@@ -512,15 +512,14 @@ for every public release on both tracks.
 
 ### 5.7 CI workflows
 
-**As it exists today.** `ci.yml` has one `check` job on `ubuntu-latest`, `macos-latest` and
-`windows-latest`: plain clone, `pnpm install --frozen-lockfile`, `format:check` (Linux), `pnpm
-check`, `pnpm build`; on the Linux leg only, Playwright Chromium and `pnpm e2e`, then the Electron
-smoke test: `node node_modules/electron/install.js` (the Electron binary is downloaded on first
-use) and `xvfb-run -a pnpm e2e:electron`, which runs `e2e/electron/core.electron.ts` (boot, renderer
-↔ Core, reload, Core restart; L28 §5.6). The test launches Electron with `--no-sandbox` on Linux,
-so this leg does not yet need the userns step below. The table is the target layout.
+**As built (R5666).** The rows of the table are jobs of `ci.yml`, with these differences. `check` runs the
+static checks and all unit tests of a system in one job, on Linux, macOS and Windows, and the contract
+suite is a job of its own (`contract`). `e2e-web` and `e2e-electron` do not wait for `check`: a failed
+unit test used to end the job before any screen was tried. `e2e-electron` runs on the three systems, and
+the tests that need an X server or a POSIX shell are skipped where there is none. It starts Electron
+with `--no-sandbox` on Linux.
 
-**`.github/workflows/ci.yml`** (target; replaces today's single job)
+**`.github/workflows/ci.yml`**
 
 ```yaml
 on:
