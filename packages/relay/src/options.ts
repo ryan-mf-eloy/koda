@@ -35,10 +35,18 @@ const portOf = (text: string) => {
   return port >= 0 && port <= 65_535 ? port : undefined;
 };
 
+/** An id can begin with a dash, and Node takes that for the name of an option unless `=` joins them. */
+const joined = (args: readonly string[]) =>
+  args.flatMap((arg, at) => {
+    const next = args[at + 1] ?? '';
+    if (arg === '--room' && ROOM_ID.test(next)) return [`--room=${next}`];
+    return args[at - 1] === '--room' && ROOM_ID.test(arg) ? [] : [arg];
+  });
+
 function read(args: readonly string[]) {
   try {
     return parseArgs({
-      args: [...args],
+      args: joined(args),
       options: {
         room: { type: 'string', multiple: true, default: [] },
         port: { type: 'string' },
