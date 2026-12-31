@@ -138,7 +138,8 @@ afterEach(() => {
 describe('L14 §5.5: dictation and speech', () => {
   it('keeps voice features disabled without an eligible connection and links to its settings', async () => {
     await open(false);
-    expect(screen.getByRole('button', { name: /Dictation/ })).toBeDisabled();
+    // One control: without a model it leads to where one is connected, and nothing can record.
+    expect(screen.queryByRole('button', { name: /Dictate|dictation/ })).toBeNull();
     expect(
       screen.getByRole('link', { name: 'Connect a model that can transcribe speech' }),
     ).toHaveAttribute('href', '/settings/providers');

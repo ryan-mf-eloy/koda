@@ -179,6 +179,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
           ) : null}
           <IconButton
             label={t('pending.show')}
+            title={t('pending.show')}
             size="sm"
             disabled={!current.messageId}
             onClick={() => current.messageId && revealMessage(current.messageId, reduced)}

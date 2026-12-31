@@ -45,7 +45,8 @@ export function ModelPicker({
       }}
       labels={labels}
       aria-label={t('composer.model')}
-      className="max-w-60 min-w-0 shrink"
+      className="max-w-72 min-w-0 shrink [&>svg]:hidden @sm:[&>svg]:block"
+      runtimeInTrigger={false}
       triggerAddon={
         noControl ? undefined : (
           <EffortPill

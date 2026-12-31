@@ -42,6 +42,8 @@ export interface ModelSelectProps {
   footer?: ReactNode;
   /** Shown after the model name in the trigger (e.g. an effort pill). */
   triggerAddon?: ReactNode;
+  /** `false`: what runs the model is said in the list only, so a compact trigger keeps the name whole. */
+  runtimeInTrigger?: boolean;
   id?: string;
   'aria-label'?: string;
   disabled?: boolean;
@@ -65,6 +67,7 @@ export function ModelSelect({
   align = 'start',
   footer,
   triggerAddon,
+  runtimeInTrigger = true,
   id,
   'aria-label': ariaLabel,
   disabled,
@@ -94,7 +97,7 @@ export function ModelSelect({
         className="shrink-0 text-fg-secondary"
       />
       <span className="truncate text-fg">{current.model.name}</span>
-      {labels.runtime?.(current.model) && (
+      {runtimeInTrigger && labels.runtime?.(current.model) && (
         <span className="truncate text-xs text-fg-muted">{labels.runtime(current.model)}</span>
       )}
       {variant === 'field' ? (

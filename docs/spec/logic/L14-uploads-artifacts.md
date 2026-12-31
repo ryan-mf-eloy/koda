@@ -517,8 +517,8 @@ Audio input alone cannot enable speech (R501).
   When an agent is selected, attribute dictation to that agent, without assigning it to a
   conversation. When the provider reports no usage, preserve an unknown cost. Reusing a
   consumed receipt must never start another provider call (R509).
-- **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
-  "Connect a model that can transcribe speech" and a link to Settings → Providers
+- **No transcription path yet:** the composer's voice button stays in its place as a link to Settings → Providers, with
+  the tooltip "Connect a model that can transcribe speech"
   (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
   records audio it cannot send.
 - **Speech:** `voice.speak` (from a message's `⋯` "Read aloud", and the agent tool `render` with an

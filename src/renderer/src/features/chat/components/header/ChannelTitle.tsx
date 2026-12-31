@@ -15,7 +15,11 @@ export function ChannelTitle() {
         <span className="text-fg-muted">#</span>
         {conversation.title}
       </h1>
-      {conversation.tag ? <Tag>{conversation.tag}</Tag> : null}
+      {conversation.tag ? (
+        <span className="hidden min-w-0 truncate @sm:block">
+          <Tag>{conversation.tag}</Tag>
+        </span>
+      ) : null}
       {status.live ? <StatusLine line={status.line} live /> : null}
     </>
   );
