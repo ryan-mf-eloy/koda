@@ -125,7 +125,15 @@ describeSsh('A workspace over OpenSSH (L24b §5.5, §5.6)', () => {
       (await textOf((await ws.exec(command, args, opts())).output)).trim();
     await ws.writeFileAtomic(`${root}/one two.txt`, Buffer.from('first\n'), {});
     await run('git', ['init', '-q', 'repo']);
-    const status = ['-C', 'repo', '--work-tree=..', 'status', '--porcelain', '--', 'one two.txt'];
+    const status = [
+      '-C',
+      'repo',
+      '--work-tree=..',
+      'status',
+      '--porcelain',
+      '--',
+      '../one two.txt',
+    ];
     expect(await run('git', status)).toBe('?? "../one two.txt"');
     expect(await run('sh', ['-c', 'cat "one two.txt" && rm -rf repo "one two.txt"'])).toBe('first');
   });
