@@ -10,6 +10,7 @@ export {
   type CancelTimer,
   type Clock,
 } from './clock';
+export { inBackground } from './background';
 export { slice, WRITE_SLICE_MS } from './slice';
 export { onDemand } from './on-demand';
 export { decode, encode, countTokens } from './o200k';
