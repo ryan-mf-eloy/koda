@@ -52,8 +52,9 @@ k=
 over() {
   trap '' HUP INT TERM
   [ -z "$k" ] || kill "$k" 2> /dev/null
-  exec 5>&-
+  # First the folder and then the pipe: to open a pipe that nobody holds takes for ever.
   rm -rf -- "$d"
+  exec 5>&-
 }
 trap over EXIT
 trap 'exit 0' HUP INT TERM PIPE
@@ -130,7 +131,11 @@ printf 'koda=%s\\n%s\\n\\n' ${asked} ${quoted(words.trimEnd())} > ${quoted(folde
     channel.close();
     await channel.exited.catch(() => undefined);
     // The program takes its folder away. It may have been killed before it could.
-    const gone = `rm -rf -- ${quoted(folder)}\n`;
+    // Then nobody holds the pipe of the answers, and a helper can stand before it.
+    const gone = `a=${quoted(folder)}/answer
+[ ! -p "$a" ] || : <> "$a"
+rm -rf -- ${quoted(folder)}
+`;
     await driver
       .script(gone, { timeoutMs: ANSWER_MS, signal: AbortSignal.timeout(ANSWER_MS) })
       .catch(() => undefined);

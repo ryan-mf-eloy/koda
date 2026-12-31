@@ -1,10 +1,20 @@
-import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { expect, it, onTestFinished } from 'vitest';
 import { fakeDriver } from '../../hosts/posix/testing';
 import { realClock } from '../../kernel';
+import { tempDir } from '../../kernel/testing';
 import { hostCredentialBridge } from './credential-bridge';
 
 const run = promisify(execFile);
@@ -25,8 +35,11 @@ function fill(helperPath: string, request: string, path = process.env['PATH']) {
 }
 const ask = (host: string) => `protocol=https\nhost=${host}\npath=acme/app\n\n`;
 
-async function bridged(answer: (request: string) => Promise<string>) {
-  const host = await fakeDriver();
+async function bridged(
+  answer: (request: string) => Promise<string>,
+  ssh?: Parameters<typeof fakeDriver>[0],
+) {
+  const host = await fakeDriver(ssh);
   const abort = new AbortController();
   const options = { id: 'crd_00000001', signal: abort.signal, answer };
   const bridge = await hostCredentialBridge(host.driver, realClock, options);
@@ -152,6 +165,33 @@ it.skipIf(process.platform === 'win32')(
     const started = t.host.log.commands.length;
     await new Promise((resolve) => setImmediate(resolve));
     expect(t.host.log.commands).toHaveLength(started);
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'a helper that comes to the answer while the call ends does not wait for ever',
+  async () => {
+    // A slow `rm` on the host: the helper asks for its answer while the folder is taken away.
+    const tools = tempDir('koda-slow-rm-');
+    onTestFinished(tools.cleanup);
+    const begun = join(tools.path, 'begun');
+    writeFileSync(
+      join(tools.path, 'rm'),
+      `#!/bin/sh\ncase $* in *.cred.d) echo rm >> ${begun}; sleep 1 ;; esac\nexec /bin/rm "$@"\n`,
+      { mode: 0o755 },
+    );
+    const env = { PATH: `${tools.path}:${process.env['PATH'] ?? ''}` };
+    const t = await bridged(() => Promise.resolve(''), { env });
+    const helper = spawn(t.bridge.helperPath, ['get'], { stdio: ['pipe', 'ignore', 'ignore'] });
+    onTestFinished(() => void helper.kill('SIGKILL'));
+    const ended = new Promise((resolve) => helper.once('exit', () => resolve('ended')));
+    await expect.poll(() => existsSync(join(t.folder, 'turn')), POLL).toBe(true);
+    t.abort.abort();
+    // One is of the bridge itself, the other one of the call that ends it.
+    const removals = () => (existsSync(begun) ? readFileSync(begun, 'utf8').length / 3 : 0);
+    await expect.poll(removals, POLL).toBe(2);
+    helper.stdin.end(ask('forge.example'));
+    expect(await Promise.race([ended, delay(10_000, 'waits')])).toBe('ended');
   },
 );
 
