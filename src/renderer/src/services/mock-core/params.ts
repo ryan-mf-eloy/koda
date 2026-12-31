@@ -1,4 +1,5 @@
 import type { MockSeedName } from './seed';
+import { UPDATE_STARTS, type MockUpdateStart } from './updates/state';
 
 /** The mock Core's startup parameters (L30 §5.2), read once at boot. */
 export interface MockParams {
@@ -20,6 +21,10 @@ export interface MockParams {
   vault?: MockVaultStart;
   /** `?imported=1`: the workspace came from an archive and has a report of it (L02 §5.10). */
   imported?: boolean;
+  /** `?update=`: what the updater found. Without it the mock is a build of the source (off). */
+  update?: MockUpdateStart;
+  /** `?safe=1`: the Core runs in safe mode (L01 §5.3). */
+  safeMode?: boolean;
 }
 
 const VAULT_STARTS = ['uninitialized', 'unavailable', 'locked', 'unreadable'] as const;
@@ -36,6 +41,7 @@ export function parseMockParams(params: URLSearchParams): MockParams {
   const theme = params.get('theme');
   const lang = params.get('lang');
   const vault = VAULT_STARTS.find((state) => state === params.get('vault'));
+  const update = UPDATE_STARTS.find((start) => start === params.get('update'));
   return {
     live: params.get('live') !== 'off',
     seed: params.get('seed') === 'empty' ? 'empty' : 'default',
@@ -48,5 +54,7 @@ export function parseMockParams(params: URLSearchParams): MockParams {
     ...(lang === 'en' || lang === 'pt-BR' ? { locale: lang } : {}),
     ...(vault ? { vault } : {}),
     ...(params.get('imported') === '1' ? { imported: true } : {}),
+    ...(update ? { update } : {}),
+    ...(params.get('safe') === '1' ? { safeMode: true } : {}),
   };
 }

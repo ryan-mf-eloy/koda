@@ -84,6 +84,7 @@ export function buildKernel(
       bootId: record.bootId,
       previousShutdown: record.previousShutdown,
       previousBootStable: record.previousBootStable,
+      ...(record.previousVersion ? { previousVersion: record.previousVersion } : {}),
       startedAt: opened.startedAt,
     },
   };
