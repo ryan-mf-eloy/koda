@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest';
+import type * as Crypto from 'node:crypto';
 import { digest, digestFile, HASH_HERE } from './digest';
 
 const hashedHere = vi.hoisted(() => [] as number[]);
 vi.mock('node:crypto', async (original) => {
-  const crypto = await original<typeof import('node:crypto')>();
+  const crypto = await original<typeof Crypto>();
   return {
     ...crypto,
     createHash: (name: string) => {
