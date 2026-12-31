@@ -2,18 +2,8 @@
 #ifndef KODA_DESK_SCREEN_H
 #define KODA_DESK_SCREEN_H
 
+#include "../view.h"
 #include "x11.h"
-
-enum { SCREENS_MAX = 16, SCREEN_NAME = 32 };
-
-struct screen {
-  int32_t x;
-  int32_t y;
-  uint32_t width;
-  uint32_t height;
-  bool primary;
-  char name[SCREEN_NAME];
-};
 
 /** The number of screens, at least one. 0: the server has gone. */
 size_t screens_now(struct x11 *x, struct screen out[SCREENS_MAX]);

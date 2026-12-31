@@ -6,7 +6,7 @@
 #ifndef KODA_DESK_X11_H
 #define KODA_DESK_X11_H
 
-#include "../common/platform.h"
+#include "../../common/platform.h"
 
 enum { EVENT_SIZE = 32, REQUEST_MAX = 512 };
 

@@ -2,7 +2,8 @@ import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
  * What a Windows host has (L24b §5.8, §5.30), in the words of the other probe. It runs in Windows
- * PowerShell 5.1 and in 7. `Get-Command` finds the programs, and each version has five seconds.
+ * PowerShell 5.1 and in 7. `Get-Command` finds the programs, and each version has five seconds. A
+ * person who is logged in has the program of their desktop outside session 0, which has no screen.
  */
 
 const list = (names: readonly string[]) => names.map((name) => `'${name}'`).join(',');
@@ -46,5 +47,9 @@ Say 'cpus' ([Environment]::ProcessorCount)
 $system=Get-CimInstance Win32_ComputerSystem
 if($system){ Say 'memBytes' $system.TotalPhysicalMemory }
 if(Get-Command Register-ScheduledTask){ Say 'detach' 'scheduled-task' } else { Say 'detach' 'none' }
+$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+foreach($shell in Get-CimInstance Win32_Process -Filter "Name='explorer.exe'"){
+  if($shell.SessionId -gt 0 -and (Invoke-CimMethod -InputObject $shell -MethodName GetOwnerSid).Sid -eq $me){ Say 'display' 'win-interactive'; break }
+}
 Say 'done' '1'
 `;

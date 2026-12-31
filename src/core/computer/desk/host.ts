@@ -23,6 +23,8 @@ const Screens = z
       y: Place,
       width: Pixels,
       height: Pixels,
+      /** Of macOS: the pixels of a picture for each point. Everything else counts in pixels. */
+      scale: z.number().min(0.25).max(16).optional(),
     }),
   )
   .min(1)
@@ -34,12 +36,16 @@ const Seen = z.strictObject({
   personAgoMs: Ago,
 });
 const Nothing = z.null();
+const Flag = z.enum(['granted', 'denied']);
+const Flags = z.strictObject({ screen: Flag, accessibility: Flag });
 
 type Calls = { [M in DesktopCall]: (params: BridgeParams<M>) => Promise<BridgeResult<M>> };
 
 export interface DeskHost extends DesktopHost {
   onStopped(listener: () => void): () => void;
   activity(): Promise<DeskActivity>;
+  /** The sign is on the screen: an agent works there. */
+  shown(): boolean;
   close(): void;
 }
 
@@ -49,6 +55,11 @@ const whole = (value: unknown): unknown =>
     ? { x: Math.round(Number(value.x)), y: Math.round(Number(value.y)) }
     : value;
 
+function oneColor(bitmap: Uint8Array): boolean {
+  for (let at = 4; at < bitmap.length; at++) if (bitmap[at] !== bitmap[at - 4]) return false;
+  return true;
+}
+
 /** The screen of a host as a session of L23 uses it, behind its `koda-desk`. */
 export function createDeskHost(deps: {
   clock: Clock;
@@ -56,6 +67,8 @@ export function createDeskHost(deps: {
   open(): Promise<DeskPipe>;
   /** The language of the sign on the screen. */
   locale(): string;
+  /** A Mac, where a person gives permissions to the program. No other system has such ones. */
+  asksPerson?: boolean;
 }): DeskHost {
   const { clock } = deps;
   const listeners = {
@@ -122,8 +135,11 @@ export function createDeskHost(deps: {
 
   async function screens(): Promise<Display[]> {
     const found = await ask({ op: 'displays' }, Screens);
-    return found.map(({ name, primary, x, y, width, height }) => {
-      return { id: name, label: name, primary, x, y, widthPx: width, heightPx: height, scale: 1 };
+    return found.map(({ name, primary, x, y, width, height, scale = 1 }) => {
+      // The program counts in hundredths, and leaves out what is less than a pixel.
+      const pixels = (points: number) => Math.floor((points * Math.round(scale * 100)) / 100);
+      const size = { widthPx: pixels(width), heightPx: pixels(height) };
+      return { id: name, label: name, primary, x, y, ...size, scale };
     });
   }
 
@@ -171,14 +187,28 @@ export function createDeskHost(deps: {
         return ok ? { ok } : { ok, reason: 'input_dropped' };
       }
       const [first] = await screens();
-      if (first) await capture(first.id, first.widthPx, first.heightPx);
-      return { ok: true };
+      if (!first) return { ok: false, reason: 'blank_frame' };
+      try {
+        const { bitmap } = await capture(first.id, first.widthPx, first.heightPx);
+        // A Mac always shows something, so one color is the answer to a permission that is stale.
+        if (!deps.asksPerson || !oneColor(bitmap)) return { ok: true };
+      } catch (error) {
+        // Without its line it says nothing about the permission.
+        if (!deps.asksPerson || line === undefined) throw error;
+      }
+      return { ok: false, reason: 'blank_frame' };
     },
     'computer.wasInjected': () => Promise.resolve({ injected: false }),
-    // An X server asks nobody.
-    'computer.permissions': () =>
-      Promise.resolve({ screen: 'unsupported', accessibility: 'unsupported' }),
-    'computer.requestPermission': unsupported,
+    async 'computer.permissions'() {
+      if (deps.asksPerson) return ask({ op: 'permissions' }, Flags);
+      return { screen: 'unsupported', accessibility: 'unsupported' };
+    },
+    async 'computer.requestPermission'({ kind }) {
+      if (!deps.asksPerson) return unsupported();
+      await ask({ op: 'ask', permission: kind }, Nothing);
+      // It starts anew for each session, so a permission counts from the next one on.
+      return { openedSettings: true, relaunchRequired: false };
+    },
     'computer.browserProcess': fine,
     async 'os.idleTime'() {
       const { lastInjectedAt, personAt } = await activity();
@@ -208,6 +238,7 @@ export function createDeskHost(deps: {
     onDisplaysChanged: hear('displays'),
     onStopped: hear('stopped'),
     activity,
+    shown: () => shown,
     close,
   };
 }

@@ -1,11 +1,10 @@
-import type { HostTarget } from '@koda/contracts/host-builds';
 import { MANAGED_RUNTIMES, type ManagedRuntime } from '@koda/contracts/views/hosts';
-import { hostTargetOf, type HostRow, type RuntimePin } from '../../hosts';
+import { hostTargetOf, type BundleTarget, type HostRow, type RuntimePin } from '../../hosts';
 import { managedRuntimePin, type RuntimeTarget } from '../../mcp';
 
 /** The runtimes that this version pins, for the platform of a host (L24b §5.34, L29 §5.10). */
 
-function targetOf(target: HostTarget, macOSVersion?: string): RuntimeTarget | undefined {
+function targetOf(target: BundleTarget, macOSVersion?: string): RuntimeTarget | undefined {
   const [, os, arch] = /^(darwin|linux-musl|linux)-(x64|arm64)$/.exec(target) ?? [];
   // The scripts of an MCP server on a host are those of a POSIX shell (L15 §5.15).
   return os && arch
@@ -16,7 +15,7 @@ function targetOf(target: HostTarget, macOSVersion?: string): RuntimeTarget | un
 /** Undefined where none runs, as on a macOS before 13. */
 export function hostRuntimePin(
   kind: ManagedRuntime,
-  target: HostTarget,
+  target: BundleTarget,
   osVersion?: string,
 ): RuntimePin | undefined {
   const there = targetOf(target, osVersion);

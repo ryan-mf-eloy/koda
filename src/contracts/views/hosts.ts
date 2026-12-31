@@ -125,6 +125,8 @@ export interface HostCapabilities {
     permissions: { screen: string; accessibility: string } | null;
   };
   node?: string;
+  /** Only on a host that no bundle is built for: what the `portable` one needs of it (§5.29). */
+  portable?: { node: boolean; script: boolean };
   uv?: string;
   agentClis: { name: string; version: string | null; path: string }[];
   forgeClis: { name: string; version: string | null }[];

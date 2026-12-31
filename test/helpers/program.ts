@@ -12,8 +12,14 @@ export const windows = target.startsWith('win32');
 const dir = join(root, process.env.KODA_HELPERS_DIR ?? 'out/helpers', target);
 const runner = process.env.KODA_HELPERS_RUNNER;
 
+/** `Koda Desk.app` of a Mac, before the build made one file of it (L29 §5.2). */
+export const deskApp = join(dir, 'app', 'Koda Desk.app');
+
 export function program(name: string): string {
-  const file = join(dir, windows ? name + '.exe' : name);
+  const own = target.startsWith('darwin') && name === 'koda-desk';
+  const file = own
+    ? join(deskApp, 'Contents/MacOS', name)
+    : join(dir, windows ? name + '.exe' : name);
   if (!existsSync(file)) throw new Error(`${file} is missing. Run \`pnpm helpers\` first.`);
   return file;
 }
@@ -22,8 +28,11 @@ export function program(name: string): string {
 export const pathFor = (file: string) =>
   windows && runner ? 'Z:' + file.replaceAll('/', '\\') : file;
 
-export function start(name: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) {
-  const file = program(name);
+export const start = (name: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) =>
+  startFile(program(name), args, env);
+
+/** Any program of the system that the helpers were built for. */
+export function startFile(file: string, args: readonly string[], env: NodeJS.ProcessEnv = {}) {
   const [command, all] = runner ? [runner, [file, ...args]] : [file, args];
   const inherited = windows ? { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH } : {};
   return spawn(command, all, { env: { ...inherited, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });

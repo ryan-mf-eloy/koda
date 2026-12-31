@@ -53,7 +53,8 @@ describe.skipIf(process.platform === 'win32')('koda-desk of a host', () => {
     const program = put('one');
     const [stdin, stdout, stderr] = [new PassThrough(), new PassThrough(), new PassThrough()];
     const stop = vi.fn(() => Promise.resolve());
-    const spawn = vi.fn(() => Promise.resolve({ stdin, stdout, stderr, stop }));
+    const exited = new Promise<never>(() => undefined);
+    const spawn = vi.fn(() => Promise.resolve({ stdin, stdout, stderr, exited, stop }));
     let screen: UserScreen | null = { kind: 'x11', display: ':7', xAuthority: '/home/ada/.X' };
     const open = createHostDesk({ bin, uid, screen: () => screen, spawn });
     const pipe = await open();

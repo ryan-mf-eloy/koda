@@ -61,6 +61,11 @@ export const HostCapabilitiesSchema = z
     forwards: z.strictObject({ remoteTcp: z.boolean(), streamLocal: z.boolean() }),
     display: DisplayCapsSchema,
     node: Label.optional(),
+    /**
+     * Only on a POSIX host that no bundle is built for: what the `portable` one needs of it (L24b
+     * §5.29). `node`: its own Node fits. `script`: `script(1)` is there, which terminals use.
+     */
+    portable: z.strictObject({ node: z.boolean(), script: z.boolean() }).optional(),
     uv: Label.optional(),
     agentClis: z.array(Tool.extend({ path: z.string().min(1).max(4_096) })).max(64),
     forgeClis: z.array(Tool).max(16),

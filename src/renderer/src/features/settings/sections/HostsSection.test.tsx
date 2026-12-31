@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { HostsSection } from './HostsSection';
 import { fixtureId } from '@/services/data/test-harness';
 import { setupSection } from './settings-test';
@@ -203,6 +203,75 @@ it('installs Koda on a host step by step, and says at which one it failed', asyn
   expect(await card.findByRole('alert', {}, SLOW)).toHaveTextContent(/Failed at “/);
   expect(await card.findByRole('button', { name: 'Install Koda' })).toBeDisabled();
   expect(card.getByText('Connect the host first.')).toBeVisible();
+});
+
+describe('L24b §5.29: a host for which Koda has no build', () => {
+  async function open(portable: { node: boolean; script: boolean }, locale?: 'pt-BR') {
+    const h = await show(locale);
+    const host = h.core.state.hosts.get(fixtureId('hst', 'mac-mini'));
+    host.core = { state: 'none' };
+    host.capabilities = { ...host.capabilities!, os: 'FreeBSD', arch: 'amd64', portable };
+    h.core.state.hosts.changed(host.id);
+    fireEvent.click(
+      screen.getByRole('button', { name: locale ? 'Detalhes de mac-mini' : 'Details of mac-mini' }),
+    );
+    const mini = within(await row('mac-mini'));
+    const name = locale ? 'Koda neste host' : 'Koda on this host';
+    return { h, host, card: within(await mini.findByRole('region', { name })) };
+  }
+
+  it('says the risk before the yes, and what is missing there for good', async () => {
+    const { h, card } = await open({ node: true, script: true });
+    expect(card.getByText(/so it asks you first/)).toBeVisible();
+    expect(card.queryByText(/when you send the first message/)).toBeNull();
+    expect(card.getByText(/makes no embeddings itself and draws no canvas/)).toBeVisible();
+    fireEvent.click(card.getByRole('button', { name: 'Install Koda' }));
+    const ask = await screen.findByRole('dialog', { name: 'Install Koda on mac-mini?' });
+    expect(ask).toHaveAccessibleDescription(/can read all that Koda does on this host/);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(h.callsTo('hosts.installCore')).toHaveLength(0);
+    fireEvent.click(card.getByRole('button', { name: 'Install Koda' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'I understand, install' }));
+    expect(await card.findByText('Koda runs on this host.', {}, SLOW)).toBeVisible();
+    expect(h.callsTo('hosts.installCore')[0]?.input).toMatchObject({ portableAckVersion: 1 });
+    // The answer is asked once. Setting it up again is no new decision.
+    fireEvent.click(await card.findByRole('button', { name: 'Set up again' }));
+    await waitFor(() => expect(h.callsTo('hosts.installCore')).toHaveLength(2));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('asks again for a machine that was set up anew, whatever the button is', async () => {
+    const { h, host, card } = await open({ node: true, script: true });
+    host.core = { state: 'installed', version: '0.0.0-mock' };
+    host.core.error = 'host.portable_ack_required';
+    h.core.state.hosts.changed(host.id);
+    fireEvent.click(await card.findByRole('button', { name: 'Set up again' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'I understand, install' }));
+    await waitFor(() => expect(h.callsTo('hosts.installCore')).toHaveLength(1));
+    expect(h.callsTo('hosts.installCore')[0]?.input).toMatchObject({ portableAckVersion: 1 });
+  });
+
+  it('names the Node 24 and the program script that a host needs', async () => {
+    const { card } = await open({ node: false, script: false });
+    expect(card.getByText(/Node 24 is missing on this host/)).toBeVisible();
+    expect(card.getByText(/The script program is missing/)).toBeVisible();
+    fireEvent.click(card.getByRole('button', { name: 'Install Koda' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'I understand, install' }));
+    expect(await card.findByRole('alert', {}, SLOW)).toHaveTextContent(/needs its own Node 24/);
+    // The next try asks again, because nothing was installed.
+    fireEvent.click(await card.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('dialog')).toBeVisible();
+  });
+
+  it('says it in Portuguese', async () => {
+    const { card } = await open({ node: false, script: true }, 'pt-BR');
+    expect(card.getByText(/por isso pergunta antes/)).toBeVisible();
+    expect(card.getByText(/Falta o Node 24 neste host/)).toBeVisible();
+    fireEvent.click(card.getByRole('button', { name: 'Instalar o Koda' }));
+    const ask = await screen.findByRole('dialog', { name: 'Instalar o Koda em mac-mini?' });
+    expect(ask).toHaveAccessibleDescription(/não o verifica e não o atualiza/);
+  });
 });
 
 it('L24b §5.34: brings Node to a host after a yes that names what comes, and from where', async () => {

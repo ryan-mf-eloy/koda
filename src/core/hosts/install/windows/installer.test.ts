@@ -302,8 +302,13 @@ describe.runIf(hasPowerShell)('Koda on a Windows host', { timeout: 120_000 }, ()
     expect(existsSync(core())).toBe(true);
     rmSync(at('n', OTHER), { recursive: true });
     await on.recordVersion(host, '1.2.3', signal);
+    const asked = join(there.home, 'asked');
+    const tasks = `#!/bin/sh\necho "$*" > '${asked}'\necho 'no such task' >&2\nexit 1\n`;
+    writeFileSync(join(there.home, '../bin/schtasks.exe'), tasks, { mode: 0o755 });
     expect(await on.removeNamespace(host, signal)).toEqual({ last: true });
     expect(existsSync(at())).toBe(false);
+    // The start of the program at the screen, when it was cut (L23 §5.11).
+    expect(readFileSync(asked, 'utf8')).toBe(`/Delete /TN koda-desk-${host.namespace} /F\n`);
     mkdirSync(own('run'), { recursive: true });
   });
 });

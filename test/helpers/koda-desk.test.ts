@@ -339,6 +339,27 @@ describe.skipIf(!ready)('koda-desk', { timeout: 60_000 }, () => {
       expect(await said(token, ask)).toMatch(/^open {"event":"ready".*\n{"id":1,"ok":true/);
     });
 
+    it('L23 §5.11: carries everything for a peer that has only pipes', async () => {
+      const bridge = pipe(['connect', socket, secret], { HOME: dir });
+      const read = await terminal('80x20+0+0', true);
+      const host = desk(() => bridge);
+      const { displays } = await host.call('computer.displays', {});
+      expect((await picture(host)).bitmap).toHaveLength(800 * 600 * 4);
+      const driver = await host.driver('koda-desk', displays[0]!);
+      await driver.down({ x: 63, y: 32 }, 'left');
+      await seen(read).toContain('\u001b[<0;11;3M');
+      // It is killed, so it says nothing more. The one that listens lets go.
+      bridge.child.kill('SIGKILL');
+      await seen(read).toContain('\u001b[<0;11;3m');
+
+      const old = join(dir, 'old.token');
+      writeFileSync(old, randomBytes(32).toString('hex'), { mode: 0o600 });
+      const refused = await run('koda-desk', ['connect', socket, old], '', { HOME: dir });
+      expect(refused.out).toBe('');
+      const none = await run('koda-desk', ['connect', socket, join(dir, 'none')], '', {});
+      expect(none).toMatchObject({ code: 64, out: '' });
+    });
+
     it('takes no token from a file that others can read, and leaves a file in its way alone', async () => {
       const loose = join(dir, 'loose');
       writeFileSync(loose, token, { mode: 0o644 });

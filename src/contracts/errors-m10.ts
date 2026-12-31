@@ -50,6 +50,8 @@ export const M10_ERROR_CATALOGUE = {
   'host.name_taken': no,
   'host.not_found': no,
   'host.path_denied': no,
+  /** The host runs Koda on its own Node, and nobody accepted that yet (L24b §5.29). */
+  'host.portable_ack_required': no,
   'host.provider_unreachable': yes,
   'host.proxy_command_unconfirmed': no,
   /** Internal: the desktop cancelled this start (L24b §5.25). */

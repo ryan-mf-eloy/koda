@@ -4,6 +4,9 @@ import { entityTopic } from './topics';
 
 /** Metadata of `hosts.*` and `code.cloneOnHost` (L24b §3.1). Zod-free. */
 
+/** The text of `host.portable_core_risk` that a person accepts (L24b §5.29). */
+export const PORTABLE_ACK_VERSION = 1;
+
 const version = { since: '0.11', sensitive: false } as const;
 const hosts = () => ['hosts'];
 const one = defineTopics<{ id: string }>(({ id }) => [entityTopic('host', id)]);

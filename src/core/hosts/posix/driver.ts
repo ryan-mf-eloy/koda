@@ -4,6 +4,7 @@ import { KodaError, type Clock, type IdGenerator } from '../../kernel';
 import { createHostBoxes } from '../agentless/boxes';
 import {
   HostPathSchema,
+  compiledFor,
   hostTargetOf,
   NamespaceSchema,
   q,
@@ -125,13 +126,18 @@ export async function openPosixDriver(
     files.upload(to, body, use.mode, use.signal);
 
   const helpers = new Map<HelperName, Promise<string | undefined>>();
+  const compiled = compiledFor(target);
   /** One attempt for each connection. */
   function helper(name: HelperName): Promise<string | undefined> {
     const known = helpers.get(name);
     if (known) return known;
-    const path = target
+    const path = compiled
       ? deps
-          .helper({ target, namespace, script, upload }, name, AbortSignal.timeout(300_000))
+          .helper(
+            { target: compiled, namespace, script, upload },
+            name,
+            AbortSignal.timeout(300_000),
+          )
           .catch(() => undefined)
       : Promise.resolve(undefined);
     helpers.set(name, path);

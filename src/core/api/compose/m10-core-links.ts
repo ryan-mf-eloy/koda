@@ -42,9 +42,9 @@ const socketOf = ({ home, namespace }: HostDriver) => ({
 });
 
 /** The installer works on a platform that it has a build for. */
-function installable({ target, namespace, script, upload }: HostDriver): InstallHost {
+function installable({ target, namespace, path, script, upload }: HostDriver): InstallHost {
   if (target === null) throw new KodaError('host.unsupported_platform');
-  return { target, namespace, script, upload };
+  return { target, namespace, path, script, upload };
 }
 
 export function buildCoreLinks(

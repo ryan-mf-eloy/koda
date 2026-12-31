@@ -35,7 +35,7 @@ assigns a real-machine exception to a criterion. A mapped test may also have an 
 | M21  | L09 AC 40 | Blocking   | Ubuntu 24.04                                     | With the stock user namespace restrictions, check that the first confined execution explains the unavailable sandbox and refuses to run. Follow the documented remediation on a test host, then confirm active confinement. Check the nested-namespace refusal too.                                                                                                                                                                                                                                                            |
 | M22  | —         | Label only | Any                                              | Point a test installation at disposable GlitchTip and Sentry receivers in turn. Confirm zero uploads by default, one allow-listed envelope per test crash after opt-in, and silence again after opting out.                                                                                                                                                                                                                                                                                                                    |
 | M23  | —         | Label only | Linux, macOS and Windows hosts                   | With the desktop offline, reboot a configured test host. Verify its installed schedule and subsequent sync. Include Linux lingering on and off, macOS login and Windows logon and S4U.                                                                                                                                                                                                                                                                                                                                         |
-| M24  | —         | Label only | macOS and Windows hosts, headless browser        | Verify access grants for the host bundle on macOS, interactive Windows sessions, indicator visibility, desktop stop and live browser takeover.                                                                                                                                                                                                                                                                                                                                                                                 |
+| M24  | —         | Label only | macOS and Windows hosts, headless browser        | Verify the permissions of Koda Desk on macOS, a Windows session with a person, the sign, the stop from both sides and live browser takeover. Follow "Desktop use on a host" below.                                                                                                                                                                                                                                                                                                                                             |
 | M25  | —         | Label only | All                                              | With approved test accounts, connect each native service in L28 §9, perform one reversible read and write, and disconnect. Verify revocation and link the vendor evidence in the verification log.                                                                                                                                                                                                                                                                                                                             |
 
 ## Integration checks with authorized accounts
@@ -166,10 +166,61 @@ and [hosts in a container](../research/spikes/container-host.md) say what the ho
   the desktop shows its run after the next start.
 - **M23, leave.** Turn it off, remove the host, and look on it: no service, no task, no `~/.koda`
   folder of this desktop and no process stays.
-- **M24, desktop control.** Give `Koda Desk` the screen and the input on macOS, refuse each once and
-  read the reason. On Windows start a session with nobody logged on: it is refused. The sign is
-  visible on the screen of the host, and **Stop** at the desktop ends the session there.
 - **M24, take-over.** Take over a page of the browser on a host, sign in by hand and give it back.
+
+## Desktop use on a host
+
+These steps extend M24. They need a Mac and a Windows computer with a person at the screen, each as a
+host of another computer with Koda on it, and desktop use on. CI has no person and no permission, so
+nothing of this section was seen before the first run. Note what was seen, never what was typed.
+
+- **M24, Mac, first session.** Log in at the Mac and ask an agent of the host for a screenshot. macOS
+  asks for "Koda Desk" and never for `node`, `sshd` or a terminal. No notice about a background item
+  appears. The agent says which permission is missing. Give Screen Recording, ask again, then give
+  Accessibility and ask once more. The third session works without a new login.
+- **M24, Mac, own permissions.** Let the agent run `screencapture /tmp/a.png` on the host. macOS
+  refuses it or the picture has no windows: the permission did not reach the shell.
+- **M24, Mac, update.** Install a Koda whose `koda-desk` is the same. The next session works without a
+  question. Install one with another `koda-desk`: on a signed build it still works, on an unsigned
+  one the card says that the permission has to be renewed, and it works after that.
+- **M24, Mac, pictures.** Use a Retina screen and a second one with another scale, left of the first.
+  A click lands where the picture shows it on both. The sign is on the screen and not in the picture.
+  Repeat on macOS 13, which takes the older way to a picture.
+- **M24, Mac, text.** Let the agent type `ação ~ 日本 😀` with a US and an ABNT2 layout, and press
+  `cmd+a` and `cmd+c`.
+- **M24, Windows, first session.** Log in at the screen and connect over SSH with the same account.
+  Ask for a screenshot. No console window appears. Task Scheduler shows no `koda-desk` entry once the
+  sign is there. Repeat with an account that is an administrator and with one that is not.
+- **M24, Windows, pictures.** Use a screen at 150 % and a second one at 100 %, left of the first. A
+  click lands where the picture shows it on both. The sign is not in the picture (Windows 10 2004 and
+  later).
+- **M24, Windows, higher rights.** Let the agent click in Task Manager started as administrator. The
+  agent gets `computer.target_elevated` and nothing happens there. Open a prompt for rights: the
+  session ends or waits, and no picture of it is taken.
+- **M24, Windows, Remote Desktop.** Repeat the first step in a session of Remote Desktop, then close
+  its window without logging out. The agent gets no picture any more.
+- **M24, nobody there.** On both: lock the screen in the middle of a session, lock it before one, log
+  out, and switch to another user. Each time the agent hears that nobody is at the screen. No picture
+  is black, and nothing is typed into the field for the password.
+- **M24, stop.** On both: let the agent hold a drag, then press Stop on the sign of the host. Repeat
+  with the stop shortcut and the kill switch at the desktop, with the cable of the network pulled, and
+  with the Core of the host ended by hand. No key and no button stays down and the sign goes.
+- **M24, end.** On both: forget the host. `~/.koda` is gone, `launchctl list` and Task Scheduler name
+  nothing of Koda. The entry "Koda Desk" in the settings of macOS stays until the person removes it.
+
+## A host that Koda has no build for
+
+The tests play such a host with a fake `uname` on Linux, and the `portable` bundle has run on Linux with
+its own Node only. Use a FreeBSD with an account of its own, over SSH.
+
+- **Before the install.** Without Node the card names Node 24 and "Install Koda" ends with the same
+  reason. Install an older Node 24 without `serialize`: the answer is the same. Install the newest one.
+- **The question.** "Install Koda" asks with the risk. Cancel installs nothing, and neither does a
+  message there. After the yes a message runs, a terminal opens, takes Ctrl+C and another size, and a
+  search finds a word.
+- **Stop and update.** Close the connection and come back: the same Core answers. Install the next
+  version: it asks no more, the old Core stops and only one runs (`ps`).
+- **A new machine.** Delete `~/.koda` on the host. "Set up again" asks again.
 
 ## Context checks on reference devices
 

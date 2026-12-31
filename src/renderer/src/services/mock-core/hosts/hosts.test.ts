@@ -171,6 +171,45 @@ it('L24b §5.30: installs Koda on a Windows host as well', async () => {
   });
 });
 
+it('L24b §5.29: a host without a build of its own takes Koda only after a yes, on its Node 24', async () => {
+  const t = open();
+  const at = async (address: string) => {
+    const { id } = await t.add(address, { mode: 'remote-core' });
+    await t.settle(t.client.hosts.connect({ id, idempotencyKey: t.key() }));
+    const sha256 = (await t.client.hosts.get({ id })).shownKey?.sha256 ?? '';
+    await t.settle(t.client.hosts.trustKey({ id, sha256, idempotencyKey: t.key() }));
+    return id;
+  };
+  const id = await at('bsd.example.com');
+  expect((await t.client.hosts.get({ id })).capabilities?.portable).toEqual({
+    node: true,
+    script: true,
+  });
+  const ask = (host: `hst_${string}`, ack: object = {}) =>
+    t.client.hosts.installCore({ id: host, ...ack, idempotencyKey: t.key() });
+  const refused = { code: 'host.portable_ack_required' };
+  await expect(ask(id)).rejects.toMatchObject(refused);
+  // A yes to another text is no yes to this one.
+  await expect(ask(id, { portableAckVersion: 2 })).rejects.toMatchObject(refused);
+  expect((await t.client.hosts.get({ id })).coreState).toBe('none');
+  await ask(id, { portableAckVersion: 1 });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect((await t.client.hosts.get({ id })).coreState).toBe('installed');
+  // The yes stays with the installation.
+  await ask(id);
+  await vi.advanceTimersByTimeAsync(10_000);
+  const old = await at('old-bsd.example.com');
+  const { jobId } = (await ask(old, { portableAckVersion: 1 })).value;
+  await vi.advanceTimersByTimeAsync(10_000);
+  const said: unknown[] = [];
+  for await (const frame of await t.client.hosts.job({ jobId }))
+    if (frame.type === 'items') said.push(...frame.items);
+  expect(said.at(-1)).toMatchObject({
+    error: { code: 'host.unsupported_platform', params: { node: '24' } },
+  });
+  expect((await t.client.hosts.get({ id: old })).coreState).toBe('install_failed');
+});
+
 it('L24b §5.34: brings a runtime once for two clicks, and none to a host that is away or Windows', async () => {
   const t = open();
   const id = fixtureId('hst', 'mac-mini') as `hst_${string}`;

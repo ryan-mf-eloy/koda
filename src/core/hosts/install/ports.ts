@@ -1,13 +1,16 @@
 import type { Readable } from 'node:stream';
 import type { BootPlace, BootState } from './boot';
 import type { CoreBundles, HostHelpers, HostTarget, PinnedFile } from '@koda/contracts/host-builds';
+import type { BundleTarget } from './target';
 
 /**
  * What the installer needs from the driver of a host. B2's POSIX driver and the Windows driver
  * implement it over the control channel, so the installer never sees SSH.
  */
 export interface InstallHost {
-  readonly target: HostTarget;
+  readonly target: BundleTarget;
+  /** Where the login shell of the user looks for programs, for a host with its own Node (§5.29). */
+  readonly path?: string | null;
   /** `hosts.namespace`: this desktop's name on the host (L24b §2.1). */
   readonly namespace: string;
   /**
@@ -126,6 +129,8 @@ export interface HostInstaller {
   ): Promise<void>;
   /** Places what the link needs to know of its desktop, for the next start (`data/link.key`). */
   placeKey(host: InstallHost, key: Uint8Array, signal: AbortSignal): Promise<void>;
+  /** The Koda of this namespace runs on the Node of the host, which a person said yes to (§5.29). */
+  runsOnOwnNode(host: InstallHost, signal: AbortSignal): Promise<boolean>;
   /** What `core-version` says. Nothing when no version ever ran in this namespace. */
   recorded(
     host: InstallHost,
@@ -153,4 +158,4 @@ export interface HostInstaller {
   removeNamespace(host: InstallHost, signal: AbortSignal): Promise<{ last: boolean }>;
 }
 
-export type { CoreBundles, HostHelpers, HostTarget, PinnedFile };
+export type { BundleTarget, CoreBundles, HostHelpers, HostTarget, PinnedFile };

@@ -1,5 +1,6 @@
 import { bundleOf, failed, type InstallerDeps, type RunStep } from './installer';
 import { createPlacement } from './placement';
+import { inspectOwn, nodeMissing, unpackPortable } from './portable';
 import type { HostInstaller } from './ports';
 import { scriptsOf } from './scripts';
 import { checkRelease } from './signature';
@@ -13,11 +14,19 @@ export function createCoreInstall(
   return async (host, version, options) => {
     const bundle = bundleOf(builds, host);
     const { size, sha256, url } = bundle;
+    const own = host.target === 'portable';
+    const path = host.path ?? null;
+    if (own) {
+      options.onStep?.('inspect', null);
+      const except = ['node'] as const;
+      const there = await run(host, 'inspect', inspectOwn(path), options.signal, { except });
+      if ('reason' in there) throw nodeMissing();
+    }
     const { reused } = await placed(
       host,
       {
         ...{ parent: 'core', name: version, size, sha256, urls: [url] },
-        unpack: scriptsOf(host).unpackCore,
+        unpack: own ? unpackPortable(path) : scriptsOf(host).unpackCore,
         ...(builds.releasePublicKey === undefined
           ? {}
           : {

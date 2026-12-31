@@ -130,8 +130,13 @@ export const hostsContract = {
   connect: oc.input(commandInput({ id })).output(host),
   /** Errors: `host.not_found`. */
   disconnect: oc.input(commandInput({ id })).output(host),
-  /** Errors: `host.unsupported_platform`, `host.install_failed`, `host.offline`. */
-  installCore: oc.input(commandInput({ id })).output(job),
+  /**
+   * `portableAckVersion`: the person accepted `host.portable_core_risk` (L24b §5.29). Errors:
+   * `host.unsupported_platform`, `host.portable_ack_required`, `host.install_failed`, `host.offline`.
+   */
+  installCore: oc
+    .input(commandInput({ id, portableAckVersion: z.int().min(1).optional() }))
+    .output(job),
   /** `stopRuns` is "Stop runs and update now" (L24b §5.22). Errors: `host.busy`, those of `installCore`. */
   updateCore: oc
     .input(commandInput({ id, whenIdle: z.boolean(), stopRuns: z.boolean().optional() }))

@@ -1,4 +1,5 @@
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
+import { PORTABLE_ACK_VERSION } from '@koda/contracts/host-meta';
 import { asKodaError, KodaError } from '../../kernel';
 import type { CoreMeeting } from '../link';
 import type { CoreSession } from '../link/ports';
@@ -38,6 +39,7 @@ export function createCoreUpdates(deps: CoreUpdateDeps) {
     if (known && job) {
       job.stopRuns ||= wanted.stopRuns;
       job.repair ||= wanted.repair;
+      job.portableAckVersion ??= wanted.portableAckVersion;
       idle.wake(hostId);
       return known.id;
     }
@@ -83,12 +85,14 @@ export function createCoreUpdates(deps: CoreUpdateDeps) {
   const answer = (jobId: `job_${string}`) => ({ value: { jobId }, changeSeq: feed.head() });
 
   const services: Services = {
-    async installCore({ id }, { signal }) {
-      const { core_version: before } = served(id);
+    async installCore({ id, portableAckVersion }, { signal }) {
+      const { core_version: before, capabilities } = served(id);
+      const agreed = before !== null || portableAckVersion === PORTABLE_ACK_VERSION;
+      if (capabilities?.portable && !agreed) throw new KodaError('host.portable_ack_required');
       await links.need(id, signal);
       if (before !== null && (await idle.works(id))) throw new KodaError('host.busy');
       const how = { key: true, stopRuns: false, repair: true } as const;
-      return answer(run(id, { ...how, principal: 'local-desktop' }));
+      return answer(run(id, { ...how, portableAckVersion, principal: 'local-desktop' }));
     },
     async updateCore({ id, whenIdle, stopRuns = false }, { signal }) {
       const row = served(id);

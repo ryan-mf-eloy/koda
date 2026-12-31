@@ -6,6 +6,7 @@ import * as z from 'zod';
 import { PackagePartSchema, type BuildManifest } from '@koda/contracts/build-manifest';
 import type { HostTarget, PinnedFile } from '@koda/contracts/host-builds';
 import { selectBaseEnvironment } from '@koda/contracts/security/child-env';
+import { withApp } from './desk-app';
 import type { Step } from './runner';
 
 const PROGRAMS = {
@@ -38,6 +39,18 @@ export function checkPin(file: string, pin: PinnedFile): void {
     throw new Error('the file is not the one of the manifest');
 }
 
+async function selfTest(file: string, program: string): Promise<void> {
+  const answer = Answer.parse(JSON.parse(await start(file, ['selftest'])));
+  if (answer.helper !== program) throw new Error('another program answered');
+}
+
+/** The one helper that is an app: macOS has to accept its signature too (L29 AC 25). */
+const appTest = (file: string, program: string): Promise<void> =>
+  withApp(readFileSync(file), async (app) => {
+    await start('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
+    await selfTest(join(app, 'Contents/MacOS', program), program);
+  });
+
 /** Every helper for this system runs its own check: the ones of the app and the ones for hosts. */
 export function helperSteps(resources: string, manifest: BuildManifest): Step[] {
   const target: HostTarget = `${manifest.platform}-${manifest.arch}`;
@@ -54,8 +67,8 @@ export function helperSteps(resources: string, manifest: BuildManifest): Step[] 
         const files = OWN.has(program) ? [own, host] : [host];
         for (const file of files) {
           checkPin(file, pin);
-          const answer = Answer.parse(JSON.parse(await start(file, ['selftest'])));
-          if (answer.helper !== program) throw new Error('another program answered');
+          const isApp = manifest.platform === 'darwin' && program === 'koda-desk';
+          await (isApp ? appTest : selfTest)(file, program);
         }
         return `${files.length === 2 ? 'app and hosts' : 'hosts'}, bytes as in the manifest`;
       },

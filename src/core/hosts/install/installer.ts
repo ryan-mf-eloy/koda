@@ -4,11 +4,13 @@ import { installBoot, removeBootScript } from './boot';
 import { createCoreInstall } from './core-install';
 import { createHelperInstall } from './helper-install';
 import { createRuntimeInstall } from './runtime-install';
+import { isPortable } from './portable';
 import { pruneRuntimes } from './runtime-scripts';
 import type { HostBuilds, HostInstaller, InstallHost, InstallStep } from './ports';
 import { start } from './run-scripts';
 import { isWindows, scriptsOf } from './scripts';
 import { answerOf, NamespaceSchema, PortSchema, VersionSchema, type Reason } from './shell';
+import { createWindowsHelpers } from './windows/helpers';
 import { createWindowsStart } from './windows/start-core';
 
 const MINUTE = 60_000;
@@ -89,13 +91,16 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
   const core = createCoreInstall(deps, run);
   const helpers = createHelperInstall(deps, run);
   const runtimes = createRuntimeInstall(deps, run);
+  const onWindows = createWindowsHelpers(deps, run);
   const startOnWindows = createWindowsStart(deps, run);
   return {
     async ensureCore(host, version, options) {
       return core(checked(host), VersionSchema.parse(version), options);
     },
     async ensureHelper(host, name, signal) {
-      return helpers(onPosix(host), name, signal);
+      return isWindows(host)
+        ? onWindows(checked(host), name, signal)
+        : helpers(checked(host), name, signal);
     },
     ensureRuntime: async (host, ...rest) => runtimes.ensureRuntime(onPosix(host), ...rest),
     claimRuntimes: async (host, ...rest) => runtimes.claimRuntimes(onPosix(host), ...rest),
@@ -118,6 +123,11 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
       const body = Readable.from([Buffer.from(key)]);
       await host.upload(folder.data + scripts.separator + temporary, body, { mode: 0o600, signal });
       await run(host, 'place', scripts.key(namespace, temporary), signal);
+    },
+    async runsOnOwnNode(host, signal) {
+      if (host.target !== 'portable') return false;
+      const answer = await run(host, 'inspect', isPortable(checked(host).namespace), signal);
+      return 'words' in answer && answer.words === 'yes';
     },
     async recorded(host, signal) {
       const answer = await run(
@@ -160,7 +170,7 @@ function checked(host: InstallHost): InstallHost {
   return host;
 }
 
-/** What Koda brings to a POSIX host only: a Windows host gets its helper from its driver (§5.30). */
+/** A runtime of Koda: a Windows host has none (R5095). */
 function onPosix(host: InstallHost): InstallHost {
   if (isWindows(host))
     throw new KodaError('host.unsupported_platform', { params: { target: host.target } });

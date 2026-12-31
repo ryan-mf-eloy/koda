@@ -86,6 +86,17 @@ describe('ps -o lstart parsing (m3-verify item 7)', () => {
   });
 });
 
+it.skipIf(win32)('L24b §5.29: every other POSIX system asks `ps` when a process began', () => {
+  // The `ps` of Linux knows the word as well, so the way of a BSD is measured here.
+  const began = createProcInfo('freebsd').startTime(process.pid);
+  const now = realClock.now() / 1_000;
+  expect(began).toBeGreaterThan(now - process.uptime() - 5);
+  expect(began).toBeLessThanOrEqual(now + 1);
+  expect(createProcInfo('freebsd').startTime(process.pid)).toBe(began);
+  expect(createProcInfo('freebsd').startTime(2 ** 22 + 1)).toBeNull();
+  expect(createProcInfo('win32').startTime(process.pid)).toBeNull();
+});
+
 it.skipIf(win32)(
   'L01 §5.11: spawn returns with its owning step recorded and a private POSIX group',
   async () => {

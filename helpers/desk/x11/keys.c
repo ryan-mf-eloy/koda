@@ -3,69 +3,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../common/platform.h"
+#include "../../common/platform.h"
 
 enum { GET_MAPPING = 101, CHANGE_MAPPING = 100, QUERY_POINTER = 38 };
-enum { SHIFT_L = 0xffe1, LOCK_BIT = 0x02, LAYOUT_BITS = 0x6000, UNICODE = 0x01000000 };
-
-/* Other names are the ones that models and people write. */
-static const struct {
-  const char *names;
-  uint32_t symbol;
-} NAMES[] = {
-    {" backspace ", 0xff08},
-    {" tab ", 0xff09},
-    {" enter return kp_enter ", 0xff0d},
-    {" escape esc ", 0xff1b},
-    {" delete del ", 0xffff},
-    {" home ", 0xff50},
-    {" left arrowleft ", 0xff51},
-    {" up arrowup ", 0xff52},
-    {" right arrowright ", 0xff53},
-    {" down arrowdown ", 0xff54},
-    {" pageup page_up prior ", 0xff55},
-    {" pagedown page_down next ", 0xff56},
-    {" end ", 0xff57},
-    {" printscreen print ", 0xff61},
-    {" insert ins ", 0xff63},
-    {" menu ", 0xff67},
-    {" capslock caps_lock ", 0xffe5},
-    {" shift ", SHIFT_L},
-    {" control ctrl ", 0xffe3},
-    {" alt option opt ", 0xffe9},
-    {" right_alt altgr ", 0xffea},
-    {" command cmd meta super super_l win windows ", 0xffeb},
-    {" space ", ' '},
-    {" plus ", '+'},
-    {" minus ", '-'},
-    {" comma ", ','},
-    {" period ", '.'},
-    {" slash ", '/'},
-};
+enum { LOCK_BIT = 0x02, LAYOUT_BITS = 0x6000, UNICODE = 0x01000000 };
 
 uint32_t symbol_of(uint32_t point) {
   bool latin = (point >= 0x20 && point <= 0x7e) || (point >= 0xa0 && point <= 0xff);
   return latin ? point : UNICODE + point;
-}
-
-uint32_t symbol_named(const char *name) {
-  char around[40];
-  size_t len = strlen(name);
-  if (len == 1 && name[0] > ' ' && name[0] <= '~') {
-    bool capital = name[0] >= 'A' && name[0] <= 'Z';
-    return (uint32_t)(capital ? name[0] + 32 : name[0]);
-  }
-  if (len == 0 || len > 32 || strchr(name, ' ') != NULL) return 0;
-  if (name[0] == 'f' && len <= 3 && strspn(name + 1, "0123456789") == len - 1) {
-    long number = strtol(name + 1, NULL, 10);
-    return number >= 1 && number <= 24 ? (uint32_t)(0xffbe + number - 1) : 0;
-  }
-  around[0] = ' ';
-  memcpy(around + 1, name, len);
-  memcpy(around + 1 + len, " ", 2);
-  for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++)
-    if (strstr(NAMES[i].names, around) != NULL) return NAMES[i].symbol;
-  return 0;
 }
 
 /*
@@ -119,7 +64,7 @@ bool keys_find(const struct keys *k, uint32_t symbol, struct press *out) {
   for (int level = 0; level < 2; level++)
     for (size_t key = 0; key < KEYS; key++)
       if (symbol != 0 && (level == 0 ? k->plain : k->shifted)[key] == symbol) {
-        *out = (struct press){(uint8_t)key, level == 1};
+        *out = (struct press){(uint32_t)key, level == 1};
         return true;
       }
   return false;
@@ -178,6 +123,8 @@ bool keys_character(struct x11 *x, struct keys *k, uint32_t point, struct press 
     return true;
   }
   out->shift = false;
-  *fresh = lend(x, k, symbol, &out->key);
-  return out->key != 0;
+  uint8_t own = 0;
+  *fresh = lend(x, k, symbol, &own);
+  out->key = own;
+  return own != 0;
 }

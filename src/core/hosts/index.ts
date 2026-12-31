@@ -69,9 +69,12 @@ export { doorVariables } from './agentless/launch';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
 export {
   programOfRuntime,
+  compiledFor,
   createHostInstaller,
+  hashApp,
   hostTargetOf,
   openHostBuilds,
+  type BundleTarget,
   type HostBuilds,
   type InstallHost,
   type RuntimePin,

@@ -1,3 +1,4 @@
+import { PORTABLE_ACK_VERSION } from '@koda/contracts/host-meta';
 import { publishEvent } from '../../db';
 import { asKodaError, KodaError, type KodaErrorCode } from '../../kernel';
 import type { InstallHost } from '../install';
@@ -37,10 +38,13 @@ const FAILURES: ReadonlySet<KodaErrorCode> = new Set<KodaErrorCode>([
   'host.install_failed',
   'host.disk_full',
   'host.unsupported_platform',
+  'host.portable_ack_required',
   'host.core_newer',
 ]);
 
 export interface CoreJob extends Turn {
+  /** What the person read about the `portable` bundle. */
+  portableAckVersion?: number | undefined;
   /** A new key for the link goes with it. */
   key: boolean;
   principal: 'system' | 'local-desktop';
@@ -67,6 +71,21 @@ export function createReplace(
     } catch (error) {
       logger.warn('the version before does not start either', { hostId, before, error });
     }
+  }
+
+  /**
+   * A bundle that runs on the Node of the host goes there after a person read what that means. The
+   * yes is not written down: the installation that it led to is the record (L24b §5.29).
+   */
+  async function agreed(
+    host: InstallHost,
+    job: CoreJob,
+    before: string | null,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (host.target !== 'portable' || job.portableAckVersion === PORTABLE_ACK_VERSION) return;
+    if (before === null || !(await installer.runsOnOwnNode(host, signal)))
+      throw new KodaError('host.portable_ack_required');
   }
 
   /** The old one stops, the new one starts. When it does not, the old one is started again. */
@@ -133,6 +152,7 @@ export function createReplace(
       const works = before !== null && (await idle.works(hostId));
       move(hostId, before === null ? 'install' : works ? differs() : 'update');
       const host = await deps.open(link, signal);
+      await agreed(host, job, before, signal);
       await installer.ensureCore(host, version, { signal, onStep: step });
       if (before !== null)
         await idle.free(hostId, job, { step, waits: () => move(hostId, differs()) }, signal);
@@ -143,9 +163,13 @@ export function createReplace(
       placed(link, job.principal, before);
     } catch (error) {
       const why = lost.signal.aborted ? new KodaError('host.offline') : asKodaError(error);
-      const failed = FAILURES.has(why.code) ? { last_error: why.code } : {};
+      // The card names a Node that is missing there. "Not supported" would say another thing.
+      const told = FAILURES.has(why.code) && why.messageRef.params?.['node'] === undefined;
+      const failed = told ? { last_error: why.code } : {};
+      // Nothing was tried yet when only the answer of the person is missing.
+      const cut = signal.aborted || why.code === 'host.portable_ack_required';
       if (before !== null) move(hostId, 'kept', failed);
-      else move(hostId, signal.aborted ? 'cut' : 'failed', failed);
+      else move(hostId, cut ? 'cut' : 'failed', failed);
       throw why;
     } finally {
       changing.delete(hostId);
