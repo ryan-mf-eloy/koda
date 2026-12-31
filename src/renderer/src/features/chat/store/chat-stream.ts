@@ -1,9 +1,8 @@
 import type { SessionStreamItem } from '@/services';
+import { isHidden } from '@/shared/live';
 
 /** While the page is hidden an animation frame never fires: a timer applies what arrives. */
 export const HIDDEN_FLUSH_MS = 250;
-
-const isHidden = () => typeof document !== 'undefined' && document.hidden;
 
 type Handle = { raf: number } | { timer: ReturnType<typeof setTimeout> };
 

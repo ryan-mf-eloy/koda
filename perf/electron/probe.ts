@@ -93,9 +93,14 @@ function install(): void {
   };
   for (const name of ['setTimeout', 'setInterval'] as const) {
     const real = window[name].bind(window) as (...args: unknown[]) => never;
-    window[name] = ((...args: unknown[]) => {
+    window[name] = ((run: unknown, ...rest: unknown[]) => {
       probe.timers += 1;
-      return real(...args);
+      // Each tick of an interval is a timer of its own.
+      const counted = (...given: unknown[]) => {
+        probe.timers += 1;
+        if (typeof run === 'function') (run as (...all: unknown[]) => void)(...given);
+      };
+      return real(name === 'setInterval' ? counted : run, ...rest);
     }) as never;
   }
   new PerformanceObserver((list) =>

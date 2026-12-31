@@ -685,6 +685,7 @@ replay them in the renderer (R747).
   frame of them enters the query cache or a store (L23 §5.8, AC 37).
 - The client keeps the last `cursor` per stream and resumes with it after reconnect (§5.5); 45 s
   without a frame (heartbeats are every 15 s, L01 §5.7) counts as a dead stream and re-opens it.
+  A hidden page sets no timer for that; it looks when it is visible again (R5507).
 - **Acknowledgement** (core6#3). For every non-status stream the client sends
   `streams.ack { streamId, cursor }` with the last cursor it has applied, at most every 250 ms or
   every 100 frames applied, whichever comes first, and on every `heartbeat` (L01 §5.7 credit rule;
