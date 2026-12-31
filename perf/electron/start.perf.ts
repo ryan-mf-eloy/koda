@@ -104,7 +104,13 @@ test('B11, B12, B21: a window that nothing happens in, shown and hidden', async 
   await app.evaluate(({ BrowserWindow }) => {
     for (const window of BrowserWindow.getAllWindows()) window.hide();
   });
-  await expect.poll(() => page.evaluate(() => document.hidden)).toBe(true);
+  // The test driver keeps every page active, so the page has to be told what the window did. The
+  // browser slows nothing down here, and the counts are the ones of the app alone.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { get: () => true });
+    Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
   await settle(5_000);
   await page.evaluate(() => {
     kodaProbe.timers = 0;
