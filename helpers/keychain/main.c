@@ -126,12 +126,22 @@ static bool is_open(void) {
   return SecKeychainGetStatus(NULL, &state) == errSecSuccess && (state & kSecUnlockStateStatus);
 }
 
+// The system lets every program change a value, also one that it may not read.
+static OSStatus readable(SecKeychainItemRef item) {
+  UInt32 size = 0;
+  void *data = NULL;
+  const OSStatus status = SecKeychainItemCopyContent(item, NULL, NULL, &size, &data);
+  if (status == errSecSuccess) SecKeychainItemFreeContent(NULL, data);
+  return status;
+}
+
 static OSStatus write_item(CFStringRef service, const char *value, size_t length) {
   SecKeychainItemRef item = NULL;
   OSStatus status = find(service, &item);
   if (status == errSecItemNotFound) return add(service, value, length);
   if (status != errSecSuccess) return status;
   status = own(item);
+  if (status == errSecSuccess) status = readable(item);
   if (status == errSecSuccess)
     status = SecKeychainItemModifyContent(item, NULL, (UInt32)length, value);
   // Not allowed here, as after an update with another signature. A closed keychain says the same,

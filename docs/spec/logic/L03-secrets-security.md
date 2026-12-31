@@ -1547,8 +1547,9 @@ above:
   `dev.koda.guardrail-anchor.<instance>` and nothing else. macOS lets one program read an item, the one
   that made it, but any program can delete the item and make another. So the addon looks at the list of
   programs first. An item that more than one program may read is never read. A write replaces it, and
-  also one that macOS keeps from Koda, as after an update with another signature. In a closed Keychain
-  the item stays. The addon switches the questions of macOS off while it works, so a refusal comes at
+  also one that macOS keeps from Koda, as after an update with another signature. macOS lets a program
+  change a value that it may not read, so a write tries to read first. In a closed Keychain the item
+  stays. The addon switches the questions of macOS off while it works, so a refusal comes at
   once and the Core has 2 s to spare. A build of a developer and a smoke run have no Keychain.
   The CI job `helpers-macos` runs it against a real Keychain, and a signed app on a Mac is still to be
   tried (`m3-verify` 10, checklist M1).
