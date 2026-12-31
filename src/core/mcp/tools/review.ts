@@ -68,6 +68,9 @@ function state(deps: ReviewDeps, id: string) {
   );
   return { server, target, rows, alternatives, native, version };
 }
+/** The rows that the one writer has written since it opened. */
+const totalChanges = (db: Db) => db.conn.prepare('SELECT total_changes()').pluck().get() as number;
+
 function notification(
   deps: ReviewDeps,
   tx: WriteTx,
@@ -135,13 +138,20 @@ export function createReviews(deps: ReviewDeps, remember?: Remember) {
     delta: ReviewDelta,
     alternatives: IndexEntry[],
     now: number,
+    before: readonly Observed[],
     activating = false,
   ) {
     const prune = tx.conn.prepare(
       "DELETE FROM mcp_tools WHERE server_id=? AND name=? AND state='removed'",
     );
     for (const name of delta.purged) prune.run(server.id, name);
-    const stored = save(tx, server.id, delta.next);
+    // The session list keeps what is stored, so an activation reads every row.
+    const known = new Set(activating ? [] : before);
+    const stored = save(
+      tx,
+      server.id,
+      delta.next.filter((row) => !known.has(row)),
+    );
     if (server.enabled) notification(deps, tx, server, delta, alternatives, now);
     deps.feed.append(tx, [
       { topic: 'mcp', entityId: server.id, op: 'invalidate' },
@@ -180,7 +190,7 @@ export function createReviews(deps: ReviewDeps, remember?: Remember) {
         const delta = created
           ? first
           : compare(rows, tools, target, now, !!server.auto_accept_tool_changes);
-        apply(tx, server, delta, alternatives, now);
+        apply(tx, server, delta, alternatives, now, rows);
         return list(delta.next, server, delta.truncated).tools;
       },
     };
@@ -206,7 +216,7 @@ export function createReviews(deps: ReviewDeps, remember?: Remember) {
             !!server.auto_accept_tool_changes && !action.preview,
           )
         : {
-            next: revise(rows, action, target, server),
+            next: [...revise(rows, action, target, server)],
             counts: { added: 0, removed: 0, changed: 0 },
             pending: 0,
             truncated: false,
@@ -214,23 +224,28 @@ export function createReviews(deps: ReviewDeps, remember?: Remember) {
           };
     const enabled = action.type === 'server' ? action.enabled : !!server.enabled;
     const index = includeNative(project(server, delta.next, enabled, alternatives), native);
+    const writes = totalChanges(db);
     return updateIndex(db, signing, server, index, now, by, (tx) => {
-      if (!guard() || state(deps, id).version !== version) stale();
+      // Everything goes through this connection. Reading it all again is for a write in between.
+      const touched = totalChanges(db) !== writes;
+      if (!guard() || (touched && state(deps, id).version !== version)) stale();
       if (server.enabled && !server.integration_account_id) {
         const previous = new Map(rows.map((row) => [row.name, row]));
-        for (const row of delta.next) {
+        for (const [at, row] of delta.next.entries()) {
           const before = previous.get(row.name);
           if (!before || !available(before, 'index') || index.has(row.name)) continue;
           // The signed index is withdrawn in this transaction, even on a temporary omission.
-          retainRestrictions(signing, id, before, row);
-          Object.assign(row, definition(row.tool, target, row.raised));
+          // A copy, because an unchanged row is still the object that was read.
+          const held = { ...row };
+          retainRestrictions(signing, id, before, held);
+          delta.next[at] = { ...held, ...definition(held.tool, target, held.raised) };
         }
       }
       if (action.type === 'server')
         tx.conn
           .prepare('UPDATE mcp_servers SET enabled=?,updated_at=? WHERE id=?')
           .run(Number(enabled), now, id);
-      apply(tx, server, delta, alternatives, now, action.type === 'server' && enabled);
+      apply(tx, server, delta, alternatives, now, rows, action.type === 'server' && enabled);
       return list(delta.next, { ...server, enabled: enabled ? 1 : 0 }, delta.truncated);
     });
   }

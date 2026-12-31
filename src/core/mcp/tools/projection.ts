@@ -114,14 +114,31 @@ const sql = `INSERT INTO tool_definitions(name,origin,origin_ref,group_key,
     timeout_ms=excluded.timeout_ms,timeout_max_ms=excluded.timeout_max_ms,
     definition_hash=excluded.definition_hash,token_estimate=excluded.token_estimate,updated_at=excluded.updated_at
     WHERE origin=excluded.origin AND origin_ref=excluded.origin_ref`;
+const identity = (...parts: (string | number)[]) => parts.join('|');
+/** What each row of the owner says now. The hash covers the texts and the schemas. */
+function stored(tx: WriteTx, { origin, ref }: Plan) {
+  const rows = tx.conn
+    .prepare<
+      [string, string],
+      { name: string; hash: string; classes: string; tokens: number; timeout: number }
+    >(
+      `SELECT name,definition_hash hash,classes,token_estimate tokens,timeout_ms timeout
+       FROM tool_definitions WHERE origin=? AND origin_ref=?`,
+    )
+    .all(origin, ref);
+  return new Map(rows.map((r) => [r.name, identity(r.hash, r.classes, r.tokens, r.timeout)]));
+}
 function materialize(tx: WriteTx, plan: Plan, now: number) {
   const remove = tx.conn.prepare(
     'DELETE FROM tool_definitions WHERE origin=? AND origin_ref=? AND name=?',
   );
   for (const name of plan.removed) remove.run(plan.origin, plan.ref, name);
   const upsert = tx.conn.prepare(sql);
+  const kept = stored(tx, plan);
   for (const [name, { row, timeout }] of plan.entries) {
     const { tool } = row;
+    if (kept.get(name) === identity(row.hash, canonicalJson(row.risk), row.tokenEstimate, timeout))
+      continue;
     const result = upsert.run({
       name,
       origin: plan.origin,
