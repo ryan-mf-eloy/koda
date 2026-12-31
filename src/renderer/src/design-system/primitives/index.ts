@@ -56,6 +56,7 @@ export * from './Timestamp';
 // Overlays
 export * from './ConfirmDialog';
 export * from './ContextMenu';
+export { Cover, CoverTitle } from './Cover';
 export * from './Dialog';
 export * from './Drawer';
 export * from './HoverCard';
