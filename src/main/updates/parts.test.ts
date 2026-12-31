@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { packageManifest } from '../../../test/fixtures/updater/feeds';
+import { ownAppImage } from '../app-image';
 import { rolloutBucket } from './bucket';
 import { updatable } from './build';
 import { next, type Phase, type UpdateEvent } from './machine';
@@ -81,6 +82,8 @@ it('L29 §5.5: the mode is the one of the manifest, and Linux installs only the 
   expect(mode({ env: {} })).toBe('notify');
   // A `deb` that another AppImage started: that file is not Koda.
   expect(mode({ execPath: '/opt/Koda/koda' })).toBe('notify');
+  expect(ownAppImage(env, '/opt/Koda/koda')).toBeUndefined();
+  expect(ownAppImage(env, '/tmp/.mount_K/koda')).toBe(env.APPIMAGE);
   expect(mode({ execPath: '/tmp/.mount_K2/koda' })).toBe('notify');
   expect(mode({ env: { ...env, APPIMAGE: 'Koda.AppImage' } })).toBe('notify');
   const unsigned = { signingTrack: 'unsigned', updateMode: 'notify' } as const;

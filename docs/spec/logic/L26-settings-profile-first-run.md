@@ -491,7 +491,7 @@ Memory clearing remains visible with its availability until L11 provides its com
 | macOS, signed track   | `app.setLoginItemSettings({ openAtLogin, type: 'mainAppService' })`                                                                                                          | hidden to the tray (`--hidden`) |
 | macOS, unsigned track | write/remove `~/Library/LaunchAgents/dev.koda.app.plist` (`ProgramArguments` = the app executable + `--hidden`, `RunAtLoad` true); no dependency on the code signature (R31) | hidden to the tray              |
 | Windows               | `app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] })`                                                                                                              | hidden to the tray              |
-| Linux                 | write/remove `~/.config/autostart/dev.koda.app.desktop` with `Exec=<AppImage or binary> --hidden`                                                                            | hidden to the tray              |
+| Linux                 | write/remove `~/.config/autostart/dev.koda.app.desktop` with `Exec=<own AppImage or binary> --hidden` (R5711)                                                                | hidden to the tray              |
 
 The Core asks main to change the login item (`os.setLoginItem { openAtLogin }`) before it stores
 the value; an answer `ok: false` fails the write with `settings.precondition`
