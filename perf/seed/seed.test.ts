@@ -56,6 +56,8 @@ describe('the seeded workspaces', () => {
     expect(one('select sum("rows") from usage_hourly')).toBe(spec.ledger);
     const tokens = one('select sum(tokens_total) from usage_events');
     expect(one('select sum(tokens_total) from usage_hourly')).toBe(tokens);
+    // Its calls are in their zone already, so a Core that opens it moves none.
+    expect(one('select zone from usage_projection_state')).toBe('UTC');
     expect(count('knowledge_chunks')).toBe(spec.chunks);
     expect(count(`vec_chunks_${idOf('ems', 1)}_rowids`)).toBe(spec.chunks);
     expect(count('tasks')).toBe(spec.tasks);

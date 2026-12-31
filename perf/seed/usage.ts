@@ -43,7 +43,11 @@ export function insertUsage(
         });
       }
     });
-  db.write(() => db.conn.exec(HOURLY));
+  db.write(() => {
+    db.conn.exec(HOURLY);
+    // Without this row a Core would move every call to the zone of the computer first (L21 §5.6).
+    db.conn.exec("insert into usage_projection_state (id, zone) values (1, 'UTC')");
+  });
 }
 
 const HOURLY = `

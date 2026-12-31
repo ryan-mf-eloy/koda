@@ -1,4 +1,6 @@
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { setImmediate as yieldTurn } from 'node:timers/promises';
+import type { Db } from '../../src/core/db';
 import { createInProcessClient, openTestCore } from '../../src/core/api/testing';
 import { buildDatabase } from './build';
 import { copyKept, keptDir, removeFolder, seedTime } from './kept';
@@ -26,12 +28,21 @@ export async function seedDir(spec: SeedSpec, now = Date.now()): Promise<string>
       skipped: true,
       idempotencyKey: '01JM0CK00000000000000PERF1',
     });
+    await indexed(t.core.db);
     t.core.db.conn.pragma('wal_checkpoint(truncate)');
   } finally {
     t.close();
   }
   renameSync(work, dir);
   return dir;
+}
+
+/** The index is built in short transactions behind other work. The last one names its kinds. */
+async function indexed({ conn }: Pick<Db, 'conn'>): Promise<void> {
+  const kinds = conn.prepare(
+    "select 1 from kernel_meta where key = 'search.kinds' and value <> '\"\"'",
+  );
+  while (!kinds.get()) await yieldTurn();
 }
 
 /** A copy that a measurement may write to. */

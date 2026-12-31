@@ -1,4 +1,12 @@
-import { constants, cpSync, existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import {
+  constants,
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { SeedSpec } from './spec';
@@ -9,16 +17,26 @@ import type { SeedSpec } from './spec';
  */
 
 /** Change it with the content of a seed, so that a kept one is built again. */
-const VERSION = 2;
+const VERSION = 3;
 const DAY = 86_400_000;
 const CACHE = resolve(import.meta.dirname, '../../node_modules/.cache/koda-perf');
+
+/**
+ * The newest migration. An older workspace would be backed up and migrated by each measurement,
+ * which is the start after an update and not the start of a day.
+ */
+function schema(): string {
+  const files = readdirSync(resolve(import.meta.dirname, '../../src/core/db/migrations'));
+  const ids = files.flatMap((name) => /^(\d{14})_\w+\.ts$/.exec(name)?.[1] ?? []);
+  return ids.sort().at(-1) ?? 'none';
+}
 
 /** A seed ends at the start of a day (UTC), so a window with the real clock finds fresh rows. */
 export const seedTime = (now: number): number => Math.floor(now / DAY) * DAY;
 
 export function keptDir(spec: SeedSpec, now = Date.now()): string {
   const day = new Date(seedTime(now)).toISOString().slice(0, 10);
-  return resolve(CACHE, `${spec.name}-v${String(VERSION)}-${day}`);
+  return resolve(CACHE, `${spec.name}-v${String(VERSION)}-${schema()}-${day}`);
 }
 
 export function tempFolder(): string {

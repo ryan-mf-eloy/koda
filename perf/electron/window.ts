@@ -21,7 +21,13 @@ interface Place {
 }
 
 function command({ dataDir, profile, home }: Place) {
-  const env: Record<string, string> = { HOME: home, USERPROFILE: home, KODA_DATA_DIR: dataDir };
+  // The ledger of the seed is in this zone. In another one, a Core moves all of it first.
+  const env: Record<string, string> = {
+    HOME: home,
+    USERPROFILE: home,
+    KODA_DATA_DIR: dataDir,
+    TZ: 'UTC',
+  };
   for (const name of KEPT) {
     const value = process.env[name];
     if (value !== undefined) env[name] = value;
