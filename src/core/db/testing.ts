@@ -1,5 +1,5 @@
 import type { Db } from './ports';
-import type { IdGenerator } from '../kernel';
+import { KodaError, type IdGenerator } from '../kernel';
 import { join } from 'node:path';
 import { tempDir, testKernel } from '../kernel/testing';
 import { createChangeFeed } from './change-feed';
@@ -136,4 +136,15 @@ export function projectFixture({ db, ids }: { db: Db; ids: IdGenerator }) {
       .run(worktreeId, repo, '/test/' + repo);
   });
   return worktreeId;
+}
+
+/** Every write fails as on a full disk, until the answer is called. */
+export function fullDisk(db: Db): () => void {
+  const { write } = db;
+  db.write = () => {
+    throw new KodaError('storage.disk_full');
+  };
+  return () => {
+    db.write = write;
+  };
 }

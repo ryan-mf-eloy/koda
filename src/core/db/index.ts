@@ -11,6 +11,7 @@ export {
 } from './vector-schema';
 export { enableVectors, vectorAvailable } from './vectors';
 export { attempt, openDb, type OpenDbOptions } from './sqlite';
+export { writePersistently } from './persistent-write';
 export { writeInSlices, type SliceOptions } from './slices';
 export { READER_PRAGMAS } from './pragmas.ts';
 export type { ReadContext, ReadDefinition, StreamDefinition } from './reads.ts';

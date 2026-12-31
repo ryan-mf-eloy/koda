@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEventStore, createKernelMeta } from '../../db';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { KodaError } from '../../kernel';
 import { createRedactor, createSecrets, redactingLogger, type Secrets } from '../../secrets';
 import { registered } from '../ui/spec';
@@ -205,6 +205,25 @@ describe('request_secret (L08 §5.10, L03 §5.4 agent forms)', () => {
     ).rejects.toMatchObject({ code: 'secure_form.answered' });
     expect(t.db.conn.prepare('select count(*) from secrets').pluck().get()).toBe(0);
   });
+
+  it.each(['expired', 'cancelled'] as const)(
+    'R5768: a form that is %s while the disk is full ends when it has room',
+    async (reason) => {
+      const { call, ctx } = await requested(build());
+      const settled = vi.fn();
+      void call.then(settled);
+      const room = fullDisk(t.db);
+      if (reason === 'expired') t.clock.advance(30 * 60_000);
+      else ctx.abort();
+      t.clock.advance(5_000);
+      await flush();
+      expect(settled).not.toHaveBeenCalled();
+      room();
+      t.clock.advance(30_000);
+      await expect(call).resolves.toMatchObject({ output: { answered: false, reason } });
+      expect(t.db.conn.prepare('select state from secure_forms').pluck().get()).toBe(reason);
+    },
+  );
 
   it('reads host as an exact origin', () => {
     expect(originOfHost('api.github.com')).toBe('https://api.github.com');
