@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import { useCommand, type InputOf } from '@/services';
+import { OnComputer } from '../components/OnComputer';
 import { SettingRow } from '../components/SettingRow';
 import { useStorageJob } from './BackupSettings';
 
@@ -44,14 +45,18 @@ export function StorageRepair() {
   return (
     <>
       <SettingRow id="checkData" below={alert('check')}>
-        <Button disabled={busy} loading={checked.busy} onClick={() => void run('check')}>
-          {t('maintenance.check')}
-        </Button>
+        <OnComputer>
+          <Button disabled={busy} loading={checked.busy} onClick={() => void run('check')}>
+            {t('maintenance.check')}
+          </Button>
+        </OnComputer>
       </SettingRow>
       <SettingRow id="rebuildLists" below={alert('rebuild')}>
-        <Button disabled={busy} loading={rebuilt.busy} onClick={() => void run('rebuild')}>
-          {t('maintenance.rebuild')}
-        </Button>
+        <OnComputer>
+          <Button disabled={busy} loading={rebuilt.busy} onClick={() => void run('rebuild')}>
+            {t('maintenance.rebuild')}
+          </Button>
+        </OnComputer>
       </SettingRow>
     </>
   );

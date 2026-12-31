@@ -12,6 +12,7 @@ import { setCommandFeedback } from './feedback';
 export { createMockCore, fixtureId, mockUlid } from '../mock-core';
 export { MOCK_PASSPHRASE, MOCK_RECOVERY } from '../mock-core/handlers/vault';
 export { fingerprint } from '../mock-core/hosts/peer';
+export { MockScripts } from '../mock-core/simulator/scripted-model';
 
 /** Shared set-up of the data-layer tests: a mock Core behind a loopback "port". Not shipped. */
 export interface Harness {

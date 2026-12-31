@@ -436,6 +436,10 @@ remote image request to build the list. Backups use the two `backup.*` settings 
 the storage job stream. A wipe requires a localized typed confirmation followed by
 the native confirmation. The optional workspace checkbox starts unchecked (R206).
 Memory clearing remains visible with its availability until L11 provides its command.
+On a paired device each action that the Core takes from its own computer only (export, check, rebuild,
+the backup settings and files, adding agents, clearing memory, the wipe, the removal) shows "Do this on
+your computer." in the place of its control; recounting and clearing the cache stay (R5733). In the
+wipe dialog a host whose test was refused is "could not be checked", not one that does not answer.
 
 - Koda collects no usage data. Crash reports are uploaded only when the user turns on **Send
   crash reports** (`diagnostics.crashUpload.enabled`, off by default, R65) to the endpoint in

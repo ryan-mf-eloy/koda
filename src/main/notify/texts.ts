@@ -4,6 +4,8 @@ import en from '../../renderer/src/shared/i18n/locales/en.json';
 import pt from '../../renderer/src/shared/i18n/locales/pt-BR.json';
 import type { MainStrings } from '../strings';
 
+const VARIABLE = /\{\{(\w+)\}\}/g;
+
 type Params = Record<string, string | number>;
 
 const LOCALES: Record<MainStrings['locale'], readonly unknown[]> = {
@@ -28,12 +30,14 @@ function lookup(tree: unknown, key: string): string | undefined {
 export function noticeText(strings: MainStrings, key: string, params: Params = {}) {
   const known = strings.t(key, params);
   if (known !== key) return known;
-  for (const tree of LOCALES[strings.locale]) {
-    const text = lookup(tree, key);
-    if (text !== undefined)
-      return text.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
-        Object.hasOwn(params, name) ? String(params[name]) : match,
-      );
-  }
-  return undefined;
+  const find = (name: string) =>
+    LOCALES[strings.locale].map((tree) => lookup(tree, name)).find((text) => text !== undefined);
+  // As in the renderer: the text that names somebody needs all of its values.
+  const named = find(`named.${key}`);
+  const knows = [...(named ?? '').matchAll(VARIABLE)].every(([, name = '']) =>
+    Object.hasOwn(params, name),
+  );
+  return (knows ? (named ?? find(key)) : find(key))?.replace(VARIABLE, (_, name: string) =>
+    Object.hasOwn(params, name) ? String(params[name]) : '…',
+  );
 }

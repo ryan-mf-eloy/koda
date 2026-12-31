@@ -2,6 +2,7 @@ import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { RunView } from '@koda/contracts/entities/session';
+import type { KodaErrorData } from '@koda/contracts/errors';
 import { fail } from '../kernel';
 import type { Question } from './questions';
 import type { ConversationLog, MockSessions } from './sessions';
@@ -180,6 +181,17 @@ export class MessageDraft {
       const closed = { ...block, closedReason: 'cancelled' as const, expiresAt: now };
       this.setBlock(index, closed, 'message.block_snapshot');
     });
+  }
+
+  /** The reason in the last block of the answer, as the Core writes it (L06 §5.11). */
+  fail({ code, message }: KodaErrorData, run: RunView): void {
+    if (!this.message) this.open(run);
+    this.closeText();
+    this.addBlock({
+      ...{ type: 'error', title: '', detail: '', retryable: true },
+      ...{ code, message },
+    });
+    this.complete('failed');
   }
 
   complete(status: 'complete' | 'stopped' | 'failed'): void {

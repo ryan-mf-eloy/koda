@@ -721,9 +721,16 @@
       "recipient": "Recipient"
     }
   },
+  "pageFailed": {
+    "title": "This page stopped working",
+    "detail": "Something on it failed to show. The rest of Koda goes on.",
+    "again": "Try again",
+    "reload": "Reload"
+  },
   "run": {
+    "answer_failed": "The answer failed.",
     "notice": {
-      "model_switched": "Switched from {{from}} to {{to}}",
+      "model_switched": "Switched to {{model}}",
       "model_retry": "The response was interrupted. Trying again.",
       "model_fallback": "{{from}} was unavailable; continued with {{to}}",
       "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
@@ -762,6 +769,23 @@
   },
   "answers": {
     "dropped": "This request was closed before your answer went out, so it was not sent."
+  },
+  "named": {
+    "provider": {
+      "rate_limited": "{{provider}} is limiting requests right now. Koda will try again.",
+      "overloaded": "{{provider}} is overloaded right now. Koda will try again.",
+      "timeout": "{{provider}} took too long to answer.",
+      "unreachable": "Can't reach {{host}}.",
+      "bad_response": "Unexpected answer from {{provider}}.",
+      "billing": "Out of credit at {{provider}}.",
+      "usage_limit": "You have reached your plan limit at {{provider}}.",
+      "limit_reached": "You have reached the maximum number for this ({{limit}})."
+    },
+    "run": {
+      "notice": {
+        "model_switched": "Switched from {{from}} to {{model}}"
+      }
+    }
   },
   "partial": {
     "forge": {

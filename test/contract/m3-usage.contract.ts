@@ -114,6 +114,22 @@ for (const leg of LEGS) {
         expect(cut.requests - resumed.requests).toBe(1);
         expect(cut.estimatedRequests - resumed.estimatedRequests).toBe(1);
         expect(cut.tokens).toBeGreaterThan(resumed.tokens);
+        // L06 §5.11: a run that fails says why in the last block of its answer, and names whose
+        // failure it was.
+        const failed = await run({ turns: [{ error: { kind: 'overloaded' } }] }, 'four');
+        expect(failed).toMatchObject({ state: 'failed', error: { code: 'provider.overloaded' } });
+        const { items } = await client().messages.list({ conversationId: dm.id });
+        const said = items
+          .filter(({ author, status }) => author.kind === 'agent' && status === 'failed')
+          .map(({ blocks }) => blocks.at(-1));
+        expect(said).toContainEqual({
+          type: 'error',
+          title: '',
+          detail: '',
+          retryable: true,
+          code: 'provider.overloaded',
+          message: { key: 'provider.overloaded', params: { provider: row?.name } },
+        });
         for (const today of [ok, rejected, resumed, cut]) {
           // The browser demo starts with the calls of its own day.
           expect(today).toMatchObject({

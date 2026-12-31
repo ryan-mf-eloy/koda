@@ -112,13 +112,15 @@ export function acp(
         if (
           Number(tx.conn.prepare('select count(*) from acp_agents').pluck().get()) >= maxDefinitions
         )
-          throw new KodaError('provider.limit_reached');
+          throw new KodaError('provider.limit_reached', { params: { limit: maxDefinitions } });
         if (!input.connectionId) {
           if (
             Number(tx.conn.prepare('select count(*) from provider_connections').pluck().get()) >=
             PROVIDER_LIMITS.connections
           )
-            throw new KodaError('provider.limit_reached');
+            throw new KodaError('provider.limit_reached', {
+              params: { limit: PROVIDER_LIMITS.connections },
+            });
           if (
             tx.conn
               .prepare('select 1 from provider_connections where lower(name)=lower(?)')

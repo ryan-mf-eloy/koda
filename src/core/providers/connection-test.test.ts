@@ -147,6 +147,17 @@ describe('connection test (L04 §4.1, §5.5)', () => {
     expect(JSON.stringify(result)).not.toContain('sk-proj');
   });
 
+  it('R5732: a failure names the connection and the host that were asked', async () => {
+    const { conn, cred } = await addTested();
+    h.net.state.probe = () => {
+      throw new KodaError('provider.timeout');
+    };
+    const { value } = await f().test({ credentialId: cred.id }, LOCAL);
+    const params = !value.ok && value.error.message.params;
+    expect(params).toMatchObject({ provider: conn.name });
+    expect(String(params && params.host)).toMatch(/^[a-z0-9.:-]+$/);
+  });
+
   it('a locked vault shows the credential as error vault.locked without a test', async () => {
     const { cred } = await addTested();
     h.vault.lock();

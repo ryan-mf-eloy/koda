@@ -1,5 +1,5 @@
 import type { Approval } from '@koda/contracts/entities/approval';
-import { KodaError } from '@koda/contracts/errors';
+import { KodaError, type KodaErrorCode } from '@koda/contracts/errors';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { KeyText } from '@koda/contracts/text';
 import { computerCards } from './computer-tools';
@@ -129,6 +129,18 @@ export class RunPlayer {
     this.live('idle', null, 0);
   }
 
+  /** A failure of a vendor says whose it is, as the runner of the Core does (L06 §5.11). */
+  private failed(code: KodaErrorCode, run: RunView) {
+    // What the vendor calls it stays in the call (R353).
+    if (code === 'provider.context_overflow')
+      return new KodaError('context.window_exceeded').toJSON();
+    const id = run.modelId.slice(0, run.modelId.indexOf(':'));
+    const provider = code.startsWith('provider.')
+      ? this.deps.state.providers.connections.find((row) => row.id === id)?.name
+      : undefined;
+    return new KodaError(code, provider ? { params: { provider } } : {}).toJSON();
+  }
+
   private advance(next: Advance): void {
     if (next === 'wait') return;
     if (next === 'skip-finish' && this.directive) {
@@ -161,13 +173,15 @@ export class RunPlayer {
         this.live('idle', null, 0);
         this.runs.credentials.hold(this.runId, action.credentialId, action.rejected);
         return 'wait';
-      case 'failure':
+      case 'failure': {
+        const { run } = this.deps.sessions.run(this.runId);
+        const error = this.failed(action.code, run);
         this.draft.markWorkDone();
         this.closeModel('failed');
-        this.draft.complete('failed');
+        this.draft.fail(error, run);
         this.runs.transition(this.log, this.deps.sessions.run(this.runId).run, 'failed', {
           endedAt: this.deps.kernel.iso(),
-          error: new KodaError(action.code).toJSON(),
+          error,
         });
         this.deps.state.putConversation({
           ...this.deps.state.conversation(this.log.conversationId),
@@ -175,6 +189,7 @@ export class RunPlayer {
         });
         this.live('idle', null, 0);
         return 'wait';
+      }
       case 'think':
         return this.open();
       case 'turn':

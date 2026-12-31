@@ -1718,7 +1718,8 @@ pausedReason?, generation }`. Merge: a pause wins from either side — a host au
    its `occurrence_key`; the unique keys of §2.2 make a re-sync insert nothing, and a duplicate of a
    desktop run is stored as in §5.13.3.
 4. **Delivery.** Each terminal run is delivered to its destination now, with the note "Ran on
-   <host> at <time>" (key `automations.ran_on_host`) and the run's taint (§5.8), and `delivered_at`
+   <host> on <time>" (key `automations.ran_on_host` `{ host, at }`; `at` is an instant, and the client
+   writes it in the zone and clock of its reader, R5734) and the run's taint (§5.8), and `delivered_at`
    is set; failures create the usual inbox `failed` item. Results of runs older than 7 days go to the
    history only (no inbox flood after a long absence) and one inbox notice counts them.
 5. **Run now and test.** For an installed automation, `runNow` and `test` are dispatched to the host

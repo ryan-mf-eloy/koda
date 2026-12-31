@@ -172,7 +172,7 @@ function failedRows(ctx: MockContext): InboxRow[] {
           kind: 'failed',
           variant: 'run-failed',
           title: { key: 'inbox.run_failed', params: { agent: agentName(ctx, run.agentId) } },
-          body: null,
+          body: run.error?.message ?? null,
           href: `/chat/${run.conversationId}`,
           count: 1,
           at: run.endedAt ?? run.queuedAt,

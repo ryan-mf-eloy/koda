@@ -100,15 +100,15 @@
     "undo_expired": "The time to restore these Git profiles has expired."
   },
   "provider": {
-    "rate_limited": "{{provider}} is limiting requests right now. Koda will try again.",
-    "overloaded": "{{provider}} is overloaded right now. Koda will try again.",
-    "timeout": "{{provider}} took too long to answer.",
-    "unreachable": "Can't reach {{host}}.",
+    "rate_limited": "The provider is limiting requests right now. Koda will try again.",
+    "overloaded": "The provider is overloaded right now. Koda will try again.",
+    "timeout": "The provider took too long to answer.",
+    "unreachable": "Can't reach the provider.",
     "local_unreachable": "The local model server is not running.",
-    "bad_response": "Unexpected answer from {{provider}}.",
+    "bad_response": "Unexpected answer from the provider.",
     "auth_failed": "Invalid API key.",
-    "billing": "Out of credit at {{provider}}.",
-    "usage_limit": "You have reached your plan limit at {{provider}}.",
+    "billing": "Out of credit at the provider.",
+    "usage_limit": "You have reached your plan limit at the provider.",
     "invalid_url": "Enter a valid http or https address.",
     "insecure_url": "Use https: a key would travel unencrypted over this address.",
     "model_unavailable": "This model is no longer available.",
@@ -128,7 +128,7 @@
     "override_invalid": "Some of the edited values are not valid.",
     "not_local": "Only local servers can download models.",
     "key_origin_changed": "This provider has a saved API key for its current address. Remove the key, change the address, then enter the key again.",
-    "limit_reached": "You have reached the maximum number for this ({{limit}}).",
+    "limit_reached": "You have reached the maximum number for this.",
     "cli_signed_out": "Sign in again using the command-line tool."
   },
   "rpc": {

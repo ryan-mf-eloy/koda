@@ -100,15 +100,15 @@
     "undo_expired": "O prazo para restaurar os perfis Git expirou."
   },
   "provider": {
-    "rate_limited": "{{provider}} está limitando as requisições agora. O Koda vai tentar de novo.",
-    "overloaded": "{{provider}} está sobrecarregado agora. O Koda vai tentar de novo.",
-    "timeout": "{{provider}} demorou demais para responder.",
-    "unreachable": "Não foi possível acessar {{host}}.",
+    "rate_limited": "O provedor está limitando as requisições agora. O Koda vai tentar de novo.",
+    "overloaded": "O provedor está sobrecarregado agora. O Koda vai tentar de novo.",
+    "timeout": "O provedor demorou demais para responder.",
+    "unreachable": "Não foi possível acessar o provedor.",
     "local_unreachable": "O servidor de modelos local não está em execução.",
-    "bad_response": "Resposta inesperada de {{provider}}.",
+    "bad_response": "Resposta inesperada do provedor.",
     "auth_failed": "Chave de API inválida.",
-    "billing": "Sem crédito em {{provider}}.",
-    "usage_limit": "Você atingiu o limite do seu plano em {{provider}}.",
+    "billing": "Sem crédito no provedor.",
+    "usage_limit": "Você atingiu o limite do seu plano no provedor.",
     "invalid_url": "Informe um endereço http ou https válido.",
     "insecure_url": "Use https: a chave trafegaria sem criptografia neste endereço.",
     "model_unavailable": "Este modelo não está mais disponível.",
@@ -128,7 +128,7 @@
     "override_invalid": "Alguns dos valores editados não são válidos.",
     "not_local": "Só servidores locais podem baixar modelos.",
     "key_origin_changed": "Este provedor tem uma chave de API salva para o endereço atual. Remova a chave, mude o endereço e digite a chave de novo.",
-    "limit_reached": "Você atingiu o número máximo para isto ({{limit}}).",
+    "limit_reached": "Você atingiu o número máximo para isto.",
     "cli_signed_out": "Entre de novo pela ferramenta de linha de comando."
   },
   "rpc": {

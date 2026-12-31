@@ -6,6 +6,7 @@ import type { EngineCtx } from '../runs/context';
 import type { MessageWriter } from '../runs/ports';
 import { requireRun } from '../runs/rows';
 import type { OpenBlock } from '../streams/hub';
+import { supersedeRetried } from './failed';
 import { createLiveWork } from './live-work';
 import { createWorkRows, type WorkRows } from './work';
 import { TEXT_BLOCK_CHARS, appendMessage, nextOrd } from './append';
@@ -23,7 +24,7 @@ export const SNAPSHOT_BYTES = 8 * 1024;
 export function createMessageWriter(ctx: EngineCtx): MessageWriter &
   BlockEffects & {
     /** Completes every streaming message of the run (stop, failure). */
-    completeRun(runId: string, status: 'stopped' | 'failed', tx?: WriteTx): void;
+    completeRun(runId: string, status: 'stopped' | 'failed' | 'steered', tx?: WriteTx): void;
     work: WorkRows;
   } {
   const open = new Map<string, Streaming>();
@@ -123,28 +124,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
           },
           'system',
         );
-        const earlier = tx.conn
-          .prepare("select count(*) from messages where run_id = ? and author_kind = 'agent'")
-          .pluck()
-          .get(runId) as number;
-        if (run.retry_of_run_id && earlier === 1) {
-          const old = tx.conn
-            .prepare(
-              `select id from messages where run_id = ? and author_kind = 'agent'
-                 and branch = 'current' and status <> 'superseded' order by ord desc limit 1`,
-            )
-            .pluck()
-            .get(run.retry_of_run_id) as string | undefined;
-          if (old) {
-            ctx.log.append(tx, run.session_id, {
-              type: 'message.superseded',
-              principal: 'system',
-              runId,
-              messageId: old,
-              payload: { messageId: old, byMessageId: messageId },
-            });
-          }
-        }
+        supersedeRetried(ctx, tx, run, messageId);
         const live: OpenBlock = {
           messageId,
           sessionId: run.session_id,

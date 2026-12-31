@@ -8,6 +8,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { SendInput } from '@koda/contracts/rpc/sessions';
 import { createSessionLog } from '../log/log';
 import { projectEvent } from '../messages/projector';
+import { createFailedAnswer } from '../messages/failed';
 import { createMessageWriter } from '../messages/writer';
 import { send } from '../queue/send';
 import { createScheduler } from '../scheduler/scheduler';
@@ -48,6 +49,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     driver: () => driver,
     channels: () => late.channels,
     appendIn: (...args) => writer.appendIn(...args),
+    answerFailed: (...args) => answerFailed(...args),
     work: {
       row: (...args) => writer.work.row(...args),
       remove: (...args) => writer.work.remove(...args),
@@ -71,6 +73,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
   const sched = createScheduler(ctx, transitions, () => channels.tick());
   late.scheduler = sched;
   const writer = createMessageWriter(ctx);
+  const answerFailed = createFailedAnswer(ctx, writer.completeRun);
   const registry = createRunRegistry(ctx);
   const commands = createRunCommands({
     ctx,

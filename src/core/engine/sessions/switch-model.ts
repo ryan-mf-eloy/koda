@@ -247,7 +247,9 @@ export function switchModel(
         handoff: !!change?.tx,
       },
     });
-    const [model = input.modelId] = modelNames(tx, input.modelId);
+    // Without a model of before, the note says only the new one.
+    const names = modelNames(tx, input.modelId, ...(from && from !== input.modelId ? [from] : []));
+    const [model = input.modelId, before] = names;
     appendMessage(
       ctx.log,
       tx,
@@ -257,7 +259,11 @@ export function switchModel(
         ord: nextOrd(tx, input.id),
         author: { kind: 'system' },
         blocks: [],
-        notice: { kind: 'run', key: 'run.notice.model_switched', params: { model } },
+        notice: {
+          kind: 'run',
+          key: 'run.notice.model_switched',
+          params: { model, ...(before ? { from: before } : {}) },
+        },
       },
       principal,
     );

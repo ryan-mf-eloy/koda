@@ -477,6 +477,9 @@
     "checking": "Checking your hosts…",
     "text": "These hosts do not answer now, so Koda cannot clean them. After this, nothing here remembers them.",
     "left": "Data is still on {{name}}. Delete the folder ~/.koda there by hand.",
+    "unknownTitle": "Hosts that Koda could not check",
+    "unknownText": "Koda could not check these hosts, so it may not be able to clean them. After this, nothing here remembers them.",
+    "unknown": "Koda could not check {{name}}. The folder ~/.koda may still be there.",
     "save": "Save this list",
     "file": "koda-hosts.txt"
   },

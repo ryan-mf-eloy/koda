@@ -1,4 +1,4 @@
-import type { Agent, Message } from '@/domain';
+import type { Agent, Message, MessageBlock } from '@/domain';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -10,6 +10,7 @@ import {
   retryMessage,
   submitForm,
 } from '../model';
+import { FreeContext } from '../context/FreeContext';
 import { BlockRenderer, type BlockAnswers } from '../blocks';
 import { useChat } from '../chat-context';
 import { StreamingText } from './StreamingText';
@@ -22,6 +23,14 @@ const answers: BlockAnswers = {
   canAnswer,
   undoable: canUndo,
   expiresAt: (id) => approvalFacts(id)?.expiresAt,
+};
+
+const UNSAID: MessageBlock = {
+  type: 'error',
+  title: '',
+  detail: '',
+  retryable: true,
+  message: { key: 'run.answer_failed' },
 };
 
 export interface AgentBlocksProps {
@@ -50,6 +59,9 @@ export function AgentBlocks({
     return !readOnly && !!chat && !chat.busy && chat.messages.at(-1)?.id === message.id;
   });
   const lastIndex = message.blocks.length - 1;
+  // An answer that failed before its reason was kept in the message (L06 §5.11).
+  const unsaid =
+    message.status === 'failed' && !message.blocks.some(({ type }) => type === 'error');
   const context = {
     conversationId: conversation.id,
     messageId: message.id,
@@ -57,6 +69,7 @@ export function AgentBlocks({
     agentId: agent?.id,
     mascot: agent?.mascot,
     retry: canRetry ? async () => (await retryMessage(message.id)) !== undefined : undefined,
+    freeContext: canRetry ? <FreeContext /> : undefined,
     answers: readOnly ? undefined : answers,
   };
 
@@ -79,6 +92,7 @@ export function AgentBlocks({
           </div>
         );
       })}
+      {unsaid ? <BlockRenderer block={UNSAID} context={context} /> : null}
     </div>
   );
 }

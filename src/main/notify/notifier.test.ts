@@ -107,8 +107,14 @@ describe('OS notifications', () => {
   });
 });
 
+it('L25 §5.9: names what the notice knows, and shows no variable to a person', () => {
+  const say = (key: string, params = {}) => noticeText(mainStrings('en'), key, params);
+  expect(say('provider.timeout', { provider: 'OpenAI' })).toBe('OpenAI took too long to answer.');
+  expect(say('provider.timeout')).toBe('The provider took too long to answer.');
+});
+
 it('a parameter named like a method is not a parameter', () => {
-  expect(noticeText(mainStrings('en'), 'inbox.run_failed')).toContain('{{agent}}');
+  expect(noticeText(mainStrings('en'), 'inbox.run_failed')).toContain('…');
   expect(noticeText(mainStrings('en'), 'inbox.constructor')).toBeUndefined();
   expect(noticeText(mainStrings('en'), 'inbox')).toBeUndefined();
 });

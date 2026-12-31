@@ -499,7 +499,7 @@
   "install_owed": "It goes to {{host}} at the next link.",
   "removal_owed": "The removal reaches {{host}} at the next link.",
   "force_takeover_risk": "This computer starts it again now. Until {{host}} is back and hears of it, both can run it, so the same work can happen twice.",
-  "ran_on_host": "Ran on {{host}} at {{time}}",
+  "ran_on_host": "Ran on {{host}} on {{time}}",
   "host": {
     "title": "Runs on a host",
     "state": "Copy",

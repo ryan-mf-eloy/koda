@@ -940,6 +940,15 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       error_code: 'provider.bad_response',
     });
     expect(s.messages(sent.runId)[0]).toMatchObject({ status: 'failed', text: 'half an answer' });
+    // L06 §5.11: the answer ends with the reason.
+    const blocks = s.h.db.conn
+      .prepare("select blocks from messages where run_id = ? and author_kind = 'agent'")
+      .pluck()
+      .get(sent.runId) as string;
+    expect(JSON.parse(blocks)).toMatchObject([
+      { type: 'text', markdown: 'half an answer' },
+      { type: 'error', code: 'provider.bad_response' },
+    ]);
     expect(
       s.h.db.conn.prepare("select status, usage_event_id from steps where kind = 'model'").get(),
     ).toEqual({ status: 'failed', usage_event_id: useId(1) });

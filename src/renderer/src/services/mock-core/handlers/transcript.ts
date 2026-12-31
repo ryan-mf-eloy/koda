@@ -23,11 +23,16 @@ function switchModel(input: InputOf<'conversations.switchModel'>, ctx: MockConte
     },
     null,
   );
+  const old = conversation.modelId ?? lead?.modelId;
+  const before =
+    old === model.id
+      ? undefined
+      : state.providers.models.find((row) => row.id === old)?.profile.name;
   const message = sim.sessions.addMessage(log, { kind: 'system' }, [], {
     notice: {
       kind: 'run',
       key: 'run.notice.model_switched',
-      params: { model: model.profile.name },
+      params: { model: model.profile.name, ...(before ? { from: before } : {}) },
     },
   });
   const seq = state.putConversation({
@@ -55,7 +60,8 @@ function markdown(ctx: MockContext, log: ConversationLog, title: string) {
     const text = blocks
       .map((block) => {
         if (block.type === 'text') return block.markdown;
-        if ('title' in block && typeof block.title === 'string') return `> ${block.title}`;
+        if ('title' in block && typeof block.title === 'string' && block.title)
+          return `> ${block.title}`;
         return '';
       })
       .filter(Boolean)

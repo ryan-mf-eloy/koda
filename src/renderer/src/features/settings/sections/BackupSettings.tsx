@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Select, toast } from '@/design-system/primitives';
-import { storageJobEnd, useCommand, useQuery } from '@/services';
+import { storageJobEnd, useCommand, useDataLayer, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
 import { useDates } from '@/shared/preferences';
+import { OnComputer } from '../components/OnComputer';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
@@ -47,6 +48,7 @@ export function useStorageJob(success: string) {
 export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) {
   const { t } = useTranslation('settings');
   const dates = useDates();
+  const local = useDataLayer().target !== 'pwa';
   const { automaticBackups, backupRetention, loaded } = useSettingsStore();
   const save = useSave();
   const backups = useQuery('storage.listBackups', {});
@@ -67,25 +69,29 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
     <SettingGroup id="backups">
       <SettingRow id="automaticBackups">
         {loaded && (
-          <SettingSwitch
-            rowId="automaticBackups"
-            checked={automaticBackups}
-            onCheckedChange={(value) =>
-              save.settings('automaticBackups', { automaticBackups: value })
-            }
-          />
+          <OnComputer>
+            <SettingSwitch
+              rowId="automaticBackups"
+              checked={automaticBackups}
+              onCheckedChange={(value) =>
+                save.settings('automaticBackups', { automaticBackups: value })
+              }
+            />
+          </OnComputer>
         )}
       </SettingRow>
       <SettingRow id="backupRetention">
         {loaded && (
-          <Select
-            value={String(backupRetention)}
-            options={retention}
-            aria-label={t('rows.backupRetention.label')}
-            onValueChange={(value) =>
-              save.settings('backupRetention', { backupRetention: Number(value) })
-            }
-          />
+          <OnComputer>
+            <Select
+              value={String(backupRetention)}
+              options={retention}
+              aria-label={t('rows.backupRetention.label')}
+              onValueChange={(value) =>
+                save.settings('backupRetention', { backupRetention: Number(value) })
+              }
+            />
+          </OnComputer>
         )}
       </SettingRow>
       <SettingRow
@@ -98,23 +104,27 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
                   <span className="min-w-0 flex-1 text-xs text-fg-secondary">
                     {dates.dateTime(createdAt)} · {formatBytes(bytes)}
                   </span>
-                  <Button
-                    size="sm"
-                    disabled={pending}
-                    onClick={() => void restore.run({ backupId: id, confirm: 'restore' })}
-                  >
-                    {t('actions.restore')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={pending}
-                    onClick={async () => {
-                      if (await remove.run({ id })) await refresh();
-                    }}
-                  >
-                    {t('actions.deleteBackup')}
-                  </Button>
+                  {local ? (
+                    <>
+                      <Button
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => void restore.run({ backupId: id, confirm: 'restore' })}
+                      >
+                        {t('actions.restore')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={pending}
+                        onClick={async () => {
+                          if (await remove.run({ id })) await refresh();
+                        }}
+                      >
+                        {t('actions.deleteBackup')}
+                      </Button>
+                    </>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -125,11 +135,19 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
           )
         }
       >
-        <Button loading={job.busy || start.state === 'pending'} onClick={() => void backUp()}>
-          {t('actions.backup')}
-        </Button>
+        <OnComputer>
+          <Button loading={job.busy || start.state === 'pending'} onClick={() => void backUp()}>
+            {t('actions.backup')}
+          </Button>
+        </OnComputer>
       </SettingRow>
-      <ImportAgents />
+      {local ? (
+        <ImportAgents />
+      ) : (
+        <SettingRow id="addAgents">
+          <OnComputer>{null}</OnComputer>
+        </SettingRow>
+      )}
       <ImportReportRow />
     </SettingGroup>
   );

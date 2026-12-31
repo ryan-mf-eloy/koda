@@ -532,10 +532,11 @@ export const showcaseMessages: Message[] = [
       { type: 'ci', repoId: 'acme-web', pipelineId: 'pipe-1' },
       {
         type: 'error',
-        title: 'Could not download the e2e trace',
-        detail:
-          'GitHub returned 429 (rate limited) for artifact playwright-trace.zip. Try again in a minute.',
+        title: '',
+        detail: '',
         retryable: true,
+        code: 'provider.overloaded',
+        message: { key: 'provider.overloaded', params: { provider: 'Anthropic' } },
       },
       {
         type: 'worker',

@@ -5,7 +5,7 @@ import { migratedTestDb } from '../../db/testing';
 import { createCheckpointStore } from '../checkpoints/store';
 import { messageSearchSource } from '../messages/search-source';
 import { createSessionsService } from '../runs/service';
-import { MODEL_B, PRV_A, engineHarness, type EngineHarness } from '../runs/testing';
+import { MODEL_A, MODEL_B, PRV_A, engineHarness, type EngineHarness } from '../runs/testing';
 
 let h: EngineHarness;
 let agentId: string;
@@ -359,6 +359,25 @@ describe('conversation side effects (L06 §3.2, §5.10)', () => {
         .get(),
     ).toBe(0);
     expect(h.conversations.get(conversationId)?.modelId).toBe(MODEL_B);
+  });
+
+  it('R5731: the note of a switch names the model of before too, and the same model only once', () => {
+    const switchTo = (modelId: string) =>
+      service.switchModel(
+        { id: conversationId, modelId, providerConnectionId: PRV_A },
+        'local-desktop',
+      );
+    switchTo(MODEL_A);
+    switchTo(MODEL_B);
+    switchTo(MODEL_B);
+    const notes = h.db.conn
+      .prepare('select notice from messages where notice is not null order by ord')
+      .pluck()
+      .all() as string[];
+    const slug = (id: string) => id.slice(id.indexOf(':') + 1);
+    const names = notes.map((note) => (JSON.parse(note) as { params: object }).params);
+    expect(names.at(-2)).toEqual({ from: slug(MODEL_A), model: slug(MODEL_B) });
+    expect(names.at(-1)).toEqual({ model: slug(MODEL_B) });
   });
 
   it('switchModel requeues a run held on usage-limit (row 30)', () => {
