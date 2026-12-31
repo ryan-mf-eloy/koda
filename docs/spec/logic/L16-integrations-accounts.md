@@ -1270,8 +1270,8 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
     (R3246, L08 §4.1). A server rejection such as a deferred constraint violation
     or an explicit ROLLBACK response is a known failure. Keep an indeterminate
     completion or connection exception unknown (R4027). See [ADR 0147](../../adr/0147-postgres.md).
-    PostgreSQL runs at home until M10 can propagate the signed destination and TLS decision
-    to a host and enforce them there.
+    PostgreSQL always runs at home (R3243, L24b §5.12). The signed destination and the TLS
+    decision stay on this computer, so a host has nothing that could enforce them.
 - **Identity.** Each connector's `identity.ts` calls the vendor's "who am I" endpoint (Google
   userinfo, Discord `/users/@me` for the bot, WhatsApp phone-number metadata, Postgres
   `current_user` + host + database as `external_id`, Trello `/members/me`, Dropbox

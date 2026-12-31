@@ -718,7 +718,7 @@ re-checked against L16's account state at boot), `agent.deleted` (pause or delet
 `agent.archived`/`agent.unarchived` (pause and restore, §4.1), `agent.paused`/`agent.resumed`
 (skip rule), `guardrails.kill_engaged`/`_released` (§5.5, §5.9), `integration.account_reconnected`
 (subscriptions re-verified, §4.5), `host.autonomy_changed`, `host.automation_install_changed` and
-`host.status_changed` (§4.4; from M10, R4100).
+`host.status_changed` (§4.4, R4100).
 
 The account events are bus only, so no durable effect depends on them (R4110). L16 calls
 `EventsPort.onAccountRemoving(accountId)` in the transaction that removes the account, and the
@@ -1574,8 +1574,8 @@ forwards or tombstones.
 owns the opt-in, its risk statement, the host vault and the boot service) can fire automations
 itself, with the desktop off. The rest of this section is the automation side of that design. M7
 builds it over a `HostSeam` port and proves it with a fake host that has its own database and clock.
-In production `installOnHost` answers `automation.host_not_autonomous` until M10. `host_installs`
-and the `host.*` events stay with L24b, and M10 repeats the criteria with a real host (R4100).
+`installOnHost` answers `automation.host_not_autonomous` for a host without the opt-in. `host_installs`
+and the `host.*` events stay with L24b, and M10 repeated the criteria with a real host (R4100).
 
 #### 5.13.1 Which automations can be installed
 
