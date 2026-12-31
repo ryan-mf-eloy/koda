@@ -6,6 +6,7 @@ import type { InstallHost } from '../install';
 import type { HostBoxes, HostCommand, HostFiles, HostLink } from '../ports';
 import { toLocalPort } from '../ssh';
 import { boxes, doorFits, launchBoxed } from './launch';
+import { leadsOf } from './leads-script';
 import { DOOR_NAME, DOOR_PORT } from './linux-script';
 import { boxOf, doorOf } from './names';
 import { changedFiles, noteLaunch } from './note-script';
@@ -27,6 +28,8 @@ export interface BoxDeps {
 /** What one answer about changed files may hold. A command that changes more is not followed. */
 const CHANGED_BYTES = 8 * 1024 * 1024;
 const CHANGED_MS = 120_000;
+const LEADS_MS = 30_000;
+const LEADS_BYTES = 1024 * 1024;
 const NEVER = new AbortController().signal;
 /** No name on a host is longer, and a line of a name begins with its digest. */
 const FileSchema = z.object({
@@ -110,6 +113,22 @@ export function createHostBoxes(deps: BoxDeps): HostBoxes {
         ['refused', 'failed', 'net'].map((name) => there(`${box}/${name}`)),
       );
       return { refused: !!refused, failed: !!failed, blocked: !!blocked };
+    },
+    async leads(paths) {
+      const mark = deps.newMark();
+      const { stdout } = await deps.script(leadsOf(run, paths, mark), {
+        ...{ timeoutMs: LEADS_MS, maxBytes: LEADS_BYTES, signal: NEVER },
+      });
+      const lines = stdout.split('\n');
+      if (!lines.includes(`${mark} done`))
+        throw new KodaError('guardrail.scope_race', { detail: 'where a denied path leads' });
+      const places = paths.map((): string[] => []);
+      for (const line of lines) {
+        if (!line.startsWith(`${mark} led `)) continue;
+        const [, no = '', path = ''] = /^(\d+) (\/.*)$/.exec(line.slice(mark.length + 5)) ?? [];
+        places[Number(no)]?.push(path);
+      }
+      return places;
     },
     async changed(id, signal = NEVER) {
       const box = boxOf(run, id);

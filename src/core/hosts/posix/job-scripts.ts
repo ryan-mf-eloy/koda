@@ -161,7 +161,8 @@ k_child=$!
 k_watch=$!
 exec 5<&- 6>&- 7<&-
 `;
-  const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark)}\n`;
+  // Another command can see the name for a moment, so it is not the whole mark.
+  const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark.slice(0, 21))}\n`;
   return whole(`${preamble(command, place, mark)}${input > 0 ? pipe : ''}${keepInput(5)}
 printf '%s\\n' "$k_mark"
 printf '%s\\n' "$k_mark" >&2
@@ -236,11 +237,12 @@ const FILES = 'pid pid.tmp status status.tmp out err in o e full hb hb.seen';
 
 /**
  * Takes away what was around one command, in the folder of this desktop on the host. A sandbox whose
- * own shell was killed has not looked at the Git metadata yet, so that comes first.
+ * own shell was killed has not looked at the Git metadata yet, so that comes first. The
+ * folder stays while a link to a denied path is not back (R5440).
  */
 export const UNBOX = `unbox() {
   k_box=$k_run/$1.box
-  [ ! -d "$k_box" ] || [ -h "$k_box" ] || { finish; rm -rf "$k_box"; }
+  [ ! -d "$k_box" ] || [ -h "$k_box" ] || { finish && rm -rf "$k_box"; }
   k_door=\${1#"\${1%??????????}"}
   rm -rf "$k_run/../${DOORS}/$k_door"
 }

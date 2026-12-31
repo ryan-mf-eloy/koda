@@ -168,11 +168,19 @@ glance() {
     [ "$(readlink "\${k_p#L }")" = "\${k_t#T }" ] || isolate "\${k_p#L }" "\${k_t#T }"
   done < "$k_box/ways"
 }
-# After the command, and after one whose own shell could not do it.
+# Whether the links on the way to denied paths are there. One whose folder is gone is not missed.
+back() {
+  [ -f "$k_box/ways" ] || return 0
+  while IFS= read -r k_p && IFS= read -r k_t; do
+    k_p=\${k_p#L }
+    [ "$(readlink "$k_p")" = "\${k_t#T }" ] || [ ! -d "\${k_p%/*}" ] || return 1
+  done < "$k_box/ways"
+}
+# After the command, and after one whose own shell could not do it. The notes stay while a link
+# is not back, because the next command learns from them where a denied path is (R5440).
 finish() {
   [ -f "$k_box/before" ] || return 0
   k_after=1
-  glance
   while IFS= read -r k_at; do
     # A folder that was closed when the command began kept it from starting, so these are its own.
     LC_ALL=C find "$k_at" -type d -user "$k_uid" ! -perm -700 -exec chmod u+rwx {} \\; 2> /dev/null
@@ -180,6 +188,8 @@ finish() {
       -o -path '*/.[gG][iI][tT]/worktrees/*' \\) -path "*$k_nl*" -prune \\
       -exec /bin/sh -c "$k_isolate" koda {} \\; < /dev/null > /dev/null 2>&1
   done < "$k_box/w"
+  # Now that no folder is closed.
+  glance
   listed > "$k_box/found"
   sed -n 's/^P //p' "$k_box/found" | fresh "$k_box/before" | while IFS= read -r k_p; do
     calm "$k_p" || isolate "$k_p"
@@ -188,6 +198,7 @@ finish() {
   sed -n 's/^L //p' "$k_box/found" | fresh "$k_box/known" | while IFS= read -r k_p; do
     isolate "$k_p"
   done
-  rm -f "$k_box/before"
+  back || return 1
+  rm -f "$k_box/before" "$k_box/ways"
 }
 `;

@@ -1,5 +1,5 @@
 import { POWERSHELL_START, windowsLine } from '../../script';
-import { LOGON, SCHEDULE } from '../scheduler';
+import { LOGON, oneShot, SCHEDULE } from '../scheduler';
 import { COMMON, psq } from '../shell';
 import { PREPARE, REQUEST } from './common';
 
@@ -105,7 +105,7 @@ export const LEAVE = `${SCHEDULE}function Open-Door([string]$name){
 function Is-Gone([int]$id,[string]$name){
   if($id){ return -not (Started $id) }
   # Not yet run, running or in the queue: every other result is the end of the task.
-  (Scheduler).GetFolder('\\').GetTask($name).LastTaskResult -notin 267011,267009,267045
+  $script:tasks.GetTask($name).LastTaskResult -notin 267011,267009,267045
 }
 function By-Leaving([string]$name,[string]$line){
   $takes=[type[]]@([IntPtr],[Text.StringBuilder],[IntPtr],[IntPtr],[bool],[uint32],[IntPtr],[IntPtr],[byte[]],[byte[]])
@@ -123,12 +123,19 @@ function By-Leaving([string]$name,[string]$line){
 }
 function By-Task([string]$name,[string]$line){
   $service=Scheduler
-  $me=[Security.Principal.WindowsIdentity]::GetCurrent().Name
-  $made=$service.GetFolder('\\').RegisterTaskDefinition($name,(New-Task $service $line),2,$me,$null,${LOGON.withoutSession})
+  $made=$null
+  for($try=1;-not $made;$try++){
+    try{
+      # Another command can take the folder away at this moment. Without it the task goes beside it.
+      $script:tasks=if($try -lt 4){ Tasks-Of-Koda $service }else{ $service.GetFolder('\\') }
+      if(-not $script:tasks){ $script:tasks=$service.GetFolder('\\').CreateFolder('Koda') }
+      $made=$script:tasks.RegisterTaskDefinition($name,(New-Task $service $line),2,(Who-Am-I),$null,${LOGON.withoutSession})
+    }catch{ if($try -ge 4){ throw } }
+  }
   $null=$made.Run($null)
   0
 }
-function End-Task([string]$name){ try{ (Scheduler).GetFolder('\\').DeleteTask($name,0) }catch{} }
+function End-Task([string]$name){ try{ Drop-Tasks (Scheduler) $name }catch{} }
 function By-Wmi([string]$name,[string]$line){
   $made=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine="powershell.exe $line"}
   if($made.ReturnValue -ne 0){ throw "koda-wmi_$($made.ReturnValue)" }
@@ -141,7 +148,7 @@ $own=@{}
 foreach($name in $r.keep){ $value=[Environment]::GetEnvironmentVariable($name); if($value){ $own[$name]=$value } }
 foreach($one in $r.env){ $cut=$one.IndexOf('=',1); if($cut -gt 0){ $own[$one.Substring(0,$cut)]=$one.Substring($cut+1) } }
 $sent=Json @{dir=$r.dir;id=$r.id;argv=[string[]]@($r.argv);cwd=$r.cwd;keep=[string[]]@();env=[string[]]@($own.Keys | ForEach-Object { $_+'='+$own[$_] })}
-$name='koda-'+$r.job
+$name=${psq(oneShot(''))}+$r.job
 $action=${psq(TASK)}.Replace('NAME',$name)
 $line='-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand '+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($action))
 try{ $door=Open-Door $name }catch{ Refuse 'exists' }
@@ -227,7 +234,10 @@ export const DETACH = LEAVE + START + FOLLOW;
 export const FOLLOW_ONLY = `$r=ConvertFrom-Json (Read-Text $kodaIn)
 ${FOLLOW}`;
 
-/** The tree of a process that is still the one that was recorded. */
+/**
+ * The tree of a process that is still the one that was recorded. When it ended in the time that it
+ * had, its number can be another's: then nothing ends, and its files say how it ended (R5441).
+ */
 export const KILL = `$r=ConvertFrom-Json (Read-Text $kodaIn)
 $killed=$false
 if($r.pid -gt 4 -and (Started $r.pid) -eq "$($r.created)"){
@@ -236,11 +246,13 @@ if($r.pid -gt 4 -and (Started $r.pid) -eq "$($r.created)"){
     $asked=[Diagnostics.Stopwatch]::StartNew()
     while($asked.ElapsedMilliseconds -lt $r.grace -and (Started $r.pid) -eq "$($r.created)"){ Start-Sleep -Milliseconds 100 }
   }
-  if($r.dir -and $r.id){ try{ [IO.File]::WriteAllText((Join-Path (Native $r.dir) ($r.id+'.killed')),'') }catch{} }
-  End-Tree $r.pid
-  $asked=[Diagnostics.Stopwatch]::StartNew()
-  while(($left=(Started $r.pid) -eq "$($r.created)") -and $asked.ElapsedMilliseconds -lt 5000){ Start-Sleep -Milliseconds 100 }
-  $killed=-not $left
+  if((Started $r.pid) -eq "$($r.created)"){
+    if($r.dir -and $r.id){ try{ [IO.File]::WriteAllText((Join-Path (Native $r.dir) ($r.id+'.killed')),'') }catch{} }
+    End-Tree $r.pid "$($r.created)"
+    $asked=[Diagnostics.Stopwatch]::StartNew()
+    while(($left=(Started $r.pid) -eq "$($r.created)") -and $asked.ElapsedMilliseconds -lt 5000){ Start-Sleep -Milliseconds 100 }
+    $killed=-not $left
+  }
 }
 Answer @{killed=$killed}
 `;

@@ -186,6 +186,11 @@ export interface HostBoxes {
    * every command there. `blocked`: it had no network and wanted one.
    */
   said(id: string): Promise<{ refused: boolean; failed: boolean; blocked: boolean }>;
+  /**
+   * Where each of these denied paths leads by the notes of the commands that are still there. One of
+   * them can have a link on the way away (R5440).
+   */
+  leads(paths: readonly string[]): Promise<string[][]>;
   /** What it wrote or moved, each file once. `guardrail.scope_race` when the host cannot say all. */
   changed(id: string, signal?: AbortSignal): Promise<{ path: string; sha256: string }[]>;
 }

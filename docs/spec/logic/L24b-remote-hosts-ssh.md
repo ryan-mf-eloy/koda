@@ -1379,6 +1379,10 @@ below are the same for both tiers. Nothing a streaming spawn starts outlives the
    The last line on stderr is `<mark> end <code>`. The code of the request itself passes through the
    shell of the user, and PowerShell as that shell turns every code but 0 into 1 (R5579).
 
+**The mark (R5442).** What a script of Koda says between the output of a command starts with
+`koda-` and 16 random bytes in hex, new for each script. A command that could guess it could say how it
+ended, so it is never made from an id, and it is in no argument, variable or file name.
+
 **Private pipe format (R3670–R3672).** The controlled POSIX launcher supplies a
 fresh process group, a private run directory and an approved argument vector. The
 shell verifies that it leads the group before spawning the CLI. The first stderr line
@@ -1442,7 +1446,8 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
 
   **What the launcher does.** One script of the host makes the sandbox, because only the host knows
   what is there (R4797). It notes the folders of the run, holds what Git reads its commands from and
-  the ways to denied paths (L09 §5.9, R5345), closes the other names of denied files, tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
+  the ways to denied paths (L09 §5.9, R5345), closes where they lead also by the notes of the commands
+  that are still there (R5440), closes the other names of denied files, tries the sandbox with an empty command and only then runs the real one. Exit 125 with the
   file `refused` means that nothing ran. The file `failed` beside it means that the host makes no
   sandbox at all. The call is then `guardrail.denied {reason: 'sandbox_unavailable'}`, and the target
   is `unavailable` until the next probe or an accepted "Allow without a sandbox" (L09 §5.10, R4798).
@@ -2850,7 +2855,10 @@ administrator reach WMI from there. Any other user waits 5 to 10 seconds and hea
 from `Get-CimInstance` and from every command of PowerShell that asks WMI itself: those for tasks,
 for ports and for the drives. `taskkill` is refused too. So no script of Koda depends on them
 (R5576, R5578). A process tree is found with `NtQueryInformationProcess`, a child being one that
-started after its parent. The other facts come from the functions of Windows named above, called
+started after its parent. A stop looks at the start time of the command again after the time that
+the command had to end. When it is not the recorded one any more, the number can be another
+program's, so nothing ends, no `.killed` file is written, and the answer is `killed: false` (R5441).
+The other facts come from the functions of Windows named above, called
 through a type that is built in memory, and tasks go through the object of the scheduler
 (`Schedule.Service`). WMI stays as the last of the three ways out of a connection, for a user who may.
 
@@ -2882,6 +2890,13 @@ refused over the network. A way that fails says so at once and the next one is t
 together have 22 s, less than the time of a question to the host. The command line of the new process
 holds only the name of the pipe. A connection asks once: after a first `none`, its later commands run
 with the connection right away (R5295, R5296).
+
+The task is `koda-<ns>-<prc_id>` in the folder `\Koda` of the scheduler, or beside that folder where
+the user may not write in it. The script deletes the task as soon as its process answers. A connection
+that is lost in that moment leaves the task, so the first script of the next connection deletes every
+task of this namespace that starts with `koda-<ns>-`, and so does the script that takes the start with
+the host away, which runs when Koda leaves a host. Such a task has no trigger, so it never runs again,
+and it holds nothing but the name of a pipe (R5443).
 
 **Tier 2: how a detached command gets its script and environment (hosts-b #12).** A scheduled task
 inherits neither the bootstrap's stdin nor its environment, and its definition (stored by the Task

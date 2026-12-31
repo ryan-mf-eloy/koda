@@ -1,4 +1,4 @@
-import { LOGON, SCHEDULE } from '../../windows/scheduler';
+import { dropOneShots, LOGON, SCHEDULE } from '../../windows/scheduler';
 import { psq } from '../../windows/shell';
 import { SIGN, taskArguments, taskOf, type BootPlan } from './plan';
 
@@ -14,8 +14,7 @@ function Ours([string]$path){
 `;
 
 /** Koda has a folder of its own there. It goes with the last task. */
-const SCHEDULER = `${SCHEDULE}function Tasks-Of-Koda($service){ try{ $service.GetFolder('\\Koda') }catch{ if(-not (Is-Missing $_)){ throw } } }
-function Add-Task([string]$name,[string]$line,[string]$who,[bool]$atStart){
+const SCHEDULER = `${SCHEDULE}function Add-Task([string]$name,[string]$line,[string]$who,[bool]$atStart){
   $service=Scheduler
   $task=New-Task $service $line
   # One that still runs is not started a second time.
@@ -34,12 +33,9 @@ function Find-Task([string]$name){
 }
 function Starts-At-Boot($task){ foreach($when in $task.Definition.Triggers){ if($when.Type -eq 8){ return $true } }; $false }
 function Drop-Task([string]$name){
-  $service=Scheduler
-  $folder=Tasks-Of-Koda $service
-  $folder.DeleteTask($name,0)
-  if($folder.GetTasks(1).Count -eq 0){ try{ $service.GetFolder('\\').DeleteFolder('Koda',0) }catch{} }
+  (Tasks-Of-Koda (Scheduler)).DeleteTask($name,0)
+  Drop-Tasks (Scheduler) $name
 }
-function Who-Am-I { [Security.Principal.WindowsIdentity]::GetCurrent().Name }
 `;
 
 /** One that an administrator made to start with the host stays as it is. */
@@ -67,6 +63,7 @@ Die 'not_enabled'
 export const removeWindows = (namespace: string): string => `${PLACE(namespace)}${SCHEDULER}
 $name=${psq(taskOf(namespace))}
 if(Find-Task $name){ Drop-Task $name; if(Find-Task $name){ Die 'denied' } }
+${dropOneShots(namespace)}
 if((Find $script) -and (Plain-Folder $own)){ Clear-Tree $script }
 Say 'ok'
 `;

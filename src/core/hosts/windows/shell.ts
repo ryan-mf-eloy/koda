@@ -95,7 +95,9 @@ if($status::GlobalMemoryStatusEx($said)){ $room=@([BitConverter]::ToUInt64($said
  * Ends a process and everything that it has started. `taskkill /T` asks WMI who started what, and
  * WMI answers no user of an SSH session who is not an administrator (R5576). The system itself tells
  * each user the parent of their own processes. The number of a parent that is gone may be another's
- * by now, so a child is one that has started after it.
+ * by now, so a child is one that has started after it. For the same reason a caller that waited says
+ * when its process began (R5441). One that holds the process open needs not, because Windows gives
+ * its number to nobody else.
  */
 export const END_TREE = `${NATIVE_CALL}function Parents {
   $ask=Native-Call 'ntdll.dll' 'NtQueryInformationProcess' ([int]) ([type[]]@([IntPtr],[int],[byte[]],[int],[IntPtr]))
@@ -109,9 +111,16 @@ export const END_TREE = `${NATIVE_CALL}function Parents {
   }
   $of
 }
-function End-Tree([int]$id){
-  $tree=@{$id=(Started $id)}
-  if(-not $tree[$id]){ return }
+function End-One([int]$id,[string]$at){
+  try{ $one=[Diagnostics.Process]::GetProcessById($id) }catch{ return }
+  # The number stays with the process while this holds it.
+  try{ $null=$one.Handle }catch{}
+  try{ if((Started $id) -eq $at){ $one.Kill() } }catch{}
+  $one.Dispose()
+}
+function End-Tree([int]$id,[string]$at=(Started $id)){
+  if(-not $at -or (Started $id) -ne $at){ return }
+  $tree=@{$id=$at}
   for($n=0;$n -lt 20;$n++){
     $parents=Parents
     do{
@@ -126,7 +135,7 @@ function End-Tree([int]$id){
     # A process can start another one until it ends, so the last look finds nobody.
     $left=@($tree.Keys | Where-Object { (Started $_) -eq $tree[$_] })
     if($left.Count -eq 0){ return }
-    foreach($one in $left){ try{ [Diagnostics.Process]::GetProcessById($one).Kill() }catch{} }
+    foreach($one in $left){ End-One $one $tree[$one] }
     Start-Sleep -Milliseconds 50
   }
 }
