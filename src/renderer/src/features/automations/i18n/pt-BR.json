@@ -14,14 +14,16 @@
     "runsWeek": "Execuções na semana",
     "successRate": "Taxa de sucesso",
     "successHint": "últimos 7 dias",
-    "noData": "—"
+    "noData": "—",
+    "lastRuns_one": "última execução",
+    "lastRuns_many": "últimas {{count}}",
+    "lastRuns_other": "últimas {{count}}"
   },
   "upcoming": {
     "title": "Próximas",
     "needsRunning": "Um horário agendado passou enquanto o Koda não estava aberto, nos últimos 7 dias.",
     "keepRunning": "Manter o Koda aberto",
-    "none": "Nada agendado. Ative uma automação agendada para ver as próximas execuções aqui.",
-    "now": "Agora"
+    "none": "Nada agendado. Ative uma automação agendada para ver as próximas execuções aqui."
   },
   "sentence": {
     "hourly": "Executa a cada hora, no minuto {{minute}}",
@@ -38,8 +40,7 @@
     "weekdays": "Dias úteis {{time}}",
     "weekly": "{{day}} {{time}}",
     "custom": "{{days}} {{time}}",
-    "webhook": "Webhook de entrada",
-    "cron": "Cron {{cron}}"
+    "webhook": "Webhook de entrada"
   },
   "nextRun": {
     "in": "em {{value}}",
@@ -60,7 +61,6 @@
     "noText": "Terminou sem texto"
   },
   "row": {
-    "lastRun": "Última execução",
     "nextRun": "Próxima execução",
     "history": "Últimas {{count}} execuções: {{success}} com sucesso, {{failed}} com falha",
     "enable": "Ativar {{name}}",
@@ -131,7 +131,6 @@
     "hide": "Ocultar segredo",
     "copy": "Copiar",
     "webhookHint": "Envie um POST com JSON para esta URL. O corpo fica disponível no prompt como {{payload}}.",
-    "agentHint": "O agente que executa, com o próprio modelo, memória e ferramentas.",
     "prompt": "Instruções",
     "promptPlaceholder": "O que o agente deve fazer a cada execução?",
     "variables": "Inserir variável",
@@ -155,7 +154,6 @@
     "cron": "Expressão cron",
     "cronInvalid": "Esta não é uma agenda que o Koda consiga executar.",
     "cronNever": "Esta agenda não tem próximo horário.",
-    "nextTimes": "Próximas: {{times}}",
     "search": "Buscar…",
     "noMatch": "Nada encontrado",
     "missed": "Se um horário foi perdido",
@@ -478,7 +476,7 @@
   "permissions": {
     "title": "Permitido sem perguntar",
     "hint": "Ninguém responde a perguntas enquanto isto executa sozinho. O que não está aqui espera ou é recusado.",
-    "none": "Nada está permitido de antemão.",
+    "none": "Nada ainda. O que precisar de permissão espera ou é recusado.",
     "fromAgent": "Do agente",
     "add": "Permitir algo",
     "remove": "Remover “{{rule}}”",
@@ -661,5 +659,12 @@
     "title": "Abrir o Koda ao iniciar a sessão para os agendamentos executarem?",
     "description": "Um agendamento só executa com o Koda aberto.",
     "accept": "Abrir ao iniciar"
+  },
+  "runs": {
+    "when": "Quando",
+    "duration": "Duração",
+    "tokens": "Tokens",
+    "cost": "Custo",
+    "result": "Resultado"
   }
 }

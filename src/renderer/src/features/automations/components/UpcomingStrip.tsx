@@ -42,7 +42,7 @@ export function UpcomingStrip({ automations, agents }: UpcomingStripProps) {
           variants={parent}
           initial="hidden"
           animate="visible"
-          className="grid grid-cols-5"
+          className="grid grid-cols-3 sm:grid-cols-5"
         >
           {runs.map(({ automation, at }) => {
             const agent = agents.get(automation.agentId ?? '');
@@ -52,7 +52,7 @@ export function UpcomingStrip({ automations, agents }: UpcomingStripProps) {
                 variants={item}
                 className={cn(
                   // The line runs between the mascots, never behind them: no disc to mask it.
-                  'relative min-w-0 px-1',
+                  'relative min-w-0 px-1 max-sm:nth-3:after:hidden max-sm:nth-[n+4]:hidden',
                   'before:absolute before:top-[17px] before:right-[calc(50%+22px)] before:left-0 before:h-px before:bg-line first:before:hidden',
                   'after:absolute after:top-[17px] after:right-0 after:left-[calc(50%+22px)] after:h-px after:bg-line last:after:hidden',
                 )}

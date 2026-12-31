@@ -72,6 +72,8 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           </Link>
           <p className="truncate text-xs text-fg-muted">
             {[triggerLabel(automation), agent?.name].filter(Boolean).join(' · ')}
+            {/* Without the width for a column of its own. */}
+            <span className="@md:hidden"> · {next}</span>
           </p>
           <HostOwedNote install={automation.hostInstall} className="truncate" />
         </div>
@@ -87,7 +89,7 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
         </span>
         <span
           className={cn(
-            'w-24 shrink-0 truncate text-xs tabular',
+            'hidden w-24 shrink-0 truncate text-xs tabular @md:block',
             paused ? 'text-fg-muted' : 'text-fg-secondary',
           )}
           title={paused ? next : undefined}

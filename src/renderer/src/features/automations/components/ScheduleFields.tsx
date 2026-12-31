@@ -48,6 +48,7 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
     <>
       <SegmentedControl<SchedulePreset>
         aria-label={t('form.preset')}
+        size="sm"
         value={value.preset}
         onValueChange={setPreset}
         options={schedulePresets.map((preset) => ({
@@ -56,7 +57,7 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
         }))}
         className="self-start"
       />
-      <div className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] gap-3">
+      <div className="grid grid-cols-[minmax(0,120px)_minmax(0,1fr)] gap-3">
         {cron ? (
           <Field label={t('form.cron')} htmlFor={`${id}-cron`}>
             <Input
@@ -109,17 +110,16 @@ export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
           />
         </Field>
       </div>
-      {hourly || cron ? null : (
+      {editableDays ? (
         <Field label={t('form.days')} htmlFor={`${id}-days`}>
           <DayChips
             id={`${id}-days`}
             value={activeDays(value)}
             single={value.preset === 'weekly'}
-            disabled={!editableDays}
             onChange={(days) => set({ days })}
           />
         </Field>
-      )}
+      ) : null}
       <ScheduleSentence spec={value} />
       <MissedFields value={value} onChange={(patch) => set(patch)} />
     </>

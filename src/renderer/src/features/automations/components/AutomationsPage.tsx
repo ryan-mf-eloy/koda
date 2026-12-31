@@ -110,7 +110,7 @@ export function AutomationsPage() {
           <AutomationsEmpty lead={agents[0]} onTemplate={(id) => setNewOpen(true, id)} />
         ) : (
           <div className="flex flex-col gap-6">
-            <AutomationStats total={automations.length} />
+            <AutomationStats automations={automations} />
             <UpcomingStrip automations={automations} agents={byId} />
             {visible.length === 0 ? (
               <EmptyState size="sm" title={t('empty.tab')} />
