@@ -2616,7 +2616,8 @@ x64, and no vectors on Windows arm64 (L29 §5.6).
 
 **The `portable` bundle on a host (R5386, R5387).** A POSIX host takes it when `uname` names a system or a
 processor that no other bundle is for. The shells that people install on Windows (Cygwin, MSYS) are none
-of them. No program of Koda runs there: `sh` supervises, the sandbox has no way out, and there is no
+of them. The self-test of the driver comes first: a host whose `sh` cannot run its first script has no
+driver, and so nothing is installed. No program of Koda runs there: `sh` supervises, the sandbox has no way out, and there is no
 `koda-desk` and no managed runtime.
 
 - **What it needs.** A Node of the pinned major that knows `serialize` of `node:sqlite`, and `script`. The
