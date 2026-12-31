@@ -37,6 +37,8 @@ export default defineConfig({
       use: {
         ...devices['iPhone 13'],
         defaultBrowserType: 'chromium',
+        // The small Chromium for tests refuses every page notifications, whatever a test grants.
+        channel: 'chromium',
         reducedMotion: 'reduce',
         launchOptions: { executablePath, args: CHROMIUM_ARGS },
       },

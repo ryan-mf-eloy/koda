@@ -69,7 +69,10 @@ async function comesBack(page: Page, shell: string) {
     await ready(page);
     const script = await scriptOf(shell);
     await expect
-      .poll(() => page.evaluate(() => [...document.scripts].map(({ src }) => src).join()))
+      // The page can load again while it is asked.
+      .poll(() =>
+        page.evaluate(() => [...document.scripts].map(({ src }) => src).join()).catch(() => ''),
+      )
       .toContain(script);
     // The last page talks to the Core.
     await expect.poll(() => sent.at(-1)).toBeGreaterThan(1);
