@@ -109,6 +109,9 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         });
       return probing;
     },
+    async answered() {
+      await probing?.catch(() => undefined);
+    },
     wrap() {
       // Synchronous confinement is impossible with the library (see the port): fail closed.
       return null;

@@ -151,6 +151,8 @@ export function toolScopesOf(
           scope.worktreeId ?? `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
         ),
       });
+      // Right after a start the probe can still be on its way, and nothing may run until then.
+      await deps.m3.procs.sandbox.answered();
       const admission = deps.m3.procs.targets.admitExecute('local');
       const workspace = createLocalWorkspace({
         guard: scopeGuard(

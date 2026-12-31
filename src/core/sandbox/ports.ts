@@ -61,6 +61,8 @@ export interface Sandbox {
   reasonKey(): string | null;
   /** P: probes the OS once (or again) and returns the new status. */
   probe(): Promise<SandboxStatus>;
+  /** Resolves when no probe is on its way. A run waits for it before it is told what it may do. */
+  answered(): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { sandboxOrSkip } from '../../kernel/testing';
+import { sandboxOrSkip, tempDir } from '../../kernel/testing';
 import { desktopFixture, turn } from './m4-fixture';
 
 /** What runs leave on the disk of a composed desktop, and where they may write (L02 §5.1, §5.7). */
@@ -52,6 +52,31 @@ it.skipIf(process.platform === 'win32')(
     expect(said).toMatch(/^one\ntwo\nat /);
     const folder = /at (.*)/.exec(said)?.[1] ?? '';
     expect(relative(dataDir, folder)).toMatch(/^\.\./);
+  },
+);
+
+it.runIf(process.platform === 'linux')(
+  'L09 §5.10: a command of a run that began before the sandbox answered waits for the answer',
+  async (ctx) => {
+    // The computer is slow, or has just started: `bwrap` needs a second and a half.
+    const tools = tempDir('koda-slow-bwrap-');
+    onTestFinished(tools.cleanup);
+    const path = process.env['PATH'] ?? '';
+    writeFileSync(
+      join(tools.path, 'bwrap'),
+      `#!/bin/sh\nPATH='${path}'\ncase $* in *--unshare-pid*/bin/true) sleep 1.5 ;; esac\nexec bwrap "$@"\n`,
+      { mode: 0o755 },
+    );
+    vi.stubEnv('PATH', `${tools.path}:${path}`);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const t = await desktop(undefined, process.platform);
+    const { said } = await shell(t, 'touch one && echo one');
+    const { sandbox } = await t.client.guardrails.state({});
+    sandboxOrSkip(
+      sandbox.some(({ status }) => status === 'active'),
+      ctx,
+    );
+    expect(said).toMatch(/^one/);
   },
 );
 
