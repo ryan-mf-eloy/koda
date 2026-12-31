@@ -483,6 +483,9 @@ runners, so its smoke runs the x64-emulated parts only). Such an artifact is pub
 `-preview` in its name and a line on the release page ("built and tested under emulation"), so
 users can choose it knowingly; the next release with a native runner drops the suffix.
 
+A job that makes a package installs without the cache of pnpm, which also keeps what another job
+compiled. A terminal module compiled on a newer Ubuntu does not load on an older one (R5619).
+
 Common steps:
 
 - **Checkout:** CI keeps the plain `git clone --depth 1 --branch "$REF"` step on every OS (the

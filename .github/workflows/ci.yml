@@ -546,10 +546,11 @@ jobs:
           git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
       - uses: pnpm/action-setup@v4
+      # Without the cache of pnpm: it carries what another job compiled, and that job may run on a newer
+      # Ubuntu, whose C library this one does not have.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Every package carries the helpers of every host, so they come from the job that built them.
       - uses: actions/download-artifact@v4
