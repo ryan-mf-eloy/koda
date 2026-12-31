@@ -7,6 +7,7 @@ import {
   RIGHT_PANEL_MAX,
   RIGHT_PANEL_MIN,
   RightPanelSlot,
+  isPanelOpen,
   useHasRightPanel,
   useLayout,
 } from '@/shared/layout';
@@ -30,7 +31,7 @@ export function RightPanel({ overlay }: RightPanelProps) {
   const { t } = useTranslation('sidebar');
   const reduced = useReducedMotion();
   const has = useHasRightPanel();
-  const open = useLayout((state) => state.rightPanelOpen);
+  const open = useLayout(isPanelOpen);
   const windowWidth = useWindowWidth();
   // A phone has no room for the width that somebody chose at a desk.
   const width = Math.min(

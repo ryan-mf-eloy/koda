@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import { ComputerGroups } from '../computer/ComputerGroups';
 import type { SettingsSectionId } from '../lib/settings-index';
 import { AboutSection } from '../sections/AboutSection';
 import { AgentsSection } from '../sections/AgentsSection';
@@ -23,6 +24,7 @@ import { ShortcutsSection } from '../sections/ShortcutsSection';
 export const sectionViews: Record<SettingsSectionId, ComponentType> = {
   profile: ProfileSection,
   general: GeneralSection,
+  computer: ComputerGroups,
   appearance: AppearanceSection,
   language: LanguageSection,
   notifications: NotificationsSection,

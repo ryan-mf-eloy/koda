@@ -60,11 +60,13 @@ it('L24 §5.12: has its icon as pictures, for the home screens that take no SVG'
     const image = sharp(Buffer.from(files.get(name) ?? '', 'latin1'));
     const { format, width, height, hasAlpha } = await image.metadata();
     expect([format, `${width}x${height}`, hasAlpha]).toEqual(['png', sizes, false]);
-    // The two eyes are light on the dark ground, so it is the drawing and not an empty picture.
+    // The eyes are light on a violet bot and the ground is dark, so it is the drawing and not an empty picture.
     const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
     const at = (x: number, y: number) =>
       data[(Math.round(y * height) * width + Math.round(x * width)) * info.channels] ?? 0;
-    expect([at(12 / 32, 15 / 32), at(20 / 32, 15 / 32), at(0.5, 0.8)]).toEqual([250, 250, 23]);
+    const [left, right] = [at(11.5 / 32, 13 / 32), at(20.5 / 32, 13 / 32)];
+    expect(Math.min(left, right)).toBeGreaterThan(200);
+    expect([at(0.5, 0.6) < 180, at(0.05, 0.5)]).toEqual([true, 22]);
   }
 });
 

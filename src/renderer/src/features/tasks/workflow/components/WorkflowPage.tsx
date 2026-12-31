@@ -1,14 +1,7 @@
-import { ArrowLeft, Settings2 } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import {
-  ComingSoon,
-  IconButton,
-  Page,
-  PageBody,
-  PageHeader,
-  Tabs,
-} from '@/design-system/primitives';
+import { ComingSoon, Page, PageBody, PageHeader, Tabs } from '@/design-system/primitives';
 import { useWorkflow } from '@/services';
 import { usePageTab } from '@/shared/layout';
 import { LoadError } from '../../components/LoadError';
@@ -31,17 +24,7 @@ export function WorkflowPage() {
     <Page>
       <PageHeader
         title={t('workflow.title')}
-        icon={
-          <IconButton
-            label={t('workflow.back')}
-            size="sm"
-            onClick={() => navigate('/tasks')}
-            className="-ml-1.5"
-          >
-            <ArrowLeft strokeWidth={1.75} />
-          </IconButton>
-        }
-        description={t('workflow.description')}
+        back={{ label: t('workflow.back'), onClick: () => void navigate('/tasks') }}
         tabs={
           <Tabs
             value={tab}

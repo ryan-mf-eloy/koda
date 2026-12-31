@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, RotateCw } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { brandLabel } from '@/design-system/brands';
 import { Button, Field, Input } from '@/design-system/primitives';
@@ -37,12 +38,22 @@ export function KeyForm({
   const name = other ? t('connect.other') : brandLabel(provider);
   const ready = canTest(state);
 
-  const run = () => {
-    if (!ready) return;
+  const start = () =>
     void onTest(read()).then((connected) => {
       if (connected) clear();
     });
+  const run = () => {
+    if (ready) start();
   };
+  // A pasted key is whole, so it is tried at once; a typed one waits for the button.
+  const pasted = useRef(false);
+  // Choosing Ollama is the question whether it runs here: look at once.
+  const looked = useRef(false);
+  useEffect(() => {
+    if (!local || looked.current) return;
+    looked.current = true;
+    start();
+  });
 
   const result =
     status === 'ok' ? (
@@ -144,9 +155,15 @@ export function KeyForm({
             spellCheck={false}
             invalid={status === 'invalid'}
             placeholder={t('connect.keyPlaceholder')}
+            onPaste={() => {
+              pasted.current = true;
+            }}
             onChange={(event) => {
               onChange(event);
-              onKeyEdited(event.target.value.trim().length >= 8);
+              const whole = event.target.value.trim().length >= 8;
+              onKeyEdited(whole);
+              if (pasted.current && whole && !other) start();
+              pasted.current = false;
             }}
             containerClassName="flex-1"
             className="font-mono"

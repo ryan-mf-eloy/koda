@@ -1,6 +1,6 @@
 import { Heart } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Mascot } from '@/design-system/mascots';
+import logo from '@/assets/koda.svg';
 import { Skeleton } from '@/design-system/primitives';
 import { useCoreInfo, useQuery } from '@/services';
 import { REPOSITORY } from '@/shared/lib/repository';
@@ -23,11 +23,7 @@ export function AboutSection() {
     <>
       {search.matches === null ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface px-6 py-8 text-center">
-          <Mascot
-            spec={{ seed: 'nova', shape: 'diamond', hue: 'tangerine', accessory: 'none' }}
-            mood="idle"
-            size="2xl"
-          />
+          <img src={logo} alt="" className="size-20" />
           <div className="flex flex-col gap-1">
             <h3 className="text-2xl font-semibold tracking-tight text-fg">Koda</h3>
             <p className="text-sm text-fg-muted">{t('common:app.tagline')}</p>

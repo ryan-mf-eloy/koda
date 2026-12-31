@@ -29,7 +29,7 @@ export function WaitingBanner({ task, agent }: WaitingBannerProps) {
       initial="hidden"
       animate="visible"
       aria-label={t('waiting.title')}
-      className="flex flex-col gap-2.5 rounded-lg border border-warning-line bg-warning-soft p-3"
+      className="flex flex-col gap-2.5 rounded-lg bg-warning-soft p-3"
     >
       <div className="flex items-center gap-2 text-sm font-medium text-warning">
         <CircleHelp strokeWidth={1.75} className="size-4" aria-hidden />

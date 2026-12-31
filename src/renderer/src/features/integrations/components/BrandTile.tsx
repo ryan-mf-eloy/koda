@@ -10,28 +10,20 @@ export interface BrandTileProps {
 }
 
 const sizes = {
-  sm: { box: 'size-7 rounded-md', icon: 16 },
-  md: { box: 'size-9 rounded-lg', icon: 20 },
-  lg: { box: 'size-11 rounded-xl', icon: 24 },
-  xl: { box: 'size-14 rounded-2xl', icon: 32 },
+  sm: { box: 'size-7', icon: 20 },
+  md: { box: 'size-9', icon: 26 },
+  lg: { box: 'size-11', icon: 34 },
+  xl: { box: 'size-14', icon: 48 },
 } as const;
 
 /**
- * The integration's colour logo on a light tile. The tile is scoped to the light theme so it is
- * white with dark ink in both themes: vendor colours and monochrome marks (GitHub, Notion) read
- * the same everywhere, the way app icons do.
+ * The integration's logo in its own colours, with nothing behind it. A black mark (GitHub, Notion)
+ * takes the text colour, so it reads in both themes.
  */
 export function BrandTile({ brand, size = 'md', className }: BrandTileProps) {
   const spec = sizes[size];
   return (
-    <span
-      data-theme="light"
-      className={cn(
-        'flex shrink-0 items-center justify-center bg-raised text-fg shadow-sm ring-1 ring-line',
-        spec.box,
-        className,
-      )}
-    >
+    <span className={cn('flex shrink-0 items-center justify-center text-fg', spec.box, className)}>
       <BrandIcon brand={brand} size={spec.icon} label={null} color />
     </span>
   );

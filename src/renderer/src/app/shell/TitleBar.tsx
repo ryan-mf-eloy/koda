@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Tooltip } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
-import { useHasRightPanel, useLayout } from '@/shared/layout';
+import { isPanelOpen, useHasRightPanel, useLayout } from '@/shared/layout';
 import { useReducedMotion } from '@/shared/preferences';
 import { TabStrip } from './TabStrip';
 import { useHistoryNav } from './use-history-nav';
@@ -18,7 +18,7 @@ export function TitleBar() {
   const reduced = useReducedMotion();
   const collapsed = useLayout((state) => state.sidebarCollapsed);
   const sidebarWidth = useLayout((state) => state.sidebarWidth);
-  const rightPanelOpen = useLayout((state) => state.rightPanelOpen);
+  const rightPanelOpen = useLayout(isPanelOpen);
   const { toggleSidebar, toggleRightPanel } = useLayout.getState();
   const hasRightPanel = useHasRightPanel();
   const { canBack, canForward, back, forward } = useHistoryNav();

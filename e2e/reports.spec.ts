@@ -15,7 +15,7 @@ test.describe('Reports', () => {
     await expect(main(page).getByText(/billed by API keys$/)).toBeVisible();
     await expect(
       main(page)
-        .getByText(/^≈ .* at API prices \(estimate\)$/)
+        .getByText(/^(≥ )?\D*[\d.,]+.* at API prices \(estimate\)$/)
         .first(),
     ).toBeVisible();
     await main(page).getByRole('tab', { name: 'Models' }).click();

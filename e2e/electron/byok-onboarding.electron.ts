@@ -109,7 +109,6 @@ test('L26 AC 10 and BYOK through onboarding: refusals, then key, sync, chat defa
 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Continue with 3 teammates' }).click();
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Open Koda' }).click();
   await expect.poll(() => page.url(), { timeout: 15_000 }).not.toMatch(/#\/welcome/);
 

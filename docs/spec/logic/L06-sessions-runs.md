@@ -1090,6 +1090,16 @@ message. The new run keeps the instruction source, mode cap, chain depth and tas
 repeats, so a person's Retry never widens what a task or a delegation allowed. It is attended, is
 its own root and carries no automation run (R4136).
 
+One Retry of an answer gives one new version (R5760). The old answer stays the last one until the
+retry writes its first message, so a second press can still come: a double click, another window, a
+phone, or the inbox. While a run with `retry_of_run_id` of that answer's run has not ended,
+`runs.retry` answers with that run and writes nothing. The transaction that would queue the run
+checks it, and a session on a host has the same rule. A press that comes after the new version has
+begun is `message.not_retryable`. `{ runId }` always means the last agent message of the run: when
+a retry took its place, a part that ended with a steer does not stand in for it. A retry that ended
+before it wrote anything leaves the old answer, which can be retried again. The buttons are off
+while their command is on its way.
+
 **Attached sends (R358).** Text may be empty if at least one upload is present. The Core
 checks ownership, total size and transcript choices and transfers receipts in the same transaction
 as the message and the queued runs or steer. Repeating a receipt fails with `upload.not_found`

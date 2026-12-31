@@ -482,6 +482,26 @@ describe('mock Core simulator: the idle workers of the web demo (status bar, L22
     expect(resumed.running.some((item) => item.runId === row.runId)).toBe(true);
   });
 
+  it('L06 §5.7, R5760: a second runs.retry of an answer finds the first one', async () => {
+    const mock = core();
+    await send(mock, 'fixture:textReply');
+    await vi.advanceTimersByTimeAsync(20_000);
+    const last = async () =>
+      (await mock.client.messages.list({ conversationId: dm, limit: 50 })).items
+        .filter(({ author, status }) => author.kind === 'agent' && status !== 'superseded')
+        .at(-1);
+    const old = await last();
+    if (!old) throw new Error('no answer');
+    const first = await mock.client.runs.retry({ messageId: old.id, idempotencyKey: key() });
+    const second = await mock.client.runs.retry({ messageId: old.id, idempotencyKey: key() });
+    expect(second.value).toEqual(first.value);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await last()).toMatchObject({ versionOf: old.id });
+    await expect(
+      mock.client.runs.retry({ messageId: old.id, idempotencyKey: key() }),
+    ).rejects.toMatchObject({ code: 'message.not_retryable' });
+  });
+
   it('status.watch patches the running list when a worker stops', async () => {
     const mock = core();
     const row = (await mock.client.status.snapshot({})).running[0];

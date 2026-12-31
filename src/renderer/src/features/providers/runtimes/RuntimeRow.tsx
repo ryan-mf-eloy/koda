@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHostName } from '@/features/hosts';
-import { Button, ConfirmDialog } from '@/design-system/primitives';
+import { ConfirmDialog } from '@/design-system/primitives';
 import { runCommand, useDataLayer } from '@/services';
 import { AcpReview } from './AcpReview';
 import {
@@ -74,17 +74,19 @@ export function RuntimeRow({
         showFlag={flag}
         disabled={!local || pending}
         onChange={setFlag}
-      />
-      {local && (
-        <RuntimeTools
-          entry={entry}
-          action={action}
-          away={away}
-          onChanged={onChanged}
-          onTerminal={onTerminal}
-          onOpen={setDialog}
-        />
-      )}
+      >
+        {local && (
+          <RuntimeTools
+            entry={entry}
+            action={action}
+            away={away}
+            onChanged={onChanged}
+            onTerminal={onTerminal}
+            onOpen={setDialog}
+            revocable={flag || (enabled && !!host.hostId)}
+          />
+        )}
+      </RuntimeStatus>
       {failure && (
         <p role="alert" className="text-xs text-danger">
           {failure}
@@ -103,17 +105,6 @@ export function RuntimeRow({
             onChanged={onChanged}
           />
         ))}
-      {(flag || (enabled && host.hostId)) && (
-        <Button
-          className="self-start"
-          size="sm"
-          variant="ghost"
-          disabled={pending}
-          onClick={() => setDialog('revoke')}
-        >
-          {t('runtime.revoke')}
-        </Button>
-      )}
       {dialog === 'disclose' && detected(entry) && !enabled && (
         <RuntimeDisclosure entry={entry} name={name} onClose={close} onChanged={onChanged} />
       )}

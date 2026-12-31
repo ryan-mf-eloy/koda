@@ -1,17 +1,11 @@
-import { Link2, Plus } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem } from '@/domain';
-import { runCommand, pickGrants, useDataLayer } from '@/services';
+import { runCommand } from '@/services';
+import { KnowledgeAdd } from './KnowledgeAdd';
 import { KnowledgeFiles } from './KnowledgeFiles';
 import { KnowledgeDetails } from './KnowledgeDetails';
-import { Button, Input, toast } from '@/design-system/primitives';
-import {
-  connectedSources,
-  linkItem,
-  normalizeUrl,
-  type KnowledgeSourceBrand,
-} from '../lib/knowledge';
+import { connectedSources, type KnowledgeSourceBrand } from '../lib/knowledge';
 import { ConnectSourceDialog } from './ConnectSourceDialog';
 import { KnowledgeRow } from './KnowledgeRow';
 
@@ -45,42 +39,9 @@ export function KnowledgeBlock({
 }: KnowledgeBlockProps) {
   const { t } = useTranslation('agents');
   const headingId = useId();
-  const [link, setLink] = useState('');
   const [connecting, setConnecting] = useState<KnowledgeSourceBrand | null>(null);
-  const layer = useDataLayer();
-  const [ref, setRef] = useState('');
   const [change, setChange] = useState<string>();
-  const now = () => new Date().toISOString();
   const add = (next: KnowledgeItem[]) => onChange?.([...next, ...items]);
-  async function pick(repo: boolean) {
-    if (!agentId) return;
-    try {
-      const [grant] = await pickGrants(layer, { kind: 'directory' });
-      if (!grant) return;
-      if (repo)
-        await runCommand('knowledge.addRepo', {
-          agentId,
-          source: { grant },
-          ref: ref || undefined,
-        });
-      else await runCommand('knowledge.addFolder', { agentId, grant });
-    } catch {
-      toast({ tone: 'danger', title: t('indexing.warning') });
-    }
-  }
-
-  const addLink = () => {
-    const url = normalizeUrl(link);
-    if (!url) return;
-    if (agentId) {
-      void runCommand('knowledge.addLink', { agentId, url })
-        .then(() => setLink(''))
-        .catch(() => undefined);
-      return;
-    }
-    add([linkItem(url, now())]);
-    setLink('');
-  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -93,56 +54,9 @@ export function KnowledgeBlock({
           add={add}
         />
         {!agentId && <p className="text-xs text-fg-muted">{t('indexing.stagedHint')}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Input
-            containerClassName="flex-1"
-            leading={<Link2 strokeWidth={1.75} />}
-            value={link}
-            placeholder={t('knowledge.linkPlaceholder')}
-            aria-label={t('knowledge.linkLabel')}
-            onChange={(event) => setLink(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && addLink()}
-          />
-          <Button variant="secondary" icon={<Plus strokeWidth={1.75} />} onClick={addLink}>
-            {t('knowledge.addLink')}
-          </Button>
-        </div>
+        <KnowledgeAdd agentId={agentId} add={add} />
       </div>
 
-      {agentId && layer.target !== 'pwa' && (
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => void pick(false)}>
-            {t('indexing.folder')}
-          </Button>
-          <Button size="sm" onClick={() => void pick(true)}>
-            {t('indexing.local')}
-          </Button>
-          <Input
-            size="sm"
-            aria-label={t('indexing.ref')}
-            value={ref}
-            onChange={(event) => setRef(event.target.value)}
-            placeholder={t('indexing.ref')}
-          />
-          <Button
-            size="sm"
-            disabled={!link.trim()}
-            onClick={() => {
-              const url = normalizeUrl(link);
-              if (url)
-                void runCommand('knowledge.addRepo', {
-                  agentId,
-                  source: { url },
-                  ref: ref || undefined,
-                })
-                  .then(() => setLink(''))
-                  .catch(() => undefined);
-            }}
-          >
-            {t('indexing.repo')}
-          </Button>
-        </div>
-      )}
       <section className="flex flex-col gap-2" aria-labelledby={headingId}>
         <div className="flex flex-col gap-0.5">
           <p id={headingId} className="text-sm font-medium">

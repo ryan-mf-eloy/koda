@@ -113,7 +113,7 @@ export function BreakdownTable({ kind, rows, names, selectedId, onSelect }: Brea
             numeric: true,
             sortValue: (r: UsageBreakdownRow) => sortable(r.equivalentUsd),
             cell: (r: UsageBreakdownRow) =>
-              r.equivalentUsd === 0 ? null : `≈ ${f.money(r.equivalentUsd, r)}`,
+              r.equivalentUsd === 0 ? null : f.about(f.money(r.equivalentUsd, r)),
             className: 'text-fg-secondary',
           },
         ]

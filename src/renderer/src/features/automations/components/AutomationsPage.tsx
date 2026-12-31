@@ -137,7 +137,7 @@ export function AutomationsPage() {
         )}
       </PageBody>
       <NewAutomationDialog agents={agents} />
-      <RightPanelContent>
+      <RightPanelContent kind="overview">
         <AutomationsSidePanel automations={automations} />
       </RightPanelContent>
     </Page>

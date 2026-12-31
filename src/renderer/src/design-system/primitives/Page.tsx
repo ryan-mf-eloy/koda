@@ -1,6 +1,9 @@
+import { ArrowLeft } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { IconButton } from './IconButton';
 import { ScrollArea } from './ScrollArea';
+import { Tooltip } from './Tooltip';
 
 export interface PageProps {
   children: ReactNode;
@@ -15,6 +18,8 @@ export function Page({ children, className }: PageProps) {
 export interface PageHeaderProps {
   title: ReactNode;
   icon?: ReactNode;
+  /** Where the page belongs: an arrow before the title. It takes the place of the icon. */
+  back?: { label: string; onClick: () => void };
   /** One short muted line next to the title. */
   description?: ReactNode;
   /** Item count shown after the title. */
@@ -30,6 +35,7 @@ export interface PageHeaderProps {
 export function PageHeader({
   title,
   icon,
+  back,
   description,
   count,
   actions,
@@ -40,7 +46,13 @@ export function PageHeader({
     <header className={cn('shrink-0 border-b border-line', className)}>
       <div className="flex min-h-12 items-center gap-3 px-6 max-md:flex-wrap max-md:gap-y-1 max-md:py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 max-md:min-w-24">
-          {icon ? (
+          {back ? (
+            <Tooltip content={back.label} side="bottom">
+              <IconButton label={back.label} onClick={back.onClick} className="-ml-2">
+                <ArrowLeft strokeWidth={1.75} />
+              </IconButton>
+            </Tooltip>
+          ) : icon ? (
             <span className="flex shrink-0 text-fg-muted [&_svg:not([class*='size-'])]:size-4">
               {icon}
             </span>

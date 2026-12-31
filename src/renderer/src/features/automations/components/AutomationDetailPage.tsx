@@ -1,15 +1,15 @@
-import { ArrowLeft, Play, Workflow } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Play, Workflow } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import {
   Button,
   ComingSoon,
   EmptyState,
-  IconButton,
   Page,
   PageBody,
   PageHeader,
+  type PageHeaderProps,
   Skeleton,
 } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
@@ -51,16 +51,7 @@ export function AutomationDetailPage() {
     state: running ? 'working' : undefined,
   });
 
-  const back = (
-    <IconButton
-      label={t('detail.back')}
-      size="sm"
-      onClick={() => navigate('/automations')}
-      className="-ml-1.5"
-    >
-      <ArrowLeft strokeWidth={1.75} />
-    </IconButton>
-  );
+  const back = { label: t('detail.back'), onClick: () => void navigate('/automations') };
 
   // A routine is a row of its agent's screen (L18 §9).
   if (automation?.id.startsWith('rtn_') && automation.agentId)
@@ -82,7 +73,7 @@ export function AutomationDetailPage() {
   if (status === 'unavailable')
     return (
       <Page>
-        <PageHeader title={t('title')} icon={back} />
+        <PageHeader title={t('title')} back={back} />
         <ComingSoon fill />
       </Page>
     );
@@ -90,7 +81,7 @@ export function AutomationDetailPage() {
   if (!error)
     return (
       <Page>
-        <PageHeader title={<Skeleton className="h-4 w-40" />} icon={back} />
+        <PageHeader title={<Skeleton className="h-4 w-40" />} back={back} />
         <PageBody>
           <AutomationsSkeleton />
         </PageBody>
@@ -101,7 +92,7 @@ export function AutomationDetailPage() {
   const missing = ['rpc.not_found', 'rpc.invalid_input'].includes(error.code);
   return (
     <Page>
-      <PageHeader title={t('title')} icon={back} />
+      <PageHeader title={t('title')} back={back} />
       <EmptyState
         className="flex-1"
         title={t(missing ? 'detail.notFound' : 'failed')}
@@ -122,7 +113,7 @@ interface DetailProps {
   automation: AutomationDetail;
   agents: AgentView[];
   agent: AgentView | undefined;
-  back: ReactNode;
+  back: PageHeaderProps['back'];
 }
 
 function Detail({ automation, agents, agent, back }: DetailProps) {
@@ -139,7 +130,7 @@ function Detail({ automation, agents, agent, back }: DetailProps) {
   return (
     <Page>
       <PageHeader
-        icon={back}
+        back={back}
         title={automation.name}
         description={
           <span className="inline-flex items-center gap-1.5">
@@ -178,7 +169,7 @@ function Detail({ automation, agents, agent, back }: DetailProps) {
       <PageBody>
         <AutomationEditor automation={automation} agents={agents} runs={runs} />
       </PageBody>
-      <RightPanelContent>
+      <RightPanelContent kind="overview">
         <AutomationSummary automation={automation} agents={agents} />
         <AutomationsSidePanel
           automations={[automation]}

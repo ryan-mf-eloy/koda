@@ -1,6 +1,5 @@
 {
   "title": "Fluxo de trabalho",
-  "description": "Os estados das tarefas, suas etiquetas e o que as move",
   "command": "Editar o fluxo das tarefas",
   "back": "Voltar para tarefas",
   "loading": "Carregando o fluxo",
@@ -81,8 +80,8 @@
     "moved": "{{name}} movido para a posição {{position}} de {{total}}",
     "delete": {
       "title": "Excluir “{{name}}”?",
-      "description_one": "{{count}} tarefa está neste estado. Escolha para onde ela vai.",
-      "description_other": "{{count}} tarefas estão neste estado. Escolha para onde elas vão.",
+      "description_one": "{{count}} tarefa está neste estado. Escolha para onde ela vai. As automações que apontam para ele serão desligadas.",
+      "description_other": "{{count}} tarefas estão neste estado. Escolha para onde elas vão. As automações que apontam para ele serão desligadas.",
       "empty": "Nenhuma tarefa está neste estado agora. Se uma chegar antes da exclusão, ela vai para cá. As automações que apontam para ele serão desligadas.",
       "moveTo": "Mover tarefas para",
       "confirm": "Excluir estado",

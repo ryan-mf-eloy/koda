@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { toast } from '@/design-system/primitives';
 import { computerFeature } from '@/features/computer';
@@ -48,4 +48,9 @@ export async function setupSection(options: HarnessOptions = {}, locale: 'en' | 
     show: (section: ReactNode) =>
       render(<DataLayerProvider layer={h.layer}>{section}</DataLayerProvider>),
   };
+}
+
+/** Opens a group that is folded to its title (R5775). */
+export async function unfold(title: string) {
+  fireEvent.click(await screen.findByRole('button', { name: title, expanded: false }));
 }

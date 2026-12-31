@@ -18,57 +18,61 @@ export function BrowserGroup({
 }) {
   const { t } = useTranslation('settings');
   return (
-    <SettingGroup id="computerBrowser">
-      <BooleanRow id="browserEnabled" name="computer.browser.enabled" settings={settings} />
-      <SettingRow id="browserEngine" below={<EngineState status={status} />}>
-        <Select<Browser['engine']>
-          className="w-52"
-          value={status.engine}
-          onValueChange={(engine) =>
-            void settings.write('browserEngine', 'computer.browser.engine', engine)
-          }
-          options={ENGINES.map((value) => ({
-            value,
-            label: t(`computer.engine.${value}`),
-            disabled: value !== 'playwright-chromium' && !status.channels.includes(value),
-          }))}
-          aria-label={t('rows.browserEngine.label')}
+    <>
+      <SettingGroup id="computerBrowser">
+        <BooleanRow id="browserEnabled" name="computer.browser.enabled" settings={settings} />
+        <SettingRow id="browserEngine" below={<EngineState status={status} />}>
+          <Select<Browser['engine']>
+            className="w-52"
+            value={status.engine}
+            onValueChange={(engine) =>
+              void settings.write('browserEngine', 'computer.browser.engine', engine)
+            }
+            options={ENGINES.map((value) => ({
+              value,
+              label: t(`computer.engine.${value}`),
+              disabled: value !== 'playwright-chromium' && !status.channels.includes(value),
+            }))}
+            aria-label={t('rows.browserEngine.label')}
+          />
+        </SettingRow>
+        <BooleanRow id="browserHeadless" name="computer.browser.headless" settings={settings} />
+      </SettingGroup>
+      <SettingGroup advanced id="browserLimits">
+        <NumberRow
+          id="browserIdleMinutes"
+          name="computer.browser.contextIdleMinutes"
+          min={1}
+          max={60}
+          unit="minutes"
+          settings={settings}
         />
-      </SettingRow>
-      <BooleanRow id="browserHeadless" name="computer.browser.headless" settings={settings} />
-      <NumberRow
-        id="browserIdleMinutes"
-        name="computer.browser.contextIdleMinutes"
-        min={1}
-        max={60}
-        unit="minutes"
-        settings={settings}
-      />
-      <NumberRow
-        id="browserMaxMinutes"
-        name="computer.browser.maxSessionMinutes"
-        min={1}
-        max={240}
-        unit="minutes"
-        settings={settings}
-      />
-      <NumberRow
-        id="takeOverMinutes"
-        name="computer.browser.takeOverMinutes"
-        min={5}
-        max={240}
-        unit="minutes"
-        settings={settings}
-      />
-      <NumberRow
-        id="framesRetentionDays"
-        name="computer.frames.retentionDays"
-        min={0}
-        max={365}
-        unit="days"
-        settings={settings}
-      />
-    </SettingGroup>
+        <NumberRow
+          id="browserMaxMinutes"
+          name="computer.browser.maxSessionMinutes"
+          min={1}
+          max={240}
+          unit="minutes"
+          settings={settings}
+        />
+        <NumberRow
+          id="takeOverMinutes"
+          name="computer.browser.takeOverMinutes"
+          min={5}
+          max={240}
+          unit="minutes"
+          settings={settings}
+        />
+        <NumberRow
+          id="framesRetentionDays"
+          name="computer.frames.retentionDays"
+          min={0}
+          max={365}
+          unit="days"
+          settings={settings}
+        />
+      </SettingGroup>
+    </>
   );
 }
 

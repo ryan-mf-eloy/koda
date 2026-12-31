@@ -66,7 +66,7 @@ describe('spend on the agent screens (usage.agentStats, L21 §5.3, §9)', () => 
 
   it('shows the API price of subscription work apart from the bill', async () => {
     await mount('agent', 'usage.agentStats', stats({ equivalentThisWeekUsd: 12.5 }));
-    expect(cost(en.overview.cost)).toBe('Cost this week$0.00≈ $12.50 at API prices (estimate)');
+    expect(cost(en.overview.cost)).toBe('Cost this week$0.00$12.50 at API prices (estimate)');
     expect(screen.getByText('812')).toBeInTheDocument();
     expect(screen.getByLabelText(en.overview.tokensTrend)).toBeInTheDocument();
   });
@@ -104,6 +104,6 @@ describe('spend on the agent screens (usage.agentStats, L21 §5.3, §9)', () => 
       },
     }));
     expect(cost(en.team.tokens)).toContain('900');
-    expect(cost(en.team.cost)).toBe('Cost this week≥ $2.00≈ ≥ $8.00 at API prices (estimate)');
+    expect(cost(en.team.cost)).toBe('Cost this week≥ $2.00≥ $8.00 at API prices (estimate)');
   });
 });

@@ -1,6 +1,6 @@
 import { SkillImport } from './SkillImport';
 import { Plus } from 'lucide-react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { conceptIcons } from '@/design-system/icons';
@@ -39,6 +39,7 @@ export function SkillsLibraryPage() {
   const agents = agentList.data ?? [];
   const openNew = useSkillsStore((state) => state.openNew);
   const openSkill = useSkillsStore((state) => state.openSkill);
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const selected = params.get('skill');
   useEffect(() => {
@@ -60,8 +61,7 @@ export function SkillsLibraryPage() {
     <Page>
       <PageHeader
         title={t('skills.title')}
-        icon={<SkillIcon strokeWidth={1.75} />}
-        description={t('skills.description')}
+        back={{ label: t('editor.backToAgents'), onClick: () => void navigate('/agents') }}
       />
       {loaded ? (
         <PageBody maxWidth="lg" className="@container flex flex-col gap-6 px-8 pt-8 pb-12">
@@ -140,7 +140,7 @@ export function SkillsLibraryPage() {
       )}
       <SkillEditorDrawer agents={agents} />
       {loaded ? (
-        <RightPanelContent>
+        <RightPanelContent kind="overview">
           <SkillsSidePanel skills={skills} />
         </RightPanelContent>
       ) : null}

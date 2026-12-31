@@ -52,7 +52,7 @@ export function AgentsPage() {
         }
       />
       <PageBody maxWidth="lg">{tab === 'agents' ? <AgentGrid /> : <TemplateGallery />}</PageBody>
-      <RightPanelContent>
+      <RightPanelContent kind="overview">
         <TeamPanel />
       </RightPanelContent>
     </Page>

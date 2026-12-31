@@ -183,7 +183,7 @@ describe('computer use of the mock Core (L23 §4.1)', () => {
     await client.settings.set({ key: 'computer.desktop.enabled', value: true });
     await play('screen');
     const rows = (await client.inbox.list({ filter: 'failed' })).items;
-    expect(rows.filter((row) => row.href === '/settings/general')).toMatchObject([
+    expect(rows.filter((row) => row.href === '/settings/computer')).toMatchObject([
       { title: { key: 'inbox.computer_permission' }, count: 2 },
     ]);
   });

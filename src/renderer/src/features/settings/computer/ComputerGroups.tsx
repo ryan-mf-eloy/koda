@@ -9,7 +9,7 @@ import { ScreenGroup } from './ScreenGroup';
 import { SignInsGroup } from './SignInsGroup';
 
 /**
- * Settings → General → Computer use (L23 §9): the browser of the agents, the control of this
+ * Settings → Computer use (L23 §9): the browser of the agents, the control of this
  * computer with what the system allows, the browser profiles and the sign-ins that agents fill in.
  * All of it changes at this computer only (L26 §7).
  */

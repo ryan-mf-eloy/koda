@@ -48,10 +48,12 @@ export function RunItem({ run, expanded, onToggle }: RunItemProps) {
         type="button"
         aria-expanded={expanded}
         onClick={onToggle}
-        className="grid h-9 w-full grid-cols-[14px_56px_56px_56px_60px_minmax(0,1fr)_14px] items-center gap-3 rounded-md px-2 text-left text-xs outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+        className="grid h-9 w-full grid-cols-[14px_68px_52px_52px_60px_minmax(0,1fr)_14px] items-center gap-3 rounded-md px-2 text-left text-xs outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
       >
         <RunStatusGlyph status={run.status} size={13} />
-        <span className="text-fg-secondary tabular">{dates.relative(run.startedAt, now)}</span>
+        <span className="whitespace-nowrap text-fg-secondary tabular">
+          {dates.relative(run.startedAt, now)}
+        </span>
         <span className="text-fg-muted tabular">
           {running ? (
             <LiveTimer since={run.startedAt} className="text-warning" />

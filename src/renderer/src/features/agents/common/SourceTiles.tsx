@@ -12,14 +12,11 @@ export interface SourceTilesProps {
   showMore?: boolean;
 }
 
-/** The brand's colour logo on a light chip, so dark marks (GitHub, Notion) read in both themes. */
+/** The brand's logo in its own colours, with nothing behind it. */
 function Logo({ brand }: { brand: KnowledgeSourceBrand }) {
   return (
-    <span
-      data-theme="light"
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-raised text-fg shadow-sm ring-1 ring-line"
-    >
-      <BrandIcon brand={brand} size={18} label={null} color />
+    <span className="flex size-8 shrink-0 items-center justify-center text-fg">
+      <BrandIcon brand={brand} size={24} label={null} color />
     </span>
   );
 }

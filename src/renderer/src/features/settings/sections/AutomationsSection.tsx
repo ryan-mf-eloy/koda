@@ -72,7 +72,7 @@ export function AutomationsSection() {
         </SettingRow>
       </SettingGroup>
 
-      <SettingGroup id="automationEvents">
+      <SettingGroup advanced id="automationEvents">
         <NumberSetting
           id="eventPollSeconds"
           value={number('automations.eventPollSeconds')}

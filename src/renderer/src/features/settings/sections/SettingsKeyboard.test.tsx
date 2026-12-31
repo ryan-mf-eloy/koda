@@ -4,7 +4,7 @@ import { it, expect } from 'vitest';
 import { usePreferences } from '@/shared/preferences';
 import { MemorySection } from './MemorySection';
 import { PrivacySection } from './PrivacySection';
-import { setupSection } from './settings-test';
+import { setupSection, unfold } from './settings-test';
 
 it.each([
   {
@@ -42,6 +42,7 @@ it.each([
     const user = userEvent.setup();
     usePreferences.setState({ theme, locale, reduceMotion });
     h.show(<Section />);
+    if (name === 'Clear cache') await unfold('Maintenance');
     const control = await screen.findByRole('button', { name });
     control.focus();
     await user.keyboard('{Enter}');

@@ -5,9 +5,8 @@
   "progress": "Progresso da configuração",
   "stepOf": "Etapa {{current}} de {{total}}",
   "welcome": {
-    "mascot": "Nova acenando",
     "title": "Conheça sua equipe",
-    "pitch": "O Koda te dá um time de agentes de IA que planejam, constroem, revisam e te mantêm por dentro, enquanto você toma as decisões.",
+    "pitch": "Agentes de IA que planejam, constroem e revisam. Você decide.",
     "start": "Começar"
   },
   "left": {
@@ -25,14 +24,14 @@
   },
   "connect": {
     "title": "Conecte um modelo",
-    "description": "Seus agentes pensam com os modelos que você trouxer. Dá para adicionar outros depois.",
+    "description": "Cole uma chave e o Koda confere. Dá para adicionar outras depois.",
     "other": "Outro",
     "keyLabel": "Chave de API da {{name}}",
-    "keyHint": "Fica guardada no chaveiro do sistema. Nunca sai deste computador.",
+    "keyHint": "Fica no chaveiro do sistema, neste computador.",
     "keyPlaceholder": "sk-…",
     "test": "Testar",
     "invalid": "Essa chave não parece certa. Confira e tente de novo.",
-    "local": "O Koda vai procurar o Ollama rodando neste computador em localhost:11434.",
+    "local": "O Koda procura o Ollama neste computador.",
     "detect": "Detectar Ollama",
     "later": "Faço isso depois",
     "error": "Não foi possível acessar {{name}}. Verifique sua conexão e tente de novo.",
@@ -58,7 +57,7 @@
   "vault_later_permissions": "Até você escolher uma frase secreta, o Koda não consegue guardar chaves nem conceder permissões como confiar em uma pasta, “Sempre permitir” ou elevar um modo. Você pode escolher uma depois em Configurações.",
   "team": {
     "title": "Escolha seus primeiros colegas",
-    "description": "Comece pequeno. Você pode contratar, ajustar ou aposentar agentes quando quiser.",
+    "description": "Você muda isso quando quiser.",
     "continue_one": "Continuar com {{count}} colega",
     "continue_other": "Continuar com {{count}} colegas",
     "skip": "Continuar sem equipe",
@@ -90,8 +89,6 @@
     }
   },
   "style": {
-    "title": "Deixe com a sua cara",
-    "description": "Dá para mudar tudo isso depois em Configurações.",
     "theme": "Tema",
     "language": "Idioma",
     "themes": {
@@ -110,5 +107,6 @@
   },
   "commands": {
     "welcome": "Ver o tour de boas-vindas"
-  }
+  },
+  "extras": "Extras opcionais"
 }

@@ -37,16 +37,20 @@ Everything that happened while you were away, most urgent first.
 A short, friendly first run. Centred card (max 560px) on the frame background with a soft animated
 backdrop of drifting mascots (very low contrast). Progress dots at the bottom, Skip at the top right.
 
-1. **Welcome** — hero mascot waves (`success` mood), "Meet your team", one-line pitch, "Get started".
+Four steps, each with one thing to do (R5770).
+
+1. **Welcome** — the logo, "Meet your team", one line, and small controls for language and theme that
+   apply at once. "Get started".
 2. **Connect a model** — provider cards (Anthropic, OpenAI, Google, xAI, Ollama, Other); picking one
-   reveals a key field or sign-in button; "Test" → success tick. "I'll do this later".
+   reveals a key field or sign-in button. A **pasted** key is tested at once; a typed one waits for
+   "Test" or Enter. Picking Ollama looks for it at once. "I'll do this later".
 3. **Pick your first teammates** — starter teammates with mascots (multi-select, 3 preselected),
    each toggles with a little hop. They come from onboarding's own starter team
    (`services.onboarding.starterTeam()`, `StarterAgent`, copy under `onboarding:team.starters`);
    they are not templates and never appear in the Templates tab.
-4. **Make it yours** — theme (Dark / Light / System previews) and language.
-5. **Ready** — the chosen mascots gather in a row and look at the user; "Open Koda" → navigates to
-   the first chat with a fade.
+4. **Ready** — the chosen mascots gather in a row and look at the user; "Optional extras" (search by
+   meaning, MCP servers of other apps) is folded; "Open Koda" → navigates to the first chat with a
+   fade.
 
 Transitions between steps: slide + fade 240ms; Back is always available.
 

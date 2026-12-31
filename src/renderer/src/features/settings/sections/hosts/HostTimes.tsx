@@ -14,7 +14,7 @@ const ROWS: NumberKey[] = [
 export function HostTimes() {
   const settings = useSettingValues();
   return (
-    <SettingGroup id="hostTimes">
+    <SettingGroup advanced id="hostTimes">
       {settings.query.status === 'ready' && settings.values ? (
         ROWS.map((row) => <NumberKeySetting key={row.id} row={row} settings={settings} />)
       ) : (

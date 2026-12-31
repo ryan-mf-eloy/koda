@@ -26,7 +26,7 @@ export function PipelineRow({ pipeline }: PipelineRowProps) {
           <span className="shrink-0 text-sm font-medium text-fg">{pipeline.name}</span>
           <span className="truncate text-sm text-fg-secondary">{pipeline.commitMessage}</span>
         </span>
-        <span className="font-mono text-xs text-fg-muted">{pipeline.commitSha}</span>
+        <span className="font-mono text-xs text-fg-muted">{pipeline.commitSha.slice(0, 7)}</span>
       </span>
       <span className="flex min-w-0 items-center gap-1 font-mono text-xs text-fg-muted">
         <GitBranch strokeWidth={1.75} className="size-3.5 shrink-0" />

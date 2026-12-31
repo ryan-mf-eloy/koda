@@ -1,5 +1,13 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
+import { useLayout, type PanelKind } from './layout-store';
 
 interface RightPanelContextValue {
   slot: HTMLElement | null;
@@ -43,12 +51,19 @@ export function useHasRightPanel(): boolean {
   return useRightPanelContext().contentCount > 0;
 }
 
+export interface RightPanelContentProps {
+  children: ReactNode;
+  /** `overview`: totals and shortcuts of a page that reads well without them. Closed at first. */
+  kind?: PanelKind;
+}
+
 /**
  * Pages render their contextual panel through this. It appears in the shell's
  * right panel, which the user can toggle and resize.
  */
-export function RightPanelContent({ children }: { children: ReactNode }) {
+export function RightPanelContent({ children, kind = 'context' }: RightPanelContentProps) {
   const { slot, register } = useRightPanelContext();
+  useLayoutEffect(() => useLayout.getState().setPanelKind(kind), [kind]);
   useEffect(() => register(), [register]);
   return slot ? createPortal(children, slot) : null;
 }

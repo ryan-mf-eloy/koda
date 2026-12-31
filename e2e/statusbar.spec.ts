@@ -38,7 +38,7 @@ test.describe('status bar', () => {
     await bar(page).getByRole('button', { name: /tok/ }).click();
     const popover = page.getByRole('dialog');
     await expect(popover.getByText('Today so far')).toBeVisible();
-    await expect(popover.getByText(/^≈ .* at API prices \(estimate\)$/)).toBeVisible();
+    await expect(popover.getByText(/^(≥ )?\D*[\d.,]+.* at API prices \(estimate\)$/)).toBeVisible();
     expect(await blockingViolations(page)).toEqual([]);
   });
 

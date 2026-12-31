@@ -2,7 +2,7 @@ import { Cpu, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState, Page, PageHeader, Tabs } from '@/design-system/primitives';
 import { errorCode } from '@/services';
-import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { RightPanelContent, usePageTab, useWayBack } from '@/shared/layout';
 import { useProvidersData } from '../lib/data';
 import { allModels, useProviders, type ProvidersTab as Tab } from '../store';
 import { AddProviderDialog } from './AddProviderDialog';
@@ -16,6 +16,7 @@ import { ProvidersTab } from './ProvidersTab';
 /** `/providers` ("Models"): providers, every model, and defaults per kind of work. */
 export function ProvidersPage() {
   const { t } = useTranslation('providers');
+  const back = useWayBack(['/providers'], '/settings/providers');
   usePageTab({ title: t('title'), icon: <Cpu strokeWidth={1.75} /> });
 
   const { status, providers, error } = useProvidersData();
@@ -30,9 +31,8 @@ export function ProvidersPage() {
     <Page>
       <PageHeader
         title={t('title')}
-        icon={<Cpu strokeWidth={1.75} />}
+        back={{ label: t('common:actions.back'), onClick: back }}
         // Long enough to squeeze the title in a narrow window; only shown when there is room.
-        description={<span className="hidden xl:inline">{t('description')}</span>}
         actions={
           <Button
             size="sm"
@@ -80,7 +80,7 @@ export function ProvidersPage() {
       <ModelDrawer />
       <AddProviderDialog />
       {ready ? (
-        <RightPanelContent>
+        <RightPanelContent kind="overview">
           <ProvidersSidePanel />
         </RightPanelContent>
       ) : null}

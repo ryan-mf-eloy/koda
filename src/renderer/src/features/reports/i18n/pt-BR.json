@@ -1,6 +1,5 @@
 {
   "title": "Relatórios",
-  "description": "O que a equipe usou e quanto custou",
   "tabs": {
     "overview": "Visão geral",
     "models": "Modelos",
@@ -48,7 +47,7 @@
       "90d": "vs. 90 dias anteriores"
     },
     "billed": "Cobrado",
-    "equivalent": "≈ {{cost}} a preços de API (estimativa)"
+    "equivalent": "{{cost}} a preços de API (estimativa)"
   },
   "usage": {
     "title": "Uso ao longo do tempo",
@@ -60,7 +59,7 @@
       "tokens": "{{value}} tokens no período",
       "requests": "{{value}} requisições no período",
       "billed": "{{value}} cobrados no período",
-      "equivalent": "≈ {{value}} a preços de API no período (estimativa)"
+      "equivalent": "{{value}} a preços de API no período (estimativa)"
     },
     "metric": {
       "label": "Métrica",
@@ -116,7 +115,7 @@
     "none": "Nenhum orçamento mensal definido.",
     "kind": {
       "billed": "Cobrado neste mês",
-      "equivalent": "≈ A preços de API neste mês (estimativa)"
+      "equivalent": "A preços de API neste mês (estimativa)"
     }
   },
   "detail": {
@@ -184,7 +183,7 @@
     "reply": "Resposta"
   },
   "limits": {
-    "intro": "Janelas de limite informadas pelos seus provedores. O Koda avisa antes que um agente atinja o limite.",
+    "intro": "O que seus provedores informam. O Koda avisa antes de um agente atingir o limite.",
     "empty": "Nenhum limite de uso para mostrar",
     "emptyHint": "Conecte um provedor com plano ou limites de uso para acompanhá-los aqui.",
     "connect": "Conectar um provedor",

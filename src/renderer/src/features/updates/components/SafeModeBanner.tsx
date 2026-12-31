@@ -21,7 +21,7 @@ function Banner({ local }: { local: boolean }) {
   return (
     <section
       aria-label={t('safe.region')}
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-warning-line bg-warning-soft px-3 py-2 text-xs text-fg"
+      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 bg-warning-soft px-3 py-2 text-xs text-fg"
     >
       <ShieldAlert strokeWidth={1.75} className="size-3.5 shrink-0 text-warning" aria-hidden />
       <p role="status" className="min-w-60 flex-1">

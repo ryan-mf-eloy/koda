@@ -137,7 +137,7 @@ describe('what the bar does not know (L22 §5.1, §6)', () => {
     });
     expect(screen.getByRole('button', { name: /Today/ })).toHaveTextContent('$0.00');
     await open(/Today/);
-    expect(screen.getByText('≈ $3.20 at API prices (estimate)')).toBeInTheDocument();
+    expect(screen.getByText('$3.20 at API prices (estimate)')).toBeInTheDocument();
     expect(screen.getByText('2 CLI turns')).toBeInTheDocument();
     expect(screen.getByText(/Does not include work on build-box/)).toBeInTheDocument();
   });

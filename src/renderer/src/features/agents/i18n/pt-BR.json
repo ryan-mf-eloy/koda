@@ -177,13 +177,13 @@
     "saved": "Salvo {{when}}",
     "savedJustNow": "Salvo agora mesmo",
     "emptyTitle": "Nenhum template salvo ainda",
-    "emptyHint": "Templates são agentes que você salvou para reaproveitar. Salve um pelo menu ⋯ de um agente ou ao terminar de criar um.",
+    "emptyHint": "Salve um agente como template pelo menu ⋯ dele.",
     "emptyAction": "Novo agente",
     "nameLabel": "Nome do template",
     "nameRequired": "Dê um nome ao template.",
     "nameTaken": "Você já tem um template com esse nome.",
     "saveTitle": "Salvar como template",
-    "saveDescription": "Guarda o visual, o modelo de IA, as instruções, as ferramentas e as habilidades de {{name}} para você criar novos agentes a partir dele.",
+    "saveDescription": "Guarda visual, modelo, instruções, ferramentas e habilidades de {{name}} para novos agentes.",
     "saveAction": "Salvar template",
     "savedToast": "“{{name}}” salvo como template",
     "viewTemplates": "Ver templates",
@@ -294,7 +294,13 @@
     "changedElsewhereHint": "Outra pessoa salvou este agente enquanto você editava.",
     "reload": "Recarregar",
     "overwrite": "Sobrescrever",
-    "saveFailed": "Não foi possível salvar {{name}}"
+    "saveFailed": "Não foi possível salvar {{name}}",
+    "nav": {
+      "agent": "Agente",
+      "mind": "Como pensa",
+      "work": "O que faz",
+      "control": "Controle"
+    }
   },
   "sections": {
     "overview": "Visão geral",
@@ -371,7 +377,7 @@
     "openSettings": "Abrir todas as configurações"
   },
   "cost": {
-    "equivalent": "≈ {{cost}} a preços de API (estimativa)",
+    "equivalent": "{{cost}} a preços de API (estimativa)",
     "equivalentUnknown": "O trabalho da assinatura não tem preço de API conhecido."
   },
   "overview": {
@@ -455,7 +461,7 @@
         "description": "Planeja com cuidado e revisa o próprio trabalho. Mais lento e gasta mais tokens."
       },
       "max": {
-        "description": "Explora alternativas antes de decidir. Para problemas difíceis, em que qualidade vale mais que velocidade."
+        "description": "Para problemas difíceis, em que qualidade vale mais que velocidade."
       },
       "none": {
         "description": "Responde sem uma fase de raciocínio. O mais rápido e barato."
@@ -542,7 +548,7 @@
     "emptyHint": "Adicione arquivos e links que o agente deve consultar antes de responder.",
     "storage": "Armazenamento",
     "storageOf": "{{used}} de {{total}}",
-    "createHint": "Documentos, links e ferramentas que ele deve ler antes de responder.",
+    "createHint": "O que ele deve ler antes de responder.",
     "listLabel": "Conhecimento",
     "connect": {
       "title": "Conectar uma fonte",
@@ -570,12 +576,13 @@
       "items_other": "{{count}} itens",
       "syncsDaily": "Sincroniza diariamente",
       "picked": "Escolhidos até agora",
-      "syncHint": "Só o que você escolher é compartilhado. O Koda sincroniza diariamente e você pode desconectar quando quiser.",
+      "syncHint": "Só o que você escolher é compartilhado, com sincronização diária.",
       "submit": "Conectar",
       "done": "{{name}} conectado",
       "more": "Mais fontes",
       "moreHint": "Integrações"
-    }
+    },
+    "moreWays": "Outras formas de adicionar"
   },
   "tools": {
     "access": {
@@ -606,7 +613,6 @@
   },
   "skills": {
     "title": "Habilidades",
-    "description": "Habilidades reutilizáveis que os agentes carregam quando precisam",
     "loading": "Abrindo a biblioteca de habilidades…",
     "hero": {
       "title": "Ensine seus agentes uma vez",
@@ -676,7 +682,7 @@
     "toggleLabel": "Usar {{title}} em {{name}}",
     "emptyTitle": "{{name}} não tem habilidades próprias",
     "emptyHint": "Escreva uma para um trabalho que só este agente faz.",
-    "createHint": "As habilidades da biblioteca vêm ligadas em todo agente novo. Desligue as que ele nunca vai usar.",
+    "createHint": "Todo agente novo começa com a biblioteca. Desligue o que ele não vai usar.",
     "removeOwn": "Remover {{title}}",
     "templateDescription": "Use quando o trabalho pedir {{title}}. Descreva as situações com suas palavras.",
     "copyTitle": "{{title}} (cópia)",

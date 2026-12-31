@@ -6,19 +6,19 @@ Owner: `features/providers`.
 ## Page (`/providers`)
 
 Header: title "Models", "Add provider". Tabs: **Providers** · **Models** · **Defaults**. Same visual
-language as the integrations catalog: light logo tiles, quiet rows, one action per row.
+language as the integrations catalog: logos without tiles, quiet rows, one action per row.
 
 ### Providers
 
 A list, or the detail of one provider (no two-pane split).
 
-- **Row** (no card borders): rounded-square light tile with the provider logo in colour, name, one
+- **Row** (no card borders): the provider logo in colour, without a tile, name, one
   status line and exactly one action.
   - Status line: "Max 20x · 12 models on", "API key · 8 models on", "Local · localhost:11434",
     "Invalid API key" (danger), or "Not connected".
   - Action: "Connect" when not connected, "Fix" on error, otherwise a chevron that opens the detail.
 - **Detail** ("All providers" back link):
-  - Header: large tile, name, status line, `⋯` (Remove for custom providers).
+  - Header: large logo, name, status line, `⋯` (Remove for custom providers).
   - **Connection**: auth method segmented control where applicable (Subscription sign-in / API key /
     Local; "Subscription" and "Switch account" read "Coming soon" until CLI runtimes land, L04 §9
     item 5). API key field (masked, reveal through the native confirm, replace), optional base URL, "Test connection" → inline
@@ -30,7 +30,7 @@ A list, or the detail of one provider (no two-pane split).
   - **Models**: quiet rows — `ModelIcon`, name, meta "1M context · $3 / $15", capability icons
     present on the model only (vision, tools, reasoning = lightbulb, audio, code, fast) each with a
     tooltip, and a green switch. "Refresh models".
-  - Not connected (Google): large tile, explainer, key field, "Connect", list of the models that
+  - Not connected (Google): large logo, explainer, key field, "Connect", list of the models that
     would become available.
   - Local (Ollama): base URL, "Detected 2 models", "Pull a model" input.
 
@@ -56,7 +56,7 @@ when its provider is offline.
 
 ## Add provider dialog
 
-Grid of providers (tile + name; already added ones say "Added"), including "OpenAI-compatible
+Grid of providers (logo + name; already added ones say "Added"), including "OpenAI-compatible
 endpoint" and "Local (Ollama / LM Studio)" → form (name, base URL, key) → test → done.
 
 ## Acceptance

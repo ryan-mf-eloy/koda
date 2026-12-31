@@ -1,16 +1,16 @@
 import { useTranslation } from 'react-i18next';
-import { Input } from '@/design-system/primitives';
 import { RuntimeList } from '@/features/providers';
 import { useDataLayer, useQuery } from '@/services';
+import { NumberSetting } from '../components/NumberSetting';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { QueryNotice } from '../components/QueryNotice';
 import { flattenSettings, writeSettings } from '../lib/core-settings';
 
 const limits = [
-  ['maxProcesses', 32],
-  ['idleProcessMinutes', 60],
-  ['turnCapMinutes', 240],
+  ['maxProcesses', 32, undefined],
+  ['idleProcessMinutes', 60, 'minutes'],
+  ['turnCapMinutes', 240, 'minutes'],
 ] as const;
 export function LabsSection() {
   const { t } = useTranslation('settings');
@@ -18,51 +18,36 @@ export function LabsSection() {
   const local = useDataLayer().target !== 'pwa';
   const values = query.data && flattenSettings(query.data);
   return (
-    <SettingGroup id="agentRuntimes">
-      <SettingRow id="agentClis" below={<RuntimeList labs />} />
-      {query.status !== 'ready' || !values ? (
-        <QueryNotice query={query} />
-      ) : (
-        limits.map(([id, max]) => {
-          const key = 'runtimes.' + id;
-          const value = values[key];
-          return (
-            <SettingRow key={key} id={id} htmlFor={id}>
-              {typeof value !== 'number' ? (
-                <span className="text-xs text-fg-muted">{t('query.unavailable')}</span>
-              ) : (
-                <Input
-                  id={id}
-                  key={value}
-                  type="number"
-                  min={1}
-                  max={max}
-                  step={1}
-                  required
-                  defaultValue={value}
-                  disabled={!local}
-                  containerClassName="w-24"
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') event.currentTarget.value = String(value);
-                    if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur();
-                  }}
-                  onBlur={(event) => {
-                    const input = event.currentTarget;
-                    if (!input.checkValidity()) {
-                      input.value = String(value);
-                      return;
-                    }
-                    if (input.valueAsNumber !== value)
-                      void writeSettings({ [key]: input.valueAsNumber }).catch(() => {
-                        input.value = String(value);
-                      });
-                  }}
-                />
-              )}
-            </SettingRow>
-          );
-        })
-      )}
-    </SettingGroup>
+    <>
+      <SettingGroup id="agentRuntimes">
+        <SettingRow id="agentClis" below={<RuntimeList labs />} />
+      </SettingGroup>
+      <SettingGroup advanced id="runtimeLimits">
+        {query.status !== 'ready' || !values ? (
+          <QueryNotice query={query} />
+        ) : (
+          limits.map(([id, max, unit]) => {
+            const value = values[`runtimes.${id}`];
+            return (
+              <NumberSetting
+                key={id}
+                id={id}
+                value={typeof value === 'number' ? value : undefined}
+                min={1}
+                max={max}
+                unit={unit && t(`number.${unit}`)}
+                disabled={!local}
+                onSave={(next) =>
+                  writeSettings({ [`runtimes.${id}`]: next }).then(
+                    () => true,
+                    () => false,
+                  )
+                }
+              />
+            );
+          })
+        )}
+      </SettingGroup>
+    </>
   );
 }

@@ -19,7 +19,7 @@ const ROWS: NumberKey[] = [
 export function ProviderRequests() {
   const settings = useSettingValues();
   return (
-    <SettingGroup id="providerNetwork">
+    <SettingGroup advanced id="providerNetwork">
       {settings.query.status === 'ready' && settings.values ? (
         ROWS.map((row) => <NumberKeySetting key={row.id} row={row} settings={settings} />)
       ) : (

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
 import { isGroupVisible, useSettingsSearch } from '../lib/search-context';
@@ -10,6 +11,8 @@ export interface SettingGroupProps {
   description?: ReactNode;
   /** A button at the end of the title line (e.g. "Add profile"). */
   action?: ReactNode;
+  /** Limits and timings that few people change: folded to its title until it is asked for. */
+  advanced?: boolean;
   /** Danger zone styling. */
   tone?: 'default' | 'danger';
   children: ReactNode;
@@ -22,12 +25,16 @@ export function SettingGroup({
   description,
   action,
   tone = 'default',
+  advanced = false,
   children,
   className,
 }: SettingGroupProps) {
   const { t } = useTranslation('settings');
   const search = useSettingsSearch();
+  const [open, setOpen] = useState(!advanced);
   if (!isGroupVisible(search, id)) return null;
+  // A search shows what it found, folded or not.
+  const shown = open || search.matches !== null;
 
   return (
     <section
@@ -40,20 +47,41 @@ export function SettingGroup({
             id={`settings-group-${id}`}
             className={cn('text-xs font-medium text-fg-muted', tone === 'danger' && 'text-danger')}
           >
-            {t(`groups.${id}`)}
+            {advanced ? (
+              <button
+                type="button"
+                aria-expanded={shown}
+                onClick={() => setOpen(!open)}
+                className="-ml-1 flex items-center gap-1 rounded-sm px-1 py-0.5 hover:text-fg"
+              >
+                <ChevronRight
+                  aria-hidden
+                  strokeWidth={1.75}
+                  className={cn(
+                    'size-3.5 transition-transform duration-(--duration-fast)',
+                    shown && 'rotate-90',
+                  )}
+                />
+                {t(`groups.${id}`)}
+              </button>
+            ) : (
+              t(`groups.${id}`)
+            )}
           </h3>
-          {description ? <p className="text-xs text-fg-muted">{description}</p> : null}
+          {description && shown ? <p className="text-xs text-fg-muted">{description}</p> : null}
         </div>
-        {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+        {action && shown ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>
-      <div
-        className={cn(
-          'flex flex-col rounded-lg border border-line bg-surface px-4 [&>*+*]:border-t [&>*+*]:border-line',
-          tone === 'danger' && 'border-danger-line',
-        )}
-      >
-        {children}
-      </div>
+      {shown ? (
+        <div
+          className={cn(
+            'flex flex-col rounded-lg border border-line bg-surface px-4 [&>*+*]:border-t [&>*+*]:border-line',
+            tone === 'danger' && 'border-danger-line',
+          )}
+        >
+          {children}
+        </div>
+      ) : null}
     </section>
   );
 }

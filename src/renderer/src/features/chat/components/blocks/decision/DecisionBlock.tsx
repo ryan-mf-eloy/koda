@@ -42,7 +42,7 @@ export interface DecisionBlockProps {
   facts?: boolean;
 }
 
-/** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
+/** The agent asks before acting. Raised, without a border, while pending; one line once answered. */
 export function DecisionBlock({
   block: raw,
   warning,
@@ -167,20 +167,23 @@ export function DecisionBlock({
   return (
     <BlockCard
       ref={root}
-      tone="warning"
+      // Pinned above the composer, the card around it already has the title and the elevation.
+      tone={compact ? 'plain' : 'request'}
       narrow={!compact}
       role="group"
       aria-label={block.title}
-      className={cn('flex flex-col', compact ? 'gap-2.5 p-3' : 'gap-3.5 p-4')}
+      className={cn('flex flex-col', compact ? 'gap-2.5 px-2.5 pt-1 pb-2' : 'gap-3.5 p-4')}
     >
       <div className="flex flex-col gap-1">
-        <p className="flex items-center gap-1.5 text-2xs font-medium text-warning">
-          <CircleHelp strokeWidth={1.75} className="size-3.5" aria-hidden />
-          {t('decision.needed')}
-        </p>
-        <h3 className={cn('font-medium text-fg', compact ? 'text-sm' : 'text-base')}>
-          {block.title}
-        </h3>
+        {compact ? null : (
+          <>
+            <p className="flex items-center gap-1.5 text-2xs font-medium text-fg-muted">
+              <CircleHelp strokeWidth={1.75} className="size-3.5 text-warning" aria-hidden />
+              {t('decision.needed')}
+            </p>
+            <h3 className="text-base font-medium text-fg">{block.title}</h3>
+          </>
+        )}
         {warning}
         {block.description ? (
           <p className={cn('text-sm text-fg-secondary', compact && 'line-clamp-2 text-xs')}>

@@ -63,10 +63,10 @@ export function LimitsGroups() {
 
   return (
     <>
-      <SettingGroup id="approvalExpiry" description={t('safety.limits.expiryIntro')}>
+      <SettingGroup advanced id="approvalExpiry" description={t('safety.limits.expiryIntro')}>
         <GroupNotice query={state}>{EXPIRY.map(row)}</GroupNotice>
       </SettingGroup>
-      <SettingGroup id="runLimits" description={t('safety.limits.runIntro')}>
+      <SettingGroup advanced id="runLimits" description={t('safety.limits.runIntro')}>
         <GroupNotice query={state}>{LOOPS.map(row)}</GroupNotice>
         <GroupNotice query={settings.query}>
           {taskRow('maxChainDepth', 'guardrails.tasks.maxChainDepth', 1, 3)}

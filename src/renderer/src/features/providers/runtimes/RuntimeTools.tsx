@@ -1,5 +1,6 @@
+import { Ellipsis } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/design-system/primitives';
+import { Button, IconButton, Menu, MenuItem, MenuSeparator } from '@/design-system/primitives';
 import { pickGrants, runCommand, useDataLayer } from '@/services';
 import { family, needsReview, targetOf, usable, type Installation } from './installations';
 import type { useRuntimeAction } from './use-runtime-action';
@@ -10,7 +11,9 @@ interface RuntimeToolsProps {
   away: boolean;
   onChanged: () => void;
   onTerminal?: (id: string) => void;
-  onOpen: (dialog: 'trust' | 'add') => void;
+  onOpen: (dialog: 'trust' | 'add' | 'revoke') => void;
+  /** Whether full access can be revoked here. */
+  revocable: boolean;
 }
 
 export function RuntimeTools({
@@ -20,6 +23,7 @@ export function RuntimeTools({
   onChanged,
   onTerminal,
   onOpen,
+  revocable,
 }: RuntimeToolsProps) {
   const { t } = useTranslation('providers');
   const { run } = action;
@@ -29,6 +33,7 @@ export function RuntimeTools({
   const custom = family(kind) === 'acp';
   const host = targetOf(entry.hostId);
   const needsTrust = needsReview(entry);
+  const name = review?.name ?? t('runtime.name.' + family(kind));
   const detect = () => run(() => runCommand('runtimes.detect', { kind, ...host }), onChanged);
   const pick = () =>
     run(async () => {
@@ -40,19 +45,16 @@ export function RuntimeTools({
       () => runCommand('runtimes.openInstaller', { ...host, kind }),
       (result) => onTerminal?.(result.terminalId),
     );
+  const installable = entry.installable && !needsTrust;
+  const choosable = !custom && !host.hostId;
   return (
-    <div className="flex flex-wrap gap-1">
+    <>
       {review && needsTrust && (
         <Button size="sm" variant="secondary" onClick={() => onOpen('trust')}>
           {t('runtime.review')}
         </Button>
       )}
-      {!needsTrust && (
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void detect()}>
-          {t('runtime.detect')}
-        </Button>
-      )}
-      {entry.installable && !needsTrust && (
+      {installable && !entry.installed && (
         <Button
           size="sm"
           variant="secondary"
@@ -62,16 +64,45 @@ export function RuntimeTools({
           {t('runtime.install')}
         </Button>
       )}
-      {!custom && !host.hostId && (
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => void pick()}>
-          {t('runtime.choose')}
-        </Button>
-      )}
       {usable(entry) && (
         <Button size="sm" variant="secondary" disabled={pending} onClick={() => onOpen('add')}>
           {t('runtime.addLogin')}
         </Button>
       )}
-    </div>
+      {(!needsTrust || choosable || revocable) && (
+        <Menu
+          align="end"
+          trigger={
+            <IconButton size="sm" label={t('runtime.more', { name })}>
+              <Ellipsis strokeWidth={1.75} />
+            </IconButton>
+          }
+        >
+          {!needsTrust && (
+            <MenuItem disabled={pending} onSelect={() => void detect()}>
+              {t('runtime.detect')}
+            </MenuItem>
+          )}
+          {installable && entry.installed && (
+            <MenuItem disabled={!onTerminal || pending} onSelect={() => void openInstaller()}>
+              {t('runtime.install')}
+            </MenuItem>
+          )}
+          {choosable && (
+            <MenuItem disabled={pending} onSelect={() => void pick()}>
+              {t('runtime.choose')}
+            </MenuItem>
+          )}
+          {revocable && (
+            <>
+              <MenuSeparator />
+              <MenuItem tone="danger" disabled={action.pending} onSelect={() => onOpen('revoke')}>
+                {t('runtime.revoke')}
+              </MenuItem>
+            </>
+          )}
+        </Menu>
+      )}
+    </>
   );
 }

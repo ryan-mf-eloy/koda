@@ -57,7 +57,7 @@ export function ProviderPlanTile({ row, name }: ProviderPlanTileProps) {
         {row.equivalentUsd !== 0 ? (
           <div className="flex justify-between gap-2">
             <dt>{t('plans.equivalent')}</dt>
-            <dd className="text-fg">≈ {f.money(row.equivalentUsd, row)}</dd>
+            <dd className="text-fg">{f.about(f.money(row.equivalentUsd, row))}</dd>
           </div>
         ) : null}
       </dl>

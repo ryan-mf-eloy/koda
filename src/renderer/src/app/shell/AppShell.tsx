@@ -9,7 +9,7 @@ import { StatusBar } from '@/features/statusbar';
 import { ExpiryBanner } from '@/features/phone';
 import { SafeModeBanner, UpdatesFeed } from '@/features/updates';
 import { KODA_TARGET } from '@/services';
-import { RightPanelProvider } from '@/shared/layout';
+import { RightPanelProvider, useRecordPlace } from '@/shared/layout';
 import { cn } from '@/shared/lib/cn';
 import { RightPanel } from './RightPanel';
 import { NarrowTitleBar } from './NarrowTitleBar';
@@ -46,6 +46,7 @@ function ShellFrame() {
   const narrow = width < NARROW_BELOW;
   useOverlayPanel(overlay);
   useTabSync();
+  useRecordPlace();
   useFlushAnswersOnNavigate();
   useShellHotkeys();
 

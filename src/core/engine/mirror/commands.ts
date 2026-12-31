@@ -8,7 +8,7 @@ import { reactionsOf, requireMessage, type MessageRow } from '../messages/rows';
 import type { RunProvenance } from '../queue/ports';
 import { moveAhead } from '../queue/order';
 import type { EngineCtx } from '../runs/context';
-import { requireRun, TERMINAL, toRunView, type RunRow } from '../runs/rows';
+import { openRetryOf, requireRun, TERMINAL, toRunView, type RunRow } from '../runs/rows';
 import { activeMirror, hostFor, mirrorFor, requireLive } from './open';
 import { mirrorOfRun, readMirror, type Mirror } from './rows';
 import { rewindOnHost } from './rewind';
@@ -223,6 +223,8 @@ export async function retryOnHost(
   principal: Principal,
   deps: RetryDeps,
 ) {
+  const open = last ? openRetryOf(ctx.db, run.id) : undefined;
+  if (open) return { value: { runId: open, rewound: false }, changeSeq: ctx.feed.head() };
   const asked = run.input_message_id ? requireMessage(ctx.db, run.input_message_id) : undefined;
   if (!asked || asked.status === 'deleted')
     throw new KodaError('message.not_retryable', { params: { messageId: message.id } });

@@ -201,7 +201,7 @@ export function TasksPage() {
         onClose={() => navigate('/tasks')}
       />
       <NewTaskDialog agents={agents} />
-      <RightPanelContent>
+      <RightPanelContent kind="overview">
         <TasksSidePanel agents={agents} />
       </RightPanelContent>
     </Page>

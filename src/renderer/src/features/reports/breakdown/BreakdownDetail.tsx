@@ -41,7 +41,7 @@ export function BreakdownDetail({ kind, range, row, names }: BreakdownDetailProp
     [t('table.billed'), f.money(row.billedUsd, row)],
     ...(row.equivalentUsd === 0
       ? []
-      : [[t('table.equivalent'), `≈ ${f.money(row.equivalentUsd, row)}`]]),
+      : [[t('table.equivalent'), f.about(f.money(row.equivalentUsd, row))]]),
     [t('table.tokens'), f.tokens(row.tokens)],
     [t('table.requests'), f.count(row.requests)],
     [t('table.share'), f.percent(shareOf(row, metric))],

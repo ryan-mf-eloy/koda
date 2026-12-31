@@ -48,7 +48,7 @@
     "cached": "Em cache",
     "topModels": "Modelos mais usados",
     "reports": "Abrir relatórios",
-    "equivalent": "≈ {{cost}} a preços de API (estimativa)",
+    "equivalent": "{{cost}} a preços de API (estimativa)",
     "partial_one": "Parcial: {{count}} chamada ainda sem preço",
     "partial_other": "Parcial: {{count}} chamadas ainda sem preço",
     "cliTurns_one": "{{count}} turno de CLI",

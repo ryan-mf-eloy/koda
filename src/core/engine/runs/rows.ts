@@ -9,6 +9,7 @@ import {
   type RunView,
   type StepView,
 } from '@koda/contracts/entities/session';
+import type { Id } from '@koda/contracts/ids';
 import { KodaError, toIso } from '../../kernel';
 import type { Db } from '../../db';
 import type { ResumeTo, RunSnapshot } from './table';
@@ -76,6 +77,17 @@ export function resumeToOf(row: Pick<RunRow, 'resume_to'>): ResumeTo | null {
 
 export function readRun(db: Pick<Db, 'conn'>, id: string): RunRow | undefined {
   return db.conn.prepare('select * from runs where id = ?').get(id) as RunRow | undefined;
+}
+
+/** The retry of a run that has not ended yet (L06 §5.7). */
+export function openRetryOf(db: Pick<Db, 'conn'>, id: string): Id<'run'> | undefined {
+  return db.conn
+    .prepare(
+      `select id from runs where retry_of_run_id = ? and status in ${NON_TERMINAL_SQL}
+        order by queue_ord limit 1`,
+    )
+    .pluck()
+    .get(id) as Id<'run'> | undefined;
 }
 
 export function requireRun(db: Pick<Db, 'conn'>, id: string): RunRow {

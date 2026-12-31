@@ -1,21 +1,14 @@
 import type { Agent } from '@/domain';
 
-export const editorSections = [
-  'overview',
-  'identity',
-  'instructions',
-  'model',
-  'memory',
-  'knowledge',
-  'tools',
-  'skills',
-  'routines',
-  'artifacts',
-  'storage',
-  'permissions',
-  'limits',
-  'danger',
+/** The sections of the editor, in the questions that they answer about the agent. */
+export const editorNavGroups = [
+  { id: 'agent', sections: ['overview', 'identity'] },
+  { id: 'mind', sections: ['instructions', 'model', 'memory', 'knowledge'] },
+  { id: 'work', sections: ['tools', 'skills', 'routines', 'artifacts'] },
+  { id: 'control', sections: ['permissions', 'limits', 'storage', 'danger'] },
 ] as const;
+
+export const editorSections = editorNavGroups.flatMap((group) => [...group.sections]);
 
 export type EditorSection = (typeof editorSections)[number];
 

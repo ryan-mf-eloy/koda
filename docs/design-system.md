@@ -104,7 +104,10 @@ Every control — `Button`, `IconButton`, `Input`, `SearchInput`, `Textarea`, `S
 
 ### Elevation
 
-`shadow-sm` (subtle lift), `shadow-md` (menus, popovers, toasts), `shadow-lg` (dialogs, command palette).
+`shadow-sm` (subtle lift), `shadow-md` (menus, popovers, toasts), `shadow-lg` (dialogs, command palette),
+`shadow-float` (a request that waits for the person: a decision, a form, a run that needs an answer).
+A request has `bg-raised` and this shadow and **no border**, whatever it asks (R5771). A warning is a
+soft tint, never a coloured frame.
 Floating surfaces use `bg-overlay` + shadow; the shadow already includes a hairline ring.
 
 ### Motion
@@ -153,6 +156,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 
 **Display**
 
+- `PageHeader` — `title`, `description`, `icon`, `actions` and `back` (`{ label, onClick }`): on a page below another, the way back takes the place of the icon.
 - `Badge` — `tone`: `neutral | success | warning | danger | info | ai`; `variant`: `quiet` (default: text, optional `dot` or icon, no box) `| soft` (tinted chip) `| solid` (filled, white text); `size` `sm | md`. With `dot`, quiet text stays neutral and the dot carries the tone.
 - `Tag` (`hue`, `variant` `quiet | chip`, `onRemove`, `removeLabel`) — quiet muted text by default, a chip when removable. `Kbd` (`keys`, renders `mod` per platform; `formatKeys` for strings), `CodeText`.
 - `Text` (`variant`: `heading | title | label | body | secondary | meta | overline | display`, `as`, `truncate`) and `textStyles` (the same recipes as class strings).
@@ -196,6 +200,7 @@ Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`)
 - `ModelIcon` — `model`: a model id or API slug (`claude-opus-5-5`, `meta-llama/llama-4-maverick`, `qwen3-coder:32b`); `provider` is the fallback. Draws the family's product logo (Claude, GPT → OpenAI, Grok, Gemini, Gemma, Llama → Meta, Qwen, DeepSeek, Mistral/Codestral). Prefer it in model pickers and per-model rows; use `ProviderIcon` for provider rows.
 - `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Draws the vendor's original multicolour logo by default (Google Drive, Dropbox, Notion, Confluence, OneDrive, SharePoint, Gmail, Figma…), vendored in `brands/art/originals.ts` from SVG Logos (CC0) and svgl (MIT); `color={false}` gives the single-colour `currentColor` mark (simple-icons, CC0). Marks with no colour of their own (GitHub, Vercel, Sentry, Intercom, MCP) follow the text colour. Unknown keys draw a `Monogram`.
 - Shared props: `size` (designed for 14 / 16 / 20 / 24 / 32; logos are inset so they match a lucide icon of the same size), `label` (`null` = decorative, default = brand name), `color` (vendor colours; default on for `BrandIcon`, off for `ModelIcon` and `ProviderIcon`), `className`.
+- A logo stands on the page itself: no white or tinted tile behind it, unless the tile is part of the mark (R5772). A mark of one ink takes the text colour, so it reads in both themes.
 - Integration and service logos (`BrandIcon`) keep their original colours everywhere they identify the service: catalog tiles, knowledge sources, tool lists, rows and menus. Pass `color={false}` only where a logo is a quiet hint next to text.
 - Model and AI provider marks (`ModelIcon`, `ProviderIcon`) that identify a model or provider in a list, select, picker or legend always use `color` (ModelSelect trigger, options and group headings, model rows, cost-by-model lists, provider side panels), so a model looks the same wherever it is picked or listed. Marks without a chromatic vendor colour (OpenAI, Grok…) fall back to `currentColor` by themselves (`isChromatic`), so near-black and near-white logos keep text contrast in both themes; a mark is decorative next to the model name (`label={null}`), never the only way to tell models apart. Status-bar usage chips stay monochrome (they sit in a single-colour bar).
 - `brandColor(key)` → hex or `undefined`, from the packages' data, for chart series and legend dots (features must not hard-code hex). Monochrome brands (OpenAI, xAI, Ollama, GitHub, Notion, Vercel…) return `undefined`: use the chart palette for them. Anthropic returns Claude's colour.

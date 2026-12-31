@@ -35,10 +35,10 @@ export function AgentEditor({ agent }: AgentEditorProps) {
       <div className="relative flex h-full min-h-0 flex-col">
         <EditorHeader onSelectSection={select} />
         <ScrollArea className="min-h-0 flex-1">
-          <div className="@container mx-auto flex w-full max-w-[1040px] gap-6 px-6 pt-6 pb-28 @3xl:gap-10">
+          <div className="@container mx-auto flex w-full max-w-[1040px] flex-col gap-6 px-6 pt-6 pb-28 md:flex-row @3xl:gap-8">
             <SectionNav value={section} onChange={select} />
             <section
-              className="max-w-[720px] min-w-0 flex-1"
+              className="w-full max-w-[720px] min-w-0 flex-1"
               aria-labelledby={`section-${section}`}
             >
               <SectionContent
@@ -51,7 +51,7 @@ export function AgentEditor({ agent }: AgentEditorProps) {
         </ScrollArea>
         <SaveBar />
       </div>
-      <RightPanelContent>
+      <RightPanelContent kind="overview">
         <EditorPreviewPanel />
       </RightPanelContent>
     </DraftProvider>
