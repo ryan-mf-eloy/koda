@@ -11,6 +11,7 @@ import { VaultGroup } from '../vault/VaultGroup';
 import { AgentMemoryClear } from './AgentMemoryClear';
 import { DeleteAllData } from './DeleteAllData';
 import { StorageMaintenance } from './StorageMaintenance';
+import { StorageRepair } from './StorageRepair';
 import { BackupSettings, useStorageJob } from './BackupSettings';
 import { Diagnostics } from './privacy/Diagnostics';
 import { RemoveKoda } from './privacy/RemoveKoda';
@@ -113,6 +114,7 @@ export function PrivacySection() {
           </Button>
         </SettingRow>
         <StorageMaintenance refresh={stats.refetch} />
+        <StorageRepair />
       </SettingGroup>
       <VaultGroup />
       <ImageHosts />

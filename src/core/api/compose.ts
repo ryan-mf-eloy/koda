@@ -136,6 +136,7 @@ import { callApprovals, callCard, lateDeviceCalls } from './compose/m10-device-c
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
 import { watchPermissions } from './compose/m9-permission-news';
 import { buildSessions, type SessionsArea } from './compose/m9-sessions';
+import { buildRepairs, type Repairs } from './compose/m11-repairs';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -314,6 +315,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const agentsLate = late<Agents>('agents');
   const engineLate = late<ConversationsModule>('conversations');
   const searchLate = late<SearchService>('search');
+  const repairsLate = late<Repairs>('repairs');
   const inboxLate = late<InboxService>('inbox');
   // M2 (breakdown §2.5): providers is read late by the catalogue, the ledger, provider-net and
   // storage's import sanitizer; provider-net by the catalogue; model-policy by providers' hooks.
@@ -354,6 +356,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     content: contentLate,
     secrets,
     search: searchLate,
+    repairs: repairsLate,
     inbox: inboxLate,
     providers: providersLate,
     signing,
@@ -1046,6 +1049,19 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ...{ lending: connections.carried.lending, servers: connections.carried.definitions },
   });
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
+  repairsLate.set(
+    buildRepairs(k, {
+      runs: engineRuns.runs.service,
+      needsYou,
+      usage: usageUpkeep.lifecycle,
+      embeddings: libraries.embeddings,
+      development: () =>
+        tasks.development.services.rebuildDevelopment?.(
+          {},
+          { principal: 'system', clientId: 'repair' },
+        ),
+    }),
+  );
   const reports = buildReports(k, {
     storage,
     providers,

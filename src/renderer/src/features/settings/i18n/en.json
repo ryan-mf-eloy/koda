@@ -157,7 +157,13 @@
     "confirm": "Clear agent caches",
     "cacheFailed": "Couldn’t clear the cache. Try again.",
     "total": "Total cache on this device · {{size}}",
-    "freed": "Freed {{size}}"
+    "freed": "Freed {{size}}",
+    "check": "Check now",
+    "checked": "No damage found",
+    "checkFailed": "The check did not finish or found damage. If Koda found damage, the inbox says what to do.",
+    "rebuild": "Rebuild",
+    "rebuilt": "Lists and search rebuilt",
+    "rebuildFailed": "Couldn’t rebuild everything. Try again."
   },
   "memory": {
     "e5": {
@@ -341,6 +347,14 @@
     "clearCache": {
       "label": "Agent caches",
       "description": "Remove cached copies and previews. Other cached data stays on this device."
+    },
+    "checkData": {
+      "label": "Check the database",
+      "description": "Looks for damage in everything Koda stores. It does this by itself every week."
+    },
+    "rebuildLists": {
+      "label": "Lists and search",
+      "description": "Works out conversations, the inbox, reports and the search index again from what is stored. Use it when something is missing or does not add up."
     },
     "searchMode": {
       "label": "Search mode",

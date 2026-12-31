@@ -7,6 +7,7 @@ import type { EngineRuns } from '../../engine';
 import { vectorBytes } from '../../memory';
 import { agentStorage } from './agent-scope';
 import type { CoveredSigning } from './covered';
+import type { Repairs } from './m11-repairs';
 import { randomBytes, randomInt } from 'node:crypto';
 import { MIGRATIONS, defaultFreeDiskBytes } from '../../db';
 import type { Secrets } from '../../secrets';
@@ -71,6 +72,8 @@ export function buildStorage(
       stopMcp(): Promise<void>;
     };
     search: Late<SearchService>;
+    /** The other owners of projections (L02 §2.4). They are built after this module. */
+    repairs: Late<Repairs>;
     inbox: Late<Pick<InboxService, 'prune'>>;
     providers: Late<Providers>;
     signing: CoveredSigning;
@@ -138,6 +141,11 @@ export function buildStorage(
       fts: () => {
         deps.search.get().rebuild();
       },
+      vectors: () => deps.repairs.get().vectors(),
+      messages: () => deps.repairs.get().messages(),
+      inbox: () => deps.repairs.get().inbox(),
+      usage: () => deps.repairs.get().usage(),
+      development: () => deps.repairs.get().development(),
     },
     restart: coreRestart(ports.host, k.logger),
     // L02 §5.10, AC 41: providers resets imported credentials and lists custom endpoints; M's

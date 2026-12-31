@@ -157,7 +157,13 @@
     "confirm": "Limpar caches dos agentes",
     "cacheFailed": "Não foi possível limpar o cache. Tente de novo.",
     "total": "Cache total neste dispositivo · {{size}}",
-    "freed": "Espaço liberado · {{size}}"
+    "freed": "Espaço liberado · {{size}}",
+    "check": "Verificar agora",
+    "checked": "Nenhum dano encontrado",
+    "checkFailed": "A verificação não terminou ou encontrou danos. Se houver danos, a caixa de entrada diz o que fazer.",
+    "rebuild": "Refazer",
+    "rebuilt": "Listas e pesquisa refeitas",
+    "rebuildFailed": "Não foi possível refazer tudo. Tente de novo."
   },
   "memory": {
     "e5": {
@@ -341,6 +347,14 @@
     "clearCache": {
       "label": "Caches dos agentes",
       "description": "Remova cópias e prévias em cache. Os outros dados em cache ficam neste dispositivo."
+    },
+    "checkData": {
+      "label": "Verificar o banco de dados",
+      "description": "Procura danos em tudo o que o Koda guarda. Isso também acontece sozinho toda semana."
+    },
+    "rebuildLists": {
+      "label": "Listas e pesquisa",
+      "description": "Refaz conversas, caixa de entrada, relatórios e o índice de pesquisa a partir do que está guardado. Use quando algo sumir ou os números não baterem."
     },
     "searchMode": {
       "label": "Modo de pesquisa",

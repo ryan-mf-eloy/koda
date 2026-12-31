@@ -246,6 +246,9 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       }
       queue.start(enabled);
     },
+    repair() {
+      if (enabled) queue.again();
+    },
     idle: queue.idle,
     async close() {
       off?.();

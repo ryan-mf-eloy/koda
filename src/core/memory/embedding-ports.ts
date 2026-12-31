@@ -42,6 +42,8 @@ export interface Embeddings {
     signal?: AbortSignal,
   ): Promise<Prepared>;
   idle(): Promise<void>;
+  /** Starts to fill in the vectors that are missing (L02 §2.4). It ends by itself later. */
+  repair(): void;
   service: EmbeddingService;
   acceptOcrDownload: ContextService<'knowledge'>['acceptOcrDownload'];
   retrieve(input: Retrieval): Promise<Match[]>;

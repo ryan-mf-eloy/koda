@@ -276,7 +276,7 @@ export interface WipeParticipants {
 }
 
 /** Projection owners (L02 §2.4) answering `storage.rebuildProjections`. */
-export type ProjectionRebuilders = Partial<Record<string, () => Promise<void> | void>>;
+export type ProjectionRebuilders = Partial<Record<Projection, () => Promise<void> | void>>;
 
 /** Asks the host to restart the Core (L02 §4.4 "Core restarts", §5.11). P1 owns the mechanics. */
 export interface CoreRestart {

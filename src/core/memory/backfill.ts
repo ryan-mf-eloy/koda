@@ -141,6 +141,13 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
       expire();
       wake();
     },
+    /** Looks for missing vectors now, also in an index that had stopped trying. */
+    again() {
+      failures.clear();
+      retry?.();
+      retry = undefined;
+      wake();
+    },
     switch() {
       work.abort();
       work = new AbortController();

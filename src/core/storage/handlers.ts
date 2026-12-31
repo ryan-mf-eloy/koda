@@ -6,6 +6,7 @@ import { DISK_RECOVERED, diskStateOf } from './disk';
 import { emitEvent } from './emit';
 import { runExport, type ExportDeps } from './export';
 import { runImport, type ArchiveRegistry, type ImportDeps } from './imports';
+import type { Projection } from '@koda/contracts/entities/storage';
 import { checkIntegrity, pruneFeed, pruneKernelTables } from './maintenance';
 import type {
   DiskMonitor,
@@ -18,6 +19,17 @@ import type {
 import { scheduleNext, type RecurringKind } from './schedule';
 
 const DAY = 86_400_000;
+
+/** The search index and the vectors read what the others write, so they come last. */
+const REBUILD_ORDER: readonly Projection[] = [
+  'messages',
+  'inbox',
+  'usage',
+  'development',
+  'agent-storage',
+  'fts',
+  'vectors',
+];
 
 export interface ContentMaintenance {
   retain(): Promise<void>;
@@ -151,6 +163,7 @@ export function registerHandlers(deps: HandlerDeps): void {
   });
 
   runner.register('storage.rebuildProjections', async (job) => {
-    for (const which of str(job, 'which').split(',')) await deps.projections[which]?.();
+    const asked = new Set(str(job, 'which').split(','));
+    for (const which of REBUILD_ORDER) if (asked.has(which)) await deps.projections[which]?.();
   });
 }

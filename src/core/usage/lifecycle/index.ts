@@ -1,3 +1,4 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises';
 import type { ChangeFeed, Db } from '../../db';
 import type { CancelTimer, Clock, Logger } from '../../kernel';
 import { localBucket, resolveZone } from '../buckets';
@@ -36,6 +37,8 @@ export interface UsageLifecycle {
   start(): void;
   stop(): void;
   bounds(): UsageBounds;
+  /** Compares every day that has all of its rows with the ledger now (L02 §2.4). */
+  repair(): Promise<void>;
   /** Compares the zones now: the `timezone` setting changed or the computer woke up. */
   compareZone(): void;
 }
@@ -157,5 +160,12 @@ export function createUsageLifecycle(deps: UsageLifecycleDeps): UsageLifecycle {
     },
     bounds: () => ({ zone: zone(), frozenBefore: state.read()?.frozenBefore ?? null }),
     compareZone,
+    async repair() {
+      const check = createDriftCheck({ db, logger, state, projection });
+      while (check.step()) await yieldTurn();
+      db.write((tx) =>
+        deps.feed.append(tx, [{ topic: 'usage', entityId: null, op: 'invalidate' }]),
+      );
+    },
   };
 }

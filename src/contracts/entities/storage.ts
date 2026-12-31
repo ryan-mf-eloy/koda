@@ -230,13 +230,14 @@ export const WIPE_RESULTS_MAX = 256;
 // ---------------------------------------------------------------------------------------------
 // Maintenance (L02 §2.4, §5.9)
 
-/** `storage.rebuildProjections { which }` (L02 §3); an owner not present yet does nothing. */
+/** `storage.rebuildProjections { which }` (L02 §2.4, §3): each name has an owner that answers. */
 export const ProjectionSchema = z.enum([
   'fts',
   'vectors',
   'messages',
   'inbox',
   'usage',
+  'development',
   'agent-storage',
 ]);
 
