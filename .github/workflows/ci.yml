@@ -97,18 +97,89 @@ jobs:
           fi
           printf '### Real sandbox (%s)\n\n%s\n' "$OS" "$msg" >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm build
+
+  # The screens in a browser: the web build on the mock Core and on a real one, and the PWA of a phone
+  # (L28 §5.1). A job of its own, so a failed unit test does not hide what the screens do.
+  e2e-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # In the environment, because every program can read the arguments of another.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
       # The clipboard belongs to the person only where there is a window.
-      - if: matrix.os == 'ubuntu-latest'
-        run: xvfb-run -a pnpm exec vitest run --project node src/core/computer/browser/clipboard.chromium.test.ts
-      # Browser e2e runs once; the other systems cover build and the Core's tests.
-      - if: matrix.os == 'ubuntu-latest'
-        run: pnpm e2e
-      # Electron smoke test (real Core in a utilityProcess). The Electron binary downloads on first
-      # use; Linux needs a virtual display.
-      - if: matrix.os == 'ubuntu-latest'
-        run: node node_modules/electron/install.js
-      - if: matrix.os == 'ubuntu-latest'
+      - run: xvfb-run -a pnpm exec vitest run --project node src/core/computer/browser/clipboard.chromium.test.ts
+        env:
+          KODA_REQUIRE_CHROMIUM: '1'
+      - run: pnpm e2e
+      - name: Core flows against a headless real Core (L28 AC 4, 21)
+        run: pnpm e2e:core-flows
+      - run: pnpm e2e:pwa
+      - name: What the page showed where a test failed
+        if: failure()
+        run: find test-results -name error-context.md -exec tail -n 200 {} +
+
+  # The real app: main, the Core in its process and the window (L28 §5.6). The Electron binary
+  # downloads on first use; Linux needs a virtual display.
+  e2e-electron:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # In the environment, because every program can read the arguments of another.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --depth 1 --branch "$REF" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -f "$profile" ]; then sudo apparmor_parser -R "$profile"; fi
+      - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm e2e:electron
+      - if: runner.os != 'Linux'
+        run: pnpm e2e:electron
+      - name: What the window showed where a test failed
+        if: failure()
+        run: find test-results-electron -name error-context.md -exec tail -n 200 {} +
 
   # Contract suite (L28 §5.4, L30 §10 #1-2): the mock Core and a real headless Core over dev
   # attach must agree, and the built renderer bundles must pass the sentinel and Zod checks.
