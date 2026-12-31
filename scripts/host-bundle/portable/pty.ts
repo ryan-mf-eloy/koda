@@ -33,6 +33,18 @@ const INSIDE = [
   '"$@"',
   'echo "$?" > "$d/exit"',
 ].join('\n');
+/**
+ * Node gives a program a socket for its input, and the `script` of macOS ends on one ("Operation
+ * not supported on socket"). A named pipe of macOS is a pair of sockets too, so `script` reads the
+ * pipe that a shell makes (R5415). `dd` fills it one byte at a time: the `cat` of BusyBox and of
+ * uutils can hold a key until the next one comes. `$0` is the folder. The `script` of util-linux
+ * waits for each child it has, so nobody else may be one.
+ */
+const OUTSIDE = [
+  `/bin/sh -c 'echo "$$" > "$0/input"; exec dd bs=1 2> /dev/null' "$0" |`,
+  `{ /bin/sh -c 'd=$1; shift; echo "$$" > "$d/script"; exec script "$@"' sh "$0" "$@"`,
+  ': > "$0/over"; [ -s "$0/input" ] || sleep 1; kill "$(cat "$0/input")"; }',
+].join('\n');
 const MOST_WAIT_MS = 5_000;
 
 const quote = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
@@ -68,41 +80,40 @@ function runs(pid: number): boolean {
   }
 }
 
+/** Ends the program that wrote its id into this file. */
+function end(file: string): void {
+  const pid = existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0;
+  if (pid > 1 && runs(pid)) process.kill(pid, 'SIGKILL');
+}
+
 export function spawn(command: string, args: string[] | string, options: Options = {}) {
   const { cwd, env = process.env, cols = 80, rows = 24, name = 'xterm' } = options;
   const folder = mkdtempSync(join(tmpdir(), 'koda-pty-'));
   const given = typeof args === 'string' ? args.split(' ') : args;
   const words = ['/bin/sh', '-c', INSIDE, 'sh', folder, `${rows}x${cols}`, env['SHELL'] ?? ''];
   const errors = openSync(join(folder, 'errors'), 'w');
-  // Node gives a program a socket for its input, and the `script` of macOS ends on one ("Operation
-  // not supported on socket"). So it reads a pipe that a `cat` of its own fills (R5415).
-  const pipe = join(folder, 'in');
-  spawnSync('mkfifo', [pipe], { stdio: ['ignore', 'ignore', errors] });
   const outside = argumentsOf([...words, command, ...given]);
   // `script` starts the shell that `SHELL` names, so inside it goes back to what it was.
-  const child = start('/bin/sh', ['-c', 'exec script "$@" < "$0"', pipe, ...outside], {
+  const child = start('/bin/sh', ['-c', OUTSIDE, folder, ...outside], {
     ...(cwd === undefined ? {} : { cwd }),
     env: { ...env, TERM: name, SHELL: '/bin/sh' },
-    stdio: ['ignore', 'pipe', errors],
-  }) as ChildProcessByStdio<null, Readable, null>;
-  const input = start('/bin/sh', ['-c', 'exec cat > "$0"', pipe], {
-    stdio: ['pipe', 'ignore', errors],
-  }) as ChildProcessByStdio<Writable, null, null>;
+    stdio: ['pipe', 'pipe', errors],
+  }) as ChildProcessByStdio<Writable, Readable, null>;
   closeSync(errors);
   const onData = new Set<Listener<string>>();
   const onExit = new Set<Listener<Exit>>();
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (text: string) => onData.forEach((listener) => listener(text)));
   // A write that comes after the end is lost, as it is in a real terminal.
-  input.stdin.on('error', () => undefined);
-  input.on('error', () => undefined);
-  const { pid: outer } = child;
-  const ready = outer === undefined ? undefined : waitFor(join(folder, 'ready'), () => runs(outer));
+  child.stdin.on('error', () => undefined);
+  // Nobody takes the exit code of a child from here while this waits, so `script` tells its end.
+  const over = join(folder, 'over');
+  const ready =
+    child.pid === undefined ? undefined : waitFor(join(folder, 'ready'), () => !existsSync(over));
   const [, pid, terminal] = /^(\d+)\n(\/dev\/[\w/]+)\n$/.exec(ready ?? '') ?? [];
   if (pid === undefined || terminal === undefined) {
     child.on('error', () => undefined);
-    child.kill('SIGKILL');
-    input.kill('SIGKILL');
+    for (const part of ['script', 'input']) end(join(folder, part));
     const why =
       `${readFileSync(join(folder, 'errors'), 'utf8').slice(0, 500)}${ready ?? ''}`.trim();
     rmSync(folder, { recursive: true, force: true });
@@ -110,7 +121,6 @@ export function spawn(command: string, args: string[] | string, options: Options
   }
   const leader = Number(pid);
   child.on('close', () => {
-    input.kill('SIGKILL');
     const file = join(folder, 'exit');
     const code = existsSync(file) ? Number(readFileSync(file, 'utf8')) : undefined;
     rmSync(folder, { recursive: true, force: true });
@@ -128,7 +138,7 @@ export function spawn(command: string, args: string[] | string, options: Options
     pid: leader,
     onData: listen(onData),
     onExit: listen(onExit),
-    write: (text: string) => void input.stdin.write(text),
+    write: (text: string) => void child.stdin.write(text),
     resize: (width: number, height: number) =>
       void spawnSync('/bin/sh', ['-c', `stty rows ${height} cols ${width} < "$0"`, terminal]),
     pause: () => void child.stdout.pause(),
