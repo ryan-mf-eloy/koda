@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { migratedTestDb, seedSession, type MigratedTestDb } from '../db/testing';
 import { buildExportDb, runExport } from './export';
+import { createWholeFile } from './whole-file';
 import { clearAgentReviews } from '../agents';
 import { clearMediaCheckpoints } from '../knowledge';
 import { clearSkillReviews } from '../skills';
@@ -124,12 +125,12 @@ function media(agentId: string) {
   };
 }
 
-it('removes temporary reviews, upload receipts and transcription choices from exports without touching the original', () => {
+it('removes temporary reviews, upload receipts and transcription choices from exports without touching the original', async () => {
   const { agentId } = seed();
   const checkMedia = media(agentId);
   const dir = join(t.dir, 'copy');
   mkdirSync(dir);
-  const file = buildExportDb(t.db, dir, [], clean);
+  const file = await buildExportDb(createWholeFile(t.db, undefined), dir, [], clean);
   const conn = new Database(file, { readonly: true });
   try {
     checkMedia(conn, { state: 'idle', next_due_at: null });
@@ -273,6 +274,7 @@ it('keeps live and future owner bytes but omits orphan derivatives and private s
     await runExport(
       {
         ...t,
+        wholeFile: createWholeFile(t.db, undefined),
         layout: storageLayout(t.dir),
         appVersion: 'test',
         schemaHead: () => 'test',

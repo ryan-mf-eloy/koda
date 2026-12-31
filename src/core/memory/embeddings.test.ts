@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { KodaError } from '../kernel';
 import { caller, embeddingFixture, respond } from './testing';
@@ -32,13 +32,13 @@ it('L02 AC 18: boots with no extension and retains lexical recall', async () => 
   await h.e.start();
   expect(await h.e.retrieve(h.input)).toMatchObject([{ seq, vectorRank: null }]);
   expect((await h.status()).mode).toBe('text-only');
-  expect(() => h.set()).toThrow(expect.objectContaining({ code: 'embedding.unavailable' }));
+  await expect(h.set()).rejects.toMatchObject({ code: 'embedding.unavailable' });
 });
 it('L26 AC 19: false consent prevents acquisition across restarts and local selection', async () => {
   const h = harness();
   h.deps.settings.set(consent, false, 'local-desktop');
   await h.e.start();
-  expect(() => h.e.service.setEmbeddingModel({ kind: 'local' }, caller)).toThrow();
+  await expect(h.e.service.setEmbeddingModel({ kind: 'local' }, caller)).rejects.toThrow();
   await h.none();
   await h.restart();
   expect((await h.status()).download).toBe('declined');
@@ -113,15 +113,13 @@ it.each(['admission', 'dispatch'])(
     };
     h.chunk(3);
     await h.e.start();
-    expect(() => h.set()).toThrow(
-      expect.objectContaining({
-        code: 'embedding.confirm_required',
-        messageRef: {
-          key: 'embedding.confirm_required',
-          params: { tokens: 1500000, costMicro: 'unknown' },
-        },
-      }),
-    );
+    await expect(h.set()).rejects.toMatchObject({
+      code: 'embedding.confirm_required',
+      messageRef: {
+        key: 'embedding.confirm_required',
+        params: { tokens: 1500000, costMicro: 'unknown' },
+      },
+    });
     expect(spaces(h.conn)).toEqual([]);
     if (phase === 'admission') h.permit.mockResolvedValueOnce(false);
     else h.embed.mockRejectedValueOnce(new KodaError('knowledge.budget_paused'));
@@ -136,9 +134,7 @@ it.each(['admission', 'dispatch'])(
     expect(h.embed).toHaveBeenCalledTimes(phase === 'admission' ? 0 : 1);
     const build = (await h.status()).building;
     if (!build) throw new Error('Expected a paused build');
-    expect(() => h.set('other')).toThrow(
-      expect.objectContaining({ code: 'embedding.confirm_required' }),
-    );
+    await expect(h.set('other')).rejects.toMatchObject({ code: 'embedding.confirm_required' });
     expect((await h.status()).building).toEqual(build);
     expect(inWriter).toBe(0);
     expect(() =>
@@ -299,4 +295,48 @@ it('L13 §5.5: empty knowledge scopes do not send query text to an embedding pro
   expect(h.embed).not.toHaveBeenCalled();
   expect(await h.e.retrieve({ ...query, itemIds: [item] })).toHaveLength(1);
   expect(h.embed).toHaveBeenCalledOnce();
+});
+
+describe('R5497: the quote of a new space', () => {
+  it('counts for 4 ms at a time and lets the Core work in between', async () => {
+    const h = harness();
+    for (let i = 0; i < 250; i++) h.chunk(3, 'word', 'Heading', String(i));
+    await h.e.start();
+    let turn = 0;
+    let going = true;
+    const other = () => {
+      turn++;
+      if (going) setImmediate(other);
+    };
+    const inTurn = new Map<number, number>();
+    h.deps.estimateTokens = () => {
+      h.t.clock.advance(1);
+      inTurn.set(turn, (inTurn.get(turn) ?? 0) + 1);
+      return 10_000;
+    };
+    setImmediate(other);
+    await expect(h.set()).rejects.toMatchObject({
+      messageRef: { params: { tokens: 2_500_000 } },
+    });
+    going = false;
+    expect(Math.max(...inTurn.values())).toBeLessThanOrEqual(8);
+    expect(turn).toBeGreaterThan(30);
+  });
+
+  it('never replaces a choice that was made while it counted', async () => {
+    const h = harness();
+    for (let i = 0; i < 50; i++) h.chunk(3, 'word', 'Heading', String(i));
+    await h.e.start();
+    h.deps.estimateTokens = () => {
+      h.t.clock.advance(1);
+      return 1;
+    };
+    const slow = Promise.resolve(h.set('one')).then(
+      () => 'applied',
+      (error: unknown) => (error as KodaError).code,
+    );
+    await h.none();
+    expect(await slow).toBe('rpc.cancelled');
+    expect(spaces(h.conn)).toEqual([]);
+  });
 });

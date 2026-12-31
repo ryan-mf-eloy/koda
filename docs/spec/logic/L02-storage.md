@@ -707,7 +707,10 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
   - A thread that crashes fails its read with `core.internal` (retryable). The next read starts
     another. Three crashes in 1 min leave a single thread (L27 §6).
   - Reports (L21) read here from M8, and quick search with the search inside a chat (L25) from M11
-    (R5495).
+    (R5495). Integrity checks, backups after the start and the copies of an export are
+    background reads: one of them runs at a time, so a second thread stays free for the screens
+    (R5496). Hybrid retrieval ranks in the embedding worker (L11 §5.5), which has a connection
+    of its own.
 - **Statement timer.** The `SqliteDriver` times every statement; one over 25 ms is logged with its
   prepared-statement id and duration (never parameters) and fed to L27's `perf.slow` ring.
 - WAL checkpoints: automatic at 1 000 pages; a `wal_checkpoint(PASSIVE)` every 5 min when idle;
@@ -745,7 +748,7 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
      while it runs; the migrations themselves run on the Core thread, each bounded by the 1 s rule
      below, and progress is sent between them. The runner reports each step as it starts through
      `MigrateOptions.onStep` (`{ phase: 'backup' }`, then `{ phase: 'migrate', index, of, id }`),
-     and the boot maps it to `boot.progress`. The backup does not use the reader pool yet (AC 2), so the
+     and the boot maps it to `boot.progress`. The reader pool starts after the migrations, so the
      pre-migrate `VACUUM INTO` still runs on the Core thread inside `runMigrations` (boot is
      synchronous); `boot.progress` goes out at each step boundary only (L01 §11).
 - A data change that plain SQL cannot express, or that is expected to take more than 1 s on a

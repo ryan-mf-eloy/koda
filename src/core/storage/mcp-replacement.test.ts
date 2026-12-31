@@ -1,10 +1,11 @@
-import { mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { it, expect, beforeEach, afterEach } from 'vitest';
 import { createEventStore, createKernelMeta } from '../db';
 import { migratedTestDb, seedSession, type MigratedTestDb } from '../db/testing';
 import { storageLayout } from './layout';
+import { createWholeFile } from './whole-file';
 import { createBackups } from './backups';
 import { createDiskMonitor } from './disk';
 import { buildExportDb } from './export';
@@ -34,7 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
-it('L02 AC 32: backup and export exclude runtime paths and pins without touching the live database', () => {
+it('L02 AC 32: backup and export exclude runtime paths and pins without touching the live database', async () => {
   const layout = storageLayout(t.dir);
   const backups = createBackups({
     ...t,
@@ -43,13 +44,14 @@ it('L02 AC 32: backup and export exclude runtime paths and pins without touching
     events: createEventStore(t),
     disk: createDiskMonitor({ dataDir: t.dir, freeDiskBytes: () => undefined }),
     keepDaily: () => 1,
+    wholeFile: createWholeFile(t.db, undefined),
   });
   const dest = join(t.dir, 'out');
   mkdirSync(dest);
   for (const file of [
-    backups.create('manual').path,
-    backups.create('daily').path,
-    buildExportDb(t.db, dest, []),
+    (await backups.create('manual')).path,
+    (await backups.create('daily')).path,
+    await buildExportDb(createWholeFile(t.db, undefined), dest, []),
   ]) {
     expect(readFileSync(file).includes(marker)).toBe(false);
     expect(readFileSync(file).includes(cli)).toBe(false);
@@ -150,3 +152,21 @@ it.each(['import', 'restore'] as const)(
     }
   },
 );
+
+it('R5496: the next backup removes the half copy that a cut left behind', async () => {
+  const layout = storageLayout(t.dir);
+  const left = join(layout.manual, '.staging-abc');
+  mkdirSync(left, { recursive: true });
+  writeFileSync(join(left, 'copy'), 'half');
+  const backups = createBackups({
+    ...t,
+    layout,
+    meta: createKernelMeta(t),
+    events: createEventStore(t),
+    disk: createDiskMonitor({ dataDir: t.dir, freeDiskBytes: () => undefined }),
+    keepDaily: () => 1,
+    wholeFile: createWholeFile(t.db, undefined),
+  });
+  const made = await backups.create('manual');
+  expect(readdirSync(layout.manual)).toEqual([basename(made.path)]);
+});

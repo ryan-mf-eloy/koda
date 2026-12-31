@@ -28,6 +28,11 @@ export interface ReadDefinition<I, O> {
   /** `<module>.<read>`, unique in the process. */
   readonly name: string;
   readonly input: z.ZodType<I>;
+  /**
+   * `false`: the read has no transaction around it, because SQLite refuses `VACUUM INTO` in one. Such
+   * a read is one statement, which has a snapshot of its own.
+   */
+  readonly snapshot?: false;
   run(ctx: ReadContext, input: I): O;
 }
 
@@ -50,6 +55,7 @@ export class ReadFailure extends Error {
 type AnyDefinition = {
   readonly name: string;
   readonly input: z.ZodType;
+  readonly snapshot?: false;
   // The registry holds definitions of every input type; `input` parses before either is called.
   run?(ctx: ReadContext, input: never): unknown;
   pages?(ctx: ReadContext, input: never): Iterable<unknown>;
@@ -132,7 +138,7 @@ export function serveReads(definitions: readonly AnyDefinition[]): void {
       if (!definition) throw new Error(`unknown read ${name}`);
       const parsed = definition.input.parse(input) as never;
       check();
-      conn.exec('BEGIN');
+      if (definition.snapshot !== false) conn.exec('BEGIN');
       const ctx = { conn, check };
       if (definition.run) return { value: definition.run(ctx, parsed), done: true };
       if (!definition.pages) throw new Error(`read ${name} has no body`);

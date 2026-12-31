@@ -7,7 +7,9 @@ import { emitEvent } from './emit';
 import { runExport, type ExportDeps } from './export';
 import { runImport, type ArchiveRegistry, type ImportDeps } from './imports';
 import type { Projection } from '@koda/contracts/entities/storage';
-import { checkIntegrity, pruneFeed, pruneKernelTables } from './maintenance';
+import { pruneFeed, pruneKernelTables } from './maintenance';
+import { integrityRead } from './reads';
+import type { WholeFile } from './whole-file';
 import type {
   DiskMonitor,
   JobRow,
@@ -58,6 +60,7 @@ export interface HandlerDeps {
    * anywhere else (an archive, a backup, an earlier process) never writes a file (review M1 #4).
    */
   exportGrants: Set<string>;
+  wholeFile: WholeFile;
 }
 
 const str = (job: JobRow, key: string) => {
@@ -111,20 +114,20 @@ export function registerHandlers(deps: HandlerDeps): void {
       await deps.maint[operation]();
     });
   }
-  recurring('storage.dailyBackup', () => {
+  recurring('storage.dailyBackup', async () => {
     if (!deps.settings.backupAuto()) return;
     const newest = backups.list().find((b) => b.kind === 'daily');
     if (newest && clock.now() - newest.createdAtMs < DAY) return;
     try {
-      backups.create('daily');
+      await backups.create('daily');
     } catch (error) {
       deps.logger.warn('daily backup failed', { code: backupFailed(error).code });
     }
   });
 
-  runner.register('storage.backup', () => {
+  runner.register('storage.backup', async () => {
     try {
-      backups.create('manual');
+      await backups.create('manual');
     } catch (error) {
       throw backupFailed(error);
     }
@@ -150,8 +153,8 @@ export function registerHandlers(deps: HandlerDeps): void {
     await deps.importDeps.guard.run('import', () => runImport(deps.importDeps, archive, ctx));
   });
 
-  runner.register('storage.checkIntegrity', (job) => {
-    const failed = checkIntegrity(db.conn, job.payload['full'] === true);
+  runner.register('storage.checkIntegrity', async (job) => {
+    const failed = await deps.wholeFile(integrityRead, { full: job.payload['full'] === true });
     if (!failed) return;
     db.write((tx) =>
       emitEvent(events, tx, 'storage.integrity_failed', {

@@ -201,6 +201,27 @@ describe('L02 §5.3 reader pool', () => {
     await expect(pool.read(count, { table: 'kernel_meta' })).rejects.toEqual(code('rpc.cancelled'));
   });
 
+  it('R5496: background work takes one thread, and a read of a screen finds the other one free', async () => {
+    const order: string[] = [];
+    const run = async (name: string, work: Promise<unknown>) => {
+      await work;
+      order.push(name);
+    };
+    const first = pool.read(spin, { n: LONG }, { background: true });
+    const second = pool.read(spin, { n: 1 }, { background: true });
+    await Promise.all([
+      run('first', first),
+      run('second', second),
+      run('screen', pool.read(count, { table: 'kernel_meta' })),
+    ]);
+    expect(order).toEqual(['screen', 'first', 'second']);
+  });
+
+  it('R5496: background work goes on after the thread of the one before it crashed', async () => {
+    await expect(pool.read(crash, {}, { background: true })).rejects.toEqual(code('core.internal'));
+    expect(await pool.read(spin, { n: 3 }, { background: true })).toBe(3);
+  });
+
   it('L02 §5.3: writes commit and the Core stays responsive while two threads scan', async () => {
     const abort = new AbortController();
     const scans = [1, 2].map(() => pool.read(spin, { n: FOREVER }, { signal: abort.signal }));

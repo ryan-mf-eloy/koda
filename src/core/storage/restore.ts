@@ -28,7 +28,7 @@ export async function runRestore(
     throw new KodaError('db.newer_than_app', { params: { appVersion: backup.appVersion } });
   }
   deps.disk.assertWritable();
-  deps.backups.create('pre-restore');
+  await deps.backups.create('pre-restore');
   await fault('replace.afterStaging');
   stageNext(deps.layout, backup.path);
   await sealReplacement(deps.layout, deps, {

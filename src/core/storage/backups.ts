@@ -1,15 +1,15 @@
-import { backupCopy } from '../db';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import Database from 'better-sqlite3';
 import { SchemaHeadSchema, type Backup, type BackupKind } from '@koda/contracts/entities/storage';
-import type { Db, EventStore, KernelMeta } from '../db';
+import { backupRead, type Db, type EventStore, type KernelMeta } from '../db';
 import { KodaError, toIso, type Clock } from '../kernel';
 import { fsyncDir } from './blob-files';
 import { emitEvent } from './emit';
 import type { StorageLayout } from './layout';
 import type { DiskMonitor } from './ports';
+import type { WholeFile } from './whole-file';
 
 export interface BackupFile extends Backup {
   path: string;
@@ -21,7 +21,7 @@ export interface Backups {
   list(): BackupFile[];
   find(id: string): BackupFile | undefined;
   /** `VACUUM INTO` a new backup of `kind`; applies the daily retention after a daily one. */
-  create(kind: 'manual' | 'daily' | 'pre-restore' | 'pre-import'): BackupFile;
+  create(kind: 'manual' | 'daily' | 'pre-restore' | 'pre-import'): Promise<BackupFile>;
   /** Deletes the file and writes `storage.backup_deleted` (audit). */
   remove(id: string): { freedBytes: number };
   oldestDaily(): number | null;
@@ -118,6 +118,7 @@ export function createBackups(deps: {
   meta: KernelMeta;
   events: EventStore;
   keepDaily: () => number;
+  wholeFile: WholeFile;
 }): Backups {
   const { db, clock, layout, disk, meta, events } = deps;
   const scan = () => scanBackups(layout);
@@ -132,7 +133,7 @@ export function createBackups(deps: {
   return {
     list: scan,
     find: (id) => scan().find((b) => b.id === id),
-    create(kind) {
+    async create(kind) {
       disk.assertWritable();
       const now = clock.now();
       const dir = kind === 'daily' ? layout.daily : layout.manual;
@@ -141,7 +142,7 @@ export function createBackups(deps: {
       const path = join(dir, name);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       rmSync(path, { force: true });
-      backupCopy(db.conn, path);
+      await deps.wholeFile(backupRead, { path });
       if (process.platform !== 'win32') chmodSync(path, 0o600);
       fsyncDir(dir);
       const bytes = statSync(path).size;

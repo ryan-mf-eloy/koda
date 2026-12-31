@@ -92,6 +92,7 @@ export function buildStorage(
       ? join(canonicalHome, folder.slice(home.length + 1))
       : folder;
   return createStorage({
+    readers: k.readers,
     content: {
       async retain() {
         const { uploads, artifacts } = deps.content.get();

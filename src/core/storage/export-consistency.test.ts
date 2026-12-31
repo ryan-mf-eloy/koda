@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS, migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { inspectArchive } from './archive-inspect';
+import { createWholeFile } from './whole-file';
 import { runExport } from './export';
 import { storageLayout } from './layout';
 import { createKnownSchemas } from './schema-hash';
@@ -25,7 +26,7 @@ describe('export consistency (L02 §5.10)', () => {
     const dest = join(t.dir, '..', `export-${t.ids.ulid()}.zip`);
     await runExport(
       {
-        db: t.db,
+        wholeFile: createWholeFile(t.db, undefined),
         clock: t.clock,
         ids: t.ids,
         layout,

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WipeStepResult } from '@koda/contracts/entities/storage';
-import type { ChangeFeed, Db, EventStore, KernelMeta, Migration } from '../db';
+import type { ChangeFeed, Db, EventStore, KernelMeta, Migration, ReaderPool } from '../db';
 import { KodaError, type Clock, type IdGenerator, type Logger, type RandomSource } from '../kernel';
 import { createAccounting, type AccountingPorts } from './accounting';
 import { workspaceUsage } from './stats';
@@ -41,6 +41,7 @@ import { createJobRunner } from './runner';
 import { keepRecurringChains, scheduleRecurring } from './schedule';
 import { createKnownSchemas } from './schema-hash';
 import { createStorageService } from './service';
+import { createWholeFile } from './whole-file';
 import { revokeAll, runWipe, truncateResults, wipeHosts, type WipeDeps } from './wipe';
 
 export interface StorageDeps extends AccountingPorts {
@@ -76,6 +77,8 @@ export interface StorageDeps extends AccountingPorts {
   /** OS temp dir; default `os.tmpdir()` (L02 §5.1 run temp root). */
   osTmpDir?: string;
   fault?: FaultPoint;
+  /** Without a pool, as in the tests of this module, the Core thread reads the whole file. */
+  readers?: Pick<ReaderPool, 'read'> | undefined;
 }
 
 export interface Storage {
@@ -124,8 +127,10 @@ export function createStorage(deps: StorageDeps): Storage {
     disk,
     ...opt('fault', deps.fault),
   });
+  const wholeFile = createWholeFile(db, deps.readers);
   const backups = createBackups({
     db,
+    wholeFile,
     clock,
     layout,
     disk,
@@ -208,6 +213,7 @@ export function createStorage(deps: StorageDeps): Storage {
   const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
 
   registerHandlers({
+    wholeFile,
     content: deps.content,
     runner,
     jobs,
@@ -226,7 +232,7 @@ export function createStorage(deps: StorageDeps): Storage {
     exportGrants,
     exportDeps: {
       ...opt('temporary', deps.temporary),
-      db,
+      wholeFile,
       clock,
       ids,
       layout,
