@@ -1,4 +1,3 @@
-import type { HostTarget } from '@koda/contracts/host-builds';
 import type { HostServices } from '@koda/contracts/rpc/connection-service';
 import type { ManagedRuntime } from '@koda/contracts/views/hosts';
 import { publishEvent } from '../../db';
@@ -6,6 +5,7 @@ import { asKodaError, KodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
 import type {
   HostInstaller,
+  BundleTarget,
   InstallHost,
   InstallOptions,
   OpenRuntime,
@@ -22,7 +22,7 @@ export interface HostRuntimeDeps extends RecordDeps {
   /** The host as the installer sees it. `host.unsupported_platform` without a build for it. */
   open(link: HostLink, signal: AbortSignal): Promise<InstallHost>;
   /** What this version pins for a platform. Undefined where none runs. */
-  pin(kind: ManagedRuntime, target: HostTarget, osVersion?: string): RuntimePin | undefined;
+  pin(kind: ManagedRuntime, target: BundleTarget, osVersion?: string): RuntimePin | undefined;
   download: OpenRuntime;
 }
 

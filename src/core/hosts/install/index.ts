@@ -3,9 +3,10 @@ export { hashApp } from './app-file';
 export { openHostBuilds, type HostBuildsDeps } from './builds';
 export { createHostInstaller, createHostRemoval, type InstallerDeps } from './installer';
 export { programOfRuntime } from './runtime-scripts';
-export { hostTargetOf } from './target';
+export { compiledFor, hostTargetOf } from './target';
 export { HostPathSchema, NamespaceSchema, q } from './shell';
 export type {
+  BundleTarget,
   HelperName,
   HostBuilds,
   HostInstaller,

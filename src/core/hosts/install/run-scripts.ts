@@ -42,7 +42,7 @@ here=$(pwd -P)
 ulimit -c 0
 ${path === null ? '' : `PATH=${q(path)}; export PATH\n`}"core/${version}/bin/koda-core" serve --data-dir "$here/$ns/data" \\
   --socket "$here/$ns/run/core.sock" ${loopback ? '--loopback ' : ''}--detach < /dev/null > /dev/null 2>&1
-case $? in 0) say ok ;; 4) die newer ;; *) die failed ;; esac
+case $? in 0) say ok ;; 4) die newer ;; 69) die node ;; *) die failed ;; esac
 `;
 
 /** The folder for the key, made before the first start. */

@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { launcher } from '../../scripts/host-bundle/application';
 import { problems } from '../../scripts/host-bundle/check';
-import { portableEntries } from '../../scripts/host-bundle/portable';
+import { PORTABLE_CHECK, portableEntries } from '../../scripts/host-bundle/portable';
+import { NODE_FITS } from '../../src/core/hosts/install/portable';
 
 /** The start itself is the CI job `host-bundles`, with a Node 24 on Debian 11 (`smoke.sh`). */
 describe.skipIf(process.platform === 'win32')('the `portable` bundle (L29 §5.6, R5285)', () => {
@@ -38,6 +39,10 @@ describe.skipIf(process.platform === 'win32')('the `portable` bundle (L29 §5.6,
     expect(start(join(dir, 'none'))).toMatchObject(missing);
     const fits = process.versions.node.startsWith('24.') && 'serialize' in DatabaseSync.prototype;
     if (!fits) expect(start(process.execPath)).toMatchObject(missing);
+  });
+
+  it('L24b §5.29: asks the Node the same as the installer does before it brings the bundle', () => {
+    expect(PORTABLE_CHECK.join('\n')).toContain(`ok='${NODE_FITS}'`);
   });
 
   it('L29 AC 18: has no native module, and its check finds one', () => {

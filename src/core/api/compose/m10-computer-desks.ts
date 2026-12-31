@@ -1,6 +1,6 @@
 import type { HostTarget } from '@koda/contracts/host-builds';
 import { createDeskPlatform, type DeskPipe, type DesktopPlatform } from '../../computer';
-import { hostTargetOf, openHostDesk, type HostLink } from '../../hosts';
+import { compiledFor, hostTargetOf, openHostDesk, type HostLink } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { HostLinks } from './m10-hosts';
 import { settingOf } from './setting-of';
@@ -47,7 +47,7 @@ export function hostDesks(
     const target =
       caps.platform === 'windows'
         ? (`win32-${arm ? 'arm64' : 'x64'}` as const)
-        : hostTargetOf(caps.os, caps.arch, caps.glibc !== undefined);
+        : compiledFor(hostTargetOf(caps.os, caps.arch, caps.glibc !== undefined));
     return target !== null && desk.offered(target) ? target : null;
   }
   /** SSH alone is not in the session of a person at a Mac or at Windows, so those need a Core. */

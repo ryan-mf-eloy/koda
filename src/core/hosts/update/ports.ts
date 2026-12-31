@@ -15,7 +15,7 @@ export interface CoreUpdateDeps extends RecordDeps {
   version: string;
   installer: Pick<
     HostInstaller,
-    'ensureCore' | 'placeKey' | 'stopCore' | 'recordVersion' | 'pruneCores'
+    'ensureCore' | 'runsOnOwnNode' | 'placeKey' | 'stopCore' | 'recordVersion' | 'pruneCores'
   >;
   /** The host as the installer sees it. `host.unsupported_platform` without a build for it. */
   open(link: HostLink, signal: AbortSignal): Promise<InstallHost>;

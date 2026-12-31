@@ -5,7 +5,7 @@ import {
 } from '@koda/contracts/entities/host-capabilities';
 import type { HostTarget } from '@koda/contracts/host-builds';
 import { KodaError, toIso } from '../../kernel';
-import { HostPathSchema, hostTargetOf } from '../install';
+import { compiledFor, HostPathSchema, hostTargetOf } from '../install';
 import { AGENT_CLIS, FORGE_CLIS, PROBE_MARK } from './posix-script';
 
 /**
@@ -119,12 +119,22 @@ function sandboxOf(
   forwards: Forwards,
 ): HostCapabilities['sandbox'] {
   const said = lines.one('sandbox') ?? 'unsupported';
-  const target = hostTargetOf(os, arch, lines.one('glibc') !== undefined);
+  const target = compiledFor(hostTargetOf(os, arch, lines.one('glibc') !== undefined));
   const relay =
     os === 'Darwin' ? forwards.remoteTcp : forwards.streamLocal && !!target && bridged(target);
   if (said === 'bwrap' || said === 'seatbelt') return { mechanism: said, relay };
   const reasonKey = SANDBOX_REASONS[said] ?? SANDBOX_REASONS['unsupported'];
   return { mechanism: null, relay, ...(reasonKey ? { reasonKey } : {}) };
+}
+
+/** What the `portable` bundle needs of a host that no other one is built for (§5.29). */
+function portable(
+  lines: Lines,
+  { os, arch }: { os: string; arch: string },
+): Pick<HostCapabilities, 'portable'> {
+  if (hostTargetOf(os, arch, lines.one('glibc') !== undefined) !== 'portable') return {};
+  const there = new Set(lines.all('portable'));
+  return { portable: { node: there.has('node'), script: there.has('script') } };
 }
 
 /** Undefined when the probe did not come to its end. */
@@ -157,6 +167,7 @@ export function readFacts(
     ...optional('git', version(lines.one('git'))),
     ...optional('node', version(lines.one('node'))),
     ...optional('uv', version(lines.one('uv'))),
+    ...(windows ? {} : portable(lines, { os, arch })),
     tmux: tools.has('tmux'),
     rg: tools.has('rg'),
     docker: tools.has('docker'),

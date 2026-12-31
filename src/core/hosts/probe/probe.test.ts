@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readdir, realpath, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -34,6 +35,16 @@ async function programs(scripts: Readonly<Record<string, string>>) {
     `PATH="${bin}:/usr/bin:/bin:/usr/sbin"\nexport XDG_CONFIG_HOME=/srv/config\n`,
   );
   return { home, bin, env: { SHELL: '/bin/sh', TMPDIR: join(home, 'tmp') } };
+}
+
+/** These programs of this computer, and no other ones. */
+async function linkTools(bin: string, names: readonly string[]) {
+  for (const name of names) {
+    const found = ['/usr/bin', '/bin']
+      .map((dir) => join(dir, name))
+      .find((path) => existsSync(path));
+    if (found && !existsSync(join(bin, name))) await symlink(found, join(bin, name));
+  }
 }
 
 const says =
@@ -184,6 +195,53 @@ describe('the probe of a host', () => {
   );
 });
 
+describe.skipIf(process.platform === 'win32')('the screen of a Mac', () => {
+  it.each([
+    ['is there while this user is logged in at it', process.getuid?.() ?? 0, 'aqua'],
+    ['is not there for the user of somebody else', 0x7ffffff0, null],
+    ['is not there when nobody can say whose it is', '', null],
+  ])('L23 §5.11: %s', async (_, owner, kind) => {
+    const at = await programs({
+      uname: 'case $1 in -m) echo arm64 ;; *) echo Darwin ;; esac',
+      // The one of a Mac. The `stat` of Linux knows these words in another sense.
+      stat: `[ "$*" = "-f %u /dev/console" ] && echo ${owner}`,
+      ...{ sysctl: 'echo 8', sw_vers: 'echo 15.1', 'sandbox-exec': 'exit 1' },
+    });
+    const env = { ...at.env, PATH: `${at.bin}:/usr/bin:/bin` };
+    const { link } = await open({ home: at.home, env });
+    expect(await probeHost(link, realClock)).toMatchObject({
+      os: 'Darwin',
+      arch: 'arm64',
+      display: { kind, permissions: null },
+    });
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('a system that no bundle is built for', () => {
+  const FITS = 'case $* in *serialize*) exit 0 ;; *--version) echo v24.12.0 ;; esac';
+  it.each([
+    ['FreeBSD', 'amd64', { node: FITS, script: 'exit 0' }, { node: true, script: true }],
+    ['Linux', 'armv7l', { node: 'echo v22.1.0; exit 1', script: 'exit 0' }, { script: true }],
+    ['OpenBSD', 'riscv64', { node: 'exec sleep 300' }, {}],
+  ])('L24b §5.29: says what the bundle for %s on %s needs of it', async (os, arch, own, needs) => {
+    const at = await programs({
+      ...{ uname: `case $1 in -m) echo ${arch} ;; *) echo ${os} ;; esac` },
+      ...own,
+    });
+    // Only the folder of the test and what the script itself needs, so `script` can be missing.
+    const tools =
+      'cat cut date df env getent grep head id kill mktemp pkill printenv rm sed sh sleep tail tr who';
+    await linkTools(at.bin, tools.split(' '));
+    await writeFile(join(at.home, '.profile'), `PATH="${at.bin}"\n`);
+    const { link } = await open({ home: at.home, env: { ...at.env, PATH: at.bin } });
+    expect(await probeHost(link, realClock)).toMatchObject({
+      ...{ platform: 'posix', os, arch },
+      portable: { node: false, script: false, ...needs },
+      sandbox: { mechanism: null, relay: false },
+    });
+  });
+});
+
 const read = (platform: 'posix' | 'windows', lines: string[]) =>
   readFacts(platform, [...lines, 'done 1'].map((line) => `koda-probe ${line}`).join('\n'), {
     forwards: { remoteTcp: true, streamLocal: false },
@@ -250,6 +308,35 @@ describe('what a probe says', () => {
       relay: true,
       reasonKey: 'guardrails.sandbox.reason.bwrap_missing',
     });
+  });
+
+  it('L24b §5.29: speaks of the `portable` bundle only for a system that takes it', () => {
+    const of = (platform: 'posix' | 'windows', os: string, arch: string, ...said: string[]) =>
+      read(platform, [`os ${os}`, `arch ${arch}`, 'home /x', 'glibc 2.31', ...said])?.portable;
+    expect(of('posix', 'FreeBSD', 'amd64')).toEqual({ node: false, script: false });
+    expect(of('posix', 'FreeBSD', 'amd64', 'portable node', 'portable script')).toEqual({
+      node: true,
+      script: true,
+    });
+    expect(of('posix', 'Linux', 'x86_64', 'portable node')).toBeUndefined();
+    expect(of('posix', 'Darwin', 'arm64', 'portable node')).toBeUndefined();
+    expect(of('posix', 'CYGWIN_NT-10.0', 'x86_64', 'portable node')).toBeUndefined();
+    expect(of('windows', 'Windows 10.0.26100.0', 'ARM64', 'portable node')).toBeUndefined();
+  });
+
+  it('L23 §5.11: believes a system only the kind of screen that it can have', () => {
+    const kind = (platform: 'posix' | 'windows', os: string, said: string) =>
+      read(platform, [`os ${os}`, 'arch x86_64', 'home /x', `display ${said}`])?.display.kind;
+    expect(kind('posix', 'Darwin', 'aqua')).toBe('aqua');
+    expect(kind('posix', 'Linux', 'x11')).toBe('x11');
+    expect(kind('posix', 'FreeBSD', 'x11')).toBe('x11');
+    expect(kind('windows', 'Windows 10.0.26100.0', 'win-interactive')).toBe('win-interactive');
+    for (const [os, said] of [
+      ...[['Darwin', 'x11'] as const, ['Linux', 'aqua'] as const, ['Linux', 'other'] as const],
+      ['constructor', 'win-interactive'] as const,
+    ])
+      expect(kind('posix', os, said)).toBeNull();
+    expect(kind('windows', 'Windows 10.0.26100.0', 'x11')).toBeNull();
   });
 
   it('L24b §5.30: a Windows host starts with the tier that uploads nothing', () => {

@@ -4,6 +4,9 @@
  * Each answer is a line `koda-probe <name> <value>`, so what a login file prints is passed over.
  */
 
+import { NODE_FITS } from '../install/portable';
+import { q } from '../install/shell';
+
 export const PROBE_MARK = 'koda-probe';
 export const AGENT_CLIS = ['claude', 'codex', 'copilot', 'gemini', 'grok'] as const;
 export const FORGE_CLIS = ['gh', 'glab'] as const;
@@ -76,6 +79,15 @@ case $u in
     say cpus "$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null)"
     say memBytes "$(sysctl -n hw.physmem 2>/dev/null)"
     say sandbox unsupported
+    ;;
+esac
+case $u-$m in
+  Linux-x86_64 | Linux-amd64 | Linux-aarch64 | Linux-arm64 | Darwin-*) ;;
+  *)
+    # No build of Koda is for this system. What it would need of the host (§5.29).
+    n=$(where node)
+    if [ -n "$n" ] && lim 5 "$n" --no-warnings -e ${q(NODE_FITS)} >/dev/null; then say portable node; fi
+    if [ -n "$(where script)" ]; then say portable script; fi
     ;;
 esac
 who 2>/dev/null | while read -r n rest; do

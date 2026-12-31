@@ -3,6 +3,7 @@ import { KodaError, type IdGenerator } from '../../kernel';
 import { createCoreInstall } from './core-install';
 import { createHelperInstall } from './helper-install';
 import { createRuntimeInstall } from './runtime-install';
+import { isPortable } from './portable';
 import { pruneRuntimes } from './runtime-scripts';
 import type { HostBuilds, HostInstaller, InstallHost, InstallStep } from './ports';
 import { start } from './run-scripts';
@@ -117,6 +118,11 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
       const body = Readable.from([Buffer.from(key)]);
       await host.upload(folder.data + scripts.separator + temporary, body, { mode: 0o600, signal });
       await run(host, 'place', scripts.key(namespace, temporary), signal);
+    },
+    async runsOnOwnNode(host, signal) {
+      if (host.target !== 'portable') return false;
+      const answer = await run(host, 'inspect', isPortable(checked(host).namespace), signal);
+      return 'words' in answer && answer.words === 'yes';
     },
     async recorded(host, signal) {
       const answer = await run(

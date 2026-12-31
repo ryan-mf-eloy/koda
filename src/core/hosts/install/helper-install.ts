@@ -5,6 +5,7 @@ import { failed, type InstallerDeps, type RunStep } from './installer';
 import type { HostInstaller } from './ports';
 import { HostPathSchema } from './shell';
 import { HELPER_FILES } from './builds';
+import { compiledFor } from './target';
 
 /** Brings one helper to a host. It ships in the desktop app, so nothing is downloaded. */
 export function createHelperInstall(
@@ -14,9 +15,10 @@ export function createHelperInstall(
   const { builds, ids } = deps;
   const app = createAppInstall(deps, run);
   return async (host, name, signal) => {
-    const pin = builds.manifest.hostHelpers[host.target]?.[name];
-    if (!pin) return undefined;
-    if (name === 'kodaDesk' && host.target.startsWith('darwin-')) return app(host, pin, signal);
+    const target = compiledFor(host.target);
+    const pin = target ? builds.manifest.hostHelpers[target]?.[name] : undefined;
+    if (!target || !pin) return undefined;
+    if (name === 'kodaDesk' && target.startsWith('darwin-')) return app(host, target, pin, signal);
     const file = HELPER_FILES[name];
     const files: HelperFiles = {
       file,
@@ -31,7 +33,7 @@ export function createHelperInstall(
     const folder = `${root.data}/bin/${pin.sha256}`;
     if (state === 'unusable') return undefined;
     if (state !== 'ready') {
-      const body = await builds.helper(host.target, name);
+      const body = await builds.helper(target, name);
       const pinned = pinnedStream(pin, () => undefined);
       body.once('error', (error) => pinned.destroy(error));
       pinned.once('close', () => body.destroy());
