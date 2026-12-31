@@ -12,6 +12,8 @@ import { storageCategories, storageStatus, usageRatio } from '../lib/storage';
 export interface StorageUsageProps {
   storage: AgentStorage;
   agentName: string;
+  /** When Koda last counted the files. The numbers are as old as that when a count fails. */
+  countedAt: string | null;
   onClearCache: () => void;
   onManageArtifacts: () => void;
 }
@@ -20,6 +22,7 @@ export interface StorageUsageProps {
 export function StorageUsage({
   storage,
   agentName,
+  countedAt,
   onClearCache,
   onManageArtifacts,
 }: StorageUsageProps) {
@@ -101,6 +104,9 @@ export function StorageUsage({
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto text-xs text-fg-muted">
+          {countedAt
+            ? `${t('storage.counted', { when: formatFromNow(countedAt, i18n.language) })} · `
+            : null}
           {storage.lastCleanedAt
             ? t('storage.lastCleaned', {
                 when: formatFromNow(storage.lastCleanedAt, i18n.language),

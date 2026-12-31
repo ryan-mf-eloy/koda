@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DeviceList, PairButton, RemoteState } from '@/features/remote';
 import { useCommand, type RemoteReach, type RemoteStatus } from '@/services';
+import { Button } from '@/design-system/primitives';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { LocalOnly } from '../components/LocalOnly';
 import { NumberSetting } from '../components/NumberSetting';
@@ -38,6 +39,7 @@ export function RemoteSection() {
 type Configure = ReturnType<typeof useRemote>['configure'];
 
 function WayIn({ status, remote }: { status: RemoteStatus; remote: ReturnType<typeof useRemote> }) {
+  const { t } = useTranslation('settings');
   const enable = useCommand('remote.enable');
   const disable = useCommand('remote.disable');
   const [picked, setPicked] = useState<RemoteReach>();
@@ -62,6 +64,16 @@ function WayIn({ status, remote }: { status: RemoteStatus; remote: ReturnType<ty
         below={
           <div className="flex flex-col gap-1.5">
             <RemoteState status={status} />
+            {status.state === 'error' ? (
+              <Button
+                size="sm"
+                className="self-start"
+                loading={switching}
+                onClick={() => void enable.run({})}
+              >
+                {t('common:actions.retry')}
+              </Button>
+            ) : null}
             {error ? (
               <p role="alert" className="text-xs text-danger">
                 {translateMessage(error.messageRef)}

@@ -27,6 +27,9 @@ export function teamRoutes(os: Implementer, services: TeamServices = {}) {
     },
     notifications: {
       test: os.notifications.test.handler(call('notifications.test', services.notifications?.test)),
+      status: os.notifications.status.handler(
+        call('notifications.status', services.notifications?.status),
+      ),
       setPresence: os.notifications.setPresence.handler(
         call('notifications.setPresence', services.notifications?.setPresence),
       ),

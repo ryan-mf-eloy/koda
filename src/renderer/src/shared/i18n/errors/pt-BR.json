@@ -385,7 +385,7 @@
     "api_credential_invalid": "Não foi possível verificar a credencial da API.",
     "api_credential_required": "Adicione uma credencial de API para esta conta.",
     "api_credential_wrong_account": "A credencial da API pertence a outra conta.",
-    "bridge_single_agent": "Escolha um único agente para esta conexão de chat.",
+    "bridge_single_agent": "Um bot de chat fala por um só agente. Conecte um segundo bot para outro agente.",
     "host_grant_not_found": "Autorização do host não encontrada.",
     "host_grant_unsupported": "Esta conta não pode autorizar um host.",
     "host_not_allowed": "Esta conta está indisponível no host selecionado.",

@@ -133,6 +133,7 @@ for (const leg of LEGS) {
       await expect(client().notifications.test({ kind: 'needsYou' })).rejects.toMatchObject({
         code: 'core.no_host',
       });
+      expect(await client().notifications.status({})).toEqual({ blocked: false });
       const seen = await client().notifications.setPresence({
         windowId: 'contract-window',
         focused: false,

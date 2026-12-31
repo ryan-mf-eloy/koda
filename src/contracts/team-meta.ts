@@ -50,5 +50,6 @@ export const teamMeta = {
   'search.inConversation': { ...conversation, heavy: true, sensitive: true, maxInputBytes: 4_096 },
   'search.home': { ...query, topics: () => ['inbox'] },
   'notifications.test': local,
+  'notifications.status': { ...query, since: '0.12', topics: () => ['inbox'] },
   'notifications.setPresence': { ...local, idempotent: true },
 } as const satisfies Record<Paths, ProcedureMeta>;

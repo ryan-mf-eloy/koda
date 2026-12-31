@@ -215,6 +215,30 @@ describe('when the desktop does not show it', () => {
     expect(kit.inbox.counts().failed).toBe(1);
   });
 
+  it('R5664: Settings can say that the system refuses, until it takes one again', async () => {
+    const blocked = () => kit.notifications.service.status?.({} as never, {} as never);
+    const refusal = new KodaError('core.no_host', { detail: 'os-denied' });
+    expect(blocked()).toEqual({ blocked: false });
+    kit.desktop.state.refusal = refusal;
+    kit.add('failed');
+    const before = t.feed.head();
+    await settled();
+    expect(blocked()).toEqual({ blocked: true });
+    expect(t.feed.head()).toBe(before + 1);
+    // The next one says nothing new.
+    kit.add('failed');
+    const told = t.feed.head();
+    await settled();
+    expect(t.feed.head()).toBe(told);
+    kit.desktop.state.refusal = undefined;
+    await kit.notifications.service.test?.({ kind: 'failed' } as never, {} as never);
+    expect(blocked()).toEqual({ blocked: false });
+    kit.desktop.state.refusal = refusal;
+    kit.add('failed');
+    await settled();
+    expect(kit.reopen().service.status?.({} as never, {} as never)).toEqual({ blocked: true });
+  });
+
   it('L25 §6: after a restart, what nobody could show is shown once, if it is unread and new', async () => {
     kit.desktop.state.refusal = new KodaError('core.unavailable');
     const old = kit.add('failed');

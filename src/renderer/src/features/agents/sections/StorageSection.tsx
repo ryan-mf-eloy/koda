@@ -61,6 +61,7 @@ export function StorageSection() {
         <StorageUsage
           storage={storage}
           agentName={draft.name}
+          countedAt={data.recountedAt}
           onClearCache={onClearCache}
           onManageArtifacts={() => setParams({ section: 'artifacts' }, { replace: true })}
         />

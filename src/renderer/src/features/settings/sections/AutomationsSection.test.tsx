@@ -108,6 +108,20 @@ it('previews through the Core and says when no system can show it', async () => 
   ]);
 });
 
+it('L25 §6: says that the system blocks notifications, and nothing about a missing app', async () => {
+  const h = await setupSection({
+    client: (core) =>
+      wrapClient(core.client, (path, call) =>
+        path === 'notifications.status' ? () => Promise.resolve({ blocked: true }) : call,
+      ),
+  });
+  h.show(<NotificationsSection />);
+  expect(await screen.findByText(/does not let Koda show notifications/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Preview: Needs you' }));
+  await waitFor(() => expect(h.callsTo('notifications.test')).toHaveLength(1));
+  expect(screen.queryByText(/need the Koda app/)).toBeNull();
+});
+
 it.each(['en', 'pt-BR'] as const)(
   'stores "never" as null for paired devices in %s',
   async (locale) => {

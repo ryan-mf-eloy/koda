@@ -1031,6 +1031,7 @@
     "running_other": "{{count}} running",
     "resets": "resets in {{time}}",
     "sent": "Sent to your system. If nothing appears, allow notifications of Koda in the settings of your system.",
+    "blocked": "Your system does not let Koda show notifications. Allow them in the settings of your system. The inbox still gets everything.",
     "noSystem": "Notifications of the system need the Koda app on your computer.",
     "failed": "The notification was not sent."
   },

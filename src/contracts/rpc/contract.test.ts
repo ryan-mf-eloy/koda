@@ -116,7 +116,7 @@ describe('contract', () => {
       bridge: 4,
       channels: 5,
       workers: 5,
-      notifications: 2,
+      notifications: 3,
       // M8 (contract 0.9): 12 new, with three of `usage` and three of `status`
       reports: 6,
       // M9 (contract 0.10)
@@ -129,11 +129,11 @@ describe('contract', () => {
       updates: 7,
       diagnostics: 3,
     });
-    expect(paths).toHaveLength(641);
+    expect(paths).toHaveLength(642);
     // The three test hooks are not in the production contract.
-    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(638);
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(639);
     expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
-    expect(Object.values(all).filter((entry) => entry.since === '0.12')).toHaveLength(14);
+    expect(Object.values(all).filter((entry) => entry.since === '0.12')).toHaveLength(15);
     expect(Object.values(all).filter((entry) => entry.since === '0.11')).toHaveLength(54);
     expect(Object.values(all).filter((entry) => entry.since === '0.10')).toHaveLength(17);
     expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(95);

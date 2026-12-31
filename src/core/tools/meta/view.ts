@@ -1,3 +1,4 @@
+import * as z from 'zod';
 import type { ToolCallKind, ToolCallRowEntity } from '@koda/contracts/entities/message-blocks';
 import { WORK_ROWS } from '@koda/contracts/work-rows';
 import type { ToolCallState } from '@koda/contracts/entities/tool';
@@ -38,6 +39,8 @@ const KINDS: ReadonlySet<string> = new Set([
   'tool',
 ]);
 
+const DeferredSchema = z.object({ status: z.literal('deferred'), callId: z.string() });
+
 const LABEL_KEYS: Record<ToolCallKind, string> = {
   read: 'tool.label.read',
   edit: 'tool.label.edited',
@@ -57,6 +60,16 @@ export function rowStatus(status: ToolCallState): ToolCallRowView['status'] {
   return status === 'done' ? 'done' : 'failed';
 }
 
+/** What a write for the desktop answers while it is away. No server knows the id of the step. */
+function isDeferred({ stepId, preview }: ToolCallRowInput): boolean {
+  if (!preview?.includes('"deferred"')) return false;
+  try {
+    return DeferredSchema.safeParse(JSON.parse(preview)).data?.callId === stepId;
+  } catch {
+    return false;
+  }
+}
+
 /** `null` for `view_kind` `block` and `none` (they produce a block or nothing, §9.1). */
 export function toolCallRow(input: ToolCallRowInput): ToolCallRowView | null {
   if (!KINDS.has(input.viewKind)) return null;
@@ -65,6 +78,7 @@ export function toolCallRow(input: ToolCallRowInput): ToolCallRowView | null {
   let labelKey = LABEL_KEYS[kind];
   if (kind === 'run' && status === 'running') labelKey = 'tool.label.running';
   if (kind === 'web' && /search/.test(input.toolName)) labelKey = 'tool.label.searched_web';
+  if (kind === 'tool' && status === 'done' && isDeferred(input)) labelKey = 'tool.label.deferred';
   const output =
     status === 'failed'
       ? (input.errorCode ?? `tool.state.${input.status}`)

@@ -1,3 +1,4 @@
+import type { WriteTx } from '../db';
 import type { NoticeItem } from '../inbox';
 import { asKodaError } from '../kernel';
 import type { NotificationLog } from './log';
@@ -44,6 +45,14 @@ export function createDelivery(
     });
   }
 
+  /** Settings show whether the system lets notifications through (R5664). */
+  let blocked = log.blocked();
+  function heard(tx: WriteTx, denied: boolean): void {
+    if (blocked === denied) return;
+    blocked = denied;
+    deps.feed.append(tx, [{ topic: 'inbox', entityId: null, op: 'invalidate' }]);
+  }
+
   async function send(item: NoticeItem): Promise<void> {
     const alone = rate.take(item.id, clock.now());
     const silent = !deps.settings().sounds;
@@ -61,13 +70,19 @@ export function createDelivery(
               silent: silent || rate.grouped.size > 1,
             },
       );
-      db.write((tx) => log.put(tx, item.id, 'shown', null, clock.now()));
+      db.write((tx) => {
+        log.put(tx, item.id, 'shown', null, clock.now());
+        heard(tx, false);
+      });
       // Read while main was drawing it.
       if (!inbox.notice(item.id)?.unread) close(item.id);
     } catch (error) {
       rate.drop(item.id);
       if (isDenied(error))
-        db.write((tx) => log.put(tx, item.id, 'failed', 'os-denied', clock.now()));
+        db.write((tx) => {
+          log.put(tx, item.id, 'failed', 'os-denied', clock.now());
+          heard(tx, true);
+        });
       else deps.logger.warn('notification not shown', { itemId: item.id, error });
     } finally {
       sending.delete(item.id);
@@ -83,6 +98,17 @@ export function createDelivery(
 
   return {
     send: (item: NoticeItem) => void send(item),
+    /** The preview of Settings. What the system says to it counts like any other. */
+    async preview(notification: SystemNotification): Promise<void> {
+      try {
+        await host.show(notification);
+        db.write((tx) => heard(tx, false));
+      } catch (error) {
+        if (isDenied(error)) db.write((tx) => heard(tx, true));
+        throw error;
+      }
+    },
+    blocked: () => blocked,
     sending: (id: string) => sending.has(id),
     close,
   };

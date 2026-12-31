@@ -90,8 +90,8 @@ export function createNotifications(deps: NotificationsDeps): Notifications {
   return {
     service: {
       async test({ kind }) {
-        if (!deps.host) throw new KodaError('core.no_host');
-        await deps.host.show({
+        if (!delivery) throw new KodaError('core.no_host');
+        await delivery.preview({
           id: `test-${kind}`,
           ...PREVIEW[kind],
           href: '/settings/notifications',
@@ -99,6 +99,7 @@ export function createNotifications(deps: NotificationsDeps): Notifications {
         });
         return { value: { ok: true }, changeSeq: feed.head() };
       },
+      status: () => ({ blocked: delivery?.blocked() ?? false }),
       setPresence({ windowId, focused, visibleRoute, lastInputAt }, caller) {
         presence.report(caller.clientId, { windowId, focused, visibleRoute, lastInputAt });
         return { value: { ok: true }, changeSeq: feed.head() };

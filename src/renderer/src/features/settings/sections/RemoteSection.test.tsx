@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { wrapClient } from '@/services/data/test-harness';
 import { RemoteSection } from './RemoteSection';
 import { setupSection } from './settings-test';
 
@@ -184,4 +185,23 @@ it('R5448: a right that another window took from a device does not come back', a
   const after = (await phone())?.scopes;
   expect(after).not.toContain('approve');
   expect(after).toHaveLength(before.scopes.length);
+});
+
+it('L24 §6: offers another try after it could not start or its certificate ran out', async () => {
+  Element.prototype.scrollIntoView ??= vi.fn();
+  const h = await setupSection({
+    client: (core) =>
+      wrapClient(core.client, (path, call) =>
+        path === 'remote.status'
+          ? async (input, options) => ({
+              ...((await call(input, options)) as object),
+              ...{ enabled: true, state: 'error', error: { key: 'remote.port_in_use', params: { port: 7319 } } }, // prettier-ignore
+            })
+          : call,
+      ),
+  });
+  h.show(<RemoteSection />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Another program uses this port');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(h.callsTo('remote.enable')).toHaveLength(1));
 });

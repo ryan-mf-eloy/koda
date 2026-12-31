@@ -1042,6 +1042,7 @@
       "memory": "O que ele lembra entre conversas",
       "cache": "Pode limpar a qualquer momento"
     },
+    "counted": "Contado {{when}}",
     "lastCleaned": "Cache limpo {{when}}",
     "neverCleaned": "Cache nunca foi limpo",
     "clearCache": "Limpar cache",

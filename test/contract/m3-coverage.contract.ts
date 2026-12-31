@@ -7,24 +7,16 @@ import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
 
-/** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-/** Packages D1 and U1 of M11 name here what they serve. */
-const SERVES: RegExp[] = [
-  /^diagnostics\./,
-  /^updates\./,
-  /^app\.(exportDiagnostics|crashUploadStatus|previewCrashEnvelope|prepareRemoval)$/,
-];
-const served = (path: string) => SERVES.some((area) => area.test(path));
-const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  mock: (path, since) => PHONE_ONLY.test(path) || (since === '0.12' && !served(path)),
-  real: (path, since) => since === '0.12' && !served(path),
+/** The mock Core is no phone. Everything else is served by both. */
+const MISSING: Record<string, (path: string) => boolean> = {
+  mock: (path) => PHONE_ONLY.test(path),
 };
-const SERVED: Record<string, number> = { mock: 635, real: 641 };
+const SERVED: Record<string, number> = { mock: 636, real: 642 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];
   const expected = Object.entries(meta)
-    .filter(([path, { since }]) => !missing?.(path, since))
+    .filter(([path]) => !missing?.(path))
     .map(([path, { since }]) => `${path}@${since}`)
     .sort();
 
@@ -36,7 +28,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(Object.keys(meta)).toHaveLength(641);
+        expect(Object.keys(meta)).toHaveLength(642);
         expect(expected).toHaveLength(SERVED[leg.name] ?? 0);
         expect(m6.size).toBe(88);
         expect(

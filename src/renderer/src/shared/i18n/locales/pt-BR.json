@@ -392,7 +392,8 @@
       "running": "Executando",
       "fetched": "Buscou",
       "searched_web": "Pesquisou na web",
-      "used": "Usou {{tool}}"
+      "used": "Usou {{tool}}",
+      "deferred": "Guardado para quando seu computador estiver conectado: {{tool}}"
     },
     "activity": {
       "reading": "Lendo {{target}}",

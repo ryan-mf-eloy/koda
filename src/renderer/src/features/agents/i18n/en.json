@@ -1042,6 +1042,7 @@
       "memory": "What it remembers between chats",
       "cache": "Safe to clear any time"
     },
+    "counted": "Counted {{when}}",
     "lastCleaned": "Cache last cleared {{when}}",
     "neverCleaned": "Cache never cleared",
     "clearCache": "Clear cache",

@@ -1031,6 +1031,7 @@
     "running_other": "{{count}} trabalhando",
     "resets": "renova em {{time}}",
     "sent": "Enviado ao sistema. Se nada aparecer, permita as notificações do Koda nas configurações do sistema.",
+    "blocked": "Seu sistema não deixa o Koda mostrar notificações. Permita nas configurações do sistema. A caixa de entrada continua recebendo tudo.",
     "noSystem": "As notificações do sistema precisam do app do Koda no computador.",
     "failed": "A notificação não foi enviada."
   },

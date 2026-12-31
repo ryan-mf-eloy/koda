@@ -178,6 +178,21 @@ describe('view mapper (L08 §9.1)', () => {
     );
   });
 
+  it('L08 §6: says that a write waits for the desktop, and believes nobody else', () => {
+    const row = (preview: string | null, more: Partial<ToolCallRowInput> = {}) =>
+      toolCallRow({ ...base, toolName: 'task_comment', viewKind: 'tool', preview, ...more })?.labelKey; // prettier-ignore
+    const kept = JSON.stringify({ comment_id: null, status: 'deferred', callId: base.stepId });
+    expect(row(kept)).toBe('tool.label.deferred');
+    expect(row(kept, { status: 'cancelled' })).toBe('tool.label.used');
+    for (const other of [
+      null,
+      '"deferred"',
+      '{"status":"deferred"',
+      kept.replace('stp_1', 'stp_2'),
+    ])
+      expect(row(other), String(other)).toBe('tool.label.used');
+  });
+
   it('L08 AC 17: groups consecutive rows into work blocks with durationSeconds and status', () => {
     const row = toolCallRow(base);
     if (!row) throw new Error('row');

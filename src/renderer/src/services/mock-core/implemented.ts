@@ -292,6 +292,7 @@ export const MOCK_IMPLEMENTED = {
   'workers.reassign': '0.8',
   'workers.cancel': '0.8',
   'notifications.test': '0.8',
+  'notifications.status': '0.12',
   'notifications.setPresence': '0.8',
   'search.inConversation': '0.8',
   'search.home': '0.8',

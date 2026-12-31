@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Preferences } from '@/domain';
 import { Select } from '@/design-system/primitives';
+import { useQuery } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -27,10 +28,16 @@ export function NotificationsSection() {
   const setNotification = (key: keyof Preferences['notifications'], value: boolean) =>
     save.preferences(key, { notifications: { ...notifications, [key]: value } });
 
+  const { data: system } = useQuery('notifications.status', {});
   const { pending, send, answer } = useNotificationPreview();
 
   return (
     <>
+      {system?.blocked ? (
+        <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
+          {t('preview.blocked')}
+        </p>
+      ) : null}
       <SettingGroup id="events">
         {EVENTS.map((key) => (
           <SettingRow key={key} id={key}>
@@ -43,7 +50,7 @@ export function NotificationsSection() {
           </SettingRow>
         ))}
       </SettingGroup>
-      {answer}
+      {system?.blocked ? null : answer}
 
       <SettingGroup id="delivery">
         <SettingRow id="sounds">

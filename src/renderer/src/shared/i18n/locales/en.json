@@ -392,7 +392,8 @@
       "running": "Running",
       "fetched": "Fetched",
       "searched_web": "Searched the web",
-      "used": "Used {{tool}}"
+      "used": "Used {{tool}}",
+      "deferred": "Saved for when your computer is connected: {{tool}}"
     },
     "activity": {
       "reading": "Reading {{target}}",
