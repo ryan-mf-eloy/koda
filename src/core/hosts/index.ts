@@ -68,6 +68,7 @@ export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
 export {
   programOfRuntime,
   createHostInstaller,
+  hashApp,
   hostTargetOf,
   openHostBuilds,
   type HostBuilds,

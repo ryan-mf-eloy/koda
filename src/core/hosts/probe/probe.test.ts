@@ -154,7 +154,11 @@ describe('the probe of a host', () => {
           { name: 'codex', version: null, path: join(at.bin, 'codex') },
         ],
         forgeClis: [{ name: 'gh', version: '2.89.0' }],
-        display: { kind: null, permissions: null },
+        // Somebody can be logged in at the Mac that runs the tests.
+        display: {
+          kind: mac ? (expect.toBeOneOf(['aqua', null]) as string) : null,
+          permissions: null,
+        },
         folders: { home: await realpath(at.home), config: '/srv/config' },
       });
       // It did not answer in five seconds, so its version stays unknown.

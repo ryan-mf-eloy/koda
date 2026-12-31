@@ -6,9 +6,10 @@ import { placeOf } from './places';
 import { COMMON, FOLDERS, psq } from './shell';
 
 /**
- * Brings `koda-winsup.exe` and `koda-hook.exe` to a Windows host (L24b §5.30, tier 1). The hash of
- * each is checked there with each connection before it is used, and it has to pass its own test: a
- * policy of the host that refuses it shows here, and the host then works without it.
+ * Brings `koda-winsup.exe`, `koda-hook.exe` (L24b §5.30, tier 1) and `koda-desk.exe` (L23 §5.11) to
+ * a Windows host. The hash of each is checked there with each connection before it is used, and it
+ * has to pass its own test: a policy of the host that refuses it shows here, and the host then works
+ * without it.
  */
 
 const MINUTE = 60_000;
@@ -19,6 +20,8 @@ export interface WindowsInstallHost extends Pick<InstallHost, 'namespace' | 'upl
   /** `%USERPROFILE%\\.koda`. */
   root: string;
   newMark(): string;
+  /** Its processor is one of ARM. */
+  arm?: boolean;
 }
 
 const script = (
@@ -75,13 +78,14 @@ try{
 
 /** The full path of a helper. Undefined where it cannot run, or where this Koda has none. */
 export async function ensureProgram(
-  name: 'kodaWinsup' | 'kodaHook',
+  name: 'kodaWinsup' | 'kodaHook' | 'kodaDesk',
   host: WindowsInstallHost,
   builds: Pick<HostBuilds, 'manifest' | 'helper'>,
   signal: AbortSignal,
 ): Promise<string | undefined> {
-  // Windows on ARM runs the programs of the other one.
-  const target = 'win32-x64' as const;
+  // Windows on ARM runs the programs of the other one, and takes its time for a picture.
+  const own = name === 'kodaDesk' && host.arm ? builds.manifest.hostHelpers['win32-arm64'] : null;
+  const target = own?.[name] ? 'win32-arm64' : 'win32-x64';
   const pin = builds.manifest.hostHelpers[target]?.[name];
   if (!pin) return undefined;
   const named = HELPER_FILES[name].replace(/\.exe$/, '');

@@ -1,31 +1,23 @@
-import { ensureProgram } from '../../windows/install';
 import { COMMON } from '../../windows/shell';
 import { tier2 } from '../../windows/tier2';
 import { requestOf } from '../../windows/work';
 import { WINDOWS_COMMAND, windowsLine } from '../../script';
 import { KodaError } from '../../../kernel';
 import type { InstallerDeps, RunStep } from '../installer';
-import { failed } from '../installer';
 import type { InstallHost } from '../ports';
-import { root as whereRoot, SERVE, start, type Start } from './run-scripts';
-import { WindowsPathSchema } from './shell';
+import { createWindowsHelpers, rootOf } from './helpers';
+import { SERVE, start, type Start } from './run-scripts';
 
 /**
  * Starts the Core of a Windows host (L24b §5.13, §5.30). The helper of Koda does it where the host
  * runs it, and else a scheduled task. It is outside the job of the connection in both cases, so
  * the end of the connection does not reach it. It takes a port: Node has no AF_UNIX on Windows.
  */
-export function createWindowsStart({ builds, ids }: InstallerDeps, run: RunStep) {
+export function createWindowsStart(deps: InstallerDeps, run: RunStep) {
+  const helpers = createWindowsHelpers(deps, run);
   /** A host that refuses the helper starts the Core without it. */
-  async function helperOf(host: InstallHost, root: string, signal: AbortSignal) {
-    const { namespace, script, upload } = host;
-    const newMark = () => 'koda-' + ids.ulid();
-    return ensureProgram(
-      'kodaWinsup',
-      { namespace, script, upload, root, newMark },
-      builds,
-      signal,
-    ).catch((error: unknown) => {
+  async function helperOf(host: InstallHost, signal: AbortSignal) {
+    return helpers(host, 'kodaWinsup', signal).catch((error: unknown) => {
       if (signal.aborted || (error instanceof KodaError && error.code === 'host.offline'))
         throw error;
       return undefined;
@@ -39,10 +31,7 @@ export function createWindowsStart({ builds, ids }: InstallerDeps, run: RunStep)
     signal: AbortSignal,
   ): Promise<void> {
     const { namespace } = host;
-    const answer = await run(host, 'start', whereRoot, signal);
-    const at = WindowsPathSchema.safeParse('words' in answer ? answer.words : '');
-    if (!at.success) throw failed('start', 'home');
-    const root = at.data;
+    const root = await rootOf(host, 'start', run, signal);
     const own = `${root}\\n\\${namespace}`;
     const core = `${root}\\core\\${version}`;
     const request = requestOf(
@@ -58,7 +47,7 @@ export function createWindowsStart({ builds, ids }: InstallerDeps, run: RunStep)
       { dir: `${own}\\run`, id: SERVE, job: `${namespace}-${SERVE}` },
     );
     const line = JSON.stringify(request) + '\n';
-    const helper = await helperOf(host, root, signal);
+    const helper = await helperOf(host, signal);
     const ways: Start[] = [
       ...(helper ? [{ file: helper, arguments: 'detach run', input: [line] }] : []),
       {

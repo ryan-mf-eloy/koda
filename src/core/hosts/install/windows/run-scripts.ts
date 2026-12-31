@@ -184,6 +184,7 @@ export const remove = (namespace: string) => `${space(namespace)}${RUNNING}
 $there=Find $own
 if($there -and (Is-Link $there)){ Die 'link' }
 if((Serving) -ne 0){ Die 'running' }
+try{ & schtasks.exe /Delete /TN ${psq('koda-desk-' + namespace)} /F 2>&1 | Out-Null }catch{}
 Again { Clear-Tree $own }
 if((Test-Path -LiteralPath $all) -and [IO.Directory]::GetFileSystemEntries($all)){ Say 'ok shared'; exit 0 }
 foreach($name in 'core','bin','runtime','desk','n'){ try{ Clear-Tree (Join-Path $root $name) }catch{} }

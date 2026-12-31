@@ -95,6 +95,12 @@ const forges = (lines: Lines): HostCapabilities['forgeClis'] =>
     return known ? [{ name: known, version: version(said) }] : [];
   });
 
+/** Every other POSIX system with a screen has an X server. */
+const SCREENS: Readonly<Record<string, 'aqua' | 'x11'>> = { Darwin: 'aqua' };
+/** The screen where this user is logged in, of the one kind that the system can have. */
+const displayOf = (lines: Lines, kind: 'aqua' | 'win-interactive' | 'x11' = 'x11') =>
+  lines.all('display').includes(kind) ? kind : null;
+
 const SANDBOX_REASONS: Readonly<Record<string, string>> = {
   bwrap_missing: 'guardrails.sandbox.reason.bwrap_missing',
   userns_restricted: 'guardrails.sandbox.reason.userns_restricted',
@@ -157,7 +163,10 @@ export function readFacts(
     watch: tools.has('inotifywait') || tools.has('fswatch') ? 'native' : 'polling',
     sandbox: sandboxOf(lines, { os, arch, bridged }, forwards),
     forwards,
-    display: { kind: lines.one('display') === 'x11' ? 'x11' : null, permissions: null },
+    display: {
+      kind: displayOf(lines, windows ? 'win-interactive' : SCREENS[os]),
+      permissions: null,
+    },
     agentClis: agents(lines, windows ? win32.isAbsolute : posix.isAbsolute),
     forgeClis: forges(lines),
     // The second tier of §5.30. The first one follows from an upload, not from a probe.

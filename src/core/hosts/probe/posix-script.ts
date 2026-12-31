@@ -68,6 +68,7 @@ case $u in
     say osver "$(sw_vers -productVersion 2>/dev/null)"
     say cpus "$(sysctl -n hw.ncpu)"
     say memBytes "$(sysctl -n hw.memsize)"
+    [ "$(stat -f %u /dev/console 2>/dev/null)" = "$(id -u)" ] && say display aqua
     if lim 5 sandbox-exec -p '(version 1)(allow default)' true; then say sandbox seatbelt
     else say sandbox seatbelt_failed; fi
     ;;

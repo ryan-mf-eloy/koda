@@ -268,6 +268,30 @@ onPosix('the removal of a namespace (L24b §5.23)', () => {
     expect(readdirSync(outside)).toEqual(['notes.txt']);
   });
 
+  it('L23 §5.11: takes the program at the screen of a Mac away, when this desktop started one', async () => {
+    const bin = join(home, 'tools');
+    const asked = join(home, 'asked');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'launchctl'),
+      `#!/bin/sh\necho "$*" >> '${asked.replace("'", "'\\''")}'\n`,
+      {
+        mode: 0o755,
+      },
+    );
+    const on = folderHost({ home, namespace: NS, path: `${bin}:/usr/bin:/bin` });
+    mkdirSync(at('n', NS, 'run'), { recursive: true });
+    await installer().removeNamespace(on, signal);
+    expect(existsSync(asked)).toBe(false);
+
+    mkdirSync(at('n', NS, 'run'), { recursive: true });
+    writeFileSync(at('n', NS, 'run', 'desk.plist'), '');
+    await installer().removeNamespace(on, signal);
+    const uid = String(process.getuid?.());
+    expect(readFileSync(asked, 'utf8')).toBe(`bootout gui/${uid}/dev.koda.desk.${NS}\n`);
+    expect(existsSync(at())).toBe(false);
+  });
+
   it('refuses a namespace that is a link', async () => {
     const outside = join(home, 'work');
     mkdirSync(outside);

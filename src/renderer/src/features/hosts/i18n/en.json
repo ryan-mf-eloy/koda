@@ -100,11 +100,13 @@
     },
     "none": "Koda found no signed-in desktop on this host, so agents have no screen to use there.",
     "wayland": "Agents cannot use the screen of this host: its desktop runs on Wayland, and Koda works with X11 only.",
-    "mac": "Agents cannot use the screen of this host: Koda has no program for the screen of a Mac host yet.",
-    "windows": "Agents cannot use the screen of this host: Koda has no program for the screen of a Windows host yet.",
-    "processor": "Agents cannot use the screen of this host: Koda has no program for its processor yet.",
+    "processor": "Agents cannot use the screen of this host: Koda has no program for its system.",
+    "macInstall": "Agents can use the screen of a Mac only when Koda runs on it. It does not run on this one.",
+    "windowsInstall": "Agents can use the screen of a Windows host only when Koda runs on it. It does not run on this one.",
     "off": "Agents cannot use the screen of this host while the control of a screen is off in Settings.",
-    "ready": "Agents can use the screen of this host (X11). You answer before each session."
+    "ready": "Agents can use the screen of this host (X11). You answer before each session.",
+    "macReady": "Agents can use the screen of this Mac while you are signed in at it. You answer here before each session. The first time, macOS asks at the Mac for two permissions for Koda Desk.",
+    "windowsReady": "Agents can use the screen of this host while you are signed in at it and it is not locked. You answer here before each session."
   },
   "auth": {
     "agent": "SSH agent",

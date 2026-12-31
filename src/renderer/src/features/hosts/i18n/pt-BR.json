@@ -100,11 +100,13 @@
     },
     "none": "O Koda não encontrou uma área de trabalho aberta neste host, então os agentes não têm tela para usar lá.",
     "wayland": "Os agentes não podem usar a tela deste host: a área de trabalho usa Wayland, e o Koda funciona apenas com X11.",
-    "mac": "Os agentes não podem usar a tela deste host: o Koda ainda não tem um programa para a tela de um host Mac.",
-    "windows": "Os agentes não podem usar a tela deste host: o Koda ainda não tem um programa para a tela de um host Windows.",
-    "processor": "Os agentes não podem usar a tela deste host: o Koda ainda não tem um programa para o processador dele.",
+    "processor": "Os agentes não podem usar a tela deste host: o Koda não tem um programa para o sistema dele.",
+    "macInstall": "Os agentes só podem usar a tela de um Mac quando o Koda roda nele. Neste ele não roda.",
+    "windowsInstall": "Os agentes só podem usar a tela de um host Windows quando o Koda roda nele. Neste ele não roda.",
     "off": "Os agentes não podem usar a tela deste host enquanto o controle da tela estiver desligado nas Configurações.",
-    "ready": "Os agentes podem usar a tela deste host (X11). Você responde antes de cada sessão."
+    "ready": "Os agentes podem usar a tela deste host (X11). Você responde antes de cada sessão.",
+    "macReady": "Os agentes podem usar a tela deste Mac enquanto você está com a sessão aberta nele. Você responde aqui antes de cada sessão. Na primeira vez, o macOS pede no Mac duas permissões para o Koda Desk.",
+    "windowsReady": "Os agentes podem usar a tela deste host enquanto você está com a sessão aberta nele e ela não está bloqueada. Você responde aqui antes de cada sessão."
   },
   "auth": {
     "agent": "Agente SSH",

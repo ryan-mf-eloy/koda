@@ -25,7 +25,8 @@ folder "$ns/data"
 /**
  * \`--detach\` returns when the Core listens, so the exit code is the result. A Core that is older than
  * its database says so with 4 and changes nothing (L02 §5.4). Without \`sha256\` the version is one that
- * another version of the desktop put there: its mark has to be there, and nobody knows its hash.
+ * another version of the desktop put there: its mark has to be there, and nobody knows its hash. 69
+ * comes from the bundle that runs on the Node of the host: that one is gone, or is another now (§5.29).
  * The search path is the one of the user's login shell, which SSH does not run for this script. The
  * programs of this script come from the system.
  */
@@ -142,6 +143,8 @@ ns=n/${namespace}
 [ ! -h "$ns" ] || die link
 ${RUNNING}
 running && die running
+# The one that holds the permissions of a person at a Mac (L23 §5.11).
+[ ! -f "$ns/run/desk.plist" ] || launchctl bootout "gui/$(id -u)/dev.koda.desk.${namespace}" 2> /dev/null
 rm -rf "$ns" 2> /dev/null
 [ ! -e "$ns" ] || die denied
 for other in n/*/; do

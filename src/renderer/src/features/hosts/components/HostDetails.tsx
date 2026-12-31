@@ -28,7 +28,9 @@ export function HostDetails({ host, autonomy }: HostDetailsProps) {
   );
 }
 
-const SHORT: Partial<Record<HostScreen, string>> = { unknown: 'unknown', ready: 'yes' };
+const SHORT: Partial<Record<HostScreen, string>> = {
+  ...{ unknown: 'unknown', ready: 'yes', macReady: 'yes', windowsReady: 'yes' },
+};
 
 function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) {
   const { t } = useTranslation('hosts');

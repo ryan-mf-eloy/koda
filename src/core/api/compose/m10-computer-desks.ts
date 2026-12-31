@@ -1,12 +1,7 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import type { HostTarget } from '@koda/contracts/host-builds';
 import { createDeskPlatform, type DeskPipe, type DesktopPlatform } from '../../computer';
 import { hostTargetOf, openHostDesk, type HostLink } from '../../hosts';
-import { createHostDesk } from '../../host-side/computer';
 import { KodaError } from '../../kernel';
-import type { ProcessSpawner } from '../../processes';
-import type { HostComputer } from './m10-computer-host';
 import type { HostLinks } from './m10-hosts';
 import { settingOf } from './setting-of';
 import type { Kernel } from './types';
@@ -16,13 +11,15 @@ import type { Kernel } from './types';
 /** A slow link needs some minutes for the program. */
 const PLACE_MS = 300_000;
 
+const KINDS = new Set<string | null>(['x11', 'aqua', 'win-interactive']);
+
 type Desk = ReturnType<typeof createDeskPlatform>;
 
-const localeOf = (k: Pick<Kernel, 'settings'>, key: 'locale' | 'agentLocale') => () =>
+export const localeOf = (k: Pick<Kernel, 'settings'>, key: 'locale' | 'agentLocale') => () =>
   k.settings.get(key) === 'pt-BR' ? 'pt-BR' : 'en';
 
 export interface HostDesks {
-  /** The host has a screen that this version of Koda can use. */
+  /** The host has a screen that this version of Koda can use over SSH alone. */
   has(hostId: string): boolean;
   /** For a run that this computer works on: the host has no Core. */
   of(hostId: string): DesktopPlatform | undefined;
@@ -42,20 +39,26 @@ export function hostDesks(
   const desks = new Map<string, Desk>();
   const placed = new WeakMap<HostLink, Promise<string | undefined>>();
 
+  /** The program for this host, when a person is at a screen of a kind that Koda can use. */
   function targetOf(hostId: string): HostTarget | null {
     const { capabilities: caps } = rows.find(hostId) ?? {};
-    return caps?.display.kind === 'x11'
-      ? hostTargetOf(caps.os, caps.arch, caps.glibc !== undefined)
-      : null;
+    if (!caps || !KINDS.has(caps.display.kind)) return null;
+    const arm = caps.arch.toUpperCase() === 'ARM64';
+    const target =
+      caps.platform === 'windows'
+        ? (`win32-${arm ? 'arm64' : 'x64'}` as const)
+        : hostTargetOf(caps.os, caps.arch, caps.glibc !== undefined);
+    return target !== null && desk.offered(target) ? target : null;
   }
-  function has(hostId: string): boolean {
-    const target = targetOf(hostId);
-    return target !== null && desk.offered(target);
-  }
+  /** SSH alone is not in the session of a person at a Mac or at Windows, so those need a Core. */
+  const has = (hostId: string) =>
+    rows.find(hostId)?.capabilities?.display.kind === 'x11' && targetOf(hostId) !== null;
   /** One attempt for each connection. */
   function place(link: HostLink): Promise<string | undefined> {
+    const target = targetOf(link.hostId);
+    if (target === null) return Promise.resolve(undefined);
     const signal = AbortSignal.any([over.signal, AbortSignal.timeout(PLACE_MS)]);
-    const path = placed.get(link) ?? desk.place(link.hostId, signal);
+    const path = placed.get(link) ?? desk.place(link.hostId, target, signal);
     placed.set(link, path);
     path.catch(() => placed.delete(link));
     return path;
@@ -84,7 +87,7 @@ export function hostDesks(
     },
     async ready(hostId) {
       const link = links.current(hostId);
-      if (!settingOf(k, 'computer.desktop.enabled') || !link || !has(hostId)) return false;
+      if (!settingOf(k, 'computer.desktop.enabled') || !link) return false;
       try {
         return (await place(link)) !== undefined;
       } catch (error) {
@@ -98,46 +101,6 @@ export function hostDesks(
       over.abort();
       for (const one of desks.values()) one.close();
       desks.clear();
-    },
-  };
-}
-
-/** The screen of the user of this host, for the runs of its desktop. */
-export function deskHere(
-  k: Pick<Kernel, 'clock' | 'settings' | 'ports'>,
-  look: HostComputer['look'],
-  spawner: ProcessSpawner,
-): Omit<Desk, 'close'> & { close(): Promise<void> } {
-  const { osUser } = k.ports;
-  const running = new Set<Promise<unknown>>();
-  const home = osUser.homeDir ?? homedir();
-  const open = createHostDesk({
-    ...{ bin: join(home, '.koda', 'bin'), uid: process.getuid?.() ?? -1 },
-    screen: look,
-    async spawn(command, args) {
-      const child = await spawner.spawn({
-        ...{ owner: 'tool', runId: null, stepId: null, sandboxed: false, stdin: 'pipe' },
-        ...{ command, args, cwd: home, env: { HOME: home } },
-      });
-      const over = child.exited.finally(() => running.delete(over)).catch(() => undefined);
-      running.add(over);
-      return child;
-    },
-  });
-  const made = createDeskPlatform({
-    clock: k.clock,
-    platform: 'linux',
-    screen: () => look()?.kind === 'x11',
-    // The desktop says in which language its agents speak, and nothing about its own.
-    locale: localeOf(k, 'agentLocale'),
-    open,
-  });
-  return {
-    ...made,
-    /** The program has let go of every key and is gone. */
-    async close() {
-      made.close();
-      await Promise.all(running);
     },
   };
 }

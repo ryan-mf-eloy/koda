@@ -4,7 +4,7 @@ import { unpackApp, type AppFile } from './app-file';
 import { APP, APP_PROGRAM, inspectApp, placeApp, roomForApp, type AppPlace } from './app-scripts';
 import { failed, type InstallerDeps, type RunStep } from './installer';
 import { pinnedStream } from './placement';
-import type { InstallHost } from './ports';
+import type { HostTarget, InstallHost } from './ports';
 import { HostPathSchema } from './shell';
 
 /** Every folder of the app after the one that it is in. */
@@ -21,8 +21,8 @@ function foldersOf(files: readonly AppFile[]): string[] {
  * stays as it is while its hash does: macOS keeps the permissions of the person for this app.
  */
 export function createAppInstall({ builds, ids }: InstallerDeps, run: RunStep) {
-  async function filesOf(host: InstallHost, pin: PinnedFile): Promise<AppFile[]> {
-    const body = await builds.helper(host.target, 'kodaDesk');
+  async function filesOf(target: HostTarget, pin: PinnedFile): Promise<AppFile[]> {
+    const body = await builds.helper(target, 'kodaDesk');
     const pinned = pinnedStream(pin, () => undefined);
     body.once('error', (error) => pinned.destroy(error));
     const parts: Buffer[] = [];
@@ -34,7 +34,7 @@ export function createAppInstall({ builds, ids }: InstallerDeps, run: RunStep) {
     return files;
   }
 
-  return async (host: InstallHost, pin: PinnedFile, signal: AbortSignal) => {
+  return async (host: InstallHost, target: HostTarget, pin: PinnedFile, signal: AbortSignal) => {
     const use: AppPlace = {
       ...{ namespace: host.namespace, pin },
       temporary: `app.tmp-${host.namespace}-${ids.ulid()}`,
@@ -46,7 +46,7 @@ export function createAppInstall({ builds, ids }: InstallerDeps, run: RunStep) {
     const program = `${root.data}/desk/${APP}/${APP_PROGRAM}`;
     if (state === 'ready') return program;
 
-    const files = await filesOf(host, pin);
+    const files = await filesOf(target, pin);
     await run(host, 'place', roomForApp(use, foldersOf(files)), signal);
     for (const { path, runs, body } of files)
       await host.upload(`${root.data}/desk/${use.temporary}/${path}`, Readable.from([body]), {

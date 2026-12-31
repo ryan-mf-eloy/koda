@@ -116,10 +116,16 @@ export function buildHostUse(
     /** The driver of the screen of a host (L23 §5.11). */
     desk: {
       offered: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaDesk,
-      async place(hostId: string, signal: AbortSignal): Promise<string | undefined> {
+      async place(
+        hostId: string,
+        wanted: HostTarget,
+        signal: AbortSignal,
+      ): Promise<string | undefined> {
         const { target, namespace, script, upload } = await drivers.of(hostId).driver(signal);
         if (target === null) return undefined;
-        return installer.ensureHelper({ target, namespace, script, upload }, 'kodaDesk', signal);
+        // The driver of a Windows host takes one build for both processors.
+        const host = { target: target.startsWith('win32') ? wanted : target, namespace, script };
+        return installer.ensureHelper({ ...host, upload }, 'kodaDesk', signal);
       },
     },
     installer,
