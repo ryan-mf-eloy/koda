@@ -1,8 +1,9 @@
 /** The part of the configuration that depends on the track of L29 §5.4. */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { MacConfiguration, WindowsConfiguration } from 'electron-builder';
+import { PackagePartSchema } from '../../src/contracts/build-manifest.ts';
 import { trackOf, type Env } from './track.ts';
 
 /**
@@ -24,9 +25,7 @@ export function macSigning(env: NodeJS.ProcessEnv): MacConfiguration {
       gatekeeperAssess: false,
       notarize: false,
     };
-  // The names that electron-builder reads. `notarytool` takes the key as a file only.
-  env['CSC_LINK'] = env['MAC_CERT_P12_BASE64'];
-  env['CSC_KEY_PASSWORD'] = env['MAC_CERT_PASSWORD'];
+  // electron-builder finds the certificate in `CSC_KEYCHAIN`. `notarytool` takes its key as a file only.
   const folder = mkdtempSync(join(tmpdir(), 'koda-notary-'));
   process.once('exit', () => rmSync(folder, { recursive: true, force: true }));
   const key = join(folder, 'key.p8');
@@ -42,12 +41,17 @@ export function macSigning(env: NodeJS.ProcessEnv): MacConfiguration {
   };
 }
 
+/** Without these lines electron-builder signs every program that it copies into the app once more. */
+const WINDOWS_PINNED = PackagePartSchema.options.flatMap((part) =>
+  part.startsWith('host-helpers/win32-') ? [`!${basename(part)}`] : [],
+);
+
 /** Azure Trusted Signing reads its three secrets from the environment itself. */
 export function windowsSigning(env: Env): WindowsConfiguration {
   if (trackOf('win32', env) === 'unsigned') return {};
   return {
     forceCodeSigning: true,
-    signExts: ['.node', '.dll'],
+    signExts: ['.node', '.dll', ...WINDOWS_PINNED],
     azureSignOptions: {
       endpoint: env['AZURE_SIGNING_ENDPOINT'] ?? '',
       codeSigningAccountName: env['AZURE_SIGNING_ACCOUNT'] ?? '',

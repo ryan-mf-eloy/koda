@@ -102,6 +102,8 @@ describe('settings contract (L26 §3)', () => {
       true,
     );
     expect(ok(RevealPathInputSchema, { which: 'logs' })).toBe(true);
+    expect(ok(RevealPathInputSchema, { which: 'notices' })).toBe(true);
+    expect(ok(RevealPathInputSchema, { which: 'notices', path: '/etc' })).toBe(false);
     expect(ok(RevealPathInputSchema, { which: '/etc' })).toBe(false);
     const agentId = 'agt_01JF0000000000000000000000';
     expect(ok(RevealPathInputSchema, { which: 'agentOutput', agentId })).toBe(true);

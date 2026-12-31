@@ -46,6 +46,8 @@ const darwin = (arch) => ({
     ],
   },
   suffix: '',
+  // Before the hash is taken: a manifest pins these bytes, and nobody signs them again (R5559).
+  sign: (program, file) => codesign(file, `dev.koda.${program}`),
   programs: {
     'koda-hook': [...POSIX, 'hook', 'supervise'],
     'koda-disclaim': ['disclaim'],
@@ -132,10 +134,18 @@ function tool(command, ...line) {
 }
 
 /**
- * Puts the program of an app into its folder, signs it and makes one file of it (L29 §5.2). The
- * signature is ad hoc unless `KODA_DESK_IDENTITY` names a Developer ID of this computer: the person
- * then keeps the permissions when the program changes.
+ * A signature is ad hoc unless `KODA_SIGN_IDENTITY` names a Developer ID of this computer (L29 §5.4).
+ * With one, Apple wants the hardened runtime and a time stamp, or it does not notarise the app that
+ * carries the program. A person then also keeps the permissions of `koda-desk` when it changes.
  */
+function codesign(path, id) {
+  const identity = process.env.KODA_SIGN_IDENTITY;
+  const track = identity ? ['--options', 'runtime', '--timestamp'] : [];
+  tool('codesign', '--force', '--sign', identity || '-', ...track, '--identifier', id, path);
+  tool('codesign', '--verify', '--deep', '--strict', path);
+}
+
+/** Puts the program of an app into its folder, signs it and makes one file of it (L29 §5.2). */
 async function bundle(program, { name, id, from }, out) {
   const { packApp, readApp } = await import('../src/core/hosts/install/app-file.ts');
   const app = join(out, 'app', name);
@@ -145,10 +155,7 @@ async function bundle(program, { name, id, from }, out) {
   renameSync(join(out, program), own);
   chmodSync(own, 0o755);
   chmodSync(join(app, 'Contents/Info.plist'), 0o644);
-  const identity = process.env.KODA_DESK_IDENTITY;
-  const track = identity ? ['--options', 'runtime', '--timestamp'] : [];
-  tool('codesign', '--force', '--sign', identity || '-', ...track, '--identifier', id, app);
-  tool('codesign', '--verify', '--deep', '--strict', app);
+  codesign(app, id);
   const packed = packApp((await readApp(app)) ?? []);
   if (!packed) throw new Error(`${name} has a file that no app of Koda may have`);
   writeFileSync(join(out, program), packed);
@@ -177,6 +184,7 @@ async function build(name) {
     make(program, dirs.flatMap(sources), file);
     const app = target.apps?.[program];
     if (app) await bundle(program, app, out);
+    else target.sign?.(program, file);
     const bytes = readFileSync(file);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     manifest[program] = { file: program + target.suffix, size: bytes.length, sha256 };

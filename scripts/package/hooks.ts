@@ -16,6 +16,7 @@ import type { Arch, Platform, Target } from './binaries.ts';
 import { flip } from './fuses.ts';
 import { packedApp } from './layout.ts';
 import { buildManifest } from './manifest.ts';
+import { desktopNotices, NOTICES } from './notices/index.ts';
 import { missingParts, partsOf } from './parts.ts';
 import { binaryProblems, prune } from './prune.ts';
 import type { Env } from './track.ts';
@@ -67,6 +68,8 @@ export function stage(root: string, target: Target, version: string, env: Env): 
 
 export function beforePack(context: Omit<AfterPackContext, 'targets'>): void {
   const { projectDir, appInfo } = context.packager;
+  mkdirSync(join(projectDir, 'out'), { recursive: true });
+  writeFileSync(join(projectDir, 'out', NOTICES), desktopNotices(projectDir));
   stage(projectDir, targetOf(context), appInfo.version, process.env);
 }
 
@@ -79,6 +82,10 @@ export async function afterPack(context: AfterPackContext): Promise<void> {
     preparePtyHelper(join(unpacked, 'node_modules/node-pty'), target.arch);
   const gone = prune(unpacked, target);
   process.stdout.write(`  • took out ${gone.length} files for other systems\n`);
+  // The notices of the package send a person there for what Chromium brings (L29 §5.12).
+  const chromium = target.platform === 'darwin' ? app.resources : context.appOutDir;
+  if (!existsSync(join(chromium, 'LICENSES.chromium.html')))
+    throw new Error('Electron brought no LICENSES.chromium.html');
   const problems = binaryProblems(app, target);
   if (problems.length > 0)
     throw new Error(`This is not a package for ${name(target)}:\n${problems.join('\n')}`);

@@ -34,7 +34,7 @@ const source = readFileSync(
   'utf8',
 ).replaceAll('\r\n', '\n');
 // Updating the allowlist requires reviewing every new outbound target independently.
-z.literal('284b4362c2693832946433577d46268f009f12cfc250ef93c2b92f024e61f383').parse(
+z.literal('30a8ac5aeaf773d10d83cc3d8623f0900e06721fa7c1d0e7bfabf3003abfac21').parse(
   createHash('sha256').update(source).digest('hex'),
 );
 const { checked, observations } = snapshot.parse(JSON.parse(source));

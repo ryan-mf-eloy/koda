@@ -25,10 +25,11 @@ export const ManagedRuntimeSchema = z.strictObject({
 });
 
 /**
- * The parts that every package carries, as paths under `resources/` of the app: the app of the phone
- * and each helper for a host (L29 §5.2). The app itself starts copies of the ones for its system.
+ * The parts that every package carries, as paths under `resources/` of the app: the notices of the
+ * software of others, the app of the phone and each helper for a host (L29 §5.2). The app itself starts copies of the ones for its system.
  */
 export const PackagePartSchema = z.enum([
+  'THIRD_PARTY_NOTICES.txt',
   'pwa/index.html',
   'pwa/frame.html',
   'host-helpers/linux-x64/koda-hook',

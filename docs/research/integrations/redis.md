@@ -17,10 +17,10 @@ retention, hook counts and event cursors do not apply to that path.
 
 **Pin review.** The [registry observation](discovery.json) for
 [PyPI](https://pypi.org/pypi/redis-mcp-server/json) matches the release catalogue
-version 0.5.1. The projection contains no digest. M11 must check the selected
-distribution against the catalogue integrity value.
+version 0.5.1. The projection contains no digest. On 2026-12-31
+`scripts/check-integration-packages.ts` downloaded the archive, and its hash is that of the catalogue.
+The job `integrations` repeats this every week.
 
-**Not verified.** General URL-only environment configuration outside Azure, artifact integrity,
-actual tools and effective ACLs require a controlled runtime. Do not fall back to a
+**Not verified.** General URL-only environment configuration outside Azure, actual tools and effective ACLs require a controlled runtime. Do not fall back to a
 credential-bearing command line. No account, installation or callback was exercised. This record
 alone cannot pass L16 AC 14.

@@ -553,12 +553,13 @@ the relay on a machine with a public name and a public-CA certificate (a small V
 `remote.reach = relay` and `remote.relay.url = https://relay.example.org`, pairs a phone by QR, and
 from then on chats, answers approvals and receives push notifications from anywhere.
 
-- **Package.** A standalone Node 24 service, MIT, published as a Docker image and as
-  `npx koda-relay`. `pnpm build:relay` makes it: one JavaScript file with `ws` in it, the shell, the
+- **Package.** A standalone Node 24 service, MIT, a file of each release of Koda and an
+  image on `ghcr.io` (L29 §5.7), and not yet a package of npm (R5483). `pnpm build:relay` makes it: one JavaScript file with `ws` in it, the shell, the
   licences and a `Dockerfile`, with nothing to install. It writes no file, and the image starts it
   with Node's `--permission`, which refuses a write (R4896). Options: `--port`, `--tls-cert`/`--tls-key` (serves HTTPS itself), or
   `--behind-proxy` (binds `127.0.0.1` only and expects a TLS reverse proxy in front). It refuses to
-  start on a non-loopback address without TLS. `--host` names the address, and `SIGHUP` reads the
+  start on a non-loopback address without TLS. The README has the settings of Caddy and nginx, and a
+  test runs those very lines with the image (R5484). `--host` names the address, and `SIGHUP` reads the
   certificate again. **Allowed rooms (edge3#18):** the relay serves only
   the room ids it was started with (`--room <roomId>`, repeatable, ≤ 100; the desktop's relay setup
   prints the exact command with this Core's room id). A Core attaching with a key whose room id is

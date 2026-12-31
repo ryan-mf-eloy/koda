@@ -89,9 +89,12 @@ export interface Placed {
   from: string;
 }
 
-/** The folder of a package as Node would find it from `from`. */
+/**
+ * The folder of a package as Node would find it from `from`. The slash asks for a package that has
+ * the name of a module of Node, as `readable-stream` does with `string_decoder/`.
+ */
 export function locate(name: string, from: string): string | undefined {
-  for (const folder of createRequire(join(from, 'x.js')).resolve.paths(name) ?? []) {
+  for (const folder of createRequire(join(from, 'x.js')).resolve.paths(name + '/') ?? []) {
     if (existsSync(join(folder, name, 'package.json'))) return realpathSync(join(folder, name));
   }
   return undefined;

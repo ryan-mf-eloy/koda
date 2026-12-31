@@ -70,6 +70,18 @@ the same 39 records and selected the same six required method indexes without
 drift. No issue was proposed. This checks the weekly mode with live metadata,
 independently of a scheduler.
 
+### Public recheck on December 31, 2026
+
+The live release command compared 39 records and found two differences.
+
+- **ClickUp** no longer lists `client_secret_post` for its token endpoint. `none`, S256 and the registration
+  endpoint are still there, and Koda uses only these. The [snapshot](discovery.json) has the new list.
+- **GitHub** answered 403. The network where this ran does not let requests to its API through, so this says
+  nothing about GitHub. Run the command again on another network before a release.
+
+For the same reason no release candidate was written. The job `integrations` runs the weekly mode and opens
+the issue. It has not run on GitHub yet.
+
 ## Knowledge reads
 
 The documented pairs are [Notion](notion.md) `notion-search` and `notion-fetch`,

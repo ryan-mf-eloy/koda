@@ -66,6 +66,19 @@ function store(name: string, version: string, dependencies: Record<string, strin
 const link = (to: string, at: string) =>
   symlinkSync(join(folder, to), join(folder, at), 'junction');
 
+it('takes a package that has the name of a module of Node', () => {
+  store('string_decoder', '1');
+  store('readable-stream', '1', { string_decoder: '1' });
+  link(
+    'node_modules/.pnpm/readable-stream@1/node_modules/readable-stream',
+    'node_modules/readable-stream',
+  );
+  expect(layOut(folder, ['readable-stream'], 'linux-x64').map(({ at }) => at)).toEqual([
+    'node_modules/readable-stream',
+    'node_modules/string_decoder',
+  ]);
+});
+
 it('lays out one folder without links, with a second version where Node looks first', () => {
   store('c', '1');
   store('c', '2');

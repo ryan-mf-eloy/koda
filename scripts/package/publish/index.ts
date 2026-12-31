@@ -4,7 +4,7 @@
  *   index.ts fetch <folder>       runtimes and browsers into the folder, and their pins with the
  *                                 addresses of this release into `resources/`. Before `pnpm build`,
  *                                 because the Core has the pins of the runtimes inside.
- *   index.ts check <folder>       the folder against its `build-manifest.json`
+ *   index.ts check <folder>       the folder against a build manifest in it
  *   index.ts node-pins            the pins of `scripts/host-bundle/node.json` against the signed lists
  *
  * `KODA_RELEASE_BASE_URL` is the address of the release that will carry the files.

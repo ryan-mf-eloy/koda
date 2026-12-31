@@ -3,6 +3,7 @@
  * archive and not at the folders it came from, so it also judges one that something else built.
  */
 import { binaryOf, describe } from '../package/binaries.ts';
+import { NOTICES } from '../package/notices/index.ts';
 import { readTarGz, readZip, type Listed } from './archive.ts';
 import { wanted } from './files.ts';
 import { isWindows, systemOf, type Target } from './targets.ts';
@@ -59,6 +60,7 @@ export function needed(target: Target): string[] {
   const packages = 'app/node_modules/';
   if (!system)
     return [
+      NOTICES,
       'bin/koda-core',
       'app/core-cli.js',
       packages + 'better-sqlite3/lib/binding.js',
@@ -68,6 +70,7 @@ export function needed(target: Target): string[] {
   const { platform, arch, musl } = system;
   if (platform === 'linux')
     return [
+      NOTICES,
       'bin/node',
       'bin/koda-core',
       'app/core-cli.js',
@@ -80,6 +83,7 @@ export function needed(target: Target): string[] {
   const pty = `${packages}node-pty/prebuilds/${target}/`;
   if (platform === 'darwin')
     return [
+      NOTICES,
       'bin/node',
       'bin/koda-core',
       'bin/koda-disclaim',
@@ -90,6 +94,7 @@ export function needed(target: Target): string[] {
       `${packages}sqlite-vec-${target}/vec0.dylib`,
     ];
   return [
+    NOTICES,
     'bin/node.exe',
     'bin/koda-winsup.exe',
     'app/core-cli.js',

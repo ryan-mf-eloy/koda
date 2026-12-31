@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseBridgeResult } from '@koda/contracts/host-bridge';
 import { principalKind, type Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
@@ -42,19 +44,29 @@ async function folderOf(
   }
 }
 
+/** The text itself opens, from the one place where a package has it (L29 §5.12). */
+function noticesOf({ folders }: SettingsContext): string {
+  const file = folders.resourcesDir && join(folders.resourcesDir, 'THIRD_PARTY_NOTICES.txt');
+  if (!file || !existsSync(file)) throw new KodaError('storage.invalid_dir');
+  return file;
+}
+
 /** Main opens the OS file manager on the folder (`os.showItemInFolder`). */
 export async function revealPath(
   ctx: SettingsContext,
   input: KodaInputs['app']['revealPath'],
 ): Promise<CommandResult<{ ok: true }>> {
+  const method = input.which === 'notices' ? 'os.openPath' : 'os.showItemInFolder';
   const path =
     input.which === 'agentOutput'
       ? ctx.agents.outputFolder?.(input.agentId)
-      : await folderOf(ctx, input.which);
+      : input.which === 'notices'
+        ? noticesOf(ctx)
+        : await folderOf(ctx, input.which);
   if (!path) throw new KodaError('storage.invalid_dir');
-  const answer = await ctx.host.call('os.showItemInFolder', { path });
-  if (!parseBridgeResult('core-to-main', 'os.showItemInFolder', answer).success) {
-    throw new KodaError('core.internal', { detail: 'os.showItemInFolder answer' });
+  const answer = await ctx.host.call(method, { path });
+  if (!parseBridgeResult('core-to-main', method, answer).success) {
+    throw new KodaError('core.internal', { detail: `${method} answer` });
   }
   return { value: { ok: true }, changeSeq: ctx.feed.head() };
 }

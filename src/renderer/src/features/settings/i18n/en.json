@@ -568,8 +568,12 @@
       "description": "What changed in each release."
     },
     "licenses": {
-      "label": "Licenses",
-      "description": "Koda and the open source software it uses."
+      "label": "License",
+      "description": "The terms under which you may use, change and share Koda."
+    },
+    "notices": {
+      "label": "Third-party notices",
+      "description": "The open source software inside Koda, with its licenses."
     },
     "github": {
       "label": "Source code",
