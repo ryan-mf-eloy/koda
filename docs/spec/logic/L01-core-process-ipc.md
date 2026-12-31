@@ -947,7 +947,7 @@ use the local TypeScript modules or the compiled reader fixture. Paths never com
 | Stream subscriber too slow        | §5.7                         | nothing; brief catch-up                                    | `lagged` / `resync`                                                 |
 | Main crash                        | Core sees `parentPort` close | —                                                          | Core drains with 5 s deadline and exits; next launch recovers       |
 | OS sleep mid-run                  | `suspend`                    | nothing                                                    | §5.6                                                                |
-| Child reaping fails (permission)  | boot step 8                  | inbox item `core.orphan_process { pid }`                   | user can kill from Activity popover                                 |
+| A child of the last Core stays    | boot step 8                  | nothing                                                    | logged with the count; a person ends it as any other program        |
 | Dev-attach from another origin    | upgrade check                | nothing (dev only)                                         | connection refused, logged                                          |
 
 A utility process gets no event when `parentPort` closes: the Core treats a main that has sent
