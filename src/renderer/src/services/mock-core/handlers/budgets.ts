@@ -22,6 +22,12 @@ function check(input: InputOf<'guardrails.setBudget'>) {
     fail('budget.out_of_range', 'limitTokens');
 }
 
+/** What is left of a budget stands beside the spending, so both are read again. */
+function changed(ctx: MockContext, id: string, op?: 'delete') {
+  ctx.kernel.change('guardrails', id, op);
+  return ctx.kernel.change('usage', null, 'invalidate');
+}
+
 function setBudget(input: InputOf<'guardrails.setBudget'>, ctx: MockContext) {
   check(input);
   const { scope, limitMicroUsd } = input;
@@ -50,7 +56,7 @@ function setBudget(input: InputOf<'guardrails.setBudget'>, ctx: MockContext) {
   if (widening && ctx.state.vault.state !== 'unlocked') fail('vault.locked');
   if (old) budgets[budgets.indexOf(old)] = row;
   else budgets.push(row);
-  return result(row, ctx.kernel.change('guardrails', row.id));
+  return result(row, changed(ctx, row.id));
 }
 
 export const budgetHandlers: MockHandlers = {
@@ -70,6 +76,6 @@ export const budgetHandlers: MockHandlers = {
       if (!row) fail('budget.not_found');
       if (row.seeded) fail('budget.seeded');
       budgets.splice(budgets.indexOf(row), 1);
-      return result({ ok: true }, ctx.kernel.change('guardrails', id, 'delete'));
+      return result({ ok: true }, changed(ctx, id, 'delete'));
     }),
 };

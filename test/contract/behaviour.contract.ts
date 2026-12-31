@@ -68,6 +68,28 @@ const SCENARIOS: Record<
       client.automations.update({ id: 'aut_01JM0CK0000000000000000099', patch: { name: 'x' } }),
     ).rejects.toMatchObject({ code: 'rpc.not_found' });
   },
+  'guardrails.setBudget': async (client) => {
+    const run = async () => {
+      const rows = await client.guardrails.budgets({});
+      const row = rows.find(({ scope }) => scope === 'run');
+      if (!row) throw new Error('every workspace has a budget of a run');
+      return row;
+    };
+    const set = (limitMicroUsd: number) =>
+      client.guardrails.setBudget({ scope: 'run', limitMicroUsd });
+    // A smaller limit takes no password, also where the vault is closed.
+    const { id, limitMicroUsd: held } = await run();
+    const less = Math.round(held / 2);
+    const before = await head(client);
+    expect((await set(less)).value).toMatchObject({ id, limitMicroUsd: less });
+    expect(await run()).toMatchObject({ id, limitMicroUsd: less });
+    expect(await feedSince(client, before)).toEqual([
+      ['guardrails', id],
+      ['usage', null],
+    ]);
+    await expect(set(1)).rejects.toMatchObject({ code: 'budget.out_of_range' });
+    expect(await run()).toMatchObject({ id, limitMicroUsd: less });
+  },
   'app.revealPath': async (client) => {
     // Only a desktop can open a folder. A Core without one says so, and changes nothing.
     const before = await head(client);
@@ -362,8 +384,8 @@ describe('a mock that leaves a state out (R4574)', () => {
   ])(
     'L28 AC 3: %s fails without the state %s, although every shape is right',
     async (command, skip) => {
-      expect(list.commands).toContain(command);
       const scenario = SCENARIOS[command];
+      expect(scenario).toBeDefined();
       for (const left of ['', skip]) {
         const backend = await mockWithout(left, 'team');
         try {
