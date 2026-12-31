@@ -133,7 +133,8 @@ export class MockTerminals {
   }
   /** Takes the right to type back from one device, or from all of them. */
   endInput(id: string, deviceId?: string): number {
-    const { row } = this.get(id);
+    const row = this.screens.get(id)?.row;
+    if (!row) return 0;
     const all = row.remoteInput ?? [];
     const left = deviceId ? all.filter((grant) => grant.deviceId !== deviceId) : [];
     if (left.length === all.length) return 0;

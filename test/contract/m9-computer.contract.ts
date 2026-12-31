@@ -47,6 +47,18 @@ for (const leg of LEGS) {
       expect((await client().computer.status({})).desktop.enabled).toBe(false);
     });
 
+    it('L23 §5.1, §5.4: asks the system for permissions, and installs the pinned browser alone', async () => {
+      const { computer } = client();
+      const { value: found } = await computer.permissions.check({});
+      expect(found).toEqual((await computer.status({})).desktop.permissions);
+      const { value: asked } = await computer.permissions.request({ kind: 'screen' });
+      expect(asked).toEqual({ openedSettings: leg.name === 'mock', relaunchRequired: false });
+      const install = computer.browser.install({});
+      // The Core of a checkout has no build manifest, so it knows no archive that it may fetch.
+      if (leg.name === 'real') await refuses(install, 'computer.install_failed');
+      else expect((await install).value).toEqual({ ok: true });
+    });
+
     it('L23 §4.1: refuses a session that never was, and stopping without one counts zero', async () => {
       const { computer } = client();
       const id = { computerSessionId: NEVER };

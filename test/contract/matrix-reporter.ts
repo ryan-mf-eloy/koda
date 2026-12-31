@@ -1,5 +1,5 @@
 import type { Reporter, TestModule } from 'vitest/node';
-import { answered, coverageRows, type ContractMeta, type RunCase } from './matrix';
+import { answered, coverageRows, unanswered, type ContractMeta, type RunCase } from './matrix';
 
 function fixtures(modules: readonly TestModule[]) {
   const cases: RunCase[] = [];
@@ -25,9 +25,7 @@ function report(modules: readonly TestModule[]) {
     const last = row.calls.at(-1);
     if (last) process.stdout.write(`RPC failed ${row.file} ${JSON.stringify(last)}\n`);
   }
-  const missing = rows
-    .filter(({ real, mock }) => !answered(real) || !answered(mock))
-    .map(({ path }) => path);
+  const missing = unanswered(rows);
   function summaryFor(milestone: 'm4' | 'm5' | 'm6') {
     const scope = rows.filter(({ real }) => real[milestone]);
     const typedOnly = (leg: 'mock' | 'real') =>
@@ -47,7 +45,7 @@ function report(modules: readonly TestModule[]) {
     deferred: [],
     mock: rows.filter(({ mock }) => answered(mock)).length,
     real: rows.filter(({ real }) => answered(real)).length,
-    both: rows.length - missing.length,
+    both: rows.filter(({ real, mock }) => answered(real) && answered(mock)).length,
     validatedBoth: rows.filter(({ real, mock }) => real.validated && mock.validated).length,
     skipped: cases.filter(({ state }) => state === 'skipped').length,
     skippedFiles: [

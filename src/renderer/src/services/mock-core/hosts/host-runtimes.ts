@@ -4,7 +4,7 @@ import { Journal } from '../connections/stream';
 import type { MockHandlers } from '../handlers/types';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { InputOf } from '../../procedures';
-import { wait } from './link';
+import { need, wait } from './link';
 import type { MockHost, MockHosts } from './state';
 import { offered } from './view';
 
@@ -51,11 +51,11 @@ async function bring(
 
 export const runtimeHandlers: MockHandlers = {
   'hosts.installRuntime': (input, ctx) =>
-    ctx.kernel.once(optionalKey(input), 'hosts.installRuntime', () => {
+    ctx.kernel.once(optionalKey(input), 'hosts.installRuntime', async () => {
       const { hosts } = ctx.state;
       const host = hosts.requireTarget(str(input, 'id'));
       const { kind } = input as InputOf<'hosts.installRuntime'>;
-      if (host.link.state !== 'online') fail('host.offline', host.id);
+      await need(ctx, host);
       const pin = offered(host).find((one) => one.kind === kind);
       if (!pin) return fail('host.unsupported_platform', host.id);
       const at = `${host.id}/${kind}`;
