@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { initI18n } from '@/shared/i18n';
 import chatEn from '../../../i18n/en.json';
 import chatPtBR from '../../../i18n/pt-BR.json';
 import { Markdown } from './Markdown';
+import { MentionsContext, type MentionsValue } from './mentions-context';
 
 initI18n({ chat: { en: chatEn, 'pt-BR': chatPtBR } }, 'en');
 
@@ -68,4 +69,20 @@ describe('L03 §5.8 and §5.10: links in agent markdown', () => {
       'https://example.org/docs',
     ]);
   });
+});
+
+it('L27 B6: reads a text once, however often what is around it is drawn again', () => {
+  const link = vi.fn((markdown: string) => markdown);
+  const mentions: MentionsValue = { link, render: () => null };
+  const page = (around: string, text: string) => (
+    <MentionsContext value={mentions}>
+      {around}
+      <Markdown>{text}</Markdown>
+    </MentionsContext>
+  );
+  const { rerender } = render(page('one', 'Hello'));
+  rerender(page('two', 'Hello'));
+  expect(link).toHaveBeenCalledTimes(1);
+  rerender(page('two', 'Hello **you**'));
+  expect(screen.getByText('you')).toBeVisible();
 });
