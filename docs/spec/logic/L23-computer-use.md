@@ -367,8 +367,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
     `webrtc.ip_handling_policy = "disable_non_proxied_udp"` (and an empty
     `webrtc.udp_port_range`) into the profile's `Preferences` file before each launch, beside the
     switches; managed policy is machine-level and needs administrator rights, so Koda does not
-    use it (m8-verify: that Chrome and Edge honour the preference with the switch, recorded per
-    channel in the M9 spike, `docs/research/spikes/browser-channels-webrtc.md`). In Chromium 159 the
+    use it. Whether Chrome and Edge honour the preference needs a computer with them and is in the
+    manual checklist (`docs/research/spikes/browser-channels-webrtc.md`). In Chromium 159 the
     second switch and the preference each work alone and the first has no effect. ICE then gathers no host or server-reflexive candidate and
     sends media and data only over a proxied TCP TURN relay, which reaches the proxy like any other
     connection and is subject to the same address rule. **No UDP leaves the browser.** The same
@@ -566,8 +566,8 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
 
   Self-target rule on Wayland: a Wayland client is not told the global position of its own surfaces,
   so Koda's window bounds are unknown in the stream's space and the geometric check of §5.7 cannot
-  run; the injected-input check of §5.7 is the control there (m8-verify: the portal's event timing,
-  recorded in the Wayland spike). The indicator stays on top where the compositor honours
+  run; the injected-input check of §5.7 is the control there. How late a compositor
+  reports an event was not measured (`docs/research/spikes/wayland-portal.md`). The indicator stays on top where the compositor honours
   `alwaysOnTop` and otherwise is replaced by the compositor's own "screen is being shared" indicator
   plus Koda's tray icon (stated on the card).
 
@@ -776,9 +776,9 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
   idle monitor). The driver records the time of each event it injects; a last-input time that
   moved while Koda injected nothing (outside a 100 ms window around its own events) is the user's,
   and the session pauses with `user_input` as for the mouse. Resolution is the OS's (Windows ms,
-  others ≤ 1 s), so a keystroke is noticed before the next action, not mid-chunk; m8-verify records
-  whether each OS counts injected events, and where it does not the window check is simply never
-  needed.
+  others ≤ 1 s), so a keystroke is noticed before the next action, not mid-chunk. X11
+  counts injected events. For macOS, Windows and Wayland nobody has measured it. Where a system does
+  not count them the window check is simply never needed.
 - The operating system tells the last input in full seconds (R4444). The Core
   reads it one full second after the last event of Koda, and an action that comes earlier waits for
   that look. An answer, a resume and the end of a take-over begin such a second too (R4532).
