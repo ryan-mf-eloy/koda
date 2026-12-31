@@ -222,6 +222,10 @@
       "answersUnconfirmed": "Koda could not confirm delivery. Pending answers may be lost.",
       "leaveAnyway": "Leave anyway"
     },
+    "confirm": {
+      "yes": "Continue",
+      "no": "Cancel"
+    },
     "updating": "Updating your data…",
     "noSandbox": {
       "title": "Koda cannot start safely here",

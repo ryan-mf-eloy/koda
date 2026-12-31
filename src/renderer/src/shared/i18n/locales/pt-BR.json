@@ -222,6 +222,10 @@
       "answersUnconfirmed": "O Koda não conseguiu confirmar o envio. As respostas pendentes podem ser perdidas.",
       "leaveAnyway": "Sair mesmo assim"
     },
+    "confirm": {
+      "yes": "Continuar",
+      "no": "Cancelar"
+    },
     "updating": "Atualizando seus dados…",
     "noSandbox": {
       "title": "O Koda não consegue iniciar com segurança aqui",

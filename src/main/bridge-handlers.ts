@@ -34,7 +34,7 @@ export interface HostApi {
     defaultName?: string;
     extensions?: string[];
   }): Promise<string | null>;
-  confirm(options: { title: string; detail: string }): Promise<boolean>;
+  confirm(options: { title: string; detail: string; yes: string; no: string }): Promise<boolean>;
   clipboard: { read(): Promise<string> | string; write(text: string): void; clear(): void };
   setLoginItem(openAtLogin: boolean): { ok: boolean; method: string };
   /** `null` where the platform's mechanism cannot be read (L29 tracks). */
@@ -137,6 +137,8 @@ export function createBridgeHandlers(deps: {
       const confirmed = await host.confirm({
         title: strings.t(params.titleKey, params.params),
         detail: strings.t(params.detailKey, params.params),
+        yes: strings.t('shell.confirm.yes'),
+        no: strings.t('shell.confirm.no'),
       });
       return { confirmed };
     },

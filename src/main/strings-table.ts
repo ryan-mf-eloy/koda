@@ -18,6 +18,8 @@ export const MAIN_STRINGS_EN = {
   'shell.quit.cancel': 'Cancel',
   'shell.quit.answersUnconfirmed': 'Koda could not confirm delivery. Pending answers may be lost.',
   'shell.quit.leaveAnyway': 'Leave anyway',
+  'shell.confirm.yes': 'Continue',
+  'shell.confirm.no': 'Cancel',
   'shell.tray.idle': 'No agent is working',
   'shell.tray.running_one': '{count} run in progress',
   'shell.tray.running_other': '{count} runs in progress',
@@ -158,6 +160,8 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.quit.answersUnconfirmed':
     'O Koda não conseguiu confirmar o envio. As respostas pendentes podem ser perdidas.',
   'shell.quit.leaveAnyway': 'Sair mesmo assim',
+  'shell.confirm.yes': 'Continuar',
+  'shell.confirm.no': 'Cancelar',
   'shell.tray.idle': 'Nenhum agente está trabalhando',
   'shell.tray.running_one': '{count} execução em andamento',
   'shell.tray.running_other': '{count} execuções em andamento',

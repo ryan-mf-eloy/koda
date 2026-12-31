@@ -76,12 +76,12 @@ export function electronHost(): HostApi {
       );
       return result.canceled || !result.filePath ? null : result.filePath;
     },
-    async confirm({ title, detail }) {
+    async confirm({ title, detail, yes, no }) {
       const options = {
         type: 'question' as const,
         message: title,
         detail,
-        buttons: ['OK', 'Cancel'],
+        buttons: [yes, no],
         defaultId: 1,
         cancelId: 1,
       };

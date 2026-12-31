@@ -120,7 +120,10 @@ describe('main bridge handlers', () => {
     expect(confirm).toHaveBeenCalledWith({
       title: expect.stringContaining('demo.html'),
       detail: expect.stringContaining('network access'),
+      yes: 'Continue',
+      no: 'Cancel',
     });
+    expect(mainStrings('pt-BR').t('shell.confirm.yes')).toBe('Continuar');
     expect(mainStrings('pt-BR').t(input.detailKey)).toContain('acesso à rede');
     await call('os.pickSave', { titleKey: 'artifact.save.title', defaultName: 'demo.html' });
     expect(save).toHaveBeenCalledWith({ title: 'Save a copy', defaultName: 'demo.html' });
