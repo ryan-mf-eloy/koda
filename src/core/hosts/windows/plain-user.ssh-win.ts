@@ -105,7 +105,7 @@ describe.each([
       const place = { os: 'windows', home, namespace, path: null, loopback: true } as const;
       const tasks = () =>
         powershell(
-          `Get-ScheduledTask -TaskPath '\\Koda\\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.Triggers[0].CimClass.CimClassName) $($_.Principal.LogonType)" }`,
+          `Get-ScheduledTask -TaskPath '\\Koda\\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.Triggers[0].CimClass.CimClassName) $($_.Principal.LogonType)" }; exit 0`,
         ).trim();
       await expect(installer.installBoot(there, place, signal)).resolves.toMatchObject({
         startsAt: 'login',
