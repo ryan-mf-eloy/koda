@@ -293,6 +293,17 @@ export const HostOwedViewSchema = z.strictObject({
     )
     .max(1_000),
   cleanupPending: z.boolean(),
+  cleanupError: z
+    .strictObject({
+      code: ErrorCodeSchema,
+      step: z.enum(views.HOST_CLEANUP_STEPS).optional(),
+      reason: z
+        .string()
+        .regex(/^[a-z_\d]{1,40}$/)
+        .optional(),
+    })
+    .optional(),
+  adminUndo: z.string().max(2_048).optional(),
   stopsOwed: Count,
   pausesOwed: Count,
   controlsOwed: Count,

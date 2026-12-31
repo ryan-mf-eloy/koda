@@ -135,6 +135,10 @@ export function desktopAutonomy(
       links.left(tx, id, 'host_removed');
     },
     dropLink: links.abandoned,
+    cleanupError: links.cleanupError,
+    astray: (hostId) =>
+      rows.find(hostId)?.archived_at === null &&
+      links.links.status(hostId).error === 'host.place_changed',
     reachable: (hostId) =>
       rows.find(hostId)?.archived_at === null && links.links.status(hostId).state === 'online',
     meet,

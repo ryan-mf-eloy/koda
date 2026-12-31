@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createIdGenerator, FakeClock, KodaError, realClock } from '../../../kernel';
 import { fakeWindows, hasPowerShell, windowsName, type FakeWindows } from '../../windows/testing';
-import { createHostInstaller } from '../installer';
+import { createHostInstaller, createHostRemoval } from '../installer';
 import type { HostBuilds, InstallHost } from '../ports';
 import { entry, pinOf, SERVES, smallWindowsBundle, startedWith, windowsBuilds } from './testing';
 
@@ -61,6 +61,16 @@ describe.runIf(hasPowerShell)('Koda on a Windows host', { timeout: 120_000 }, ()
   afterEach(async () => {
     writeFileSync(own('run/core.stop'), '', { flag: 'a' });
     await there.close();
+  });
+
+  it('R5432: says whether it has the Koda of this desktop, and looking makes no folder', async () => {
+    rmSync(at(), { recursive: true, force: true });
+    const isThere = () => createHostRemoval({ ids }).isThere(host, signal);
+    expect(await isThere()).toBe(false);
+    expect(existsSync(at())).toBe(false);
+    mkdirSync(own(), { recursive: true });
+    writeFileSync(own('core-version'), VERSION);
+    expect(await isThere()).toBe(true);
   });
 
   it('is unpacked under its own name with its mark, and used again by the next one', async () => {

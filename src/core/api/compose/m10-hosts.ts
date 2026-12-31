@@ -10,9 +10,10 @@ import {
   createHostRows,
   createHostRuntimes,
   createLinkRecords,
+  createPlaceCheck,
   owedView,
   probeHost,
-  removeOverLink,
+  placeOverLink,
   systemDialer,
   type AutonomyModule,
   type CoreUpdates,
@@ -79,6 +80,8 @@ export function buildHostLinks(
     attempts,
     records,
     async prepare(link, signal) {
+      // Another machine than the one that has the Koda of this desktop is asked for nothing.
+      await place.check(link, signal);
       // What an earlier use still owes the host goes first.
       await registry.prepare(link, signal);
       await use.drivers.prepare(link, signal);
@@ -103,9 +106,17 @@ export function buildHostLinks(
   }
 
   const leaving: ((tx: WriteTx, hostId: string, reason: LeaveReason) => void)[] = [];
-  const remove = removeOverLink({
+  const hasCore = (hostId: string) => rows.find(hostId)?.core_version != null;
+  const { isThere, remove } = placeOverLink({
     ...k,
-    hasCore: (hostId) => rows.find(hostId)?.core_version != null,
+    hasCore,
+    keyOf: (hostId) => rows.find(hostId)?.host_key_sha256 ?? null,
+    gone: (hostId) =>
+      k.db.write((tx) => rows.update(tx, hostId, { core_state: 'none', core_version: null })),
+  });
+  const place = createPlaceCheck({
+    ...{ rows, logger, isThere },
+    keeps: (row) => alone()?.keeps(row) ?? false,
   });
   const left = (tx: WriteTx, hostId: string, reason: LeaveReason) => {
     for (const listener of leaving) listener(tx, hostId, reason);
@@ -135,8 +146,10 @@ export function buildHostLinks(
     }),
     async remove(link, signal) {
       const { hostId } = link;
-      await updates.cancel(hostId);
       const row = rows.find(hostId);
+      if (row?.core_version != null && !(await isThere(link, signal)))
+        throw new KodaError('host.place_changed');
+      await updates.cancel(hostId);
       if (row?.mode === 'remote-core' && row.core_version !== null) await cores.last(link, signal);
       await remove(link, signal);
       use.drivers.renew(link);
@@ -239,6 +252,7 @@ export function buildHostLinks(
     },
     boot: cores.boot,
     ...{ autonomy, ownSwitch, left, detail: registry.detail, abandoned: registry.abandoned },
+    cleanupError: registry.cleanupError,
     /** Without the last link: this computer keeps nothing of it either (L02 §5.11). */
     async removeNow(link: HostLink, signal: AbortSignal) {
       await updates.cancel(link.hostId);

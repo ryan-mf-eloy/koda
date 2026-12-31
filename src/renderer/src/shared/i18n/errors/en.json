@@ -463,6 +463,7 @@
     "not_found": "This host no longer exists.",
     "offline": "This host is offline. Reconnect to access the file.",
     "path_denied": "The host does not allow access to this folder.",
+    "place_changed": "Another computer answers at the address of this host, or it lost what Koda put there. Go back to the old address, or give the old computer up.",
     "provider_unreachable": "The host cannot reach the provider of this model.",
     "proxy_command_unconfirmed": "Read and confirm the connection command of this host first.",
     "run_tombstoned": "This run was already cancelled.",

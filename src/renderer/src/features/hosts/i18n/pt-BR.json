@@ -46,7 +46,8 @@
     "trust": "O Koda nunca viu a chave deste host. Compare antes de conectar.",
     "changed-key": "A chave deste host mudou. Pode haver alguém no meio do caminho. Nada foi enviado.",
     "proxy": "A sua configuração de SSH executa um programa para chegar a este host. Leia antes.",
-    "reenable": "Outra conta neste host conseguia ler o arquivo de chave, então as automações dele estão sem credenciais. Corrija antes o dono e as permissões lá."
+    "reenable": "Outra conta neste host conseguia ler o arquivo de chave, então as automações dele estão sem credenciais. Corrija antes o dono e as permissões lá.",
+    "moved": "Outro computador responde neste endereço, ou este perdeu o que o Koda colocou nele. Nada foi enviado para lá. Volte ao endereço antigo ou desista do computador antigo. Até lá, as automações dele podem continuar rodando sozinhas."
   },
   "answer": {
     "trust": "Comparar chave",
@@ -181,7 +182,9 @@
     "forgetTitle": "Apagar os dados do Koda em {{name}}?",
     "forgetText": "O host continua na lista. O Koda se instala de novo quando você usar o host. Os seus arquivos de lá ficam.",
     "forgetDone": "Os dados em {{name}} foram apagados",
-    "forgetOwed": "{{name}} não respondeu. Os dados serão apagados quando ele responder."
+    "forgetOwed": "{{name}} não respondeu. Os dados serão apagados quando ele responder.",
+    "forgetStopped": "Os dados em {{name}} continuam lá",
+    "archiveStopped": "{{name}} foi removido da lista. Os dados dele continuam lá."
   },
   "browse": {
     "open": "Navegar nas pastas",
@@ -504,5 +507,24 @@
     "why": "Só o Koda usa este programa. Nada mais muda no host. Versões seguintes com o mesmo primeiro número chegam sozinhas.",
     "confirm": "Instalar",
     "done": "O {{name}} está pronto neste host."
+  },
+  "moved": {
+    "edit": "Mudar o endereço",
+    "later": "Agora não",
+    "installs": "O Koda não chega ao computador onde estas rodam. Elas podem continuar lá sozinhas."
+  },
+  "cleanup": {
+    "stopped": "O Koda parou antes de apagar tudo.",
+    "boot": "Ele não conseguiu desfazer o serviço que inicia o Koda com o host, então deixou o resto também.",
+    "stop": "O Koda do host não parou.",
+    "remove": "Não foi possível apagar a pasta do Koda.",
+    "inspect": "O host não disse o que há lá.",
+    "reason": {
+      "not_ours": "Um arquivo com o nome do serviço não é do Koda. Tire-o de lá e apague os dados de novo.",
+      "denied": "A conta do Koda não pode apagá-lo. Verifique o dono e as permissões lá.",
+      "running": "Ele ainda roda lá.",
+      "read_only": "O disco de lá é somente leitura."
+    },
+    "undo": "Um administrador pode ter feito {{name}} iniciar o Koda sem ninguém entrar. O Koda não consegue desfazer isso. Este comando desfaz. No Linux ele também encerra o que mais da sua conta inicia lá sozinho:"
   }
 }

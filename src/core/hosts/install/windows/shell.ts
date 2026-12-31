@@ -56,10 +56,12 @@ function Put-In([string]$from,[string]$to){
   if($there){ [IO.File]::Replace($from,$to,[NullString]::Value) }else{ [IO.File]::Move($from,$to) }
 }
 $root=Join-Path (Native $env:USERPROFILE) '.koda'
-if(-not (Test-Path -LiteralPath $root)){ Folder $root; Secure $root }
+`;
+const MAKE = `if(-not (Test-Path -LiteralPath $root)){ Folder $root; Secure $root }
 `;
 
-export const wrap = (mark: string, script: string) => `${PRELUDE}
+/** `look`: the script only asks, so not even the folder of Koda is made. */
+export const wrap = (mark: string, script: string, look = false) => `${PRELUDE}${look ? '' : MAKE}
 function Say([string]$words){ Put $Out (${psq(mark + ' ')}+$words+"\`n") }
 try{
 ${script}

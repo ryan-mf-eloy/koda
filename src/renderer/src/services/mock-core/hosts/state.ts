@@ -4,6 +4,7 @@ import type {
   HostCoreState,
   HostDetailView,
   HostLinkState,
+  HostOwedView,
   HostPrompt,
   HostView,
 } from '@koda/contracts/views/hosts';
@@ -23,6 +24,12 @@ export interface MockHost extends Settings {
   lastSeenAt?: string;
   archivedAt?: string;
   cleanupPending?: boolean;
+  /** Why the removal of Koda stops there, for as long as this is here. */
+  cleanupError?: HostOwedView['cleanupError'];
+  /** An administrator may have changed how Koda starts there. */
+  adminUndo?: string;
+  /** The key of the machine that has the Koda of this desktop (L24b §5.23.1). */
+  corePlace?: string;
   /** Its own kill switch is on. */
   killSwitchOn?: boolean;
   /** Runs that work there now. */
@@ -153,6 +160,7 @@ export class MockHosts {
     const made: MockHost = {
       ...{ mode: 'agentless', autonomyOn: false, ...row, runs: 0 },
       core: row.mode === 'remote-core' ? INSTALLED : { state: 'none' },
+      ...(row.mode === 'remote-core' && row.hostKey ? { corePlace: row.hostKey.sha256 } : {}),
       link: { state, attempt: 0 },
     };
     this.rows.set(row.id, made);

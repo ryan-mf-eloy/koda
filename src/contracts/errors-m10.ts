@@ -50,6 +50,8 @@ export const M10_ERROR_CATALOGUE = {
   'host.name_taken': no,
   'host.not_found': no,
   'host.path_denied': no,
+  /** Another machine answers there, or this one lost what Koda put on it (L24b §5.23.1). */
+  'host.place_changed': no,
   'host.provider_unreachable': yes,
   'host.proxy_command_unconfirmed': no,
   /** Internal: the desktop cancelled this start (L24b §5.25). */

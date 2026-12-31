@@ -15,6 +15,8 @@ export function saveBoot(host: MockHost, input: InputOf<'hosts.setAutonomy'>): v
       : host.link.state === 'online'
         ? 'installed'
         : 'requested';
+  if (host.boot === 'installed' && host.name.includes('login'))
+    host.adminUndo = "sudo loginctl disable-linger 'koda'";
 }
 
 /** Known only of a host that answers, as in the Core. A host named `login` has no lingering. */

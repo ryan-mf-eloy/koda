@@ -36,6 +36,8 @@ export function owedView(host: MockHost, ctx: MockContext): HostOwedView {
     vaultRefs: [],
     oauthGrants: [],
     cleanupPending: host.cleanupPending === true,
+    ...(host.cleanupPending && host.cleanupError ? { cleanupError: host.cleanupError } : {}),
+    ...(host.adminUndo ? { adminUndo: host.adminUndo } : {}),
     stopsOwed: 0,
     ...counts,
   };
@@ -122,7 +124,9 @@ export const autonomyHandlers: MockHandlers = {
     }),
   'hosts.abandon': (input, ctx) => {
     const host = find(input, ctx);
-    if (!host.cleanupPending || host.link.state === 'online') fail('host.abandon_unneeded');
+    const astray = host.link.error === 'host.place_changed';
+    if (!(host.cleanupPending || astray) || host.link.state === 'online')
+      fail('host.abandon_unneeded');
     host.archivedAt ??= ctx.kernel.iso();
     host.cleanupPending = false;
     host.autonomyOn = false;

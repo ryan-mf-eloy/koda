@@ -136,6 +136,7 @@ export function createHostRegistry(deps: RegistryDeps) {
     service,
     detail,
     abandoned: leaving.abandoned,
+    cleanupError: leaving.cleanupError,
     /** Awaited before anybody else uses a new link. */
     prepare: leaving.settle,
     /**

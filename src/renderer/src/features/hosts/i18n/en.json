@@ -46,7 +46,8 @@
     "trust": "Koda never saw the key of this host. Compare it before you connect.",
     "changed-key": "The key of this host changed. Somebody may be in the middle. Nothing was sent.",
     "proxy": "Your SSH configuration runs a program to reach this host. Read it first.",
-    "reenable": "Another account on this host could read its key file, so its automations have no credentials. Fix the owner and the permissions there first."
+    "reenable": "Another account on this host could read its key file, so its automations have no credentials. Fix the owner and the permissions there first.",
+    "moved": "Another computer answers at this address, or this one lost what Koda put on it. Nothing was sent there. Go back to the old address, or give the old computer up. Until then its automations may go on there by themselves."
   },
   "answer": {
     "trust": "Compare key",
@@ -181,7 +182,9 @@
     "forgetTitle": "Delete Koda data on {{name}}?",
     "forgetText": "The host stays in the list. Koda sets itself up there again when you use it. Your files there stay.",
     "forgetDone": "The data on {{name}} was deleted",
-    "forgetOwed": "{{name}} did not answer. The data is deleted when it does."
+    "forgetOwed": "{{name}} did not answer. The data is deleted when it does.",
+    "forgetStopped": "The data on {{name}} is still there",
+    "archiveStopped": "{{name}} was removed from the list. Its data is still there."
   },
   "browse": {
     "open": "Browse folders",
@@ -504,5 +507,24 @@
     "why": "Only Koda uses it. Nothing else on the host changes. Later versions with the same first number come by themselves.",
     "confirm": "Install",
     "done": "{{name}} is ready on this host."
+  },
+  "moved": {
+    "edit": "Change the address",
+    "later": "Not now",
+    "installs": "Koda does not reach the computer where these run. They may go on there by themselves."
+  },
+  "cleanup": {
+    "stopped": "Koda stopped before everything was deleted.",
+    "boot": "It could not take back the service that starts Koda with the host, so it left the rest too.",
+    "stop": "Koda on the host did not stop.",
+    "remove": "The folder of Koda could not be deleted.",
+    "inspect": "The host did not say what is there.",
+    "reason": {
+      "not_ours": "A file with the name of the service is not from Koda. Move it away, then delete the data again.",
+      "denied": "The account of Koda may not delete it. Look at the owner and the permissions there.",
+      "running": "It still runs there.",
+      "read_only": "The disk there is read only."
+    },
+    "undo": "An administrator may have set {{name}} to start Koda without a sign-in. Koda cannot take that back. This command does. On Linux it also ends what else of your account starts there by itself:"
   }
 }

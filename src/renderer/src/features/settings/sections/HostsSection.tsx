@@ -1,5 +1,6 @@
 import { AddHostButton, HostList } from '@/features/hosts';
 import { SettingGroup } from '../components/SettingGroup';
+import { AbandonDialog } from './hosts/AbandonDialog';
 import { AutonomyPanel } from './hosts/AutonomyPanel';
 import { HostClis } from './hosts/HostClis';
 import { OwedHosts } from './hosts/OwedHosts';
@@ -23,6 +24,9 @@ export function HostsSection() {
               </>
             ),
             reenable: (id, onClose) => <ReenableDialog id={id} onClose={onClose} />,
+            giveUp: ({ id, name }, onClose) => (
+              <AbandonDialog id={id} name={name} onClose={onClose} />
+            ),
           }}
         />
       </SettingGroup>

@@ -2,7 +2,7 @@ import type { PolicySnapshotV1 } from '@koda/contracts/link/policy';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
 import type { Clock, DomainBus, Logger } from '../../kernel';
 import type { CoreLinks, CoreSession } from '../link/ports';
-import type { HostRow, HostRows } from '../registry';
+import type { HostOwedView, HostRow, HostRows } from '../registry';
 import type { DesktopVault } from '../vault';
 import type { BootAccess } from './boot';
 
@@ -99,6 +99,10 @@ export interface AutonomyDeps {
   giveUp(tx: WriteTx, row: HostRow): void;
   dropLink(hostId: string): void;
   reachable(hostId: string): boolean;
+  /** Why the removal of Koda there stopped, while it is owed (§5.23). */
+  cleanupError?(hostId: string): HostOwedView['cleanupError'];
+  /** Another machine than the one with its Koda answers (§5.23.1). */
+  astray?(hostId: string): boolean;
   /** Opens a connection when there is none, once. */
   meet(hostId: string): void;
   killEngaged(): boolean;

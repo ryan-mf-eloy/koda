@@ -28,7 +28,7 @@ export type RunStep = (
   step: InstallStep,
   script: string,
   signal: AbortSignal,
-  options?: { minutes?: number; except?: readonly Reason[] },
+  options?: { minutes?: number; except?: readonly Reason[]; look?: boolean },
 ) => Promise<{ words: string } | { reason: Reason }>;
 
 export const failed = (step: InstallStep, reason: Reason | 'signature' | 'no_answer') =>
@@ -38,10 +38,10 @@ export const failed = (step: InstallStep, reason: Reason | 'signature' | 'no_ans
 
 const createRunStep =
   (ids: InstallerDeps['ids']): RunStep =>
-  async (host, step, script, signal, { minutes = 1, except = [] } = {}) => {
+  async (host, step, script, signal, { minutes = 1, except = [], look } = {}) => {
     signal.throwIfAborted();
     const mark = 'koda-' + ids.ulid();
-    const result = await host.script(scriptsOf(host).wrap(mark, script), {
+    const result = await host.script(scriptsOf(host).wrap(mark, script, look), {
       timeoutMs: minutes * MINUTE,
       signal,
     });
@@ -65,14 +65,28 @@ export function createHostRemoval({ ids }: Pick<InstallerDeps, 'ids'>) {
   return {
     pruneCores,
     removeBoot,
+    /** Whether Koda put a Core of this desktop on this host. Nothing is made for the question. */
+    async isThere(host: RemovalHost, signal: AbortSignal): Promise<boolean> {
+      const script = scriptsOf(host).isThere(NamespaceSchema.parse(host.namespace));
+      const answer = await run(host, 'inspect', script, signal, { look: true });
+      if ('words' in answer && answer.words === 'there') return true;
+      if ('words' in answer && answer.words === 'absent') return false;
+      throw failed('inspect', 'no_answer');
+    },
     async stopCore(host: RemovalHost, signal: AbortSignal): Promise<{ running: boolean }> {
       const script = scriptsOf(host).stop(NamespaceSchema.parse(host.namespace));
       const answer = await run(host, 'stop', script, signal);
       return { running: 'words' in answer && answer.words === 'stopped' };
     },
-    async removeNamespace(host: RemovalHost, signal: AbortSignal): Promise<{ last: boolean }> {
+    /** `gone`: the folder of this desktop is deleted. What desktops share may still stay. */
+    async removeNamespace(
+      host: RemovalHost,
+      signal: AbortSignal,
+      gone?: () => void,
+    ): Promise<{ last: boolean }> {
       const script = scriptsOf(host).remove(NamespaceSchema.parse(host.namespace));
       const answer = await run(host, 'remove', script, signal, { minutes: 5 });
+      gone?.();
       if ('words' in answer && answer.words === 'last') return { last: true };
       await pruneCores(host, signal);
       // Koda brings no runtime to a Windows host (R5095).

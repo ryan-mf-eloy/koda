@@ -23,7 +23,7 @@ export function OwedHosts() {
           >
             <p className="text-sm text-fg">{owed.name}</p>
             <OwedFacts owed={owed} />
-            {owed.reachable ? null : (
+            {owed.reachable && !owed.cleanupError ? null : (
               <Button size="sm" variant="ghost" onClick={() => setAsked(owed)}>
                 {t('owed.abandon', { name: owed.name })}
               </Button>

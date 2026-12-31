@@ -115,6 +115,11 @@ if($left -ne 0){ End-Tree $left }
 Die 'failed'
 `;
 
+/** Whether Koda put a Core of this desktop here. It makes and changes nothing (L24b §5.23.1). */
+export const isThere = (namespace: string) => `${space(namespace)}
+if((Test-Path -LiteralPath (Join-Path $own 'core-version')) -or (Test-Path -LiteralPath (Join-Path $data 'link.key'))){ Say 'ok there' }else{ Say 'ok absent' }
+`;
+
 export const recorded = (namespace: string) => `${space(namespace)}
 $file=Join-Path $own 'core-version'
 if(Plain-File $file){ Say ('ok '+(Words $file)) }else{ Say 'ok' }

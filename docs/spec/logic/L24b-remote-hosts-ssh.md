@@ -448,8 +448,11 @@ it goes when the Core link is up (R5030).
 `HostOwedView = { hostId, name, reachable: boolean, lastSeenAt, lastSyncAt, uninstalls: { automationId, name, since? }[],
 vaultRefs: { ref, kind, vendor?, rotateUrl? }[], oauthGrants: { grantId, vendor, accountLabel,
 status: 'push_owed' | 'active' | 'needs_reauthorize' | 'revoke_owed', revocable: 'endpoint' |
-'manual', manualUrl? }[], cleanupPending: boolean, stopsOwed: number, pausesOwed: number,
-controlsOwed: number }`. `oauthGrants` lists every L16 `integration_host_grants` row of the host
+'manual', manualUrl? }[], cleanupPending: boolean, cleanupError?: { code, step?: 'inspect' | 'boot' |
+'stop' | 'remove', reason? }, adminUndo?: string, stopsOwed: number, pausesOwed: number,
+controlsOwed: number }`. `cleanupError` is why the last removal stopped while it is still owed
+(R5433): `reason` is a word of the installer (§5.13), never text of the host. `adminUndo` is the line
+that takes back the command of an administrator (§5.33.5, R5434). `oauthGrants` lists every L16 `integration_host_grants` row of the host
 whose `status` is not `revoked`, including a `revoke_owed` row whose account was disconnected
 (`account_id` null): `accountLabel` is that row's `account_label`, `vendor` its `integration_id`'s
 name, so the row stays identifiable until `integrations.confirmHostGrantRevoked` (L16 §5.7, §5.11). `pausesOwed` counts `host_installs` rows with `desired = 'paused'` and
@@ -628,7 +631,8 @@ retryable result of a request that waited 30 s for an SSH channel, §5.1), `host
 `host.mode_unavailable`, `host.ssh_config_unreadable`, `host.ssh_config_unsupported`,
 `host.proxy_command_unconfirmed`, `host.untrusted_key`, `host.key_mismatch`,
 `host.key_mismatch_unconfirmed`, `host.auth_failed`, `host.secret_missing`,
-`host.auth_interactive_required`, `host.unreachable`, `host.offline`, `host.path_denied`,
+`host.auth_interactive_required`, `host.unreachable`, `host.offline`,
+`host.place_changed` (not retryable, §5.23.1), `host.path_denied`,
 `host.forward_limit`, `host.local_port_unavailable`, `host.disk_full`, `host.runtime_unavailable`
 (this CLI is not installed on that host; never "CLIs are not offered on hosts"),
 `host.unsupported_platform`, `host.install_failed`, `host.core_down`, `host.core_incompatible`,
@@ -675,7 +679,8 @@ false }` while it holds an install that is not removed, §5.28 step 3). A CLI no
 
 - Entering `failed`, `blocked` or `needs_user` sets `link_block`; it is cleared only by the user
   actions in the table. `disconnect` and archive keep it (the link is already closed in those
-  states), so no later `need` can reach authentication through `idle`. A Core restart starts a host with `link_block` set in that state, so no
+  states), so no later `need` can reach authentication through `idle`. `host.place_changed` is the exception for `disconnect`: it asks for no secret, and the next
+  attempt looks at the place again (§5.23.1). A Core restart starts a host with `link_block` set in that state, so no
   background work ever retries a rejected password or a changed key (which could lock the account).
 - `hosts.connect` is interactive: prompts (OTP, passphrase, ProxyCommand confirmation) are shown to
   the user who asked.
@@ -2307,8 +2312,12 @@ shared read-only. Two desktops at different versions therefore never update each
   last one `core/`, `bin/`, `runtime/` and `desk/` go too. Nothing else in `~/.koda` is touched, no link
   is followed, and a Core that still runs refuses the removal (R4663). On the desktop
   it deletes the host's L09 `unsandboxed_targets` row and its L05 per-target `full-access`
-  acknowledgements (R72). An unreachable host is reported (`unreachable: true`, with its
-  `HostOwedView`), `cleanup_pending` is set, and the cleanup (sync first, as above) runs at the next
+  acknowledgements (R72). `removed: true` is only said when the folder of the namespace was at the
+  place that was cleaned, or when Koda never put a Core there (§5.23.1). A removal that stops on a
+  link that works says so (`unreachable: false`) with `owed.cleanupError`: the step, and the word of
+  the installer for the reason. It is tried again at the next connection or when the person asks
+  again, and `hosts.abandon` is offered beside it (R5433). An unreachable host is reported
+  (`unreachable: true`, with its `HostOwedView`), `cleanup_pending` is set, and the cleanup (sync first, as above) runs at the next
   connect; Settings shows what to delete by hand. Its mirrors become `detached` (`host_removed`, §4.5)
   once the namespace is deleted, and `host_sync.remote_data_dir_id` is set NULL, so using the host
   again starts from the new-data-directory rule (§5.28 step 1). When the cleanup has completed, the
@@ -2343,6 +2352,42 @@ shared read-only. Two desktops at different versions therefore never update each
   carries `orphanAfterMs` (`autonomy_orphan_days`); a host that has seen no desktop link for that
   long deletes its vault rows and key file and stops every install (§5.33.8), even with the lease
   set to "until I change it".
+
+#### 5.23.1 The place of a host (R5432)
+
+An address can be edited (R5349), and a name can lead to another machine without an edit. An edit is
+not refused: most of them lead to the same machine. What tells the place is what is there. A host
+that this desktop gave a Core (`core_version`) has the folder of its namespace, with `core-version`
+or `data/link.key` in it.
+
+- **When it is looked at.** First on every new connection, before a cleanup, a helper, a probe or
+  the Core link, when the host has a Core and keeps something: autonomy is on, `autonomy_sent` is
+  not empty, an install or a pushed credential exists, or a cleanup is owed. The script only reads.
+  It makes no folder, not even `~/.koda`.
+- **The answers.** "There": the connection goes on. "Not there": the attempt ends with
+  `host.place_changed` in `needs_user`. Nothing is installed, started, removed or sent. No timer tries
+  again, and a restart keeps the state (`link_block`). A link that breaks or a host that does not
+  answer in time is no answer: it is a lost link with its backoff. A host that answers and cannot say
+  (its home folder is not mounted, or closed to the account) goes on, and the next step names the
+  trouble.
+- **What the person chooses.** Go back to the old address: this edit is allowed while mirrored runs
+  are open, because none of them is reached from here. Or give the old machine up: "Run it here
+  instead" for each automation (`hosts.takeOverAutomation`) and `hosts.abandon`, both with their
+  warning that both may fire. `hosts.disconnect` leaves the state for now, and `hosts.connect` looks
+  again. `resetNamespace` is refused with `host.place_changed` in this state: a new name would forget
+  a machine that still works alone, without a word. Until then the desktop fires no installed
+  automation, and the installs say that Koda does not reach their computer.
+- **A wiped machine** looks the same and gets the same question. A folder that comes back (a disk
+  that was not mounted) is found by the next `hosts.connect`.
+- **Without anything to keep** a missing Core is installed again as before (§5.13). Its removal still
+  stops: `hosts.forget` finds no folder where it cleans, so the cleanup stays owed with
+  `host.place_changed`.
+- **The removal itself** deletes that folder. When the folder is gone, `core_version` goes in the same
+  moment, so a step after it that fails does not look like another machine. When the link breaks
+  before the host said so, a removal that began at the same host key goes on there. That is kept in
+  memory: after a restart of the desktop the person is asked.
+- **Agentless hosts** are not looked at. Koda makes their folder with the first use, wherever that
+  is, so it proves nothing. What stays at the address before is files without a key or a program.
 
 ### 5.24 Commands on a mirror session (phase 2)
 
@@ -3150,6 +3195,13 @@ user, never as root. The dialog shows every file and every command before anythi
   that nobody remembers. It is put right again once per start of the desktop.
 - **The end.** Turning the service or "Run on its own" off removes the unit, the task and the
   script, and lingering when Koda turned it on and no other desktop has a service there (R5157).
+  What an administrator did with `adminCommand` is not Koda's to undo. From the moment at which that
+  command was shown (and for a Mac whose service starts at boot, which only an administrator can do),
+  `HostOwedView.adminUndo` and the answer of `hosts.forget` carry the line that takes it back, quoted
+  the same way: `loginctl disable-linger`, `launchctl bootout` with the removal of the daemon, or
+  `Unregister-ScheduledTask`. Koda does not know whether the command was used, and the screen says
+  "may". The line is gone with the record of the service, so the screen shows it while "Run on its
+  own" is on, and once more after the removal (R5434).
   While that is still owed, the host counts as one that may run by itself. The cleanup of §5.23
   removes it before it stops the Core, so that nothing starts the Core again behind the stop.
 
@@ -3274,6 +3326,7 @@ again. An attempt that nobody asked for and that failed is repeated on the next 
 | Auth rejected                                                                                                                                   | `host.auth_failed`                                                                    | "Sign-in to mac-mini failed"                                                                                                          | `failed`; no automatic retry, also after restart; edit host or Connect                                                                                                                                                                                                                                                                                                                                                                                   |
 | Passphrase/password missing from vault                                                                                                          | `host.secret_missing`                                                                 | host dialog asks for it (Secure Form)                                                                                                 | `needs_user`                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Interactive auth during background connect                                                                                                      | `host.auth_interactive_required`                                                      | inbox item "Connect mac-mini"                                                                                                         | `needs_user`; user connects                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Another machine at the address, or one without its Koda                                                                                         | `host.place_changed`                                                                  | host card asks: go back to the old address, or give the old one up (§5.23.1)                                                          |
 | ProxyCommand new or changed                                                                                                                     | `host.proxy_command_unconfirmed`                                                      | confirmation dialog with the exact command                                                                                            | `needs_user`                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Remote disk full                                                                                                                                | `host.disk_full` (ENOSPC from SFTP/exec)                                              | tool error to the model; host row warning                                                                                             | —                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Link lost mid-run (agentless)                                                                                                                   | —                                                                                     | run `held:offline`                                                                                                                    | §4.2 then resume; a killed `execute` call returns `terminated` (R52); `send`/`spend`/`publish`/`delete` calls ask after the original was killed                                                                                                                                                                                                                                                                                                          |

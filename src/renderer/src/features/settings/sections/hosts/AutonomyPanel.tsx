@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, KeyValue, Skeleton, Timestamp } from '@/design-system/primitives';
+import { isAstray } from '@/features/hosts';
 import { useQuery, type HostAutonomyStatus, type HostDetailView } from '@/services';
 import { formatCost } from '@/shared/lib/format';
 import { AutonomyDialog } from './AutonomyDialog';
@@ -70,6 +71,7 @@ function Running({ host, onEdit }: { host: HostDetailView; onEdit: () => void })
 function Facts({ host, status }: { host: HostDetailView; status: HostAutonomyStatus }) {
   const { t, i18n } = useTranslation('hosts');
   const { envelope } = status;
+  const owed = useQuery('hosts.owed', { id: host.id as `hst_${string}` }).data?.[0];
   const month = envelope?.workspaceMonthMicroUsd;
   const items = [
     {
@@ -109,7 +111,7 @@ function Facts({ host, status }: { host: HostDetailView; status: HostAutonomySta
   return (
     <>
       <KeyValue items={items} />
-      <BootNotes name={host.name} status={status} />
+      <BootNotes name={host.name} status={status} owed={owed} />
       {status.quiesced ? (
         <p role="status" className="text-xs text-warning">
           {t('autonomy.quiesced')}
@@ -118,6 +120,11 @@ function Facts({ host, status }: { host: HostDetailView; status: HostAutonomySta
       {envelope?.exhausted ? (
         <p role="status" className="text-xs text-warning">
           {t('autonomy.exhausted')}
+        </p>
+      ) : null}
+      {isAstray(host) && status.installs.length > 0 ? (
+        <p role="status" className="text-xs text-warning">
+          {t('moved.installs')}
         </p>
       ) : null}
       <HostInstalls hostId={host.id} name={host.name} installs={status.installs} />

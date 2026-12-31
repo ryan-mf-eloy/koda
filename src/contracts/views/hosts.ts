@@ -226,6 +226,10 @@ export interface ForwardView {
 }
 
 /** What still runs or stays on a host that Koda could not clean (L24b §5.23). No value is in it. */
+/** Where the removal of Koda from a host can stop (L24b §5.23). */
+export const HOST_CLEANUP_STEPS = ['inspect', 'boot', 'stop', 'remove'] as const;
+export type HostCleanupStep = (typeof HOST_CLEANUP_STEPS)[number];
+
 export interface HostOwedView {
   hostId: ID;
   name: string;
@@ -245,6 +249,10 @@ export interface HostOwedView {
     manualUrl?: string;
   }[];
   cleanupPending: boolean;
+  /** Why the last try to remove Koda there stopped. Absent while nobody tried on a link. */
+  cleanupError?: { code: string; step?: HostCleanupStep; reason?: string };
+  /** The host may start Koda by a command of an administrator. This one takes it back. */
+  adminUndo?: string;
   stopsOwed: number;
   pausesOwed: number;
   controlsOwed: number;

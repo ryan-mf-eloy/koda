@@ -80,6 +80,9 @@ export function detailView(row: MockHost, kernel: MockKernel, clientId: string):
     link,
     archivedAt: _at,
     cleanupPending: _pending,
+    cleanupError: _stop,
+    adminUndo: _undo,
+    corePlace: _place,
     killSwitchOn: _switch,
     ...settings
   } = row;

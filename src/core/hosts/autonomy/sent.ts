@@ -14,6 +14,9 @@ const Sent = z.object({
       startsAt: z.enum(['boot', 'login']).optional(),
       user: z.string().optional(),
       failedStep: z.string().optional(),
+      os: z.string().optional(),
+      /** The person was shown the command of an administrator, and may have used it. */
+      admin: z.boolean().optional(),
     })
     .optional(),
 });
