@@ -68,7 +68,7 @@ describe.runIf(hasPowerShell)('Koda on a Windows host', { timeout: 120_000 }, ()
     const isThere = () => createHostRemoval({ ids }).isThere(host, signal);
     expect(await isThere()).toBe(false);
     expect(existsSync(at())).toBe(false);
-    mkdirSync(own(), { recursive: true });
+    mkdirSync(own('run'), { recursive: true });
     writeFileSync(own('core-version'), VERSION);
     expect(await isThere()).toBe(true);
   });
