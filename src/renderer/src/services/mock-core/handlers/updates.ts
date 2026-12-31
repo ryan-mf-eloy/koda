@@ -30,7 +30,8 @@ export const updateHandlers: MockHandlers = {
     result(await state.updates.check(input.installAnyway === true), kernel.head),
   'updates.download': (_input, { state, kernel }) => result(state.updates.download(), kernel.head),
   'updates.install': (input, ctx) => {
-    if (ctx.state.updates.current.state !== 'ready') fail('update.not_ready');
+    const { state } = ctx.state.updates.current;
+    if (state !== 'ready') fail(state === 'off' ? 'update.off' : 'update.not_ready');
     const count = ctx.sim.runs.active().filter((run) => run.state === 'running').length;
     if (count > 0 && input.force !== true)
       throw new KodaError('app.runs_active', { params: { count } });

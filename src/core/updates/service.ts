@@ -1,5 +1,11 @@
 import { AsyncIteratorClass } from '@orpc/contract';
-import { isActive, parseBridgeResult, type BridgeParams } from '@koda/contracts/host-bridge';
+import {
+  isActive,
+  parseBridgeResult,
+  type BridgeParams,
+  type BridgeResult,
+} from '@koda/contracts/host-bridge';
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { KodaOutputs } from '@koda/contracts/rpc';
 import type { ReleaseServices } from '@koda/contracts/rpc/connection-service';
 import { eventBuffer, KodaError, type Clock } from '../kernel';
@@ -11,6 +17,25 @@ type Frame = Status extends AsyncIterable<infer F> ? F : never;
 
 /** A download tells each percent. */
 const KEPT = 256;
+
+const refuse = (code: KodaErrorCode) => (): never => {
+  throw new KodaError(code);
+};
+const NONE: { [M in Method]: () => BridgeResult<M> } = {
+  'update.check': refuse('update.off'),
+  'update.download': refuse('update.off'),
+  'update.install': refuse('update.off'),
+  'update.openDownloadPage': refuse('update.not_available'),
+  'update.recovery': () => ({ recovery: null }),
+  'update.goBack': refuse('update.no_recovery'),
+};
+/**
+ * A Core without a desktop has no updater. It answers as main does in a build of the source, so a
+ * window over dev attach shows what is so and no error of a missing computer (R5630).
+ */
+export const noUpdater: UpdatesDeps['bridge'] = {
+  call: async (method) => NONE[method](),
+};
 
 /**
  * The state that main tells, as a stream and as events, and the calls to main (L29 §3, §4.1). A phone

@@ -1,6 +1,5 @@
 import type { Activity, MainToCoreMessage } from '@koda/contracts/host-bridge';
-import { createUpdates } from '../../updates';
-import { noHostBridge } from '../port-defaults';
+import { createUpdates, noUpdater } from '../../updates';
 import { buildInfo } from './m11-build';
 import type { Kernel } from './types';
 
@@ -10,7 +9,7 @@ export function buildUpdates(k: Kernel, activity: () => Activity) {
   const off = updateMode === 'off' || !k.ports.hostBridge;
   const updates = createUpdates({
     ...{ clock: k.clock, activity },
-    bridge: k.ports.hostBridge ?? noHostBridge,
+    bridge: k.ports.hostBridge ?? noUpdater,
     initial: off ? { state: 'off', reason: 'dev-build' } : { state: 'idle', mode: updateMode },
     bus: k.domainBus,
     changeSeq: () => k.feed.head(),

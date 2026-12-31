@@ -196,3 +196,23 @@ it('L26 §5.10: About has the build of the manifest, and a broken or missing one
   expect((await off.next()).value).toMatchObject({ value: { state: 'off', reason: 'dev-build' } });
   await off.return?.();
 });
+
+it('R5630: a Core without a desktop answers as a build of the source does', async () => {
+  const t = openTestCore();
+  closers.push(() => t.close());
+  const { updates } = createInProcessClient(t.core);
+  const status = await updates.status({});
+  expect((await status.next()).value).toMatchObject({
+    ...{ type: 'snapshot', value: { state: 'off', reason: 'dev-build' } },
+  });
+  await status.return?.();
+  expect(await updates.recovery({})).toEqual({ recovery: null });
+  for (const [answer, code] of [
+    [updates.check({}), 'update.off'],
+    [updates.download({}), 'update.off'],
+    [updates.install({ force: true }), 'update.off'],
+    [updates.openDownloadPage({}), 'update.not_available'],
+    [updates.goBack({ version: '1.4.0' }), 'update.no_recovery'],
+  ] as const)
+    await expect(answer).rejects.toMatchObject({ code });
+});
