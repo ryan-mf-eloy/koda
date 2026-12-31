@@ -16,7 +16,6 @@ export const M4_ERROR_CATALOGUE = {
   'context.budget_paused': { retryable: false },
   'context.compaction_failed': { retryable: false },
   'context.compaction_running': { retryable: false },
-  'context.invalid_threshold': { retryable: false },
   'context.no_summary': { retryable: false },
   'context.nothing_to_compact': { retryable: false },
   'context.unsupported_by_runtime': { retryable: false },

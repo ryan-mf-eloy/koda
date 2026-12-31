@@ -122,5 +122,4 @@ export const M4_EVENT_CATALOGUE = {
     true,
     file.extend({ reason: z.enum(['user', 'purged', 'untracked']) }),
   ),
-  'blob.gc_completed': artifact(false, z.strictObject({ freedBytes: count })),
 } as const;

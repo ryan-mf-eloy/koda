@@ -163,8 +163,17 @@ describe('unknown sets by cause (L08 §4.1, R52)', () => {
     const b = await quit('b');
     expect(h.pipeline.resolveUnknown(a.stepId, 'happened').status).toBe('done');
     expect(h.pipeline.resolveUnknown(b.stepId, 'skip').status).toBe('skipped');
-    expect(h.row(a.stepId)).toMatchObject({ status: 'done', resolution: 'happened' });
-    expect(h.row(b.stepId)).toMatchObject({ status: 'skipped', resolution: 'skip' });
+    expect(h.row(a.stepId)).toMatchObject({
+      status: 'done',
+      resolution: 'happened',
+      error_code: null,
+    });
+    // L06 §5.11: the row of the chat says why the step has no result (R5679).
+    expect(h.row(b.stepId)).toMatchObject({
+      status: 'skipped',
+      resolution: 'skip',
+      error_code: 'run.step_skipped',
+    });
     expect(h.approvals.raised[0]?.options).toEqual(['happened', 'run_again', 'skip']);
   });
 

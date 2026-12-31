@@ -322,16 +322,16 @@ item (the producers are L25's, package A) counts as unread, so `error` lasts its
 
 L18 §2.6 is the single catalogue of persisted events (work#23). Names below are the catalogue's.
 
-| Event                                                                      | Persisted     | Payload                 | Consumers                                         |
-| -------------------------------------------------------------------------- | ------------- | ----------------------- | ------------------------------------------------- |
-| `agent.created` / `agent.updated` (`fields[]`)                             | yes           | `{ agentId }`           | `search` (L25), change feed                       |
-| `agent.deleted`                                                            | yes           | `{ agentId }`           | `search`, `triggers` (L18), L19 membership        |
-| `agent.paused` / `agent.resumed`                                           | yes           | `{ agentId }`           | L06 (`agent-paused` hold), L18 (skip occurrences) |
-| `agent.archived` / `agent.unarchived`                                      | yes           | `{ agentId }`           | `search` (hide/show), L18                         |
-| `agent.storage_status_changed` (`from`, `to`)                              | yes           | `{ agentId, from, to }` | `inbox` (L25 storage kinds, R27)                  |
-| `agent.output_dir_unavailable`                                             | yes           | `{ agentId }`           | `inbox` (L25, R27)                                |
-| `agent.instructions_changed` (`version`, `author`)                         | yes           | `{ agentId, version }`  | `search`, `activity`                              |
-| `agent.duplicated`, `agent.imported`, `template.saved`, `template.deleted` | no (bus only) | ids                     | change feed                                       |
+| Event                                              | Persisted     | Payload                 | Consumers                                         |
+| -------------------------------------------------- | ------------- | ----------------------- | ------------------------------------------------- |
+| `agent.created` / `agent.updated` (`fields[]`)     | yes           | `{ agentId }`           | `search` (L25), change feed                       |
+| `agent.deleted`                                    | yes           | `{ agentId }`           | `search`, `triggers` (L18), L19 membership        |
+| `agent.paused` / `agent.resumed`                   | yes           | `{ agentId }`           | L06 (`agent-paused` hold), L18 (skip occurrences) |
+| `agent.archived` / `agent.unarchived`              | yes           | `{ agentId }`           | `search` (hide/show), L18                         |
+| `agent.storage_status_changed` (`from`, `to`)      | yes           | `{ agentId, from, to }` | `inbox` (L25 storage kinds, R27)                  |
+| `agent.output_dir_unavailable`                     | yes           | `{ agentId }`           | `inbox` (L25, R27)                                |
+| `agent.instructions_changed` (`version`, `author`) | yes           | `{ agentId, version }`  | `search`, `activity`                              |
+| `agent.imported`                                   | no (bus only) | ids                     | change feed                                       |
 
 Change-feed topics: `agents`, `agent:<id>`, `templates`. Other modules read agents through `AgentDirectory` (get with the agent's own permission mode, list, lead, active ids, tombstone, the first agent created and every output folder; L06, L25, L26). Cascades to other modules (§5.4) and the
 copy on duplicate (§5.3) are port calls made by this module, not event subscriptions.

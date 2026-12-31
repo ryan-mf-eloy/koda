@@ -103,8 +103,7 @@ function attachedOnce(ids: string[], entries?: { uploadId: string }[]) {
 /**
  * `sessions.send`. Each receipt is claimed once by this message (L14). Errors:
  * `conversation.not_found`, `conversation.read_only`, `message.empty`, `upload.not_found`,
- * `queue.full`, `agent.archived`, `agent.audience_denied`, `agent.no_lead`, `agent.no_model`,
- * `guardrail.killed`.
+ * `queue.full`, `agent.archived`, `agent.no_lead`, `agent.no_model`, `guardrail.killed`.
  */
 export const SendInputSchema = commandInput({
   conversationId: ConversationIdSchema,

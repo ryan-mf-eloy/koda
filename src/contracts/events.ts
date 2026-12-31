@@ -395,24 +395,6 @@ export const EVENT_CATALOGUE = {
       author: z.enum(['user', 'import', 'template']),
     }),
   },
-  'agent.duplicated': {
-    producer: 'L10 §3.4',
-    stored: false,
-    audit: false,
-    payload: AgentPayload.extend({ sourceAgentId: AgentId }),
-  },
-  'template.saved': {
-    producer: 'L10 §3.4',
-    stored: false,
-    audit: false,
-    payload: z.strictObject({ templateId: idSchema('tpl') }),
-  },
-  'template.deleted': {
-    producer: 'L10 §3.4',
-    stored: false,
-    audit: false,
-    payload: z.strictObject({ templateId: idSchema('tpl') }),
-  },
 
   // L04 §3 (M2). Persisted rows are in the L18 §2.6 catalogue; the rest are bus-only.
   'provider.credential_failed': {

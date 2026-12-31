@@ -33,7 +33,6 @@ describe('KodaError', () => {
     ] as const;
     for (const code of retryable) expect(ERROR_CATALOGUE[code].retryable, code).toBe(true);
     const notRetryable = [
-      'core.safe_mode',
       'devattach.refused',
       'storage.invalid_destination',
       'storage.busy',

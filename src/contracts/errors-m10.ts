@@ -22,7 +22,6 @@ export const M10_ERROR_CATALOGUE = {
   'host.core_incompatible': no,
   'host.core_newer': no,
   /** Internal: 500 writes wait. The run is held `home` (L24b §5.19). */
-  'host.deferred_full': no,
   'host.deferred_not_found': no,
   'host.disk_full': no,
   'host.forward_limit': no,
@@ -58,7 +57,6 @@ export const M10_ERROR_CATALOGUE = {
   'host.proxy_command_unconfirmed': no,
   /** Internal: the desktop cancelled this start (L24b §5.25). */
   'host.run_tombstoned': no,
-  'host.runtime_unavailable': no,
   'host.secret_missing': no,
   'host.ssh_config_unreadable': no,
   /** `params.option`: what the file asks for and Koda cannot follow. */

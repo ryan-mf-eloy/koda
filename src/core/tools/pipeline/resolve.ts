@@ -39,6 +39,7 @@ export function resolveUnknown(
     }
   }
   const call = { sessionId: row.session_id, runId: row.run_id, stepId };
+  const errorCode = answer === 'skip' ? 'run.step_skipped' : null;
   deps.db.write((tx) => {
     if (answer === 'run_again') {
       tx.conn
@@ -54,6 +55,7 @@ export function resolveUnknown(
         {
           resolution: answer,
           result_preview: SYNTHETIC[answer],
+          error_code: errorCode,
         },
       );
     }
@@ -63,7 +65,7 @@ export function resolveUnknown(
   return {
     status: answer === 'happened' ? 'done' : 'skipped',
     modelResult: SYNTHETIC[answer],
-    errorCode: null,
+    errorCode,
   };
 }
 

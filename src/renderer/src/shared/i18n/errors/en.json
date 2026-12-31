@@ -11,7 +11,6 @@
     "no_model": "Choose a model for this agent first.",
     "not_found": "This agent no longer exists.",
     "version_not_found": "That version of the instructions no longer exists.",
-    "audience_denied": "This agent does not take messages from you.",
     "no_lead": "This conversation has no lead agent. Choose a lead in its members, or mention an agent."
   },
   "agents": {
@@ -32,7 +31,6 @@
     "internal": "Something went wrong inside Koda.",
     "invalid_config": "Koda's configuration is invalid.",
     "no_host": "This needs the desktop app.",
-    "safe_mode": "Not available in safe mode.",
     "shutting_down": "Koda is shutting down.",
     "starting": "Koda is still starting. Try again in a moment.",
     "unavailable": "Koda's engine is not reachable right now."
@@ -244,7 +242,6 @@
     "budget_paused": "The budget does not cover this summary. Review the limit before trying again.",
     "compaction_failed": "Koda could not compact this conversation.",
     "compaction_running": "This conversation is already being compacted.",
-    "invalid_threshold": "Choose automatic compaction, turn it off or set a threshold from 50% to 95%.",
     "no_summary": "This compaction has no summary.",
     "nothing_to_compact": "There is no older history to compact yet.",
     "unsupported_by_runtime": "This runtime manages its own context."
@@ -437,7 +434,6 @@
     "core_incompatible": "The host has a version of Koda that does not work with this one. Update it.",
     "core_newer": "The host has a newer version of Koda. Update Koda on this computer.",
     "credential_expired": "Reauthorize the account on this host.",
-    "deferred_full": "Too many changes are waiting for this computer.",
     "deferred_not_found": "This change is no longer waiting.",
     "disk_full": "The disk of the host is full.",
     "forward_limit": "This host has as many open ports as Koda allows. Close one first.",
@@ -467,7 +463,6 @@
     "provider_unreachable": "The host cannot reach the provider of this model.",
     "proxy_command_unconfirmed": "Read and confirm the connection command of this host first.",
     "run_tombstoned": "This run was already cancelled.",
-    "runtime_unavailable": "This command-line tool is not installed on the host.",
     "secret_missing": "The password or the passphrase of this host is missing. Type it again.",
     "ssh_config_unreadable": "The SSH configuration file could not be read.",
     "ssh_config_unsupported": "The SSH configuration of this host uses an option that Koda does not support.",
@@ -504,7 +499,6 @@
   "mcp": {
     "app_disabled": "MCP Apps are turned off.",
     "app_gesture_required": "Use the action in the app to continue.",
-    "app_not_supported": "This MCP App cannot run here.",
     "app_tool_foreign": "This app cannot use that tool.",
     "auth_required": "Sign in to the MCP server to continue.",
     "consent_required": "Review the MCP server before starting it.",
@@ -539,8 +533,7 @@
     "tool_changed": "The tool changed. Review it before using it again.",
     "tool_error": "The remote tool reported an error. Check the result before retrying.",
     "tool_timeout": "The tool took too long to respond. Check the result before retrying.",
-    "transport_unsupported": "This MCP transport is unsupported.",
-    "unpinned": "Choose an exact package version or image digest."
+    "transport_unsupported": "This MCP transport is unsupported."
   },
   "code": {
     "checkpoint_timeout": "The project snapshot took too long. This run has no restore point.",

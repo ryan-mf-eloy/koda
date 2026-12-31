@@ -108,32 +108,6 @@ export const M3_EVENT_CATALOGUE = {
   'run.failed': run('failed'),
   'run.cancelled': run('cancelled'),
   'run.interrupted': run('interrupted'),
-  'step.outcome_unknown': {
-    producer: 'L06 §3.4',
-    stored: true,
-    audit: false,
-    payload: z.strictObject({ runId: RunId, stepId: StepId }),
-  },
-  'message.created': {
-    producer: 'L06 §3.4',
-    stored: true,
-    audit: false,
-    payload: z.strictObject({
-      messageId: MessageId,
-      conversationId: ConversationId,
-      agentId: AgentId.optional(),
-    }),
-  },
-  'message.mentioned_user': {
-    producer: 'L06 §3.4',
-    stored: true,
-    audit: false,
-    payload: z.strictObject({
-      messageId: MessageId,
-      conversationId: ConversationId,
-      agentId: AgentId,
-    }),
-  },
   'message.deleted': {
     producer: 'L06 §3.4',
     stored: true,

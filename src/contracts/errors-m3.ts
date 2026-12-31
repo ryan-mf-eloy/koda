@@ -25,7 +25,6 @@ export const M3_ERROR_CATALOGUE = {
   'rewind.no_checkpoint': { retryable: false },
   'rewind.conflict': { retryable: false },
   'handoff.failed': { retryable: false },
-  'agent.audience_denied': { retryable: false },
   'agent.no_lead': { retryable: false },
   /** A missing, expired or consumed receipt is unavailable (L14, R358). */
   'upload.not_found': { retryable: false },

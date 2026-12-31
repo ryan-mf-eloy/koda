@@ -54,14 +54,7 @@ function endpoint(config: McpConfig) {
     !config.launch
   )
     invalid();
-  const launch = config.launch;
-  if (
-    launch.kind !== 'binary' &&
-    !(launch.kind === 'oci' && launch.digest) &&
-    (!launch.version || ['*', 'latest'].includes(launch.version))
-  )
-    fail('mcp.unpinned');
-  return mcpLaunchLabel(launch);
+  return mcpLaunchLabel(config.launch);
 }
 function summary(config: McpConfig): McpConsentSummary {
   const statements = [];

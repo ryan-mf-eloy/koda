@@ -22,7 +22,6 @@ export const M5_ERROR_CATALOGUE = {
   'integrations.whatsapp_template_required': { retryable: false },
   'mcp.app_disabled': { retryable: false },
   'mcp.app_gesture_required': { retryable: false },
-  'mcp.app_not_supported': { retryable: false },
   'mcp.app_tool_foreign': { retryable: false },
   'mcp.auth_required': { retryable: false },
   'mcp.consent_required': { retryable: false },
@@ -58,5 +57,4 @@ export const M5_ERROR_CATALOGUE = {
   'mcp.tool_error': { retryable: false },
   'mcp.tool_timeout': { retryable: false },
   'mcp.transport_unsupported': { retryable: false },
-  'mcp.unpinned': { retryable: false },
 } as const;

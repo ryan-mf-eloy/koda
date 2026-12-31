@@ -107,7 +107,6 @@ export type EngineDomainEvent = Extract<
   | 'run.failed'
   | 'run.cancelled'
   | 'run.interrupted'
-  | 'message.created'
   | 'message.deleted'
   | 'conversation.archived'
   | 'channel.member_added'

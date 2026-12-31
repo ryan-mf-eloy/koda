@@ -282,7 +282,8 @@ The local download is not a space state: no space exists until the user accepts 
 | Recalled memory in context                  | 5 entries, ≤ 1 000 tokens                            |
 
 When pinned entries exceed the token budget, the most recently updated fit first; the rest are
-reported in `ContextUsage` as dropped (L07) and the Memory section shows a warning.
+reported in `ContextUsage` as dropped (L07), and the context panel of the chat says how many were left
+out. The agent's Memory section does not know which ones fit, because that depends on the run.
 
 ### 5.2 Writes by the agent
 

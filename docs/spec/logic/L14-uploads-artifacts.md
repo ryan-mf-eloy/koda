@@ -228,11 +228,10 @@ whose origin is that conversation (core5#5).
 
 Names follow L18 §2.6 (work#23).
 
-| Event                                                                                               | Persisted     | Payload                            | Consumers                                   |
-| --------------------------------------------------------------------------------------------------- | ------------- | ---------------------------------- | ------------------------------------------- |
-| `artifact.created`, `artifact.updated` (`version`, `author`), `artifact.moved`, `artifact.restored` | yes           | `{ artifactId, agentId }`          | `search` (L25 indexes title, summary, text) |
-| `artifact.deleted` (`reason: 'user' \| 'purged' \| 'untracked'`), `artifact.missing`                | yes           | `{ artifactId, agentId, reason? }` | `search` (removes the row, work#40)         |
-| `blob.gc_completed` (`freedBytes`)                                                                  | no (bus only) | counts                             | status, change feed                         |
+| Event                                                                                               | Persisted | Payload                            | Consumers                                   |
+| --------------------------------------------------------------------------------------------------- | --------- | ---------------------------------- | ------------------------------------------- |
+| `artifact.created`, `artifact.updated` (`version`, `author`), `artifact.moved`, `artifact.restored` | yes       | `{ artifactId, agentId }`          | `search` (L25 indexes title, summary, text) |
+| `artifact.deleted` (`reason: 'user' \| 'purged' \| 'untracked'`), `artifact.missing`                | yes       | `{ artifactId, agentId, reason? }` | `search` (removes the row, work#40)         |
 
 Change-feed topic `artifacts:<agentId>`. Consumed: `run.completed` (L06, CLI-runtime output scan),
 `agent.updated` with `fields` containing the output folder (L10; rewatch). Agent delete reaches

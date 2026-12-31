@@ -657,8 +657,8 @@ retryable result of a request that waited 30 s for an SSH channel, §5.1), `host
 `host.auth_interactive_required`, `host.unreachable`, `host.offline`,
 `host.place_changed` (not retryable, §5.23.1), `host.path_denied`,
 `host.portable_ack_required` (§5.29),
-`host.forward_limit`, `host.local_port_unavailable`, `host.disk_full`, `host.runtime_unavailable`
-(this CLI is not installed on that host; never "CLIs are not offered on hosts"),
+`host.forward_limit`, `host.local_port_unavailable`, `host.disk_full` (a CLI that is not installed on
+that host answers L05's `runtime.not_installed`, never "CLIs are not offered on hosts"),
 `host.unsupported_platform`, `host.install_failed`, `host.core_down`, `host.core_incompatible`,
 `host.core_newer`, `host.link_busy`, `host.bundle_too_large`, `host.provider_unreachable`,
 `host.home_unreachable` (retryable), `host.home_denied`, `host.credential_expired` (retryable),
@@ -676,8 +676,8 @@ before that is gone, §5.33), `host.autonomy_ack_required` (the risk statement v
 (internal: the host holds a tombstone for that `install_id`; the desktop mints a new one, §5.33.4),
 `host.boot_service_failed` (params `{ os, step }`, §5.33.5), `host.link_auth_failed` (the other end
 of the link failed the §5.14 challenge; nothing was sent), `host.abandon_unneeded`,
-`host.deferred_not_found`, `host.deferred_full` (internal result status of a deferrable `home.*`
-write when 500 calls are pending; the run is held `home`, §5.19), `host.bundle_mismatch` (the host
+`host.deferred_not_found` (a deferrable `home.*` write that finds 500 calls pending has no code of
+its own: the run is held `home`, §5.19), `host.bundle_mismatch` (the host
 accepted a bundle whose SHA-256 differs from the one the desktop recorded; the run is stopped and
 `failed`, §4.6 rule 1), `host.installs_remain` (internal: the host refuses `autonomy.set { enabled:
 false }` while it holds an install that is not removed, §5.28 step 3). A CLI not signed in on a host is L05's `provider.cli_signed_out`
@@ -4205,7 +4205,7 @@ list stays as the record of where each part came from. What could not be verifie
 real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
 
 Applied in the closing pass: L05 §11 item 4 (§2.6 paths, §5.15 `runtime` member, §5.31,
-`hosts.runtimes`/`hosts.runtimeSignIn` removed, `host.runtime_unavailable` narrowed); L03 §11
+`hosts.runtimes`/`hosts.runtimeSignIn` removed, `host.runtime_unavailable` retired); L03 §11
 (§5.33.3); L18 §11, L11, L12, L17 and L19 §11 (deferred home writes in §3.2, §5.19, §5.32, §5.33.2;
 install contents in §5.33.4; §5.12 rows); L21 §11 (mirrors before the ledger pull, §5.28 steps 4–5,
 and `host_runs.model_ids`, §2.4, §5.17); L08 §11 item 3; L09 §11 item 6; L14 and L22 §11. The

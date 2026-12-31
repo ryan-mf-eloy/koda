@@ -9,7 +9,6 @@ import {
 } from './events';
 
 const AGT = 'agt_01JF0000000000000000000000';
-const AGT2 = 'agt_01JF0000000000000000000001';
 const SEC = 'sec_01JF0000000000000000000000';
 const DEV = 'device:dev_01JF0000000000000000000000';
 
@@ -41,9 +40,6 @@ describe('domain-event catalogue, M1 producers (L18 §2.6)', () => {
       'agent.resumed',
       'agent.archived',
       'agent.unarchived',
-      'agent.duplicated',
-      'template.saved',
-      'template.deleted',
       'conversation.updated',
       'settings.changed',
       'profile.changed',
@@ -58,8 +54,6 @@ describe('domain-event catalogue, M1 producers (L18 §2.6)', () => {
 
   it('stores what L18 says is stored and keeps the rest on the bus', () => {
     expect(EVENT_CATALOGUE['agent.created'].stored).toBe(true);
-    expect(EVENT_CATALOGUE['agent.duplicated'].stored).toBe(false);
-    expect(EVENT_CATALOGUE['template.saved'].stored).toBe(false);
     expect(EVENT_CATALOGUE['conversation.updated'].stored).toBe(false);
     expect(EVENT_CATALOGUE['conversation.created'].stored).toBe(true);
     expect(EVENT_CATALOGUE['settings.changed'].stored).toBe(false);
@@ -87,9 +81,6 @@ describe('domain-event catalogue, M1 producers (L18 §2.6)', () => {
     expect(
       parseEventPayload('agent.updated', { agentId: AGT, fields: ['name', 'instructions'] })
         .success,
-    ).toBe(true);
-    expect(
-      parseEventPayload('agent.duplicated', { agentId: AGT, sourceAgentId: AGT2 }).success,
     ).toBe(true);
     expect(
       parseEventPayload('conversation.updated', {

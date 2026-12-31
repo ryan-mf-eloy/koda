@@ -341,7 +341,6 @@ Main-only duties that need no Core (edge6, round 8):
 | `core.unavailable`      | yes       | no Core reachable (transport down, restart in progress)                                             |
 | `core.starting`         | yes       | Core not `ready` yet                                                                                |
 | `core.shutting_down`    | yes       | Core `draining`; command not `allowedWhileDraining`                                                 |
-| `core.safe_mode`        | no        | feature disabled in safe mode (§5.3)                                                                |
 | `core.internal`         | yes       | unexpected error; stack only in the log                                                             |
 | `core.no_host`          | no        | bridge call in headless mode                                                                        |
 | `core.host_timeout`     | yes       | a main-bridge call got no answer within its timeout, or main failed it (§3.6)                       |

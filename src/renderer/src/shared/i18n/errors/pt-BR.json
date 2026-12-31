@@ -11,7 +11,6 @@
     "no_model": "Escolha um modelo para este agente primeiro.",
     "not_found": "Este agente não existe mais.",
     "version_not_found": "Essa versão das instruções não existe mais.",
-    "audience_denied": "Este agente não recebe mensagens suas.",
     "no_lead": "Esta conversa não tem um agente líder. Escolha um líder nos membros ou mencione um agente."
   },
   "agents": {
@@ -32,7 +31,6 @@
     "internal": "Algo deu errado dentro do Koda.",
     "invalid_config": "A configuração do Koda é inválida.",
     "no_host": "Isto precisa do aplicativo de desktop.",
-    "safe_mode": "Indisponível no modo de segurança.",
     "shutting_down": "O Koda está sendo encerrado.",
     "starting": "O Koda ainda está iniciando. Tente de novo em instantes.",
     "unavailable": "O motor do Koda não está acessível agora."
@@ -244,7 +242,6 @@
     "budget_paused": "O orçamento não cobre este resumo. Revise o limite antes de tentar novamente.",
     "compaction_failed": "O Koda não conseguiu compactar esta conversa.",
     "compaction_running": "Esta conversa já está sendo compactada.",
-    "invalid_threshold": "Escolha a compactação automática, desative-a ou defina um limite de 50% a 95%.",
     "no_summary": "Esta compactação não tem resumo.",
     "nothing_to_compact": "Ainda não há histórico antigo para compactar.",
     "unsupported_by_runtime": "Este ambiente gerencia o próprio contexto."
@@ -437,7 +434,6 @@
     "core_incompatible": "O host tem uma versão do Koda que não funciona com esta. Atualize-o.",
     "core_newer": "O host tem uma versão mais nova do Koda. Atualize o Koda neste computador.",
     "credential_expired": "Autorize a conta novamente neste host.",
-    "deferred_full": "Há alterações demais aguardando este computador.",
     "deferred_not_found": "Esta alteração não está mais pendente.",
     "disk_full": "O disco do host está cheio.",
     "forward_limit": "Este host já tem o máximo de portas abertas que o Koda permite. Feche uma antes.",
@@ -467,7 +463,6 @@
     "provider_unreachable": "O host não consegue acessar o provedor deste modelo.",
     "proxy_command_unconfirmed": "Leia e confirme antes o comando de conexão deste host.",
     "run_tombstoned": "Esta execução já foi cancelada.",
-    "runtime_unavailable": "Esta ferramenta de linha de comando não está instalada no host.",
     "secret_missing": "A senha ou a frase secreta deste host não foi encontrada. Digite-a novamente.",
     "ssh_config_unreadable": "Não foi possível ler o arquivo de configuração do SSH.",
     "ssh_config_unsupported": "A configuração SSH deste host usa uma opção que o Koda não aceita.",
@@ -504,7 +499,6 @@
   "mcp": {
     "app_disabled": "Os apps MCP estão desativados.",
     "app_gesture_required": "Use a ação no app para continuar.",
-    "app_not_supported": "Este app MCP não pode ser executado aqui.",
     "app_tool_foreign": "Este app não pode usar essa ferramenta.",
     "auth_required": "Entre no servidor MCP para continuar.",
     "consent_required": "Revise o servidor MCP antes de iniciá-lo.",
@@ -539,8 +533,7 @@
     "tool_changed": "A ferramenta mudou. Revise-a antes de usar novamente.",
     "tool_error": "A ferramenta remota retornou um erro. Confira o resultado antes de repetir a ação.",
     "tool_timeout": "A ferramenta demorou demais para responder. Confira o resultado antes de repetir a ação.",
-    "transport_unsupported": "Transporte MCP incompatível.",
-    "unpinned": "Escolha uma versão exata do pacote ou o resumo criptográfico da imagem."
+    "transport_unsupported": "Transporte MCP incompatível."
   },
   "code": {
     "checkpoint_timeout": "O projeto demorou para gerar o instantâneo. Esta execução ficou sem ponto de restauração.",

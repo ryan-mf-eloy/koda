@@ -25,7 +25,6 @@ export const ERROR_CATALOGUE = {
   'core.unavailable': { retryable: true },
   'core.starting': { retryable: true },
   'core.shutting_down': { retryable: true },
-  'core.safe_mode': { retryable: false },
   'core.internal': { retryable: true },
   'core.no_host': { retryable: false },
   'core.host_timeout': { retryable: true },
