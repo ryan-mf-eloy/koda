@@ -108,18 +108,19 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     expect(h.asked()).toBe(2);
   });
 
-  it('L29 AC 18, S12: a run goes on while the link is away for a minute, and both sides say the same after it', async () => {
+  it('L29 AC 18, S12: a run goes on after a minute without the link, and the desktop has its answer', async () => {
     release = thisRelease();
     await publish(container, release);
     const h = await open();
     const { pause, answer } = held();
-    server.script('POST', CHAT, { ...chatCompletionStream('llama', 'Done there'), pause });
+    // The model is on this computer, so its call breaks with the link, and the host asks again.
+    server.script('POST', CHAT, { ...chatCompletionStream('llama', 'Cut off'), pause });
+    server.script('POST', CHAT, chatCompletionStream('llama', 'Done there'));
     const runId = await h.send('Take your time');
     await h.until(h.asked).toBe(1);
     const [process] = await h.processes();
     container.link.cut({ refuse: true });
     await h.until(h.link).not.toBe('linked');
-    // The run ends over there while nobody here hears of it.
     answer();
     h.t.clock.advance(60_000);
     expect(h.run(runId)).toBe('running');
@@ -129,7 +130,7 @@ describe.runIf(hasHostBundle)('the Core of a release on a host', { timeout: 180_
     await h.until(() => h.run(runId)).toBe('completed');
     const { items } = await h.t.client.messages.list({ conversationId: h.conversationId });
     expect(JSON.stringify(items)).toContain('Done there');
-    expect(h.asked()).toBe(1);
+    expect(h.asked()).toBe(2);
     // The Core over there is the one of before: a link is no part of its life.
     expect(await h.processes()).toEqual([process]);
   });
