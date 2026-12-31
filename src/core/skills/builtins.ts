@@ -32,6 +32,9 @@ function upsert(ctx: Context, tx: WriteTx, draft: Draft) {
   if (row.scope !== 'built-in' || row.name !== draft.name) throw new KodaError('skill.invalid');
   if (!renderSkill(row).equals(renderSkill(draft)) || !sameFiles(row.files, draft.files)) {
     append(ctx, tx, row, draft, 'system');
+  } else if (!row.trusted) {
+    // An import trusts no script. These files are the ones of this release (L02 §5.10).
+    tx.conn.prepare('update skills set scripts_trusted=1 where id=?').run(id);
   }
 }
 

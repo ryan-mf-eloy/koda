@@ -87,6 +87,9 @@ export function sealNext(
   options: SealOptions,
 ): ImportReport {
   const conn = new Database(layout.next, { fileMustExist: true });
+  const sanitizers = options.sanitizers.filter(
+    ({ importOnly }) => !importOnly || options.source === 'import',
+  );
   try {
     conn.pragma('trusted_schema = OFF');
     conn.pragma('foreign_keys = ON');
@@ -114,7 +117,7 @@ export function sealNext(
       clearRuntimeInstalls(conn);
       const found = [
         ...(options.reported ?? []),
-        ...options.sanitizers.flatMap((s) => [...s.sanitize(conn)]),
+        ...sanitizers.flatMap((s) => [...s.sanitize(conn)]),
       ];
       if (options.source === 'import') found.push(...clearImported(conn, has));
       // Record each cancellation with the permission resets in the same report.
@@ -134,7 +137,7 @@ export function sealNext(
         source: options.source,
         importedAt: toIso(now),
         disabled,
-        endpoints: options.sanitizers
+        endpoints: sanitizers
           .flatMap((s) => [...(s.endpoints?.(conn) ?? [])])
           .slice(0, REPORT_MAX_ENDPOINTS),
         devicesRevoked: revoked,
