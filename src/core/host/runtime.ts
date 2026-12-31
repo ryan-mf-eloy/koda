@@ -9,6 +9,7 @@ import {
   dataDirLayout,
   ensureDataDir,
   loadCoreConfig,
+  onTimerError,
   realClock,
   realFolder,
   streamSink,
@@ -136,6 +137,7 @@ export function productionPorts(
     bindings: { pid: process.pid },
     redact: secretLogRedactor(redactor),
   });
+  onTimerError((error) => logger.error('timer callback failed', { error }));
   const electron = process.versions['electron'];
   const winsup = resolveWinsup();
   const uid = process.getuid?.();

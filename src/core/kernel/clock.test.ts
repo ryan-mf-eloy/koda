@@ -2,8 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { FakeClock, realClock, toIso } from './clock';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { FakeClock, onTimerError, realClock, toIso } from './clock';
 
 describe('FakeClock', () => {
   it('only moves when advanced and fires due timers in order', () => {
@@ -123,5 +123,61 @@ describe('the zone of the machine (L21 §5.6, R4673)', () => {
     rmSync(etc, { recursive: true, force: true });
     expect(run.stderr).toBe('');
     expect(JSON.parse(run.stdout)).toEqual([zones, tz ?? null]);
+  });
+});
+
+describe('a timer whose callback fails (R5767)', () => {
+  it('the real clock reports a throw and a rejection, and the process goes on', async () => {
+    const reported: unknown[] = [];
+    onTimerError((error) => reported.push(error));
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    process.on('uncaughtException', unhandled);
+    onTestFinished(() => {
+      onTimerError(() => undefined);
+      process.off('unhandledRejection', unhandled);
+      process.off('uncaughtException', unhandled);
+    });
+    const thrown = new Error('thrown');
+    const rejected = new Error('rejected');
+    realClock.setTimer(0, () => {
+      throw thrown;
+    });
+    // A function that takes `() => void` takes an async one too.
+    realClock.setTimer(0, () => Promise.reject(rejected));
+    await new Promise<void>((resolve) => realClock.setTimer(20, resolve));
+    expect(reported).toEqual([thrown, rejected]);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('the clock of the tests lets a throw through, and keeps the other timers', () => {
+    const clock = new FakeClock(0);
+    const later = vi.fn();
+    clock.setTimer(10, () => {
+      throw new Error('not handled');
+    });
+    clock.setTimer(20, later);
+    expect(() => clock.advance(30)).toThrow('not handled');
+    expect([clock.now(), later.mock.calls.length]).toEqual([10, 0]);
+    clock.advance(20);
+    expect(later).toHaveBeenCalledTimes(1);
+  });
+
+  it('says only the code or the name on stderr while there is no logger', () => {
+    const script = `
+      import { realClock } from ${JSON.stringify(new URL('./clock.ts', import.meta.url).href)};
+      const fail = (error) => () => { throw error; };
+      realClock.setTimer(0, fail(Object.assign(new Error('a secret'), { code: 'db.busy' })));
+      realClock.setTimer(1, fail(new TypeError('a secret')));
+      realClock.setTimer(30, () => console.log('alive'));`;
+    const { stdout, stderr, status } = spawnSync(
+      process.execPath,
+      ['--no-warnings', '--experimental-strip-types', '--input-type=module', '-e', script],
+      { encoding: 'utf8' },
+    );
+    expect({ stdout, stderr, status }).toEqual({
+      ...{ stdout: 'alive\n', status: 0 },
+      stderr: 'timer callback failed: db.busy\ntimer callback failed: TypeError\n',
+    });
   });
 });

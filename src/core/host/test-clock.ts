@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:net';
-import { realClock, type Clock } from '../kernel';
+import { realClock, runTimer, type Clock } from '../kernel';
 
 /**
  * The clock of a host in the container tests (R4472): hours have to pass there while both Cores run
@@ -23,7 +23,7 @@ export function steeredClock(base: Clock): Clock & { sleep(ms: number): void } {
         run() {
           pending.delete(timer);
           cancel();
-          fn();
+          runTimer(fn);
         },
         arm() {
           cancel();

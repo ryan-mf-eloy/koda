@@ -3,7 +3,9 @@ export { createTokenBucket, type TokenRate } from './token-bucket';
 export {
   FakeClock,
   nextDayBoundary,
+  onTimerError,
   realClock,
+  runTimer,
   toIso,
   type CancelTimer,
   type Clock,

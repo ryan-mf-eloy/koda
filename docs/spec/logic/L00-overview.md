@@ -123,6 +123,9 @@ local test implementations (L28 AC 12, R4001).
 
 - Timestamps are stored as UTC milliseconds (`INTEGER`) and exposed as ISO-8601 strings. Schedules
   carry an IANA time zone. The Core takes time only from `kernel/clock` (fakeable in tests).
+- Nobody waits for the callback of a timer. The clock logs what it throws and the Core goes on, but
+  only the code that set the timer can set the next one, so it handles its own failures. The fake
+  clock lets the throw through to the test (R5767).
 - Money is stored in **micro-USD integers**; token counts are integers. Formatting is a UI concern.
 
 ### 4.2 Principal
