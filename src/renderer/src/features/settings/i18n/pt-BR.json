@@ -1095,6 +1095,8 @@
     "folderChanged": "Pasta do espaço de trabalho alterada para {{path}}",
     "shortcutsReset": "Atalhos restaurados para o padrão",
     "exported": "Seus dados estão prontos",
+    "leftOut_one": "{{count}} arquivo danificado ficou de fora. Ele também não abre aqui.",
+    "leftOut_other": "{{count}} arquivos danificados ficaram de fora. Eles também não abrem aqui.",
     "deleted": "Todos os dados locais foram apagados",
     "memoryCleared": "Memória de todos os agentes limpa",
     "reset": "Configurações restauradas para o padrão",

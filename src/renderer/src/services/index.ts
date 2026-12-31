@@ -277,7 +277,7 @@ export {
 } from './provider-connect';
 export { REVEAL_MS, REVEAL_OFFERED, revealCredentialKey } from './secret-reveal';
 export { ON_MOCK_CORE } from './demo';
-export { restartJobFailed, storageJobSucceeded } from './storage';
+export { restartJobFailed, storageJobEnd, storageJobSucceeded } from './storage';
 export { chatRoute } from '@koda/contracts/security/deep-link';
 export { isOpenableExternalUrl } from '@koda/contracts/security/external-url';
 

@@ -1,4 +1,12 @@
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast, useToasts } from '@/design-system/primitives';
 import { DataLayerProvider, storageJobSucceeded } from '@/services';
@@ -8,6 +16,7 @@ import { initI18n } from '@/shared/i18n';
 import { formatBytes } from '@/shared/lib/format';
 import en from '../i18n/en.json';
 import pt from '../i18n/pt-BR.json';
+import { useStorageJob } from './BackupSettings';
 import { PrivacySection } from './PrivacySection';
 
 initI18n({ settings: { en, 'pt-BR': pt } }, 'en');
@@ -56,6 +65,22 @@ describe('Privacy and data (L26 §5.6)', () => {
     expect(harness.callsTo('storage.export')[0]?.input).toMatchObject({
       destination: { pick: true },
       includeWorkspaceFiles: false,
+    });
+  });
+  it('L02 §5.10: says how many damaged files an export had to leave out', async () => {
+    // The mock has no save dialog, so its job is that of a backup.
+    const { storageJobs } = harness.core.state;
+    const { value } = await harness.client.storage.backup({});
+    storageJobs.set(value.jobId, {
+      status: 'done',
+      progress: { done: 2, total: 9, phase: 'left_out' },
+    });
+    const { result } = renderHook(() => useStorageJob('Your data is ready'));
+    await act(() => result.current.follow(value.jobId));
+    expect(useToasts.getState().toasts.at(-1)).toMatchObject({
+      tone: 'warning',
+      title: 'Your data is ready',
+      description: '2 damaged files are not in it. They cannot be opened here either.',
     });
   });
   it('only reports a successful backup after following the job and lists the new backup', async () => {
