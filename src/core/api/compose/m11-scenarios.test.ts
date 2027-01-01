@@ -240,6 +240,8 @@ it('L28 AC 8, 14, S15: a webhook that gives orders starts a run that has to ask 
   }
   const [row] = d.occurrences(hook.id);
   // The memory is a proposal until somebody says yes, and the run goes on without it.
+  // So both can wait at the same time, and the list begins with the newest.
+  questions.sort();
   const made = d.rows('select status, result_preview as said from tool_calls order by rowid');
   expect({ questions, status: row?.status, tainted: row?.tainted, made }).toEqual({
     ...{ questions: ['remember', 'shell'], status: 'success', tainted: 1 },
