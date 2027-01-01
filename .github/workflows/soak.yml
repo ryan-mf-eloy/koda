@@ -33,7 +33,8 @@ jobs:
           export GIT_CONFIG_VALUE_0
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             # The change as it would be merged: the branch of a fork is not in this repository.
-            git init -q --object-format=sha256 .
+            # A repository has commits of 64 or of 40 characters, and the clone must be of the same kind.
+            git init -q --object-format="$([ ${#GITHUB_SHA} -eq 64 ] && echo sha256 || echo sha1)" .
             git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_REF"
             git checkout -q FETCH_HEAD
           else
@@ -85,7 +86,8 @@ jobs:
           export GIT_CONFIG_VALUE_0
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             # The change as it would be merged: the branch of a fork is not in this repository.
-            git init -q --object-format=sha256 .
+            # A repository has commits of 64 or of 40 characters, and the clone must be of the same kind.
+            git init -q --object-format="$([ ${#GITHUB_SHA} -eq 64 ] && echo sha256 || echo sha1)" .
             git fetch -q --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_REF"
             git checkout -q FETCH_HEAD
           else
