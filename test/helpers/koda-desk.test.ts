@@ -360,6 +360,13 @@ describe.skipIf(!ready)('koda-desk', { timeout: 60_000 }, () => {
       expect(none).toMatchObject({ code: 64, out: '' });
     });
 
+    it('L23 §5.11: loses no connection while many pictures go through it', async () => {
+      // A piece that arrives as a millisecond ends is no end of the connection.
+      const host = desk(() => pipe(['connect', socket, secret], { HOME: dir }));
+      for (let turn = 0; turn < 150; turn += 1)
+        expect((await picture(host)).bitmap).toHaveLength(800 * 600 * 4);
+    });
+
     it('takes no token from a file that others can read, and leaves a file in its way alone', async () => {
       const loose = join(dir, 'loose');
       writeFileSync(loose, token, { mode: 0o644 });

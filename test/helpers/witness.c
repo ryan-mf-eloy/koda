@@ -41,6 +41,7 @@ static LRESULT CALLBACK hear(HWND window, UINT what, WPARAM w, LPARAM l) {
   case WM_MOUSEWHEEL: note("wheel", GET_WHEEL_DELTA_WPARAM(w), 0); return 0;
   case WM_MOUSEHWHEEL: note("across", GET_WHEEL_DELTA_WPARAM(w), 0); return 0;
   case WM_SETFOCUS: note("focus", 0, 0); return 0;
+  case WM_KILLFOCUS: note("blur", 0, 0); return 0;
   case WM_DESTROY: PostQuitMessage(0); return 0;
   default: break;
   }
