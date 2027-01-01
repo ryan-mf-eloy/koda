@@ -1,19 +1,23 @@
-/* Ambient drift for the onboarding backdrop: transforms only, paused under reduced motion. */
-@keyframes ob-drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  50% {
-    transform: translate3d(var(--ob-dx), var(--ob-dy), 0) rotate(var(--ob-rot));
-  }
+/* The ground of the first run: one light from above and a fine grid that fades out. It is still. */
+.ob-light {
+  background: radial-gradient(60rem 32rem at 50% -8rem, var(--bg-surface), transparent 72%);
 }
 
-.ob-drift {
-  animation: ob-drift var(--ob-dur) ease-in-out var(--ob-delay) infinite;
-  will-change: transform;
+.ob-grid {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--fg) 16%, transparent) 0.75px,
+    transparent 0.75px
+  );
+  background-size: 24px 24px;
+  background-position: 50% 0;
+  mask-image: radial-gradient(46rem 30rem at 50% 0, rgb(0 0 0 / 0.7), transparent 78%);
 }
 
-.ob-drift[data-still='true'] {
-  animation: none;
+/* Where a face stands. */
+.ob-floor {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--fg) 12%, transparent),
+    transparent
+  );
 }

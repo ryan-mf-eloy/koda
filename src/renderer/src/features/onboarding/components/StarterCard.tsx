@@ -12,7 +12,7 @@ export interface StarterCardProps {
   onToggle: () => void;
 }
 
-/** A suggested teammate; its mascot hops whenever it is toggled. */
+/** A suggested teammate: awake and in colour when picked. Its mascot hops when it is toggled. */
 export function StarterCard({ starter, selected, onToggle }: StarterCardProps) {
   const reduced = useReducedMotion();
   const text = useStarterText();
@@ -23,8 +23,8 @@ export function StarterCard({ starter, selected, onToggle }: StarterCardProps) {
       aria-checked={selected}
       onClick={onToggle}
       className={cn(
-        'relative flex min-w-0 flex-col items-center gap-2 rounded-lg border px-2 pt-4 pb-3 text-center transition-[border-color,background-color] duration-120 outline-none focus-visible:ring-2 focus-visible:ring-line-strong',
-        selected ? 'border-fg/50 bg-raised' : 'border-line bg-surface hover:bg-hover',
+        'group relative flex min-w-0 flex-col items-center gap-3 rounded-2xl px-2 pt-5 pb-3 text-center transition-colors duration-120 outline-none focus-visible:ring-2 focus-visible:ring-line-strong',
+        selected ? 'bg-surface shadow-sm' : 'hover:bg-hover',
       )}
     >
       <motion.span
@@ -41,23 +41,33 @@ export function StarterCard({ starter, selected, onToggle }: StarterCardProps) {
         <Mascot
           spec={starter.mascot}
           mood={selected ? 'idle' : 'sleeping'}
-          size={64}
+          size={76}
           extras={false}
-          className={cn('transition-opacity duration-180', !selected && 'opacity-60')}
+          className={cn(
+            'transition-[opacity,filter] duration-180',
+            !selected && 'opacity-45 grayscale group-hover:opacity-80 group-hover:grayscale-0',
+          )}
         />
       </motion.span>
       <span className="flex w-full min-w-0 flex-col">
-        <span className="truncate text-sm font-medium text-fg">{text.name(starter)}</span>
-        <span className="truncate text-xs text-fg-muted">{text.role(starter)}</span>
+        <span
+          className={cn(
+            'text-sm font-medium transition-colors duration-120',
+            selected ? 'text-fg' : 'text-fg-secondary',
+          )}
+        >
+          {text.name(starter)}
+        </span>
+        <span className="text-xs text-fg-muted">{text.role(starter)}</span>
       </span>
       <span
         aria-hidden
         className={cn(
-          'absolute top-2 right-2 flex size-4.5 shrink-0 items-center justify-center rounded-full border transition-colors duration-120',
-          selected ? 'border-accent bg-accent text-accent-fg' : 'border-line-strong',
+          'absolute top-2.5 right-2.5 flex size-4.5 items-center justify-center rounded-full bg-accent text-accent-fg transition-[opacity,scale] duration-120',
+          !selected && 'scale-50 opacity-0',
         )}
       >
-        {selected ? <Check strokeWidth={2.5} className="size-3" /> : null}
+        <Check strokeWidth={2.5} className="size-3" />
       </span>
     </button>
   );

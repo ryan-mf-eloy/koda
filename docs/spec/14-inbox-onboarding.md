@@ -37,21 +37,28 @@ Everything that happened while you were away, most urgent first.
 
 ## Onboarding (`/welcome`, fullscreen, no shell) — owner `features/onboarding`
 
-A short, friendly first run. Centred card (max 560px) on the frame background with a soft animated
-backdrop of drifting mascots (very low contrast). Progress dots at the bottom, Skip at the top right.
+A short, friendly first run (R5786). One centred column (max 600px) straight on the frame, without
+a card. The ground is still and neutral: light from above and a fine grid that fades out. The bar at
+the top has Back on the left, four thin segments in the middle (a visited one takes you there) and
+Skip on the right.
 
-Four steps, each with one thing to do (R5770).
+Every step has the same shape: something to see, a title, at most one line, one thing to do and one
+wide button. The button keeps its place from step to step; a quiet way on stands under it.
 
-1. **Welcome** — the logo, "Meet your team", one line, and small controls for language and theme that
-   apply at once. "Get started".
-2. **Connect a model** — provider cards (Anthropic, OpenAI, Google, xAI, Ollama, Other); picking one
-   reveals a key field or sign-in button. A **pasted** key is tested at once; a typed one waits for
-   "Test" or Enter. Picking Ollama looks for it at once. "I'll do this later".
-3. **Pick your first teammates** — six faces in a grid, name and role under each (multi-select, 3
-   preselected); each toggles with a little hop. They come from onboarding's own starter team
+1. **Welcome** — the logo among the six starters, standing on one floor and smaller towards the
+   edges (the two nearest on a phone), "Meet your team", one line, and small controls for language
+   and theme that apply at once. "Get started".
+2. **Connect a model** — a row of provider marks (Anthropic, OpenAI, Google, xAI, Ollama, Other).
+   Picking one dims the others and opens one field under them, with "Where do I find my key?" to the
+   page of that vendor; a sign-in button where a subscription is ready. A **pasted** key is tested
+   at once; a typed one waits for the arrow in the field or Enter. Picking Ollama looks for it at
+   once. "I'll do this later".
+3. **Who starts with you?** — six faces in a grid, name and role under each (multi-select, 3
+   preselected). A picked one is awake and in colour, the others sleep in grey; each toggles with a
+   little hop. They come from onboarding's own starter team
    (`services.onboarding.starterTeam()`, `StarterAgent`, copy under `onboarding:team.starters`);
    they are not templates and never appear in the Templates tab.
-4. **Ready** — the chosen mascots gather in a row and look at the user; "Optional extras" (search by
+4. **Ready** — the chosen ones stand together, the first in the middle; "More to set up" (search by
    meaning, MCP servers of other apps) is folded; "Open Koda" → navigates to the first chat with a
    fade.
 

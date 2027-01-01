@@ -2,19 +2,16 @@ import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { useReducer, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Button } from '@/design-system/primitives';
 import { duration, ease } from '@/design-system/tokens';
 import { newCommandKey, useQuery, type OutputOf } from '@/services';
 import { usePageTab } from '@/shared/layout';
-import { cn } from '@/shared/lib/cn';
-import { platform } from '@/shared/lib/platform';
 import { useReducedMotion } from '@/shared/preferences';
-import { initialOnboarding, LAST_STEP, onboardingReducer } from '../lib/onboarding-reducer';
+import { initialOnboarding, onboardingReducer } from '../lib/onboarding-reducer';
 import { createTeam, completeOnboarding } from '../lib/onboarding-commands';
 import { useStarterText } from '../lib/use-starter-text';
 import { useVaultGate } from '../lib/use-vault-gate';
-import { DriftingBackdrop } from './DriftingBackdrop';
-import { ProgressDots } from './ProgressDots';
+import { Backdrop } from './Backdrop';
+import { StepBar } from './StepBar';
 import { StepBody } from './StepBody';
 
 const slide: Variants = {
@@ -27,7 +24,7 @@ const slide: Variants = {
   }),
 };
 
-/** /welcome — four short steps on the frame background, without the app shell. */
+/** /welcome — four short steps on one quiet ground, without the app shell or a card. */
 export function OnboardingPage() {
   const { t } = useTranslation('onboarding');
   usePageTab({ title: t('title') });
@@ -69,55 +66,39 @@ export function OnboardingPage() {
       transition={{ duration: duration.slow, ease: ease.out }}
       onAnimationComplete={() => (landing === null ? undefined : void navigate(landing))}
     >
-      <DriftingBackdrop />
-      {/* Off macOS the native caption buttons sit top-right; keep Skip clear of them. */}
-      <header
-        className={cn(
-          'relative z-10 flex h-10 shrink-0 items-center justify-end px-3 drag-region',
-          platform !== 'mac' && 'pr-37',
-        )}
-      >
-        {state.step < LAST_STEP ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="no-drag"
-            disabled={finishing}
-            onClick={() => finish(true)}
-          >
-            {t('skip')}
-          </Button>
-        ) : null}
-      </header>
-      <main className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 py-4">
-        <div className="flex w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-lg">
-          <div className="relative flex min-h-[460px] flex-col overflow-hidden">
-            <AnimatePresence mode="wait" custom={state.direction} initial={false}>
-              <motion.div
-                key={state.step}
-                custom={state.direction}
-                variants={reduced ? undefined : slide}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                className="flex flex-1 flex-col"
-              >
-                <StepBody
-                  state={state}
-                  dispatch={dispatch}
-                  starters={starters.data}
-                  vault={vault}
-                  onTeamChosen={chooseTeam}
-                  onFinish={() => finish(false)}
-                />
-              </motion.div>
-            </AnimatePresence>
-          </div>
+      <Backdrop />
+      <StepBar
+        step={state.step}
+        onBack={() => dispatch({ type: 'back' })}
+        onGoto={(step) => dispatch({ type: 'goto', step })}
+        onSkip={() => finish(true)}
+        skipDisabled={finishing}
+      />
+      <main className="relative z-10 flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6">
+        {/* One height for every step, so the button stays where it was. */}
+        <div className="m-auto flex min-h-[min(100%,37.5rem)] w-full max-w-[600px] flex-col">
+          <AnimatePresence mode="wait" custom={state.direction} initial={false}>
+            <motion.div
+              key={state.step}
+              custom={state.direction}
+              variants={reduced ? undefined : slide}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              className="flex flex-1 flex-col"
+            >
+              <StepBody
+                state={state}
+                dispatch={dispatch}
+                starters={starters.data}
+                vault={vault}
+                onTeamChosen={chooseTeam}
+                onFinish={() => finish(false)}
+              />
+            </motion.div>
+          </AnimatePresence>
         </div>
       </main>
-      <footer className="relative z-10 flex h-14 shrink-0 items-center justify-center">
-        <ProgressDots step={state.step} onGoto={(step) => dispatch({ type: 'goto', step })} />
-      </footer>
     </motion.div>
   );
 }

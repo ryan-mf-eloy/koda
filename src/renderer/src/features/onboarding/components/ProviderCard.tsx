@@ -7,15 +7,18 @@ import type { ProviderChoice } from '../lib/onboarding-reducer';
 export interface ProviderCardProps {
   provider: ProviderChoice;
   selected: boolean;
+  /** Another one is picked: this one steps back. */
+  quiet: boolean;
   disabled?: boolean;
   connected: boolean;
   onSelect: () => void;
 }
 
-/** A selectable provider tile: glyph + name, ring when picked, tick once connected. */
+/** A provider: its mark in a tile and its name under it, with a tick once connected. */
 export function ProviderCard({
   provider,
   selected,
+  quiet,
   connected,
   disabled,
   onSelect,
@@ -28,24 +31,36 @@ export function ProviderCard({
       disabled={disabled}
       aria-pressed={selected}
       onClick={onSelect}
-      className={cn(
-        'relative flex h-20 flex-col items-center justify-center gap-2 rounded-lg border bg-surface text-sm transition-[border-color,background-color,transform] duration-120 outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.98]',
-        selected
-          ? 'border-fg/60 bg-raised text-fg'
-          : 'border-line text-fg-secondary hover:bg-hover',
-      )}
+      className="group flex w-20 flex-col items-center gap-2 text-sm outline-none"
     >
-      {provider === 'other' ? (
-        <Server strokeWidth={1.75} className="size-5" />
-      ) : (
-        <ProviderIcon brand={provider} size={20} label={null} color />
-      )}
-      <span className="font-medium">{name}</span>
-      {connected ? (
-        <span className="absolute top-2 right-2 flex size-4 animate-scale-in items-center justify-center rounded-full bg-success text-canvas">
-          <Check strokeWidth={2.5} className="size-3" />
-        </span>
-      ) : null}
+      <span
+        className={cn(
+          'relative flex size-16 items-center justify-center rounded-2xl border text-fg transition-[border-color,background-color,opacity,scale] duration-120 group-focus-visible:ring-2 group-focus-visible:ring-line-strong group-active:scale-95',
+          selected
+            ? 'border-fg bg-raised'
+            : 'border-line bg-surface group-hover:border-line-strong group-hover:bg-raised',
+          quiet && 'opacity-60 group-hover:opacity-100',
+        )}
+      >
+        {provider === 'other' ? (
+          <Server strokeWidth={1.75} className="size-6" />
+        ) : (
+          <ProviderIcon brand={provider} size={26} label={null} color />
+        )}
+        {connected ? (
+          <span className="absolute -top-1 -right-1 flex size-5 animate-scale-in items-center justify-center rounded-full bg-success text-canvas">
+            <Check strokeWidth={2.5} className="size-3" />
+          </span>
+        ) : null}
+      </span>
+      <span
+        className={cn(
+          'font-medium transition-colors duration-120',
+          selected ? 'text-fg' : 'text-fg-muted group-hover:text-fg',
+        )}
+      >
+        {name}
+      </span>
     </button>
   );
 }

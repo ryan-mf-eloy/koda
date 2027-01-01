@@ -1,12 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/design-system/primitives';
 import type { OutputOf } from '@/services';
 import { testAndConnect } from '../lib/onboarding-connect';
 import type { OnboardingAction, OnboardingState } from '../lib/onboarding-reducer';
 import type { VaultGate } from '../lib/use-vault-gate';
 import { ConnectStep } from './ConnectStep';
 import { ReadyStep } from './ReadyStep';
-import { StepFooter } from './StepFooter';
 import { TeamStep } from './TeamStep';
 import { WelcomeStep } from './WelcomeStep';
 
@@ -22,7 +20,7 @@ export interface StepBodyProps {
 
 type Starter = OutputOf<'onboarding.starterTeam'>[number];
 
-/** The current step's content plus its footer actions. */
+/** The current step: what it shows and where its button goes. */
 export function StepBody({
   state,
   dispatch,
@@ -33,7 +31,6 @@ export function StepBody({
 }: StepBodyProps) {
   const { t } = useTranslation('onboarding');
   const next = () => dispatch({ type: 'next' });
-  const back = () => dispatch({ type: 'back' });
   /** Step 2's Test (L26 §5.9); the key is passed through, never stored. */
   const test = async (key: string): Promise<boolean> => {
     const provider = state.provider;
@@ -54,64 +51,24 @@ export function StepBody({
 
   switch (state.step) {
     case 0:
-      return (
-        <>
-          <div className="flex flex-1 flex-col p-8">
-            <WelcomeStep />
-          </div>
-          <div className="flex justify-center pb-8">
-            <Button variant="primary" size="lg" className="px-6" onClick={next}>
-              {t('welcome.start')}
-            </Button>
-          </div>
-        </>
-      );
+      return <WelcomeStep starters={starters} onNext={next} />;
     case 1:
       return (
-        <>
-          <div className="flex flex-1 flex-col p-8 pb-6">
-            <ConnectStep state={state} dispatch={dispatch} onTest={test} vault={vault} />
-          </div>
-          <StepFooter
-            onBack={back}
-            secondaryLabel={
-              state.keyStatus === 'ok' || vault.state === 'later' ? undefined : t('connect.later')
-            }
-            onSecondary={vault.state === 'passphrase' ? vault.later : next}
-            primaryLabel={t('continue')}
-            primaryDisabled={state.keyStatus !== 'ok' && vault.state !== 'later'}
-            onPrimary={next}
-          />
-        </>
+        <ConnectStep state={state} dispatch={dispatch} onTest={test} vault={vault} onNext={next} />
       );
     case 2:
       return (
-        <>
-          <div className="flex flex-1 flex-col p-8 pb-6">
-            <TeamStep
-              starters={starters}
-              selected={state.team}
-              onToggle={(id) => dispatch({ type: 'toggleTeammate', id })}
-            />
-          </div>
-          <StepFooter
-            onBack={back}
-            primaryLabel={team.length ? t('team.continue', { count: team.length }) : t('team.skip')}
-            onPrimary={() => {
-              onTeamChosen(team);
-              next();
-            }}
-          />
-        </>
+        <TeamStep
+          starters={starters}
+          selected={team.map(({ id }) => id)}
+          onToggle={(id) => dispatch({ type: 'toggleTeammate', id })}
+          onNext={() => {
+            onTeamChosen(team);
+            next();
+          }}
+        />
       );
     default:
-      return (
-        <>
-          <div className="flex flex-1 flex-col p-8">
-            <ReadyStep team={team} />
-          </div>
-          <StepFooter onBack={back} primaryLabel={t('ready.open')} onPrimary={onFinish} />
-        </>
-      );
+      return <ReadyStep team={team} onOpen={onFinish} />;
   }
 }

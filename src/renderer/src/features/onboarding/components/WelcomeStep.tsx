@@ -1,20 +1,35 @@
 import { useTranslation } from 'react-i18next';
 import logo from '@/assets/koda.svg';
+import type { StarterAgent } from '@/domain';
 import { LookRow } from './LookRow';
+import { StepFrame } from './StepFrame';
+import { TeamLine } from './TeamLine';
 import { WipeLeft } from './WipeLeft';
 
-/** Step 1: the face of the app, one line, and how it should look and speak. */
-export function WelcomeStep() {
+export interface WelcomeStepProps {
+  starters: readonly StarterAgent[] | undefined;
+  onNext: () => void;
+}
+
+/** Step 1: the app among its team, one line, and how it should look and speak. */
+export function WelcomeStep({ starters, onNext }: WelcomeStepProps) {
   const { t } = useTranslation('onboarding');
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-      <img src={logo} alt="Koda" className="size-28 animate-scale-in" />
-      <div className="flex max-w-sm flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-fg">{t('welcome.title')}</h1>
-        <p className="text-base text-balance text-fg-muted">{t('welcome.pitch')}</p>
-      </div>
+    <StepFrame
+      hero={
+        <TeamLine
+          key={starters ? 'team' : 'waiting'}
+          team={starters ?? []}
+          middle={<img src={logo} alt="Koda" className="size-24" />}
+        />
+      }
+      title={t('welcome.title')}
+      line={t('welcome.pitch')}
+      primaryLabel={t('welcome.start')}
+      onPrimary={onNext}
+    >
       <LookRow />
       <WipeLeft />
-    </div>
+    </StepFrame>
   );
 }

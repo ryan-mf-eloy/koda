@@ -180,6 +180,24 @@ describe('onboarding "Connect a model" outcomes (L26 §5.9)', () => {
     keyOnlyInSubmit(key);
   });
 
+  it('R5786: the field takes a key before there is one, and only then offers to test it', async () => {
+    start('live=off&seed=empty');
+    await toConnectStep();
+    await flush();
+    await user().click(screen.getByRole('button', { name: 'Anthropic' }));
+    const field = screen.getByLabelText(/connect\.keyLabel/);
+    expect(field).toHaveFocus();
+    // A disabled control in the frame would make the whole of it deaf to the pointer.
+    expect(field.parentElement?.querySelector(':disabled')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'connect.test' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /whereKey/ })).toHaveAttribute(
+      'href',
+      'https://platform.claude.com/settings/keys',
+    );
+    await user().type(field, 'sk-ant-api03-CANARY0123456789');
+    expect(screen.getByRole('button', { name: 'connect.test' })).toBeEnabled();
+  });
+
   it('R5770: choosing Ollama looks for it at once', async () => {
     start('live=off&seed=empty');
     await toConnectStep();

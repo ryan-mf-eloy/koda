@@ -1,9 +1,17 @@
-import { CircleAlert, CircleCheck, RotateCw } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  KeyRound,
+  Lock,
+  RotateCw,
+} from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { brandLabel } from '@/design-system/brands';
-import { Button, Field, Input } from '@/design-system/primitives';
-import { SubscriptionChoice, useKeyInput } from '@/features/providers';
+import { Button, IconButton, Input, Link, Spinner } from '@/design-system/primitives';
+import { KEY_PAGES, SubscriptionChoice, useKeyInput } from '@/features/providers';
 import { supportsSubscription } from '@/services';
 import type { OnboardingAction, OnboardingState, ProviderChoice } from '../lib/onboarding-reducer';
 import { canTest } from '../lib/onboarding-reducer';
@@ -57,14 +65,14 @@ export function KeyForm({
 
   const result =
     status === 'ok' ? (
-      <p className="flex animate-fade-in items-center gap-1.5 text-xs text-success">
+      <p className="flex animate-fade-in items-center justify-center gap-1.5 text-sm text-success">
         <CircleCheck strokeWidth={1.75} className="size-3.5" />
         {local
           ? t('connect.detected', { count: state.models ?? 0 })
           : t('connect.connected_models', { count: state.models ?? 0 })}
       </p>
     ) : status === 'invalid' || status === 'error' || status === 'not_running' ? (
-      <p className="flex animate-fade-in items-center gap-1.5 text-xs text-danger">
+      <p className="flex animate-fade-in items-center justify-center gap-1.5 text-sm text-danger">
         <CircleAlert strokeWidth={1.75} className="size-3.5" />
         {status === 'invalid'
           ? t('connect.invalid')
@@ -97,17 +105,17 @@ export function KeyForm({
 
   if (provider === 'copilot')
     return (
-      <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+      <div className="flex flex-col items-center gap-3 text-center">
         {labs}
         {result}
       </div>
     );
 
-  if (local) {
+  if (local)
     return (
-      <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-        <p className="text-sm text-fg-secondary">{t('connect.local')}</p>
-        <div className="flex items-center gap-3">
+      <div className="flex min-h-11 flex-col items-center justify-center gap-3">
+        {result}
+        {status === 'ok' ? null : (
           <Button
             variant="secondary"
             loading={status === 'testing'}
@@ -116,73 +124,87 @@ export function KeyForm({
           >
             {t('connect.detect')}
           </Button>
-          {result}
-        </div>
+        )}
       </div>
     );
-  }
 
+  const page = other ? undefined : KEY_PAGES[provider];
   return (
     <form
-      className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4"
+      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         run();
       }}
     >
       {other ? (
-        <Field label={t('connect.baseUrl')}>
-          <Input
-            autoFocus
-            spellCheck={false}
-            value={state.baseUrl}
-            placeholder="https://llm.example.com/v1"
-            onChange={(event) => onBaseUrl(event.target.value)}
-            className="font-mono text-xs"
-          />
-        </Field>
+        <Input
+          autoFocus
+          size="lg"
+          spellCheck={false}
+          aria-label={t('connect.baseUrl')}
+          value={state.baseUrl}
+          placeholder="https://llm.example.com/v1"
+          onChange={(event) => onBaseUrl(event.target.value)}
+          containerClassName="h-11 rounded-xl"
+          className="font-mono text-sm"
+        />
       ) : null}
-      <Field
-        label={t('connect.keyLabel', { name })}
-        hint={result ? undefined : t('connect.keyHint')}
-      >
-        <div className="flex gap-2">
-          <Input
-            ref={attach}
-            type="password"
-            autoFocus={!other}
-            autoComplete="off"
-            spellCheck={false}
-            invalid={status === 'invalid'}
-            placeholder={t('connect.keyPlaceholder')}
-            onPaste={() => {
-              pasted.current = true;
-            }}
-            onChange={(event) => {
-              onChange(event);
-              const whole = event.target.value.trim().length >= 8;
-              onKeyEdited(whole);
-              if (pasted.current && whole && !other) start();
-              pasted.current = false;
-            }}
-            containerClassName="flex-1"
-            className="font-mono"
-          />
-          <Button
-            type="submit"
-            variant="secondary"
-            loading={status === 'testing'}
-            disabled={!ready}
-          >
-            {t('connect.test')}
-          </Button>
+      <Input
+        ref={attach}
+        size="lg"
+        type="password"
+        autoFocus={!other}
+        autoComplete="off"
+        spellCheck={false}
+        invalid={status === 'invalid'}
+        aria-label={other ? t('connect.otherKey') : t('connect.keyLabel', { name })}
+        placeholder={other ? t('connect.otherKey') : t('connect.keyPlaceholder', { name })}
+        onPaste={() => {
+          pasted.current = true;
+        }}
+        onChange={(event) => {
+          onChange(event);
+          const whole = event.target.value.trim().length >= 8;
+          onKeyEdited(whole);
+          if (pasted.current && whole && !other) start();
+          pasted.current = false;
+        }}
+        containerClassName="h-11 rounded-xl pr-1.5"
+        leading={<KeyRound strokeWidth={1.75} />}
+        trailing={
+          status === 'ok' ? (
+            <Check strokeWidth={2} className="mr-1.5 animate-scale-in text-success" />
+          ) : status === 'testing' ? (
+            <Spinner className="mr-1.5" />
+          ) : ready ? (
+            <IconButton type="submit" variant="primary" label={t('connect.test')}>
+              <ArrowRight strokeWidth={1.75} />
+            </IconButton>
+          ) : null
+        }
+      />
+      {result || retry ? (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {result}
+          {retry}
         </div>
-      </Field>
-      <div className="flex items-center gap-2">
-        {result}
-        {retry}
-      </div>
-      {labs}
+      ) : (
+        <p className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-fg-muted">
+          <span className="flex items-center gap-1">
+            <Lock aria-hidden strokeWidth={1.75} className="size-3" />
+            {t('connect.keyHint')}
+          </span>
+          {page ? (
+            <Link external href={page}>
+              {t('providers:notConnected.whereKey')}
+            </Link>
+          ) : null}
+        </p>
+      )}
+      {labs && status !== 'ok' ? (
+        <div className="flex justify-center text-center">{labs}</div>
+      ) : null}
     </form>
   );
 }
