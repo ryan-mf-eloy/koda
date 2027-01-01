@@ -51,9 +51,12 @@ export class AnswerBarrier {
   private readonly ended = new WeakSet<BrowserWindow>();
   private readonly requests = new WeakMap<BrowserWindow, Promise<Outcome>>();
   private warning?: Promise<boolean>;
+  /** The windows that the open warning is about, and what closes it once none of them is left. */
+  private readonly silent = new Set<BrowserWindow>();
+  private stopAsking?: AbortController;
 
   constructor(
-    private readonly confirmLoss: () => Promise<boolean>,
+    private readonly confirmLoss: (signal: AbortSignal) => Promise<boolean>,
     private readonly quitting: () => boolean,
   ) {}
 
@@ -69,7 +72,7 @@ export class AnswerBarrier {
       if (closing) return;
       closing = true;
       void this.flush(window).then(async (result) => {
-        const force = result === 'timeout' && (await this.warn());
+        const force = result === 'timeout' && (await this.warn([window]));
         closing = false;
         if (window.isDestroyed()) return;
         if (force) return window.destroy();
@@ -89,7 +92,11 @@ export class AnswerBarrier {
       this.ended.delete(window);
       forceReload = false;
     });
-    window.webContents.on('render-process-gone', () => this.ended.add(window));
+    window.webContents.on('render-process-gone', () => {
+      this.ended.add(window);
+      // A system that keeps the memory of a broken page tells of its end late.
+      if (this.silent.delete(window) && this.silent.size === 0) this.stopAsking?.abort();
+    });
     window.webContents.on('will-prevent-unload', (event) => {
       if (this.quitting() || forceReload) {
         event.preventDefault();
@@ -99,7 +106,7 @@ export class AnswerBarrier {
       if (reloading || closing) return;
       reloading = true;
       void this.flush(window).then(async (result) => {
-        forceReload = result === 'timeout' && (await this.warn());
+        forceReload = result === 'timeout' && (await this.warn([window]));
         reloading = false;
         if ((result === 'accepted' || forceReload) && !window.isDestroyed()) {
           window.webContents.reload();
@@ -109,10 +116,12 @@ export class AnswerBarrier {
   }
 
   async flushAll(osShutdown: boolean): Promise<boolean> {
-    const results = await Promise.all([...this.windows].map((window) => this.flush(window)));
+    const windows = [...this.windows];
+    const results = await Promise.all(windows.map((window) => this.flush(window)));
     if (osShutdown) return true;
     if (results.includes('refused')) return false;
-    return !results.includes('timeout') || this.warn();
+    const silent = windows.filter((_window, at) => results[at] === 'timeout');
+    return silent.length === 0 || this.warn(silent);
   }
 
   private flush(window: BrowserWindow): Promise<Outcome> {
@@ -126,11 +135,20 @@ export class AnswerBarrier {
     return result;
   }
 
-  private warn(): Promise<boolean> {
-    this.warning ??= this.confirmLoss()
-      .catch(() => false)
+  /** True when the person leaves anyway, or when every page that was silent had ended. */
+  private warn(windows: BrowserWindow[]): Promise<boolean> {
+    for (const window of windows) if (!this.ended.has(window)) this.silent.add(window);
+    if (this.silent.size === 0) return Promise.resolve(true);
+    if (this.warning) return this.warning;
+    const asking = new AbortController();
+    this.stopAsking = asking;
+    this.warning = this.confirmLoss(asking.signal)
+      .then((leave) => leave || asking.signal.aborted)
+      .catch(() => asking.signal.aborted)
       .finally(() => {
         this.warning = undefined;
+        this.stopAsking = undefined;
+        this.silent.clear();
       });
     return this.warning;
   }

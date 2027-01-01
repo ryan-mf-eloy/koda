@@ -58,7 +58,7 @@ let watchWindow: ((window: BrowserWindow) => void) | undefined;
 let background: Background | undefined;
 let quitting = false;
 const answers = new AnswerBarrier(
-  () => askLeaveWithoutAnswers(mainStrings(app.getLocale())),
+  (signal) => askLeaveWithoutAnswers(mainStrings(app.getLocale()), signal),
   () => quitting,
 );
 const removal = removalFlags(process.argv);

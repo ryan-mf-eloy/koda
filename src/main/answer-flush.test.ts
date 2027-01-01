@@ -40,7 +40,7 @@ function fixture() {
     show: vi.fn(),
     focus: vi.fn(),
   });
-  const confirm = vi.fn(async () => false);
+  const confirm = vi.fn(async (_signal: AbortSignal) => false);
   const barrier = new AnswerBarrier(confirm, () => false);
   barrier.watch(window as unknown as BrowserWindow);
   return { window, contents, confirm, barrier, postMessage, replies };
@@ -93,6 +93,20 @@ describe('desktop answer flush (L01 §5.5)', () => {
     contents.emit('render-process-gone', {}, { reason: 'crashed' });
     expect(await quit).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('L01 §5.5, R5675: the end of a page that comes late closes the question and lets the quit go on', async () => {
+    const { barrier, contents, confirm } = fixture();
+    // As the native box: it says "cancel" when its signal closes it.
+    confirm.mockImplementation(
+      (signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve(false))),
+    );
+    contents.emit('did-finish-load');
+    const quit = barrier.flushAll(false);
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(confirm).toHaveBeenCalledOnce();
+    contents.emit('render-process-gone', {}, { reason: 'crashed' });
+    expect(await quit).toBe(true);
   });
 
   it('a page that goes without an answer keeps the window open', async () => {

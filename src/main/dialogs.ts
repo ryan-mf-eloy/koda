@@ -169,11 +169,18 @@ async function lockReleased(dataDir: string): Promise<void> {
   }
 }
 
-/** The renderer did not confirm delivery. The safe default keeps the window. */
-export async function askLeaveWithoutAnswers(strings: MainStrings): Promise<boolean> {
+/**
+ * The renderer did not confirm delivery. The safe default keeps the window. The signal closes the
+ * question when nothing is left to lose.
+ */
+export async function askLeaveWithoutAnswers(
+  strings: MainStrings,
+  signal: AbortSignal,
+): Promise<boolean> {
   const result = await nativeDialog(() =>
     dialog.showMessageBox({
       type: 'warning',
+      signal,
       message: strings.t('shell.quit.answersUnconfirmed'),
       buttons: [strings.t('shell.quit.cancel'), strings.t('shell.quit.leaveAnyway')],
       defaultId: 0,
