@@ -139,7 +139,9 @@ static int reach(const char *path) {
 }
 
 static bool carry(int from, int to, unsigned char *part) {
-  long got = socket_read(from, part, PART, now_ms() + 1);
+  /* `poll` said that there is something, so this waits for nothing. A deadline of the next
+     millisecond could pass before the read, and that would be the end of the connection. */
+  long got = socket_read(from, part, PART, now_ms() + CARRY_MS);
   bool good = got > 0 && socket_write(to, part, (size_t)got, now_ms() + CARRY_MS);
   if (got > 0) wipe(part, (size_t)got);
   return good;
