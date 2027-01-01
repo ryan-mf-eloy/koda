@@ -45,9 +45,10 @@ were green:
 The one failure on Ubuntu was in a test: it moved the clock of a host while a run was still on its way (L24b AC 59). The
 [next run](https://github.com/ryan-mf-eloy/koda/actions/runs/53098116580) passed that one and found two more things: a test that
 expected an order of two questions, and a notice of the shell of macOS that could stand in the output of a command on a host. All
-three are corrected. The last one changes one line of the app, after the complete run above. The checks of
-[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) ran everything again with them, and it is merged only with all of
-them green.
+three are corrected. The last one changes one line of the app, after the complete run above.
+The [last run before the merge](https://github.com/ryan-mf-eloy/koda/actions/runs/53124366535) had every job green but macOS, where one
+test of 15,507 failed: it read a frame that an Enter had moved on. That test was corrected after it, and
+[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) was merged when its owner asked for it, before another run.
 
 ## Revisions that failed
 
@@ -79,6 +80,7 @@ revision came first.
 | [`8cb38bd3`](https://github.com/ryan-mf-eloy/koda/actions/runs/53098116580) | Ubuntu 1, macOS 1                                                                                                                                                                                              | On a slow machine two questions of one run wait together, and the list of them begins with the newest. A test expected the order in which they were asked. On a macOS host the shell around a command kept its job control on, so a notice of it could stand in the output of the command.                                                                   |
 | [`698be3e1`](https://github.com/ryan-mf-eloy/koda/actions/runs/53110634244) | macOS 1                                                                                                                                                                                                        | The new test of the shell called bash by its own name, which reads the start files of the user there. Everything else was green.                                                                                                                                                                                                                             |
 | [`4ef830e7`](https://github.com/ryan-mf-eloy/koda/actions/runs/53122439566) | Helpers on Windows 1                                                                                                                                                                                           | The test of the Stop typed before it knew that its window had the keyboard. The most likely cause is another window over it.                                                                                                                                                                                                                                 |
+| [`edb95596`](https://github.com/ryan-mf-eloy/koda/actions/runs/53124366535) | macOS 1                                                                                                                                                                                                        | A test read a frame that an Enter had moved on. Another frame can get that one key, which the document allows and the answer tells (L23).                                                                                                                                                                                                                    |
 
 ## Gate evidence
 

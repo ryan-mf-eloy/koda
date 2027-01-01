@@ -58,9 +58,10 @@ were green:
 The one failure on Ubuntu was in a test: it moved the clock of a host while a run was still on its way (L24b AC 59). The
 [next run](https://github.com/ryan-mf-eloy/koda/actions/runs/53098116580) passed that one and found two more things: a test that
 expected an order of two questions, and a notice of the shell of macOS that could stand in the output of a command on a host. All
-three are corrected. The last one changes one line of the app, after the complete run above. The checks of
-[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) ran everything again with them, and it is merged only with all of
-them green.
+three are corrected. The last one changes one line of the app, after the complete run above.
+The [last run before the merge](https://github.com/ryan-mf-eloy/koda/actions/runs/53124366535) had every job green but macOS, where one
+test of 15,507 failed: it read a frame that an Enter had moved on. That test was corrected after it, and
+[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) was merged when its owner asked for it, before another run.
 
 A test is skipped where what it needs is not there. On Windows that is, among others, the sandbox of commands, which it does not have, and
 POSIX shells, sockets and permissions of files. The rest belong to another system, or need a container that a job of its own has. The job `smoke`, which calls real vendors, is
