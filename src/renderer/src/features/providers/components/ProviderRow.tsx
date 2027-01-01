@@ -41,7 +41,7 @@ export function ProviderRow({ provider }: ProviderRowProps) {
         </button>
         <span
           className={cn(
-            'line-clamp-2 text-sm wrap-anywhere @2xl:line-clamp-1',
+            'line-clamp-2 text-sm wrap-anywhere @4xl:line-clamp-1',
             line.tone === 'danger' ? 'text-danger' : 'text-fg-secondary',
           )}
         >

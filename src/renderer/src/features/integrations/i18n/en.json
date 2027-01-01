@@ -579,7 +579,7 @@
       }
     },
     "sentry": {
-      "description": "Errors and the code behind them",
+      "description": "Errors and their cause",
       "scopes": {
         "event_read": {
           "label": "Read issues and events",

@@ -995,12 +995,6 @@
       "15m": "Every 15 minutes",
       "60m": "Every hour"
     },
-    "collected": {
-      "crashes": "Crash reports and error messages",
-      "performance": "Startup time and screen load times",
-      "features": "Which features are used, as counts",
-      "never": "Never your messages, code, files or keys."
-    },
     "escalateNever": "Never",
     "escalateNow": "Right away",
     "escalateAfter_one": "{{count}} minute",

@@ -52,6 +52,11 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
     ...(caps?.posix?.supervisor === 'sh'
       ? [{ label: t('facts.supervisor'), value: t('facts.supervisorShell') }]
       : []),
+    { label: t('facts.concurrency'), value: String(host.concurrency) },
+  ];
+  const half = Math.ceil(items.length / 2);
+  // Too long for half a column.
+  const wide = [
     ...(host.status === 'online'
       ? [{ label: t('facts.now'), value: <LiveMetrics host={host} /> }]
       : [
@@ -60,10 +65,6 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
             value: host.lastSeenAt ? <Timestamp date={host.lastSeenAt} /> : t('facts.never'),
           },
         ]),
-    { label: t('facts.concurrency'), value: String(host.concurrency) },
-  ];
-  const half = Math.ceil(items.length / 2);
-  const trust = [
     {
       label: t('facts.key'),
       value: key ? (
@@ -81,7 +82,7 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
           <KeyValue items={items.slice(0, half)} />
           <KeyValue items={items.slice(half)} />
         </div>
-        <KeyValue items={trust} />
+        <KeyValue items={wide} />
       </div>
       <HostProbe host={host} />
       {host.jumpHostIds ? <HostWay ids={host.jumpHostIds} /> : null}

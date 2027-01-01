@@ -995,12 +995,6 @@
       "15m": "A cada 15 minutos",
       "60m": "A cada hora"
     },
-    "collected": {
-      "crashes": "Relatórios de falhas e mensagens de erro",
-      "performance": "Tempo de abertura e de carregamento das telas",
-      "features": "Quais recursos são usados, só como contagem",
-      "never": "Nunca suas mensagens, código, arquivos ou chaves."
-    },
     "escalateNever": "Nunca",
     "escalateNow": "Na hora",
     "escalateAfter_one": "{{count}} minuto",
