@@ -83,7 +83,8 @@ posixOnly(
 
 posixOnly('L28 §5.3: gives a terminal of the size that was asked', async () => {
   const one = await client(await start());
-  const { out } = await run(one, 'stty size; test -t 0 && echo tty', '', {
+  // node-pty gives up on what was not read 200 ms after the end, and a busy computer takes longer.
+  const { out } = await run(one, 'stty size; test -t 0 && echo tty; sleep 1', '', {
     pty: { cols: 101, rows: 33 },
   });
   expect(out.replaceAll('\r', '')).toBe('33 101\ntty\n');

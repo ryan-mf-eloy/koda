@@ -172,8 +172,10 @@ describe.skipIf(executable === null)('a link and the rest of the page', { timeou
     ],
     [
       'new frames',
+      // Twenty at a time: without an end, a slow machine has hundreds of them to go through.
       `<script>setInterval(() => { const f = document.createElement('iframe');
-      f.src = 'http://evil.test/other'; document.body.append(f); }, 30);</script>`,
+      f.src = 'http://evil.test/other'; document.body.append(f);
+      if (frames.length > 20) document.querySelector('iframe').remove(); }, 30);</script>`,
     ],
     ['a frame of another site', '<iframe src="http://ads.test/ad"></iframe>'],
     [
