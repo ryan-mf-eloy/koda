@@ -1,86 +1,83 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { ReasoningEffort } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
-import { effortLevels, effortStepFromRatio, effortTone, nextEffortStep } from './effort-levels';
+import { controlMotion, EffortDrawing, pressMotion, type EffortModel } from '../effort';
+import {
+  effortStepFromRatio,
+  isMaximumEffort,
+  nextEffortStep,
+  nearestEffort,
+} from './effort-levels';
 import './EffortSlider.css';
 
 export interface EffortSliderProps {
   value: ReasoningEffort;
   onValueChange: (effort: ReasoningEffort) => void;
   /**
-   * The model's levels, ascending (L04 §5.6 `Model.efforts`); default Low · Medium · High · Max.
-   * Empty: the model has no reasoning control and nothing renders.
+   * The levels the model accepts, ascending (L04 §5.6 `Model.efforts`). Unknown or empty: there is
+   * nothing to choose and nothing renders.
    */
-  levels?: readonly ReasoningEffort[];
-  /** Translated level names, also spoken as the slider's value. */
+  levels: readonly ReasoningEffort[] | undefined;
+  /** Decides what is drawn at the last level. Without it, the drawing of no maker in particular. */
+  model?: EffortModel | undefined;
+  /** Translated level names: shown on the plate and spoken as the slider's value. */
   labels: Record<ReasoningEffort, string>;
   'aria-label': string;
-  /** Caption over the low end, e.g. "Faster". */
-  startLabel?: string;
-  /** Caption over the high end, e.g. "Smarter". */
-  endLabel?: string;
-  /** `sm` fits popovers (chat composer). */
-  size?: 'sm' | 'md';
   disabled?: boolean;
   className?: string;
 }
 
+const KNOB = 16;
+
 /**
- * The effort control: a thick rounded track filled with a dither that gets denser and more
- * saturated with the level. At the model's top level the pattern flows and the thumb glows.
+ * How hard a model thinks: a plate with the name of the level over a line with a dot per level. All
+ * of it is the slider. At the last level of the model the plate becomes a band with the drawing of
+ * its maker. Design and motion are those of Nocthly (see `design-system/effort`).
  */
 export function EffortSlider({
-  levels = effortLevels,
   value,
   onValueChange,
+  levels = [],
+  model,
   labels,
   'aria-label': ariaLabel,
-  startLabel,
-  endLabel,
-  size = 'md',
   disabled,
   className,
 }: EffortSliderProps) {
   const reduced = useReducedMotion();
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
+  const line = useRef<HTMLDivElement>(null);
+  const [isHovered, setHovered] = useState(false);
+  const [isDragging, setDragging] = useState(false);
+  const level = nearestEffort(value, levels);
+  // No reasoning control (L04 §5.6): the caller says so instead.
+  if (level === null) return null;
+
   const count = levels.length;
   const last = Math.max(1, count - 1);
-  const index = Math.max(0, levels.indexOf(value));
-  const isMax = count > 1 && index === count - 1;
-  const burst = useMaxBurst(isMax && !reduced);
+  const index = levels.indexOf(level);
+  const isMaximum = isMaximumEffort(level, levels);
+  const at = index / last;
 
-  const commit = (next: number) => {
-    const effort = levels[next];
-    if (effort && effort !== value) onValueChange(effort);
+  const commit = (step: number) => {
+    const next = levels[step];
+    if (next && next !== level) onValueChange(next);
   };
-
-  const fromPointer = (clientX: number) => {
-    const track = trackRef.current;
-    if (!track) return;
-    const rect = track.getBoundingClientRect();
-    const edge = rect.height / 2;
-    const ratio = (clientX - rect.left - edge) / Math.max(1, rect.width - edge * 2);
-    commit(effortStepFromRatio(ratio, count));
+  const follow = (clientX: number) => {
+    const rect = line.current?.getBoundingClientRect();
+    if (!rect) return;
+    const travel = Math.max(rect.width - KNOB, 1);
+    commit(effortStepFromRatio((clientX - rect.left - KNOB / 2) / travel, count));
   };
-
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (disabled || event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    trackRef.current?.querySelector<HTMLElement>('[role="slider"]')?.focus();
+    line.current?.querySelector<HTMLElement>('[role="slider"]')?.focus();
     setDragging(true);
-    fromPointer(event.clientX);
+    follow(event.clientX);
   };
-
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
     const next = nextEffortStep(index, event.key, count);
@@ -88,102 +85,76 @@ export function EffortSlider({
     event.preventDefault();
     commit(next);
   };
-
-  const showCaptions = Boolean(startLabel || endLabel);
-  // No reasoning control (L04 §5.6): the caller shows "No reasoning control" instead.
-  if (count === 0) return null;
+  const place = `calc((100% - ${KNOB}px) * ${at})`;
 
   return (
     <div
-      data-size={size}
-      data-level={effortTone(index, count)}
-      data-effort={levels[index]}
+      data-effort={level}
+      data-maximum={isMaximum || undefined}
       data-disabled={disabled || undefined}
-      data-reduced={reduced || undefined}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onPointerDown={onPointerDown}
+      onPointerMove={(event) => isDragging && follow(event.clientX)}
+      onPointerUp={() => setDragging(false)}
+      onPointerCancel={() => setDragging(false)}
       className={cn(
-        'effort-slider flex w-full min-w-0 flex-col',
-        size === 'md' ? 'gap-2' : 'gap-1.5',
-        disabled && 'opacity-50',
+        'effort-slider w-full min-w-0 touch-none select-none',
+        disabled ? 'pointer-events-none opacity-[0.38]' : 'cursor-pointer',
         className,
       )}
     >
-      {showCaptions ? (
-        <div
-          className="flex items-center justify-between text-2xs font-medium text-fg-muted"
-          aria-hidden
-        >
-          <span>{startLabel}</span>
-          <span>{endLabel}</span>
-        </div>
-      ) : null}
-      <div
-        ref={trackRef}
-        onPointerDown={onPointerDown}
-        onPointerMove={(event) => dragging && fromPointer(event.clientX)}
-        onPointerUp={() => setDragging(false)}
-        onPointerCancel={() => setDragging(false)}
-        style={{ '--effort-ratio': index / last } as CSSProperties}
-        className={cn(
-          'effort-track relative w-full touch-none rounded-full select-none',
-          disabled ? 'pointer-events-none' : 'cursor-pointer',
-        )}
-      >
-        <div className="effort-fill pointer-events-none absolute inset-y-0 left-0 overflow-hidden rounded-full">
-          <span className="effort-dither absolute inset-0" />
-          <span className="effort-dither effort-dither-dense absolute inset-0" />
-          {isMax && !reduced ? <span className="effort-flow absolute inset-0" /> : null}
-          {burst ? <span key={burst} className="effort-burst absolute inset-0" /> : null}
-        </div>
-        {levels.map((level, step) => (
+      <div aria-hidden className="effort-plate relative flex items-center overflow-hidden">
+        <AnimatePresence initial={false}>
+          {isMaximum ? (
+            <motion.div
+              className="absolute inset-0 -z-10 origin-right overflow-hidden rounded-[inherit]"
+              initial={{ opacity: 0, scale: reduced ? 1 : 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: reduced ? 1 : 0.9 }}
+              transition={controlMotion(reduced)}
+            >
+              <EffortDrawing look="band" model={model} />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+        <span className="effort-name truncate">{labels[level]}</span>
+      </div>
+      <div ref={line} className="effort-steps relative">
+        <span className="effort-rail absolute inset-x-0 top-1/2 rounded-full" />
+        <motion.span
+          data-on
+          className="effort-rail absolute top-1/2 left-0 rounded-full"
+          initial={false}
+          animate={{ width: `calc((100% - ${KNOB}px) * ${at} + ${KNOB / 2}px)` }}
+          transition={controlMotion(reduced)}
+        />
+        {levels.map((step, position) => (
           <span
-            key={level}
+            key={step}
             aria-hidden
-            data-on={step <= index || undefined}
-            style={{ '--effort-step': step / last } as CSSProperties}
-            className="effort-step pointer-events-none absolute top-1/2 rounded-full"
+            data-on={position <= index || undefined}
+            style={{ '--effort-at': position / last } as CSSProperties}
+            className="effort-dot absolute top-1/2 rounded-full"
           />
         ))}
-        <div
+        <motion.div
           role="slider"
           tabIndex={disabled ? -1 : 0}
           aria-label={ariaLabel}
           aria-valuemin={0}
           aria-valuemax={count - 1}
           aria-valuenow={index}
-          aria-valuetext={labels[levels[index] ?? 'low']}
+          aria-valuetext={labels[level]}
           aria-orientation="horizontal"
           aria-disabled={disabled || undefined}
           onKeyDown={onKeyDown}
-          data-dragging={dragging || undefined}
           className="effort-thumb absolute top-1/2 rounded-full outline-none"
+          initial={false}
+          animate={{ left: place, scale: isDragging ? 1.15 : isHovered ? 1.08 : 1 }}
+          transition={{ ...controlMotion(reduced), scale: pressMotion(reduced) }}
         />
-      </div>
-      <div className="effort-marks relative" aria-hidden>
-        {levels.map((level, step) => (
-          <span
-            key={level}
-            data-current={step === index || undefined}
-            style={{ '--effort-step': step / last } as CSSProperties}
-            className={cn(
-              'effort-mark absolute top-0 whitespace-nowrap',
-              size === 'md' ? 'text-xs' : 'text-2xs',
-            )}
-          >
-            {labels[level]}
-          </span>
-        ))}
       </div>
     </div>
   );
-}
-
-/** A counter that ticks each time Max is reached, to replay the one-shot burst. */
-function useMaxBurst(active: boolean) {
-  const [count, setCount] = useState(0);
-  const was = useRef(active);
-  useEffect(() => {
-    if (active && !was.current) setCount((n) => n + 1);
-    was.current = active;
-  }, [active]);
-  return active ? count : 0;
 }

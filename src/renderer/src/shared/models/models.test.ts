@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { i18n, initI18n } from '@/shared/i18n';
-import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '.';
+import { useEffortLabels, useModelSelectLabels } from '.';
 
 describe('@/shared/models', () => {
   beforeAll(() => initI18n({}, 'en'));
@@ -26,7 +26,7 @@ describe('@/shared/models', () => {
     expect(result.current.offline).toBe('Não conectado');
   });
 
-  it('names effort levels and the ends of the scale', async () => {
+  it('names effort levels', async () => {
     await act(() => i18n.changeLanguage('pt-BR'));
     expect(renderHook(() => useEffortLabels()).result.current).toEqual({
       none: 'Nenhum',
@@ -36,10 +36,6 @@ describe('@/shared/models', () => {
       high: 'Alto',
       xhigh: 'Extra alto',
       max: 'Máximo',
-    });
-    expect(renderHook(() => useEffortEnds()).result.current).toEqual({
-      start: 'Mais rápido',
-      end: 'Mais inteligente',
     });
   });
 });

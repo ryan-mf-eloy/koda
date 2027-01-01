@@ -151,10 +151,6 @@
     "xhigh": "Extra high",
     "adjusted": "Effort set to {{to}}: {{model}} doesn't offer {{from}}."
   },
-  "effortEnds": {
-    "faster": "Faster",
-    "smarter": "Smarter"
-  },
   "model": {
     "placeholder": "Choose a model",
     "search": "Search models",

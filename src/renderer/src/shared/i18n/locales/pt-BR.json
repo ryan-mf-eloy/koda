@@ -151,10 +151,6 @@
     "xhigh": "Extra alto",
     "adjusted": "Esforço ajustado para {{to}}: {{model}} não oferece {{from}}."
   },
-  "effortEnds": {
-    "faster": "Mais rápido",
-    "smarter": "Mais inteligente"
-  },
   "model": {
     "placeholder": "Escolha um modelo",
     "search": "Buscar modelos",

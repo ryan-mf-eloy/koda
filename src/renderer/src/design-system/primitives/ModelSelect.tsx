@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import type { Model, Provider } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { ModelIcon, ProviderIcon } from '../brands';
+import { EffortDrawing } from '../effort';
 import { buttonVariants } from './Button';
 import { useField } from './Field';
 import { controlFrame, controlSize } from './Input';
@@ -42,6 +43,8 @@ export interface ModelSelectProps {
   footer?: ReactNode;
   /** Shown after the model name in the trigger (e.g. an effort pill). */
   triggerAddon?: ReactNode;
+  /** The model thinks as hard as it can: its drawing goes on behind the name, small and quiet. */
+  atMaximumEffort?: boolean;
   id?: string;
   'aria-label'?: string;
   disabled?: boolean;
@@ -65,6 +68,7 @@ export function ModelSelect({
   align = 'start',
   footer,
   triggerAddon,
+  atMaximumEffort = false,
   id,
   'aria-label': ariaLabel,
   disabled,
@@ -76,6 +80,9 @@ export function ModelSelect({
   const current = findModel(providers, value);
   const groups = modelGroups(providers, value);
   const showInherit = Boolean(inherit) && value === null;
+  // White on the dark ground of the drawing, in both themes.
+  const drawn = atMaximumEffort && current ? current : null;
+  const nameColor = drawn ? 'effort-ink' : 'text-fg';
   const iconSize = size === 'sm' ? 14 : 16;
 
   const choose = (next: string | null) => {
@@ -91,11 +98,13 @@ export function ModelSelect({
         size={iconSize}
         label={null}
         color
-        className="shrink-0 text-fg-secondary"
+        className={cn('shrink-0', drawn ? 'effort-ink' : 'text-fg-secondary')}
       />
-      <span className="truncate text-fg">{current.model.name}</span>
+      <span className={cn('truncate', nameColor)}>{current.model.name}</span>
       {labels.runtime?.(current.model) && (
-        <span className="truncate text-xs text-fg-muted">{labels.runtime(current.model)}</span>
+        <span className={cn('truncate text-xs', drawn ? 'effort-ink-quiet' : 'text-fg-muted')}>
+          {labels.runtime(current.model)}
+        </span>
       )}
       {variant === 'field' ? (
         <span className="hidden truncate text-fg-muted @[16rem]:inline">
@@ -133,10 +142,18 @@ export function ModelSelect({
                 buttonVariants({ variant: 'ghost', size }),
                 'max-w-64 min-w-0 justify-start px-2 text-fg',
               ],
+          drawn && 'effort-chip effort-ink relative isolate rounded-full px-2.5',
           'group disabled:pointer-events-none disabled:opacity-50',
           className,
         )}
       >
+        {drawn ? (
+          <EffortDrawing
+            look="chip"
+            model={{ slug: drawn.model.slug, provider: drawn.provider.brand }}
+            className="inset-y-auto -z-10 h-7 rounded-full"
+          />
+        ) : null}
         <span className="flex min-w-0 flex-1 items-center gap-2">
           {triggerBody}
           {triggerAddon}
@@ -144,7 +161,10 @@ export function ModelSelect({
         <ChevronDown
           strokeWidth={1.75}
           aria-hidden
-          className="size-3.5 shrink-0 text-fg-muted transition-transform duration-(--duration-fast) group-data-[state=open]:rotate-180"
+          className={cn(
+            'size-3.5 shrink-0 transition-transform duration-(--duration-fast) group-data-[state=open]:rotate-180',
+            drawn ? 'effort-ink-quiet' : 'text-fg-muted',
+          )}
         />
       </Popover.Trigger>
       <Popover.Portal>

@@ -1,7 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import type { ReasoningEffort } from '@/domain';
-import { effortStepFromRatio, nextEffortStep } from './effort-levels';
+import {
+  effortStepFromRatio,
+  isMaximumEffort,
+  nearestEffort,
+  nextEffortStep,
+} from './effort-levels';
 import { EffortPill } from './EffortPill';
 import { EffortSlider } from './EffortSlider';
 
@@ -15,37 +20,63 @@ const labels: Record<ReasoningEffort, string> = {
   max: 'Max',
 };
 
-function Harness({ initial = 'medium' as ReasoningEffort, onChange = vi.fn() }) {
+const four: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
+
+interface HarnessProps {
+  initial?: ReasoningEffort;
+  levels?: ReasoningEffort[];
+  onChange?: (next: ReasoningEffort) => void;
+}
+
+function Harness({ initial = 'medium', levels = four, onChange }: HarnessProps) {
   const [value, setValue] = useState<ReasoningEffort>(initial);
   return (
     <EffortSlider
       aria-label="Effort"
       labels={labels}
+      levels={levels}
+      model={{ slug: 'gemini-4-carbon', provider: 'google' }}
       value={value}
       onValueChange={(next) => {
         setValue(next);
-        onChange(next);
+        onChange?.(next);
       }}
     />
   );
 }
 
+const drawing = () => document.querySelector('[data-effort-drawing]');
+
 describe('effort steps', () => {
   it('snaps a track position to the nearest level', () => {
-    expect(effortStepFromRatio(-0.4)).toBe(0);
-    expect(effortStepFromRatio(0.2)).toBe(1);
-    expect(effortStepFromRatio(0.55)).toBe(2);
-    expect(effortStepFromRatio(1.7)).toBe(3);
-    expect(effortStepFromRatio(Number.NaN)).toBe(0);
+    expect(effortStepFromRatio(-0.4, 4)).toBe(0);
+    expect(effortStepFromRatio(0.2, 4)).toBe(1);
+    expect(effortStepFromRatio(0.55, 4)).toBe(2);
+    expect(effortStepFromRatio(1.7, 4)).toBe(3);
+    expect(effortStepFromRatio(Number.NaN, 4)).toBe(0);
   });
 
   it('maps keys to steps and ignores other keys', () => {
-    expect(nextEffortStep(1, 'ArrowRight')).toBe(2);
-    expect(nextEffortStep(3, 'ArrowUp')).toBe(3);
-    expect(nextEffortStep(0, 'ArrowLeft')).toBe(0);
-    expect(nextEffortStep(2, 'Home')).toBe(0);
-    expect(nextEffortStep(0, 'End')).toBe(3);
-    expect(nextEffortStep(1, 'a')).toBeNull();
+    expect(nextEffortStep(1, 'ArrowRight', 4)).toBe(2);
+    expect(nextEffortStep(3, 'ArrowUp', 4)).toBe(3);
+    expect(nextEffortStep(0, 'ArrowLeft', 4)).toBe(0);
+    expect(nextEffortStep(2, 'Home', 4)).toBe(0);
+    expect(nextEffortStep(0, 'End', 4)).toBe(3);
+    expect(nextEffortStep(1, 'a', 4)).toBeNull();
+  });
+
+  it('a level of another model is where this one goes', () => {
+    expect(nearestEffort('max', ['low', 'medium', 'high'])).toBe('high');
+    expect(nearestEffort('minimal', ['none', 'low'])).toBe('low');
+    expect(nearestEffort('xhigh', ['high', 'max'])).toBe('high');
+    expect(nearestEffort('medium', [])).toBeNull();
+  });
+
+  it('the maximum is the last level of each model, and one level alone is none', () => {
+    expect(isMaximumEffort('high', ['low', 'medium', 'high'])).toBe(true);
+    expect(isMaximumEffort('high', ['low', 'high', 'max'])).toBe(false);
+    expect(isMaximumEffort('high', ['high'])).toBe(false);
+    expect(isMaximumEffort('high', undefined)).toBe(false);
   });
 });
 
@@ -73,6 +104,7 @@ describe('EffortSlider', () => {
         disabled
         aria-label="Effort"
         labels={labels}
+        levels={four}
         value="low"
         onValueChange={onChange}
       />,
@@ -80,59 +112,49 @@ describe('EffortSlider', () => {
     fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowRight' });
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('shows the name of the level and one dot per level of the model (L04 §5.6)', () => {
+    const { container } = render(<Harness levels={['low', 'high']} initial="low" />);
+    expect(screen.getByText('Low')).toBeInTheDocument();
+    expect(container.querySelectorAll('.effort-dot')).toHaveLength(2);
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '1');
+  });
+
+  it('renders nothing for a model without reasoning control, or one that nobody knows', () => {
+    const common = { 'aria-label': 'Effort', labels, onValueChange: vi.fn() };
+    for (const levels of [[], undefined]) {
+      const { container } = render(<EffortSlider {...common} value="medium" levels={levels} />);
+      expect(container).toBeEmptyDOMElement();
+    }
+  });
+
+  it('draws at the last level of the model only, and goes away below it', async () => {
+    render(<Harness levels={['low', 'medium', 'high']} initial="medium" />);
+    expect(drawing()).toBeNull();
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'End' });
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'High');
+    expect(drawing()).toHaveAttribute('data-effort-drawing', 'lattice');
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowLeft' });
+    await waitFor(() => expect(drawing()).toBeNull());
+  });
+
+  it('the plate is the slider too: a press on it picks the level under it', () => {
+    const onChange = vi.fn();
+    const { container } = render(<Harness onChange={onChange} />);
+    const line = container.querySelector('.effort-steps');
+    vi.spyOn(line as Element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 316, 28));
+    Element.prototype.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(container.querySelector('.effort-plate') as Element, {
+      button: 0,
+      clientX: 210,
+    });
+    expect(onChange).toHaveBeenCalledWith('high');
+  });
 });
 
 describe('EffortPill', () => {
   it('shows the label and marks its level', () => {
     render(<EffortPill effort="max" label="Max" />);
     expect(screen.getByText('Max')).toHaveAttribute('data-effort', 'max');
-  });
-});
-
-describe('EffortSlider levels (L04 §5.6)', () => {
-  it('shows exactly the levels given and glows on the last one', () => {
-    const onChange = vi.fn();
-    const { container } = render(
-      <EffortSlider
-        aria-label="Effort"
-        labels={labels}
-        levels={['low', 'high']}
-        value="low"
-        onValueChange={onChange}
-      />,
-    );
-    const slider = screen.getByRole('slider', { name: 'Effort' });
-    expect(slider).toHaveAttribute('aria-valuemax', '1');
-    fireEvent.keyDown(slider, { key: 'End' });
-    expect(onChange).toHaveBeenCalledWith('high');
-    expect(container.querySelectorAll('.effort-mark')).toHaveLength(2);
-  });
-
-  it('renders nothing for a model without reasoning control', () => {
-    const { container } = render(
-      <EffortSlider
-        aria-label="Effort"
-        labels={labels}
-        levels={[]}
-        value="medium"
-        onValueChange={vi.fn()}
-      />,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('the top level of any ladder uses the max look', () => {
-    render(
-      <EffortSlider
-        aria-label="Effort"
-        labels={labels}
-        levels={['none', 'low', 'medium', 'high', 'xhigh', 'max']}
-        value="xhigh"
-        onValueChange={vi.fn()}
-      />,
-    );
-    const root = screen.getByRole('slider').closest('.effort-slider');
-    expect(root).toHaveAttribute('data-level', 'high');
-    expect(root).toHaveAttribute('data-effort', 'xhigh');
   });
 });
