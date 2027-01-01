@@ -64,6 +64,19 @@ async function crashBoth(app: ElectronApplication, desktop: DesktopScenario) {
   if (!page) throw new Error('no window');
   crash(page);
   await expect.poll(dumps, { timeout: 20_000 }).toBe(2);
+  // The dump is there before the process is gone. The app closes as a person closes it: after the
+  // window is back, with a page of a new process.
+  await expect
+    .poll(
+      () =>
+        app.evaluate(({ BrowserWindow }, old) => {
+          const contents = BrowserWindow.getAllWindows()[0]?.webContents;
+          if (!contents || contents.isCrashed() || contents.isLoading()) return false;
+          return contents.getOSProcessId() !== old;
+        }, page),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
 
 const files = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
