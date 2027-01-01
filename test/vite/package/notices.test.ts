@@ -59,6 +59,16 @@ describe('third-party notices (L29 §5.12)', () => {
     expect(text).not.toContain('] better-sqlite3 ');
   });
 
+  it('R5785: the screens carry the notice of Nocthly, whose effort control they adapted', () => {
+    const own = join(root, 'src/renderer/src/design-system/effort/LICENSE-nocthly.txt');
+    const licence = readFileSync(own, 'utf8').trim();
+    expect(licence).toContain('Copyright (c) 2026 Ryan Eloy');
+    for (const text of [desktopNotices(root), relayNotices(root)]) {
+      expect(text).toContain('] Nocthly, the effort control ');
+      expect(text).toContain(licence);
+    }
+  });
+
   it('L29 §5.12: a licence that nobody read stops the build and is named', () => {
     const problems: string[] = [];
     const folder = installed({

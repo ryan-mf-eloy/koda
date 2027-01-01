@@ -36,6 +36,14 @@ const tailwind = (root: string): Notice => ({
   text: readFileSync(join(root, 'node_modules/tailwindcss/LICENSE'), 'utf8'),
 });
 
+/** The drawings of the last effort level are a translation of its own (R5785). */
+const nocthly: Notice = {
+  name: 'Nocthly, the effort control',
+  version: 'of 31 December 2026',
+  licence: 'MIT',
+  text: textFile('nocthly'),
+};
+
 const models: Notice = {
   name: 'models.dev, the list of models',
   version: 'a copy of the day of the release',
@@ -72,6 +80,7 @@ export const inDesktop = (root: string): Notice[] => {
     { name: 'uv', version: 'of managed-runtimes.json', licence: 'MIT', text: textFile('uv') },
     ...compilers(root),
     models,
+    nocthly,
     tailwind(root),
   ];
 };
@@ -82,4 +91,4 @@ export const inHostBundle = (root: string, portable: boolean): Notice[] => [
   models,
 ];
 
-export const inRelay = (root: string): Notice[] => [tailwind(root)];
+export const inRelay = (root: string): Notice[] => [nocthly, tailwind(root)];
