@@ -3,7 +3,6 @@ import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  Collapsible,
   IconButton,
   Menu,
   MenuItem,
@@ -16,9 +15,9 @@ import { translateMessage } from '@/shared/i18n/translate-message';
 import { hostState, isMoving, type HostStep } from '../lib/state';
 import { useHostLink } from '../hooks/use-host-actions';
 import { HostDetails } from './HostDetails';
-import { HostDot } from './HostDot';
+import { HostMark } from './HostDot';
 import { HostNotice } from './HostNotice';
-import { useSandboxText } from './SandboxLabel';
+import { SandboxLabel } from './SandboxLabel';
 
 export type HostAction = HostStep | 'archive' | 'forget';
 export interface HostRowProps {
@@ -34,32 +33,51 @@ export function HostRow({ host, onAction, autonomy }: HostRowProps) {
   const [open, setOpen] = useState(false);
   const link = useHostLink(host);
   const state = hostState(host);
-  const sandbox = useSandboxText(host.sandbox);
   const up = state === 'online';
   const working = link.pending || isMoving(state);
   return (
     <li data-host={host.id} aria-labelledby={id} className="@container flex flex-col gap-2 py-3">
       <div className="flex flex-col items-start gap-2 @md:flex-row @md:items-center @md:gap-4">
-        <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">
-          <p className="flex min-w-0 items-center gap-2 text-sm text-fg">
-            <HostDot host={host} />
-            <span id={id} className="truncate">
-              {host.name}
+        {/* The whole left side opens the details; its words stay text for a screen reader. */}
+        <div className="group relative -mx-2 flex w-full min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1">
+          <HostMark host={host} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-2 text-sm text-fg">
+              <span id={id} className="truncate">
+                {host.name}
+              </span>
+              <span className="shrink-0 text-xs text-fg-muted">{t(`state.${state}`)}</span>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-label={t('detailsOf', { name: host.name })}
+                onClick={() => setOpen(!open)}
+                className="shrink-0 text-fg-muted outline-none group-hover:text-fg after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:outline-ring"
+              >
+                <ChevronRight
+                  aria-hidden
+                  strokeWidth={1.75}
+                  className={cn(
+                    'size-3.5 transition-transform duration-(--duration-base)',
+                    open && 'rotate-90',
+                  )}
+                />
+              </button>
             </span>
-            <span className="shrink-0 text-xs text-fg-muted">{t(`state.${state}`)}</span>
-          </p>
-          <p className="text-xs wrap-anywhere text-fg-muted">
-            {host.address ?? t('addressFromConfig')} ·{' '}
-            {host.platform === 'windows' ? `${t('platform.windows')} · ` : null}
-            {sandbox}
-            {!up && host.lastSeenAt ? (
-              <>
-                {' '}
-                · {t('lastSeen')} <Timestamp date={host.lastSeenAt} />
-              </>
-            ) : null}
-            {host.activeRuns ? ` · ${t('activeRuns', { count: host.activeRuns })}` : null}
-          </p>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs wrap-anywhere text-fg-muted">
+              <span>
+                {host.address ?? t('addressFromConfig')}
+                {host.platform === 'windows' ? ` · ${t('platform.windows')}` : null}
+              </span>
+              <SandboxLabel sandbox={host.sandbox} />
+              {!up && host.lastSeenAt ? (
+                <span>
+                  {t('lastSeen')} <Timestamp date={host.lastSeenAt} />
+                </span>
+              ) : null}
+              {host.activeRuns ? <span>{t('activeRuns', { count: host.activeRuns })}</span> : null}
+            </span>
+          </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {up || working ? (
@@ -107,28 +125,7 @@ export function HostRow({ host, onAction, autonomy }: HostRowProps) {
           {translateMessage({ key: link.error })}
         </p>
       ) : null}
-      <Collapsible
-        open={open}
-        onOpenChange={setOpen}
-        trigger={
-          <button
-            type="button"
-            aria-label={t('detailsOf', { name: host.name })}
-            className="flex items-center gap-1 rounded-sm text-xs text-fg-secondary outline-none hover:text-fg focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <ChevronRight
-              strokeWidth={1.75}
-              className={cn(
-                'size-3.5 transition-transform duration-(--duration-base)',
-                open && 'rotate-90',
-              )}
-            />
-            {t('details')}
-          </button>
-        }
-      >
-        {open ? <HostDetails host={host} autonomy={autonomy} /> : null}
-      </Collapsible>
+      {open ? <HostDetails host={host} autonomy={autonomy} /> : null}
     </li>
   );
 }

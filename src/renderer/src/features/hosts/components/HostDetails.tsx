@@ -10,7 +10,7 @@ import { LiveMetrics } from './HostMetricsLine';
 import { HostProbe } from './HostProbe';
 import { HostRuntimes } from './HostRuntimes';
 import { HostWay } from './HostWay';
-import { SandboxNotes, useSandboxText } from './SandboxLabel';
+import { SandboxNotes } from './SandboxLabel';
 import { WindowsDifferences } from './WindowsDifferences';
 
 export interface HostDetailsProps {
@@ -36,7 +36,6 @@ const SHORT: Partial<Record<HostScreen, string>> = {
 
 function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) {
   const { t } = useTranslation('hosts');
-  const sandbox = useSandboxText(host.sandbox);
   const caps = host.capabilities;
   const screen = hostScreen(host, useQuery('computer.status', {}).data?.desktop.enabled);
   const key = host.hostKey;
@@ -49,7 +48,6 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
     { label: t('facts.system'), value: caps ? `${caps.os} · ${caps.arch}` : t('facts.unknown') },
     { label: t('facts.shell'), value: caps?.shell ?? t('facts.unknown'), mono: true },
     { label: t('facts.git'), value: caps ? (caps.git ?? t('facts.missing')) : t('facts.unknown') },
-    { label: t('facts.sandbox'), value: sandbox },
     { label: t('facts.screen'), value: t(`screen.short.${SHORT[screen] ?? 'no'}`) },
     ...(caps?.posix?.supervisor === 'sh'
       ? [{ label: t('facts.supervisor'), value: t('facts.supervisorShell') }]
@@ -63,6 +61,9 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
           },
         ]),
     { label: t('facts.concurrency'), value: String(host.concurrency) },
+  ];
+  const half = Math.ceil(items.length / 2);
+  const trust = [
     {
       label: t('facts.key'),
       value: key ? (
@@ -75,7 +76,13 @@ function Facts({ host, autonomy }: HostDetailsProps & { host: HostDetailView }) 
   ];
   return (
     <div className="flex flex-col gap-4 pt-3">
-      <KeyValue items={items} />
+      <div className="@container flex flex-col">
+        <div className="grid grid-cols-1 gap-x-10 @lg:grid-cols-2">
+          <KeyValue items={items.slice(0, half)} />
+          <KeyValue items={items.slice(half)} />
+        </div>
+        <KeyValue items={trust} />
+      </div>
       <HostProbe host={host} />
       {host.jumpHostIds ? <HostWay ids={host.jumpHostIds} /> : null}
       {host.sandbox ? (
