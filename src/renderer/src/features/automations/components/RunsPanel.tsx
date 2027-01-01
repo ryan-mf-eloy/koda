@@ -1,6 +1,6 @@
 import { History, RotateCcw, Timer } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -13,12 +13,15 @@ import {
 import { conceptIcons } from '@/design-system/icons';
 import { listItem, useVariants } from '@/design-system/motion';
 import { runCommand, type usePagedQuery } from '@/services';
+import { useNow } from '@/shared/live';
+import { useDates } from '@/shared/preferences';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { formatCost, formatDuration, formatPercent } from '@/shared/lib/format';
 import type { AutomationDetail } from '../data/use-automations';
 import { average, successRate } from '../lib/stats';
 import { RunHeadings } from './RunHeadings';
 import { RunItem } from './RunItem';
+import { whenWidth } from './run-columns';
 
 const Spend = conceptIcons.spend;
 
@@ -34,10 +37,13 @@ export function RunsPanel({ automation, query }: RunsPanelProps) {
   const { t, i18n } = useTranslation('automations');
   const [open, setOpen] = useState<string | null>(null);
   const item = useVariants(listItem);
+  const dates = useDates();
+  const now = useNow();
   const { items: runs, hasMore, status, error } = query;
   const rate = successRate(runs);
   const time = average(runs, (run) => run.durationSeconds);
   const cost = average(runs, (run) => run.billedUsd);
+  const when = whenWidth(runs.map((run) => dates.relative(run.startedAt, now)));
   const figures = [
     {
       label: t('summary.successRate'),
@@ -108,15 +114,12 @@ export function RunsPanel({ automation, query }: RunsPanelProps) {
         <>
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-line bg-line">
             {figures.map(({ label, value, mark }) => (
-              <div
-                key={label}
-                className="flex min-w-0 items-center justify-between gap-2 bg-surface px-3 py-2.5"
-              >
-                <div className="flex min-w-0 flex-col">
-                  <dt className="truncate text-2xs text-fg-muted">{label}</dt>
-                  <dd className="text-base font-medium tabular">{value}</dd>
-                </div>
-                {mark}
+              <div key={label} className="flex min-w-0 flex-col gap-0.5 bg-surface px-3 py-2.5">
+                <dt className="truncate text-2xs text-fg-muted">{label}</dt>
+                <dd className="flex h-6 items-center justify-between gap-2 text-base font-medium tabular">
+                  {value}
+                  {mark}
+                </dd>
               </div>
             ))}
           </dl>
@@ -128,7 +131,7 @@ export function RunsPanel({ automation, query }: RunsPanelProps) {
               description={t('detail.noRunsHint')}
             />
           ) : (
-            <div className="@container">
+            <div className="@container" style={{ '--run-when': when } as CSSProperties}>
               <RunHeadings />
               <ol className="flex flex-col">
                 <AnimatePresence initial={false}>

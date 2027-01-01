@@ -42,7 +42,19 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
         to={`/agents/${agent.id}`}
         className="flex h-full gap-4 rounded-xl p-4 outline-none focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <span className="flex w-24 shrink-0 flex-col items-center gap-1.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
+          <span className="flex min-w-0 items-baseline gap-2 pr-6">
+            <span className="truncate text-base font-medium text-fg">{agent.name}</span>
+            <span className="truncate text-sm text-fg-muted">{roleLabel(agent.role)}</span>
+          </span>
+          <span className="line-clamp-2 text-sm text-fg-secondary">{agent.description}</span>
+          <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-fg-muted">
+            <AgentModelIcon modelId={agent.modelId} providerId={agent.providerId} />
+            <span className="truncate">{modelName ?? agent.modelId}</span>
+          </span>
+        </span>
+        {/* First to the eye, last to a screen reader: the name comes before the state. */}
+        <span className="order-first flex w-24 shrink-0 flex-col items-center gap-1.5">
           <span
             className="flex size-20 items-center justify-center rounded-2xl"
             style={{
@@ -55,17 +67,6 @@ export function AgentCard({ agent, modelName, paused = false }: AgentCardProps) 
           <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-fg-muted">
             <StatusDot tone={paused ? 'neutral' : moodTone[live]} className="shrink-0" />
             {paused ? t('list.paused') : t(`common:mood.${live}`)}
-          </span>
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1 py-0.5">
-          <span className="flex min-w-0 items-baseline gap-2 pr-6">
-            <span className="truncate text-base font-medium text-fg">{agent.name}</span>
-            <span className="truncate text-sm text-fg-muted">{roleLabel(agent.role)}</span>
-          </span>
-          <span className="line-clamp-2 text-sm text-fg-secondary">{agent.description}</span>
-          <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-fg-muted">
-            <AgentModelIcon modelId={agent.modelId} providerId={agent.providerId} />
-            <span className="truncate">{modelName ?? agent.modelId}</span>
           </span>
         </span>
       </Link>

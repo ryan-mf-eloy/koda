@@ -8,7 +8,7 @@ import { cn } from '@/shared/lib/cn';
  * it is open. For the class of a Select, Combobox or DatePicker too.
  */
 export const quietControl =
-  'w-auto max-w-full justify-start gap-2 border-transparent bg-transparent hover:border-transparent hover:bg-hover data-[state=open]:border-transparent data-[state=open]:bg-hover [&>svg]:opacity-60';
+  'w-auto max-w-full justify-start gap-2 border-transparent bg-transparent hover:border-transparent hover:bg-hover data-[state=open]:border-transparent data-[state=open]:bg-hover [&>svg]:opacity-60 [&_.text-fg-faint]:text-fg-muted';
 
 export interface PropertyButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;

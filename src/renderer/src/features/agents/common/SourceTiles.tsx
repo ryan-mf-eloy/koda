@@ -32,8 +32,8 @@ export function SourceTiles({ connected, onConnect, showMore = false }: SourceTi
           <>
             <Logo brand={brand} />
             <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">
-              {on ? null : <span className="sr-only">{t('knowledge.connect.action')} </span>}
               {brandLabel(brand)}
+              {on ? null : <span className="sr-only"> {t('knowledge.connect.action')}</span>}
             </span>
             {on ? (
               <span className="flex shrink-0 items-center text-success">
