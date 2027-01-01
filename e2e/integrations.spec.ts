@@ -52,6 +52,9 @@ for (const [lang, more, detect, title, accept] of [
     const dialog = page.getByRole('dialog', { name: title });
     await row.getByRole('button', { name: more }).press('Enter');
     await page.getByRole('menuitem', { name: detect }).press('Enter');
+    // The menu gives the focus back as it goes: a key before that would open it again.
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(row.getByRole('button', { name: more })).toBeFocused();
     await expect(toggle).toBeEnabled();
     await expect(toggle).not.toBeChecked();
     await toggle.press('Space');
