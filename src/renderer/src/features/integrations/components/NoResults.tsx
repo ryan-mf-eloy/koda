@@ -34,7 +34,7 @@ export function NoResults({ query }: NoResultsProps) {
         <div className="flex items-center gap-2">
           <Button variant="secondary" icon={<Send strokeWidth={1.75} />} asChild>
             <a
-              href="https://github.com/ryan-mf-eloy/koda/issues/new"
+              href="https://github.com/OpenKodaAI/koda/issues/new"
               target="_blank"
               rel="noreferrer"
             >

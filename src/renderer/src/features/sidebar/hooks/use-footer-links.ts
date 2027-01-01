@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useSidebarNav } from './use-sidebar-nav';
 
 /** The guide of this version is the README of its repository. */
-const HELP = 'https://github.com/ryan-mf-eloy/koda#readme';
+const HELP = 'https://github.com/OpenKodaAI/koda#readme';
 
 export interface FooterLink {
   id: 'integrations' | 'models' | 'settings' | 'help';

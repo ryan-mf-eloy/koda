@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml"><img src="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="https://github.com/OpenKodaAI/koda/actions/workflows/ci.yml"><img src="https://github.com/OpenKodaAI/koda/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat" alt="Platforms: macOS, Windows and Linux" />
   <img src="https://img.shields.io/badge/Electron-45-2B2E3A?style=flat&logo=electron&logoColor=9FEAF9" alt="Electron 45" />

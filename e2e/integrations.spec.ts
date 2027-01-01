@@ -31,7 +31,7 @@ test('L16 AC 1: search fallback opens a request link without forwarding the sear
   await page.getByPlaceholder('Search apps and MCP servers').fill('no_match_private_text');
   await expect(page.getByRole('link', { name: /Request it/i })).toHaveAttribute(
     'href',
-    'https://github.com/ryan-mf-eloy/koda/issues/new',
+    'https://github.com/OpenKodaAI/koda/issues/new',
   );
 });
 

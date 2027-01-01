@@ -57,7 +57,7 @@ it('L29 §5.5: a package has the settings of its updater, and no service and no 
   expect({ publish, detectUpdateChannel }).toEqual({
     publish: {
       provider: 'generic',
-      url: 'https://github.com/ryan-mf-eloy/koda/releases/latest/download',
+      url: 'https://github.com/OpenKodaAI/koda/releases/latest/download',
     },
     detectUpdateChannel: false,
   });

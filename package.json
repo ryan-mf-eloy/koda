@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "description": "Open source desktop workspace for collaborating with AI agents.",
   "license": "MIT",
-  "homepage": "https://github.com/ryan-mf-eloy/koda",
+  "homepage": "https://github.com/OpenKodaAI/koda",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ryan-mf-eloy/koda.git"
+    "url": "https://github.com/OpenKodaAI/koda.git"
   },
   "private": true,
   "type": "module",
