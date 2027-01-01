@@ -3,6 +3,7 @@ import { FolderOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { PermissionMode } from '@/domain';
 import { runCommand, useDataLayer } from '@/services';
+import { cn } from '@/shared/lib/cn';
 import { usePreferences } from '@/shared/preferences';
 import {
   Button,
@@ -97,7 +98,19 @@ export function GeneralSection() {
             onCheckedChange={(confirmClose) => save.settings('confirmClose', { confirmClose })}
           />
         </SettingRow>
-        <SettingRow id="permissionMode">
+        <SettingRow
+          id="permissionMode"
+          description={
+            <p
+              className={cn(
+                'text-xs',
+                s.permissionMode === 'full-access' ? 'text-warning' : 'text-fg-muted',
+              )}
+            >
+              {t(`options.permission.${s.permissionMode}`)}
+            </p>
+          }
+        >
           <Select<PermissionMode>
             className="w-44"
             value={s.permissionMode}
@@ -122,14 +135,18 @@ export function GeneralSection() {
       <SettingGroup id="workspace">
         <SettingRow
           id="workspaceFolder"
-          below={
-            <div className="flex h-control-md items-center gap-2 rounded-md border border-line bg-inset px-2.5 font-mono text-xs text-fg-secondary">
-              <FolderOpen strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
-              <span className="truncate">{s.workspaceFolder}</span>
-            </div>
+          detail={
+            <span className="block truncate font-mono" title={s.workspaceFolder}>
+              {s.workspaceFolder}
+            </span>
           }
         >
-          <Button size="md" variant="secondary" onClick={() => void chooseWorkspace()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<FolderOpen strokeWidth={1.75} />}
+            onClick={() => void chooseWorkspace()}
+          >
             {t('actions.change')}
           </Button>
         </SettingRow>

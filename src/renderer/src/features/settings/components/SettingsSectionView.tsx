@@ -11,7 +11,7 @@ export interface SettingsSectionViewProps {
   compact?: boolean;
 }
 
-/** A section's title and groups. The description is behind the mark after the title. */
+/** A section's title and groups. What its name does not say is behind a mark after the title. */
 export function SettingsSectionView({ section, compact = false }: SettingsSectionViewProps) {
   const { t } = useTranslation('settings');
   const variants = useVariants(fadeUp);
@@ -34,7 +34,11 @@ export function SettingsSectionView({ section, compact = false }: SettingsSectio
         >
           {t(`sections.${section}`)}
         </h2>
-        {compact ? null : <InfoTip side="right">{t(`sectionDescriptions.${section}`)}</InfoTip>}
+        {compact ? null : (
+          <InfoTip side="right">
+            {t(`sectionDescriptions.${section}`, { defaultValue: '' })}
+          </InfoTip>
+        )}
       </header>
       <View />
     </motion.section>

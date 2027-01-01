@@ -37,7 +37,7 @@ export function KillSwitchGroup() {
   const since = state.data?.killSwitch.engagedAt;
 
   return (
-    <SettingGroup id="killSwitch" tone={on || stopped.length ? 'danger' : 'default'}>
+    <SettingGroup untitled id="killSwitch" tone={on || stopped.length ? 'danger' : 'default'}>
       <GroupNotice query={state}>
         <SettingRow
           id="killSwitch"

@@ -16,7 +16,7 @@ export function DecisionLogGroup() {
   const settings = useSettingValues();
   const [open, setOpen] = useState(false);
   return (
-    <SettingGroup id="decisionLog">
+    <SettingGroup untitled id="decisionLog">
       <SettingRow id="decisionLog">
         <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
           {t('actions.open')}

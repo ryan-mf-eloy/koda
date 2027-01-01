@@ -5,8 +5,10 @@ Owner: `features/settings`. Route `/settings/:section?` (default `general`).
 Layout: section nav left (220px, with a search field that filters settings and highlights matches), in
 four groups: You, Agents, Connections, Koda. Content right (max 760px), no side panel. An arrow leads
 back to the page the person came from. Each section is a list of **setting rows**: label on the left,
-one line under it only when the label does not say enough, control on the right, min height 44px,
-hairline between rows, grouped in titled cards. Groups that few people change (limits, times,
+control on the right, min height 44px, hairline between rows, grouped in cards. A description is in
+sight only for a risk, a cost, a loss or something to do first (`lib/in-sight.ts`, R5810); every other
+one is behind the mark after the label. A group has a title when it has more than one row or when the
+title says something that its row does not; without one the title is for screen readers only. Groups that few people change (limits, times,
 maintenance) are **folded** under their title and open by themselves when the search finds a row in
 them. Numbers have − and + and take the arrow keys (R5775).
 
@@ -16,11 +18,12 @@ them. Numbers have − and + and take the arrow keys (R5775).
 | **Computer use**         | See below.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Appearance**           | Theme (three preview cards: Dark, Light, System — live) · Density (Comfortable / Compact) · Interface font size (slider 12–15) · Chat width (Narrow / Comfortable / Wide) · Animate agents (switch) · Reduce motion (switch) · Usage shown as (used / remaining) · Status bar detail (compact / detailed) with a mini live preview.                                                                                            |
 | **Language & region**    | Language (English / Português (Brasil) — applies immediately) · Date format · Time format (12h / 24h) · Timezone.                                                                                                                                                                                                                                                                                                              |
-| **Notifications**        | Needs you · Agent finished · Agent failed · Mentions · Sounds · Do not disturb schedule · Badge the app icon · Escalate to devices. "Preview" asks the Core for a real test notification; the window shows none of its own.                                                                                                                                                                                                    |
+| **Notifications**        | Needs you · Agent finished · Agent failed · Mentions, each with its icon · Sounds · Do not disturb, with its hours on a line of the day · Badge the app icon · Paired devices. One menu "Preview" in the title asks the Core for a real test notification of the kind that is picked (R5812); the window shows none of its own.                                                                                                |
 | **Automations**          | Limits of runs · Wake this computer to run schedules, with its OS note · Address that the internet can reach and local port · Webhooks through the relay, with its risk (works while remote access goes over a relay; Slack and WhatsApp need a tunnel) · Webhooks at other services with state, details and Remove. Address, port, relay and wake change only on the computer that runs Koda.                                 |
 | **Shortcuts**            | Search field; grouped list (General, Navigation, Chat, Code) of action → `Kbd` keys, click to rebind (recording state: "Press keys…"), conflict warning, Reset all.                                                                                                                                                                                                                                                            |
-| **Providers**            | Summary of connected providers with status, link to the Models page · Retries, limit of a connection test, how often the model list is refreshed.                                                                                                                                                                                                                                                                              |
-| **Integrations**         | Summary of connected integrations, link to Integrations. Accounts that Git profiles act through add a quiet line: "Acme: used by Acme — work".                                                                                                                                                                                                                                                                                 |
+| **Providers**            | The logos of the connected providers; each opens that provider. A provider with an error has a line of its own; one that was never connected is not listed. "Manage" opens the Models page (R5811) · Retries, limit of a connection test, how often the model list is refreshed.                                                                                                                                               |
+| **Labs**                 | The CLIs of agents, each with its logo, state, logins, menu and switch · Add an ACP agent · Limits of the processes.                                                                                                                                                                                                                                                                                                           |
+| **Integrations**         | The logos of the connected integrations; one that needs attention has a line of its own. "Manage" opens Integrations (R5811) · MCP Apps, with its risk · Programs for MCP servers: Node.js and uv with version and place, and which copy is preferred. The account of a Git profile is in Git.                                                                                                                                 |
 | **Remote access**        | Allow remote access, with what works now (addresses, relay, error) · Way in (this computer only, Tailscale, tunnel, local network, relay) with the fields and the risk of that way · Port · Keep this computer awake · Device lifetime · Devices with their rights, last visit and menu · Pair a device. See below.                                                                                                            |
 | **Hosts**                | The computers that Koda reaches over SSH, with state, sandbox, details and menu · Add host · Time limits (pause while this computer is away, stop when idle, keep closed sessions, look for changed files). See below.                                                                                                                                                                                                         |
 | **Git**                  | Profiles (see below) · Default branch prefix · Auto-fetch interval · Create worktrees in (path) · Co-author agent commits · Open PRs as draft.                                                                                                                                                                                                                                                                                 |
@@ -35,6 +38,8 @@ Theme, language, density, reduce motion and mascot animation are wired to `usePr
 
 ## Remote access
 
+- The ways in are five tiles, each with a mark. Under them a small picture shows the way from the
+  phone to this computer, with what the **chosen** way needs and its risk (R5813).
 - A way in that needs an address asks for it first and is saved together with it: the Core refuses
   the one without the other. The command for a relay carries the room of this computer. A tunnel and
   a relay say who can read what.
@@ -52,7 +57,9 @@ Theme, language, density, reduce motion and mascot animation are wired to `usePr
   window never gets them back. "Test connection" lists its steps and stops at the one that failed.
 - A host that another copy of Koda uses with the same data says so and offers "Use a new namespace". The
   dialog says that the automations installed there stay with the other copy.
-- A row says "No sandbox" with its reason, "Limited Windows mode" with each difference, and that
+- A row shows the state as a dot on the icon of the computer, the address, the system and the sandbox
+  as a shield. The row itself opens the details; there is no word for it (R5814). It says "No
+  sandbox" with its reason, "Limited Windows mode" with each difference, and that
   forwarding is off, when the Core found it so.
 - The details have "Screen" and, when agents cannot use it, the reason in one sentence: no signed-in
   desktop, Wayland, a system or a processor without the program yet, or the switch in Computer use.
@@ -146,8 +153,8 @@ stored the change. A refusal keeps what was typed and says why.
   Discard, and have no switch until they are confirmed. The editor covers commands, a pattern of
   files, one file or folder, a host and a tool. A rule about who may receive a message keeps its
   recipient: that is chosen on an approval or in an automation.
-- **Hosts** — each host with its class ("Download only", "Can receive data") and its agent if it
-  has one; add and remove.
+- **Hosts** — two groups of chips, "Can receive data" first and then "Download only", each host with
+  its agent if it has one; add and remove (R5817).
 - **Budgets** — a run and an agent's day, then the budgets of single agents. The monthly budget of
   the workspace stays in Reports, and this group links to it.
 - **How long approvals stay open** and **Limits** — numbers with their unit. Enter or leaving the

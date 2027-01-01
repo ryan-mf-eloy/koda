@@ -20,7 +20,7 @@ export function LabsSection() {
   return (
     <>
       <SettingGroup id="agentRuntimes">
-        <SettingRow id="agentClis" below={<RuntimeList labs />} />
+        <SettingRow bare id="agentClis" below={<RuntimeList labs />} />
       </SettingGroup>
       <SettingGroup advanced id="runtimeLimits">
         {query.status !== 'ready' || !values ? (

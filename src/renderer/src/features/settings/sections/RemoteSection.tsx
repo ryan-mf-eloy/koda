@@ -28,7 +28,7 @@ export function RemoteSection() {
       <WayIn status={status} remote={remote} />
       <Devices status={status} configure={remote.configure} />
       {values ? (
-        <SettingGroup id="remoteWebhooks">
+        <SettingGroup advanced id="remoteWebhooks">
           <WebhookAddress value={typeof base === 'string' ? base : null} disabled={false} />
         </SettingGroup>
       ) : null}
@@ -58,7 +58,7 @@ function WayIn({ status, remote }: { status: RemoteStatus; remote: ReturnType<ty
   const switching = enable.state === 'pending' || disable.state === 'pending';
   const error = remote.error ?? (status.enabled ? disable.error : enable.error);
   return (
-    <SettingGroup id="remoteAccess">
+    <SettingGroup untitled id="remoteAccess">
       <SettingRow
         id="remoteEnabled"
         below={
@@ -91,11 +91,12 @@ function WayIn({ status, remote }: { status: RemoteStatus; remote: ReturnType<ty
       </SettingRow>
       <ReachRow
         value={reach}
+        live={status.state === 'listening'}
         waiting={reach !== status.reach && lacksAddress(reach)}
         onPick={pick}
       />
       <ReachFields status={status} reach={reach} configure={configure} />
-      <SettingRow id="remoteKeepAwake">
+      <SettingRow id="remoteKeepAwake" detail={t('remote:awake')}>
         <SettingSwitch
           rowId="remoteKeepAwake"
           checked={status.keepAwake}

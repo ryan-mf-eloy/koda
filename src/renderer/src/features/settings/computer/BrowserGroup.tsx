@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Button, Progress, Select } from '@/design-system/primitives';
+import { Badge, Button, Progress, Select } from '@/design-system/primitives';
 import { useCommand, type ComputerStatus } from '@/services';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -21,7 +21,15 @@ export function BrowserGroup({
     <>
       <SettingGroup id="computerBrowser">
         <BooleanRow id="browserEnabled" name="computer.browser.enabled" settings={settings} />
-        <SettingRow id="browserEngine" below={<EngineState status={status} />}>
+        <SettingRow
+          id="browserEngine"
+          below={status.engineInstalled ? null : <EngineState status={status} />}
+        >
+          {status.engineInstalled ? (
+            <Badge size="sm" dot tone="success">
+              {t('computer.install.ready')}
+            </Badge>
+          ) : null}
           <Select<Browser['engine']>
             className="w-52"
             value={status.engine}
@@ -80,9 +88,7 @@ export function BrowserGroup({
 function EngineState({ status }: { status: Browser }) {
   const { t } = useTranslation('settings');
   const install = useCommand('computer.browser.install');
-  const { engine, engineInstalled, installable, installing, installFailed } = status;
-  if (engineInstalled)
-    return <p className="text-xs text-fg-muted">{t('computer.install.ready')}</p>;
+  const { engine, installable, installing, installFailed } = status;
   if (engine !== 'playwright-chromium')
     return <p className="text-xs text-warning">{t('computer.install.notFound')}</p>;
   if (!installable)

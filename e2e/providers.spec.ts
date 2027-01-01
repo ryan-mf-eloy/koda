@@ -45,3 +45,15 @@ for (const [lang, words] of [
     await expect(back).toBeHidden();
   });
 }
+
+test('R5811: a logo in Settings opens that provider, and the page lists what each model does', async ({
+  page,
+}) => {
+  await page.goto('/#/settings/providers');
+  await page.getByRole('link', { name: /^OpenAI/ }).click();
+  await expect(page.getByRole('heading', { name: 'OpenAI', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#\/providers$/);
+  await page.getByRole('button', { name: 'All providers' }).click();
+  await page.getByRole('button', { name: /^Coding/ }).click();
+  await expect(page.getByRole('combobox', { name: 'Model for Coding' })).toBeVisible();
+});

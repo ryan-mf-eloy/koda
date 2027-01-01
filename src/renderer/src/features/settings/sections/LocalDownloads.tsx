@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, ConfirmDialog } from '@/design-system/primitives';
+import { Badge, Button, ConfirmDialog } from '@/design-system/primitives';
 import { useCommand, useDataLayer, useQuery, type OutputOf } from '@/services';
 import { formatBytes, formatNumber } from '@/shared/lib/format';
 import { useDialogTrigger } from '../lib/use-dialog-trigger';
@@ -11,7 +11,12 @@ const hosts = { e5: 'huggingface.co', ocr: 'raw.githubusercontent.com' };
 
 function AssetNotice({ file }: { file: Assets['e5'] }) {
   const { t } = useTranslation('settings');
-  if (file.ready) return <span role="status">{t('memory.ready')}</span>;
+  if (file.ready)
+    return (
+      <Badge size="sm" dot tone="success" role="status">
+        {t('memory.ready')}
+      </Badge>
+    );
   if (file.downloading)
     return (
       <p role="status">

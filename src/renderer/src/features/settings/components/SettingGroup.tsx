@@ -8,6 +8,8 @@ import { isGroupVisible, useSettingsSearch } from '../lib/search-context';
 export interface SettingGroupProps {
   /** Group id from the settings index; the title is `groups.<id>`. */
   id: string;
+  /** Its rows say it all: the title is kept for a screen reader only. */
+  untitled?: boolean;
   /** Optional explanation, behind a mark after the title. */
   description?: ReactNode;
   /** A button at the end of the title line (e.g. "Add profile"). */
@@ -23,6 +25,7 @@ export interface SettingGroupProps {
 /** Titled card of setting rows, separated by hairlines. Hidden when search matches none of them. */
 export function SettingGroup({
   id,
+  untitled = false,
   description,
   action,
   tone = 'default',
@@ -42,7 +45,7 @@ export function SettingGroup({
       className={cn('flex flex-col gap-2', className)}
       aria-labelledby={`settings-group-${id}`}
     >
-      <div className="flex min-h-6 items-center gap-3 px-1">
+      <div className={untitled ? 'sr-only' : 'flex min-h-6 items-center gap-3 px-1'}>
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <h3
             id={`settings-group-${id}`}

@@ -1,6 +1,7 @@
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Select, toast } from '@/design-system/primitives';
+import { Button, IconButton, Select, toast } from '@/design-system/primitives';
 import { storageJobEnd, useCommand, useDataLayer, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
 import { useDates } from '@/shared/preferences';
@@ -113,16 +114,16 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
                       >
                         {t('actions.restore')}
                       </Button>
-                      <Button
+                      <IconButton
                         size="sm"
-                        variant="danger"
+                        label={t('actions.deleteBackup')}
                         disabled={pending}
                         onClick={async () => {
                           if (await remove.run({ id })) await refresh();
                         }}
                       >
-                        {t('actions.deleteBackup')}
-                      </Button>
+                        <Trash2 strokeWidth={1.75} />
+                      </IconButton>
                     </>
                   ) : null}
                 </li>
@@ -136,7 +137,11 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
         }
       >
         <OnComputer>
-          <Button loading={job.busy || start.state === 'pending'} onClick={() => void backUp()}>
+          <Button
+            size="sm"
+            loading={job.busy || start.state === 'pending'}
+            onClick={() => void backUp()}
+          >
             {t('actions.backup')}
           </Button>
         </OnComputer>

@@ -58,9 +58,9 @@ export function SettingsNav({
           kbd={['mod', 'F']}
         />
       )}
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
         {settingsNavGroups.map((group) => (
-          <div key={group.id} className="flex flex-col gap-1">
+          <div key={group.id} className="flex flex-col gap-0.5">
             {compact ? null : (
               <h2
                 id={`settings-nav-${group.id}`}
@@ -89,7 +89,7 @@ export function SettingsNav({
                         aria-label={compact ? label : undefined}
                         onClick={() => onSelect(section)}
                         className={cn(
-                          'flex h-row w-full items-center justify-center gap-2.5 rounded-md px-2 text-sm transition-colors duration-(--duration-fast)',
+                          'flex h-7 w-full items-center justify-center gap-2.5 rounded-md px-2 text-sm transition-colors duration-(--duration-fast)',
                           current
                             ? 'bg-selected text-fg'
                             : 'text-fg-secondary hover:bg-hover hover:text-fg',

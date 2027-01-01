@@ -46,7 +46,7 @@ export function SettingsPage() {
 
   const counts = useMemo(() => {
     if (!query.trim()) return null;
-    const matches = filterSettings(settingsIndex, query, (key) => t(key));
+    const matches = filterSettings(settingsIndex, query, (key) => t(key, { defaultValue: '' }));
     const result: Partial<Record<SettingsSectionId, number>> = {};
     for (const entry of settingsIndex) {
       if (matches.has(entry.id)) result[entry.section] = (result[entry.section] ?? 0) + 1;

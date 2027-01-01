@@ -1,7 +1,7 @@
-import { Download, FolderOpen } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox } from '@/design-system/primitives';
+import { Button, Checkbox, IconButton } from '@/design-system/primitives';
 import { useCommand, useDataLayer, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
 import { OnComputer } from '../components/OnComputer';
@@ -26,6 +26,7 @@ function ImageHosts() {
   return (
     <SettingGroup id="imageHosts">
       <SettingRow
+        bare
         id="remoteImages"
         below={
           rows.length === 0 ? (
@@ -33,7 +34,7 @@ function ImageHosts() {
               {hosts.status === 'ready' ? t('privacyData.empty') : t('privacyData.unknown')}
             </span>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-1">
               {rows.map(({ host, pathPrefix, source }) => (
                 <li key={host} className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 font-mono text-xs break-all text-fg-secondary">
@@ -46,15 +47,14 @@ function ImageHosts() {
                       : t('privacyData.hostWide')}
                   </span>
                   {local ? (
-                    <Button
+                    <IconButton
                       size="sm"
-                      variant="ghost"
-                      aria-label={t('actions.removeHost', { host })}
+                      label={t('actions.removeHost', { host })}
                       disabled={remove.state === 'pending'}
                       onClick={() => void remove.run({ host })}
                     >
-                      {t('privacyData.remove')}
-                    </Button>
+                      <X strokeWidth={1.75} />
+                    </IconButton>
                   ) : null}
                 </li>
               ))}
@@ -83,23 +83,23 @@ export function PrivacySection() {
       <SettingGroup id="storage">
         <SettingRow
           id="dataFolder"
-          below={
-            <div className="flex min-h-control-md items-center gap-2 rounded-md border border-line bg-inset px-2.5 text-xs">
-              <FolderOpen strokeWidth={1.75} className="size-3.5 text-fg-muted" />
-              <span className="min-w-0 flex-1 font-mono break-all text-fg-secondary">
-                {stats.data?.dataDir ?? t('privacyData.unknown')}
-              </span>
-              {stats.data && (
-                <span className="text-fg-muted tabular">{formatBytes(stats.data.totalBytes)}</span>
-              )}
-            </div>
+          detail={
+            <span className="font-mono wrap-anywhere text-fg-secondary">
+              {stats.data?.dataDir ?? t('privacyData.unknown')}
+            </span>
           }
-        />
+        >
+          {stats.data ? (
+            <span className="text-sm text-fg-secondary tabular">
+              {formatBytes(stats.data.totalBytes)}
+            </span>
+          ) : null}
+        </SettingRow>
         <SettingRow
           id="exportData"
           below={
             <>
-              <p className="text-xs text-fg-secondary">{t('privacy.export_warning')}</p>
+              <p className="text-xs text-warning">{t('privacy.export_warning')}</p>
               {local ? (
                 <Checkbox
                   checked={includeWorkspaceFiles}
@@ -112,7 +112,7 @@ export function PrivacySection() {
         >
           <OnComputer>
             <Button
-              size="md"
+              size="sm"
               variant="secondary"
               loading={exportData.state === 'pending' || job.busy}
               icon={<Download strokeWidth={1.75} className="size-4" />}

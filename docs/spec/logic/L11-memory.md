@@ -509,7 +509,7 @@ the agent may not use.
 (`huggingface.co`), from the repository, revision and file list pinned in the app's model manifest
 (`src/core/memory/models.ts`), each file's sha256 pinned there too; a file whose hash differs is
 deleted and the download fails. Nothing is downloaded until the user accepts once, in onboarding or
-in Settings → Memory and knowledge, where the dialog names the host and the size
+in Settings → Memory, where the dialog names the host and the size
 (`memory.acceptModelDownload`, which sets setting `memory.embeddingDownloadAccepted`). Until then,
 and after "Not now", retrieval runs in `text-only`
 mode. Files go to the data dir's `cache/models/` (L02 §5.1) with progress shown in Settings.
@@ -759,7 +759,7 @@ active entry. Clearing the agent's memory or deleting the agent cancels open pro
 | Danger zone Reset memory                 | `memory.clear`                                                                          | count comes from `memory.counts`                                                                                                                                                                                                  |
 | Chat `memory` block                      | L06 block with `memoryId`, `status`                                                     | shows saved / updated / pending / forgotten                                                                                                                                                                                       |
 | `ContextUsage.memory`                    | L07 from §5.5                                                                           | —                                                                                                                                                                                                                                 |
-| Settings → Memory and knowledge          | `memory.embeddingStatus`, `setEmbeddingModel`, `acceptModelDownload`, `resumeEmbedding` | new rows: embedding model, download consent naming the host and size, download progress, cost estimate confirmation for provider models, paused-build banner, consolidation switch (L26)                                          |
+| Settings → Memory                        | `memory.embeddingStatus`, `setEmbeddingModel`, `acceptModelDownload`, `resumeEmbedding` | new rows: embedding model, download consent naming the host and size, download progress, cost estimate confirmation for provider models, paused-build banner, consolidation switch (L26)                                          |
 
 `lib/memory.ts` (`filterMemory`, `countByKind`) stays for client-side refinement of loaded pages.
 

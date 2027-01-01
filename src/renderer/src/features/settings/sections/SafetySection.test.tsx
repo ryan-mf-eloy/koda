@@ -155,11 +155,13 @@ it('R5448: a rule that another window made stricter stays so after a save here',
 describe('Settings → Permissions & safety: hosts and budgets', () => {
   it('L09 §5.11: shows each host with its class, adds one and removes it', async () => {
     const h = await open();
-    const list = await screen.findByRole('list', { name: 'Hosts that commands may reach' });
-    expect(within(list).getByText('pypi.org').closest('li')).toHaveTextContent('Download only');
-    expect(within(list).getByText('github.com').closest('li')).toHaveTextContent(
-      'Can receive data',
-    );
+    const list = await screen.findByRole('group', { name: 'Hosts that commands may reach' });
+    // R5817: one list of chips for each class.
+    const down = within(list).getByRole('list', { name: 'Download only' });
+    const both = within(list).getByRole('list', { name: 'Can receive data' });
+    expect(within(down).getByText('pypi.org')).toBeVisible();
+    expect(within(both).getByText('github.com')).toBeVisible();
+    expect(within(down).queryByText('github.com')).toBeNull();
     await h.user.click(screen.getByRole('button', { name: 'Add host' }));
     const dialog = await screen.findByRole('dialog', { name: 'New host' });
     const host = within(dialog).getByRole('textbox', { name: 'Host' });

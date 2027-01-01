@@ -13,6 +13,12 @@ const saved = (h: Awaited<ReturnType<typeof setupSection>>) =>
     return [key, value];
   });
 
+/** One menu in the title of the group shows a sample of each kind (R5812). */
+async function preview(kind: string) {
+  fireEvent.keyDown(await screen.findByRole('button', { name: 'Preview' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: kind }));
+}
+
 it('shows the limits of the registry and refuses a number out of range before it is sent', async () => {
   const h = await setupSection();
   h.show(<AutomationsSection />);
@@ -98,7 +104,7 @@ it('receives webhooks through the relay of remote access, and names who still ne
 it('previews through the Core and says when no system can show it', async () => {
   const h = await setupSection();
   h.show(<NotificationsSection />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Preview: Needs you' }));
+  await preview('Needs you');
   expect(await screen.findByText(/need the Koda app on your computer/)).toHaveAttribute(
     'role',
     'status',
@@ -117,7 +123,7 @@ it('L25 §6: says that the system blocks notifications, and nothing about a miss
   });
   h.show(<NotificationsSection />);
   expect(await screen.findByText(/does not let Koda show notifications/)).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Preview: Needs you' }));
+  await preview('Needs you');
   await waitFor(() => expect(h.callsTo('notifications.test')).toHaveLength(1));
   expect(screen.queryByText(/need the Koda app/)).toBeNull();
 });

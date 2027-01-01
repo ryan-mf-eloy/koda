@@ -67,6 +67,7 @@ export function ReachFields({ status, reach, configure }: ReachFieldsProps) {
           value={status.port}
           min={1_024}
           max={65_535}
+          plain
           onSave={(port) => configure('remotePort', { port })}
         />
       )}

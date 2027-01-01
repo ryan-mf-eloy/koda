@@ -29,7 +29,7 @@ export function LanguageSection() {
 
   return (
     <>
-      <SettingGroup id="language">
+      <SettingGroup untitled id="language">
         <SettingRow id="language">
           <Select<Locale>
             className="w-52"
@@ -42,9 +42,6 @@ export function LanguageSection() {
             aria-label={t('rows.language.label')}
           />
         </SettingRow>
-      </SettingGroup>
-
-      <SettingGroup id="formats">
         <SettingRow id="dateFormat">
           <Select<AppPreferences['dateFormat']>
             className="w-52"

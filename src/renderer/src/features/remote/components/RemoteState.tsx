@@ -45,7 +45,6 @@ export function RemoteState({ status }: { status: RemoteStatus }) {
           {translateMessage(status.error)}
         </p>
       ) : null}
-      <p className="text-xs text-fg-muted">{t('awake')}</p>
     </div>
   );
 }

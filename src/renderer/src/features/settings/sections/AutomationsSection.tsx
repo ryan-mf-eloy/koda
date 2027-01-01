@@ -48,15 +48,13 @@ export function AutomationsSection() {
         />
         <SettingRow
           id="wakeToRun"
+          detail={t('automations.wake_to_run_note')}
           below={
-            <>
-              <p className="text-xs text-fg-muted">{t('automations.wake_to_run_note')}</p>
-              {overview?.wakeFailed && wake === true ? (
-                <p role="status" className="mt-1 text-xs text-warning">
-                  {t('automations.wake_failed')}
-                </p>
-              ) : null}
-            </>
+            overview?.wakeFailed && wake === true ? (
+              <p role="status" className="text-xs text-warning">
+                {t('automations.wake_failed')}
+              </p>
+            ) : null
           }
         >
           {typeof wake === 'boolean' ? (
@@ -101,18 +99,20 @@ export function AutomationsSection() {
           value={number('automations.webhookPort')}
           min={1024}
           max={65_535}
-          unit={t('units.port', { count: number('automations.webhookPort') ?? 0 })}
+          plain
           disabled={away}
           onSave={(next) => write('webhookPort', 'automations.webhookPort', next)}
         />
         <SettingRow
           id="relayWebhooks"
-          below={
-            <div className="flex flex-col gap-1 text-xs text-fg-muted">
-              {relayed ? null : <p>{t('automations.relayOff')}</p>}
-              <p>{t('automations.relay_webhooks_risk')}</p>
-              <p>{t('automations.relayNotForAll')}</p>
-            </div>
+          detail={
+            <span className="flex flex-col gap-0.5">
+              {relayed ? null : <span>{t('automations.relayOff')}</span>}
+              <span className={relayWebhooks ? 'text-warning' : undefined}>
+                {t('automations.relay_webhooks_risk')}
+              </span>
+              <span>{t('automations.relayNotForAll')}</span>
+            </span>
           }
         >
           <SettingSwitch
