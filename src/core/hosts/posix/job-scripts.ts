@@ -33,10 +33,12 @@ export const NAP = `nap() { sleep "$1" 2> /dev/null || sleep 1; }
 
 /**
  * Starts a program in a process group of its own, in the background. Its input is the descriptor 3:
- * without job control `sh` gives a background command an empty one.
+ * without job control `sh` gives a background command an empty one. Job control ends with that one
+ * start: each later program would get a group too, and where bash 3.2 cannot give it one, it says so
+ * in the middle of the output of the command.
  */
 export const GROUPED = `grouped() {
-  if command -v setsid > /dev/null 2>&1; then setsid "$@" <&3 3<&- & else set -m; "$@" <&3 3<&- & fi
+  if command -v setsid > /dev/null 2>&1; then setsid "$@" <&3 3<&- & else set -m; "$@" <&3 3<&- & set +m; fi
 }
 `;
 

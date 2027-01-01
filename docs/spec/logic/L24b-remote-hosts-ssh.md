@@ -1352,7 +1352,7 @@ POSIX driver's; the Windows driver keeps the same files and states with a detach
 process and Job Objects (§5.30).
 
 1. The wrapper starts the command in its own process group (`setsid` on Linux, job control on
-   macOS), with stdin from `<id>.in` (written first, when the call has input) and stdout/stderr to
+   macOS, for that one start only), with stdin from `<id>.in` (written first, when the call has input) and stdout/stderr to
    `<id>.out`/`<id>.err` (each capped at 8 MiB; the L08 truncation rule applies to what the model
    sees). It writes each piece as it comes, and does not start a program for each one (R5439). One
    `cat` writes the whole output, and the size limit of the shell (`ulimit -f`) ends the file: a

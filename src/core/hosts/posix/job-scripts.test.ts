@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { tempDir } from '../../kernel/testing';
-import { followJob, runPlain, startJob, WRAPPER } from './job-scripts';
+import { followJob, GROUPED, runPlain, startJob, WRAPPER } from './job-scripts';
 import { startPipes } from './live-scripts';
 
 /** What the programs of one system do otherwise, in the place of its own ones. */
@@ -67,6 +67,20 @@ describe.skipIf(process.platform === 'win32')('the scripts of a job', () => {
     expect((await shell(args)).code).toBe(0);
     const sizes = readFileSync(join(folder, 'sizes'), 'utf8').trim().split(/\s+/);
     expect(sizes).toEqual(['0', '5']);
+  });
+
+  it('L24b §5.6: without setsid only the command gets a group, and job control is over after it', async () => {
+    // As on macOS, which has no such program and has bash for its `sh`.
+    const script = `command() { return 1; }
+${GROUPED}exec 3< /dev/null
+grouped /bin/sh -c '[ "$(ps -o pgid= -p "$$" | tr -d " ")" = "$$" ] && echo leads'
+wait "$!"
+case $- in *m*) echo on ;; *) echo off ;; esac`;
+    expect(await shell(['-c', 'exec /bin/bash -c "$0"', script])).toEqual({
+      stdout: 'leads\noff\n',
+      stderr: '',
+      code: 0,
+    });
   });
 
   // A pipe of macOS holds 8 KiB, so no read gives more. Linux can make one as small.
