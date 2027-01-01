@@ -597,26 +597,26 @@ Linux bundle before C1 starts.
 | Dispatch           | A run with 5 MiB of new files ≤3 s. Report only.                                             |
 | Idle               | No timer, socket or process for remote access or a host that nobody uses.                    |
 
-Exit gate:
+Exit gate, closed with the [exit record](m10-reports/exit.md):
 
-- [ ] Publish the 0.11.0 inventory, the link inventory, five migrations and the port changes.
-- [ ] Write the ADRs, with the next free numbers: encrypted channel, relay package, SSH library and
+- [x] Publish the 0.11.0 inventory, the link inventory, nine migrations and the port changes.
+- [x] Write the ADRs, with the next free numbers: encrypted channel, relay package, SSH library and
       transports, link protocol, host bundle and helpers, and test means for hosts.
-- [ ] Write R4458 to R4491 into the log, and the text of R4467, R4468, R4470, R4478, R4482, R4483
+- [x] Write R4458 to R4491 into the log, and the text of R4467, R4468, R4470, R4478, R4482, R4483
       and R4485 into L03, L09, L18, L24, L24b, L28 and L29.
-- [ ] Account for the 215 criteria, the retests of section 4.5 and the 15 verification references of
+- [x] Account for the 215 criteria, the retests of section 4.5 and the 15 verification references of
       L24b and L29. The two of L29, on the musl build and the attestation, go to M11.
-- [ ] Record the spikes in `docs/research/spikes`: both versions of `ssh2`, the options of the
+- [x] Record the spikes in `docs/research/spikes`: both versions of `ssh2`, the options of the
       OpenSSH client, start and detach on Windows, encryption speed in Electron and in a phone
       profile, and `bwrap` and systemd inside the container.
-- [ ] Prove production routes, both contract legs and 32/32 stores. The gates of R4460 are open, and
+- [x] Prove production routes, both contract legs and 32/32 stores. The gates of R4460 are open, and
       the release bundle has no test hook and no control socket.
-- [ ] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`, `pnpm test:contract:real`,
+- [x] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`, `pnpm test:contract:real`,
       `pnpm test:relay`, `pnpm test:ssh`, `pnpm e2e --trace off` and Electron smoke.
-- [ ] Verify the jobs `check`, `contract`, `helpers`, `ssh` and `ssh-windows` at the cited revision.
+- [x] Verify the jobs `check`, `contract`, `helpers`, `ssh` and `ssh-windows` at the cited revision.
       Name the versions of OpenSSH, Docker and Windows.
-- [ ] Close findings with regression evidence and severity counts by round.
-- [ ] Update the [handoff](handoff.md), the checklist rows M13, M14, M15, M23 and M24 and the [phase
+- [x] Close findings with regression evidence and severity counts by round.
+- [x] Update the [handoff](handoff.md), the checklist rows M13, M14, M15, M23 and M24 and the [phase
       plan](logic-phase.pt-BR.md).
 
 Later owners: M11 adds the other bundles and helpers, `koda-desk` for macOS and Windows, the job

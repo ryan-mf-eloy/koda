@@ -1,26 +1,43 @@
-# Logic phase handoff (2026-12-30)
+# Logic phase handoff (2027-01-01)
 
 ## State of the working branch
 
-M0 through M8 have passed their gates (9/12). M7 and M8 share the
-[exit record](m7-reports/exit.md), which uses
-[`c5687caa`](https://github.com/ryan-mf-eloy/koda/actions/runs/52667900227). Resume from the latest published commit of
-`claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest workflow before integrating
-the next change.
+M0 through M11 have passed their gates (12/12). M9 and M10 share the [exit record](m10-reports/exit.md), and the
+[delivery report](m11-reports/delivery.md) closes M11 and the phase. Both use
+[`e2cabab8`](https://github.com/ryan-mf-eloy/koda/actions/runs/53086378130), the last revision with code. Resume from the latest
+published commit of `claude/wizardly-archimedes-6qmdw3`, and confirm its latest workflow first.
 
-M9 and M10 are in progress on top of this revision, with contracts 0.10.0 and 0.11.0 and decisions
-from R4440 on. They enter the branch after a complete check.
+- 1,359 of 1,361 criteria have a test with their name, two are on the
+  [manual checklist](../testing/manual-checklist.md) and none is missing.
+- The contract is 0.12.0 with 639 production procedures and three test hooks. The renderer has 32 of the 32 store rows.
+- [M9](adversarial-m9.md), [M10](adversarial-m10.md) and [M11](adversarial-m11.md) have used their rounds of review. Every
+  finding is corrected, and no blocker is open.
+- The hosted jobs grew from four to 33. They run a host over SSH on Linux, Alpine and Windows Server 2025, build the
+  bundles and the helpers of every system, and start the packaged app on six. A new push cancels them, and Windows needs
+  about 90 minutes.
 
-- [All 239 assignments](m7-acceptance-evidence.md) of M7 and M8 have named tests. The phase has 1,052
-  of 1,360 criteria named, two on the manual checklist and 306 left: M9 45, M10 210 and M11 51.
-- The [contract evidence](m7-contract-evidence.md) separates successful responses from typed refusals
-  across 553 production procedures and three test hooks. The renderer has 32 of the 32 store rows.
-- [M7](adversarial-m7.md) had 40 findings in round one and 7 in round two, [M8](adversarial-m8.md) had
-  14 and 4. Another 11 came up while correcting. No blocker was left for round three.
-- The [measurements](m7-reports/measurements.md) keep one miss, a search for the words of every title.
-  The [macOS status timing](m6-reports/measurements.md) of M6 is the other. M11 owns both.
-- Keep the [retests by producer](m7-work-breakdown.md#53-retests-and-later-producers) in scope until
-  their producers exist, with those of [M6](m6-work-breakdown.md#53-later-producers-and-retests).
+## What comes next
+
+1. **From 3 January 2027, 18:30 UTC:** raise `node-forge` to 1.5.0 in `pnpm.overrides`, run `pnpm audit:prod`, and put
+   it into the job `check`. The lockfile refuses versions that are younger than its limit before that.
+2. **The owner's part:** the release key, the accounts for signatures, the domain of the OAuth document, keys of
+   providers, and the checklist on real machines ([list](m11-work-breakdown.md#6-what-only-the-owner-can-provide)).
+3. **Budgets of speed that are missed** on the hosted runner and in the container
+   ([measurements](m11-reports/measurements.md)). They need the reference machines before anyone tunes for them.
+
+A few facts that cost time and are easy to forget:
+
+- The image `ubuntu-latest` is Ubuntu 26.04, whose core utilities are written anew: `cat` and `head`
+  write each piece at once, `dd` waits for a full block, and two programs that call `mkdir` for one
+  folder can both be told that they made it.
+- `/bin/sh` of macOS is bash 3.2, and a socket name there has at most 103 bytes.
+- A login over SSH with a key is a network logon for Windows. Only an administrator may ask WMI or CIM
+  in it, so nothing on a Windows host may depend on them.
+- The cache of pnpm has one key for all versions of Ubuntu and carries compiled modules.
+- The headless shell of Chromium says that notifications are denied, whatever a test grants. The tests of the
+  phone use the whole Chromium.
+- A test that starts a Core takes the platform from `process.platform`. A Core on macOS that is told `linux` finds no
+  sandbox and refuses each command.
 
 Before reserving numbers, check the decision log, the current migrations and the outstanding
 branches.

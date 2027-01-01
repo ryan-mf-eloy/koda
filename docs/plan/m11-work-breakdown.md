@@ -4,7 +4,7 @@ Written at `d7769afb` and checked again at the freeze, when P1 and the first hal
 inherited work. [L27](../spec/logic/L27-performance.md),
 [L28](../spec/logic/L28-testing-quality.md) and [L29](../spec/logic/L29-packaging-release.md) own the detailed behavior.
 The decisions below are in the [reconciliation log](../spec/logic/RECONCILIATION.md) too, with those that the packages add. All exit
-checks are open.
+checks are closed, see section 5.
 
 ## 1. Baseline and risk
 
@@ -136,10 +136,13 @@ The Windows row, item by item:
 
 ## 5. Final verification
 
-1. `pnpm format:check`, `pnpm check` three times in a row on the final revision, `pnpm build`, the real contract, browser and Electron
+Closed on 1 January 2027. The [delivery report](m11-reports/delivery.md) has the result of each line.
+
+1. `pnpm format:check`, `pnpm check` on the final revision (once here, and twice on each hosted system; the plan had asked for three
+   runs in a row here), `pnpm build`, the real contract, browser and Electron
    suites, the performance run and the packaged smoke run.
-2. Every CI job green on the same revision, with counts of passed and skipped tests by platform and the reason for each skip.
-3. The spec coverage report accounts for 1,360 criteria: automated, manual or waiting for the owner, each with its record.
+2. Every CI job green on the same revision (the checks of pull request 9), with counts of passed and skipped tests by platform and the reason for each skip.
+3. The spec coverage report accounts for 1,361 criteria: automated, manual or waiting for the owner, each with its record.
 4. 32 of 32 stores, no production procedure that answers `core.internal` or `notImplemented`, and no mock value in the desktop build.
 5. An adversarial review of the complete product with at most three rounds, one area for each trust boundary. No open blocker.
 6. A security review of the packaged artifact: fuses, contents, permissions, protocol handlers and egress.

@@ -990,3 +990,73 @@ Windows e 532 na execução de contrato. Passaram também 243 casos de navegador
 **O que segue em aberto.** A busca pelas palavras de 10.000 títulos levou de 60 a 65 ms no p95,
 contra a meta de 50 ms. O M11 a move para uma thread de leitura. Nenhuma conta real de um fornecedor
 foi usada, e hosts foram simulados por um segundo banco. O M10 repete esses casos com um host real.
+
+## 19. M9 e M10 fechados (2027-01-01)
+
+Os portões do [M9](m9-work-breakdown.md#5-merge-verification-and-exit) e do
+[M10](m10-work-breakdown.md#5-merge-verification-and-exit) têm evidência em
+[`e2cabab8`](https://github.com/ryan-mf-eloy/koda/actions/runs/53086378130). Com o uso do computador e o acesso remoto, os
+dois passaram pelos respectivos portões, junto com o M11.
+
+**Uso do computador.** Um agente usa um navegador próprio, com perfis separados e senhas que ele nunca
+lê, e controla a tela depois de um sim da pessoa. Um atalho e um indicador na tela param tudo, também
+com o Core bloqueado. O recurso continua marcado como experimental.
+
+**Celular.** O app abre no celular pela rede local, pelo Tailscale, por um túnel ou por um relay
+próprio, sempre com uma camada de criptografia que o relay não lê. A pessoa aprova, conversa e acompanha
+os agentes, e cada dispositivo tem permissões e bloqueio próprios.
+
+**Hosts por SSH.** Um agente trabalha em outra máquina, sem nada instalado nela ou com um Core do Koda
+que segue sozinho quando o computador da pessoa desliga. Conversas, memória, aprovações, orçamento e
+automações continuam as mesmas dos dois lados. Linux, macOS e Windows servem de host.
+
+**Contrato e interface.** O [contrato 0.11.0](m10-contract-evidence.md) tem 624 procedimentos de produção, 17 do M9
+e 54 do M10, e três de teste. Em 469 os dois lados devolveram dados, em 3 só o Core, em 72 só o mock e em 80 os dois
+recusaram com um erro tipado. O M9 trouxe uma migração e o M10 nove, com 9 ADRs e 670
+[decisões](../spec/logic/RECONCILIATION.md).
+
+**Critérios.** Os índices do [M9](m9-acceptance-evidence.md) e do [M10](m10-acceptance-evidence.md)
+associam testes a 40 e 215 critérios. O total da fase, já com o M11, está na próxima seção.
+
+**Revisões.** No [M9](adversarial-m9.md) as rodadas acharam 14, 19 e 5 defeitos. No [M10](adversarial-m10.md) a
+primeira teve sete leitores e três bloqueantes, os jobs de outros sistemas acharam 21 defeitos, a segunda rodada 11 e a terceira 2
+bloqueantes. Tudo foi corrigido com teste de regressão.
+
+**Execução.** A [tabela do registro de saída](m10-reports/exit.md) traz os comandos, os jobs hospedados e as revisões que
+falharam antes desta, com o motivo de cada uma.
+
+**O que segue em aberto.** Nenhum celular real, relay público, Mac como host ou conta de fornecedor foi
+usado. O [registro de saída](m10-reports/exit.md) lista o que só uma máquina real mostra, e o
+[checklist manual](../testing/manual-checklist.md) tem os passos.
+
+## 20. M11 fechado (2027-01-01)
+
+O portão do [M11](m11-work-breakdown.md#5-final-verification) usa a mesma revisão,
+[`e2cabab8`](https://github.com/ryan-mf-eloy/koda/actions/runs/53086378130). Com ele, os 12 marcos da fase estão fechados. O
+[relatório de entrega](m11-reports/delivery.md) diz o que foi verificado, o que não foi e por quê.
+
+**Pacotes e atualização.** O app é empacotado para macOS, Windows e Linux, em dois processadores cada, e o CI instala e
+abre cada pacote. A atualização confere uma assinatura própria, copia os dados antes e sabe voltar. O fluxo de release
+foi ensaiado com peças de teste, até o passo antes do envio.
+
+**Diagnóstico.** Relatórios de falha são opcionais, passam por uma lista do que pode sair e podem ser lidos antes. Remover o
+Koda apaga os dados, as chaves e o que ele instalou no sistema.
+
+**Desempenho.** `pnpm perf` mede cada meta do L27 em uma execução. A busca saiu da thread que escreve e caiu de cerca de 60 ms
+para 1 ms. As metas que ainda passam do valor nas máquinas do CI estão nas [medições](m11-reports/measurements.md).
+
+**Telas.** Quinze rodadas deixaram a interface mais leve: ajustes em quatro grupos, pedidos do chat sem borda e com sombra,
+logos sem fundo, um caminho de volta em cada página, explicações atrás de um ícone e desenhos no lugar de frases. O controle de
+esforço tem o visual e o movimento do Nocthly. O primeiro acesso tem quatro passos, com uma ação em cada, e testa na hora a chave
+colada.
+
+**Contrato e critérios.** O contrato 0.12.0 tem 639 procedimentos de produção e três de teste, 287 eventos e 622 códigos de
+erro. 1.359 dos 1.361 critérios têm teste com o próprio nome, dois estão no checklist manual e nenhum falta. O L30 soma 32/32
+stores.
+
+**Revisões.** Leitores que não tinham escrito o código acharam 55 defeitos em duas rodadas, seis deles bloqueantes. Tudo está
+corrigido no [registro](adversarial-m11.md), e nenhum bloqueante ficou aberto.
+
+**O que depende do dono.** Assinaturas da Apple e do Windows, a chave de release, o domínio do documento OAuth, chaves de
+provedores e o [checklist](../testing/manual-checklist.md) em máquinas reais. Até lá esses itens contam como não
+verificados.

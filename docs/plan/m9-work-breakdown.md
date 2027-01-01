@@ -149,21 +149,21 @@ never download one.
 | Stop path     | Input stops ≤200 ms after the hotkey and browser pages close ≤1 s with the Core blocked.       |
 | Idle          | No driver process, no timer and no proxy listener without a session.                           |
 
-Exit gate:
+Exit gate, closed with the [exit record](m10-reports/exit.md):
 
-- [ ] Publish the 0.10.0 inventory, the migration, ADRs for the engine, the driver and the stop path,
+- [x] Publish the 0.10.0 inventory, the migration, ADRs for the engine, the driver and the stop path,
       and the port changes.
-- [ ] Account for the 40 assignments, the five moved to M10, the retests and the verification
+- [x] Account for the 40 assignments, the five moved to M10, the retests and the verification
       references of L23.
-- [ ] Prove production routes and both contract legs.
-- [ ] Record three spikes in `docs/research/spikes`: Chromium channels and WebRTC, the driver under
+- [x] Prove production routes and both contract legs.
+- [x] Record three spikes in `docs/research/spikes`: Chromium channels and WebRTC, the driver under
       X11, and the Wayland portal. Name what no available machine can show.
-- [ ] Close findings with regression evidence and severity counts by round.
-- [ ] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`, `pnpm test:contract:real`,
+- [x] Close findings with regression evidence and severity counts by round.
+- [x] Record serial `pnpm check`, `pnpm format:check`, `pnpm build`, `pnpm test:contract:real`,
       `pnpm e2e --trace off` and Electron smoke. Include coverage and conflict checks.
-- [ ] Verify Linux, macOS, Windows and contract jobs at the cited revision. Name the browser and the
+- [x] Verify Linux, macOS, Windows and contract jobs at the cited revision. Name the browser and the
       driver that each job used.
-- [ ] Keep the Experimental label and update the [handoff](handoff.md), the checklist items M7 to M10
+- [x] Keep the Experimental label and update the [handoff](handoff.md), the checklist items M7 to M10
       and the [phase plan](logic-phase.pt-BR.md).
 
 Later owners: M10 adds host profiles, `koda-desk`, the live view over the link and fills on a host.
