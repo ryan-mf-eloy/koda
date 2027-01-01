@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Stat } from '@/design-system/primitives';
 import { formatMoney } from '@/shared/lib/format';
 
 export interface CostStatProps {
-  label: string;
+  label: ReactNode;
   /** Not there while it loads and when nothing answers. */
   cost?: { billedUsd: number | null; equivalentUsd: number | null; partial: boolean };
   className?: string;

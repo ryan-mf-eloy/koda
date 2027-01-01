@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { TaskStatus, WorkflowState } from '@/domain';
 import { IconButton, toast } from '@/design-system/primitives';
 import type { TaskView } from '@/services';
+import { cn } from '@/shared/lib/cn';
 import { useStateName } from '../../lib/use-state-name';
 import { canRemoveState } from '../../lib/workflow';
 import { useStates } from '../../store/use-team-workflow';
@@ -32,7 +33,7 @@ export interface KindSectionProps {
   onDelete: (state: WorkflowState) => void;
 }
 
-/** The states of one kind: a quiet heading with a hint and `+`, then a card of rows. */
+/** One stretch of the flow: the kind with its `+` on the line, and beside it the states it has. */
 export function KindSection({
   kind,
   counts,
@@ -131,27 +132,40 @@ export function KindSection({
   );
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <SectionHeading
-        id={headingId}
-        title={kindTitle}
-        hint={t(`workflow.statuses.kinds.${kind}.hint`)}
-        actions={
-          fixed ? null : (
-            <IconButton
-              ref={addRef}
-              size="sm"
-              label={t('workflow.statuses.add', { kind: kindTitle })}
-              onClick={() => onEditingChange('new')}
-              disabled={editingId === 'new'}
-            >
-              <Plus strokeWidth={1.75} />
-            </IconButton>
-          )
-        }
+    <section
+      aria-labelledby={headingId}
+      className={cn(
+        // One line runs through every kind, from the first to the last.
+        'relative grid grid-cols-1 gap-x-10 pb-3 pl-6 @xl:grid-cols-[10.5rem_minmax(0,1fr)]',
+        'before:absolute before:top-0 before:bottom-0 before:left-[5px] before:w-px before:bg-line first:before:top-5 last:before:bottom-auto last:before:h-5',
+      )}
+    >
+      <span
+        aria-hidden
+        className="absolute top-4 left-0 flex size-[11px] items-center justify-center rounded-full border-2 border-line-strong bg-canvas"
       />
-      <div className="relative">
-        <RowCard ref={listRef} aria-labelledby={headingId}>
+      <div className="flex min-h-11 items-center self-start">
+        <SectionHeading
+          id={headingId}
+          title={kindTitle}
+          hint={t(`workflow.statuses.kinds.${kind}.hint`)}
+          actions={
+            fixed ? null : (
+              <IconButton
+                ref={addRef}
+                size="sm"
+                label={t('workflow.statuses.add', { kind: kindTitle })}
+                onClick={() => onEditingChange('new')}
+                disabled={editingId === 'new'}
+              >
+                <Plus strokeWidth={1.75} />
+              </IconButton>
+            )
+          }
+        />
+      </div>
+      <div className="relative min-w-0">
+        <RowCard ref={listRef} aria-labelledby={headingId} className="p-0">
           {states.map((state, index) => (
             <li key={state.id} data-row-id={state.id}>
               {editingId === state.id ? (

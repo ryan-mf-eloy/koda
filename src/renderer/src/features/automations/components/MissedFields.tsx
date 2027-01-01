@@ -18,7 +18,7 @@ export function MissedFields({ value, onChange }: MissedFieldsProps) {
   const id = useId();
   const counts = [...new Set([2, 3, 5, 10, value.catchUpMax])].sort((a, b) => a - b);
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label={t('form.missed')} htmlFor={`${id}-missed`}>
         <Select
           id={`${id}-missed`}

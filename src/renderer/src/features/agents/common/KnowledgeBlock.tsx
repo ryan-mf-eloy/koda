@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem } from '@/domain';
 import { runCommand } from '@/services';
@@ -16,9 +16,6 @@ export interface KnowledgeBlockProps {
   agentId?: string;
   wizardModelId?: string;
   onChange?: (items: KnowledgeItem[]) => void;
-  /** Shown instead of the list when there is nothing yet. */
-  empty?: ReactNode;
-
   size?: 'sm' | 'md';
   /** Offer a link to Integrations after the source tiles. */
   showMoreSources?: boolean;
@@ -33,7 +30,6 @@ export function KnowledgeBlock({
   agentId,
   wizardModelId,
   onChange,
-  empty,
   size = 'md',
   showMoreSources = false,
 }: KnowledgeBlockProps) {
@@ -58,12 +54,9 @@ export function KnowledgeBlock({
       </div>
 
       <section className="flex flex-col gap-2" aria-labelledby={headingId}>
-        <div className="flex flex-col gap-0.5">
-          <p id={headingId} className="text-sm font-medium">
-            {t('knowledge.connect.title')}
-          </p>
-          <p className="text-xs text-fg-muted">{t('knowledge.connect.hint')}</p>
-        </div>
+        <p id={headingId} className="text-sm font-medium">
+          {t('knowledge.connect.title')}
+        </p>
         <SourceTiles
           connected={connectedSources(items)}
           onConnect={(brand) => {
@@ -74,9 +67,8 @@ export function KnowledgeBlock({
         />
       </section>
 
-      {items.length === 0 ? (
-        empty
-      ) : (
+      {/* With nothing yet, the drop zone above says it already. */}
+      {items.length === 0 ? null : (
         <ul
           aria-label={t('knowledge.listLabel')}
           className="divide-y divide-line rounded-lg border border-line bg-surface"

@@ -6,6 +6,7 @@ import {
   Ellipsis,
   Pause,
   Play,
+  Share,
   Trash2,
 } from 'lucide-react';
 import { ExportAgent } from '../imports/AgentTransfer';
@@ -93,7 +94,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
   };
 
   return (
-    <header className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4">
+    <header className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4 max-sm:gap-3">
       <Tooltip content={t('editor.backToAgents')} side="bottom">
         <IconButton
           label={t('editor.backToAgents')}
@@ -133,8 +134,10 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           variant="secondary"
           icon={<MessageSquare strokeWidth={1.75} />}
           onClick={() => void openChat()}
+          aria-label={t('actions.chat')}
         >
-          {t('actions.chat')}
+          {/* On a phone the state of the agent needs the room more than the word. */}
+          <span className="max-sm:hidden">{t('actions.chat')}</span>
         </Button>
         <Button
           size="sm"
@@ -166,7 +169,9 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           >
             {paused ? t('common:actions.resume') : t('common:actions.pause')}
           </MenuItem>
-          <MenuItem onSelect={() => setExporting(true)}>{t('transfer.export')}</MenuItem>
+          <MenuItem icon={<Share strokeWidth={1.75} />} onSelect={() => setExporting(true)}>
+            {t('transfer.export')}
+          </MenuItem>
           <MenuSeparator />
           <MenuItem
             tone="danger"

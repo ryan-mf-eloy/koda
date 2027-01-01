@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   Collapsible,
@@ -12,6 +13,7 @@ import { resolveModelEffort, ModelCredential, useRuntimePolicy } from '@/feature
 import { useProviderViews } from '@/services';
 import { useAgentContextUsage } from '@/shared/agents';
 import { formatPercent, formatTokens } from '@/shared/lib/format';
+import { cn } from '@/shared/lib/cn';
 import { useDraft } from '../store/draft-context';
 import { EffortControl } from '../common/EffortControl';
 import { ModelPicker } from '../common/ModelPicker';
@@ -105,7 +107,7 @@ export function ModelSection() {
       <div className="divide-y divide-line rounded-lg border border-line bg-surface">
         <SettingRow
           title={t('model.fallback')}
-          description={t('model.fallbackHint')}
+          info={t('model.fallbackHint')}
           control={
             <ModelSelect
               variant="field"
@@ -137,44 +139,48 @@ export function ModelSection() {
             }
           />
         )}
-        <div className="flex flex-col gap-2 px-3 py-3">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm">{t('model.contextUsage')}</span>
-              <span className="text-xs text-fg-muted tabular">
-                {share === null
-                  ? '—'
-                  : model
-                    ? t('model.contextOf', {
-                        used: formatTokens(model.contextWindow * share, i18n.language),
-                        total: formatTokens(model.contextWindow, i18n.language),
-                      })
-                    : formatPercent(share)}
-              </span>
-            </div>
+        <SettingRow
+          title={t('model.autoCompact')}
+          info={t('model.autoCompactHint')}
+          description={
+            compact
+              ? undefined
+              : dirty
+                ? t('providers:policy.saveFirst')
+                : (policy.reason ?? t('providers:policy.noCompact'))
+          }
+          control={
             <Switch
-              size="sm"
               disabled={!compact}
               checked={draft.autoCompact}
               onCheckedChange={(value) => set('autoCompact', value)}
-              label={<span className="text-xs text-fg-secondary">{t('model.autoCompact')}</span>}
+              aria-label={t('model.autoCompact')}
+            />
+          }
+        />
+        {/* Unknown until the Core has a snapshot, and then there is nothing to draw. */}
+        {share === null ? null : (
+          <div className="flex flex-col gap-2 px-4 py-3">
+            <div className="flex items-center justify-between gap-4 text-sm">
+              <span>{t('model.contextUsage')}</span>
+              <span className="text-xs text-fg-muted tabular">
+                {model
+                  ? t('model.contextOf', {
+                      used: formatTokens(model.contextWindow * share, i18n.language),
+                      total: formatTokens(model.contextWindow, i18n.language),
+                    })
+                  : formatPercent(share)}
+              </span>
+            </div>
+            <Meter
+              value={share}
+              size="md"
+              warnAt={0.75}
+              criticalAt={0.9}
+              aria-label={t('model.contextUsage')}
             />
           </div>
-          {!compact && (
-            <p className="text-xs text-fg-secondary">
-              {dirty
-                ? t('providers:policy.saveFirst')
-                : (policy.reason ?? t('providers:policy.noCompact'))}
-            </p>
-          )}
-          <Meter
-            value={share ?? 0}
-            size="md"
-            warnAt={0.75}
-            criticalAt={0.9}
-            {...(share === null ? {} : { 'aria-label': t('model.contextUsage') })}
-          />
-        </div>
+        )}
       </div>
 
       <Collapsible
@@ -182,16 +188,21 @@ export function ModelSection() {
         trigger={(open) => (
           <button
             type="button"
-            className="flex h-11 w-full items-center rounded-lg px-3 text-left text-sm outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex h-11 w-full items-center rounded-lg px-4 text-left text-sm outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
           >
             <span className="flex-1">{t('model.advanced')}</span>
-            <span className="text-xs text-fg-muted">
-              {open ? t('common:actions.collapse') : t('common:actions.expand')}
-            </span>
+            <ChevronDown
+              aria-hidden
+              strokeWidth={1.75}
+              className={cn(
+                'size-4 text-fg-muted transition-transform duration-(--duration-base)',
+                open && 'rotate-180',
+              )}
+            />
           </button>
         )}
       >
-        <div className="flex flex-col gap-5 border-t border-line px-3 py-4">
+        <div className="flex flex-col gap-5 border-t border-line px-4 py-4">
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between text-sm">
               <span>{t('model.temperature')}</span>
@@ -215,7 +226,7 @@ export function ModelSection() {
           <SettingRow
             className="px-0"
             title={t('model.maxOutput')}
-            description={t('model.maxOutputHint')}
+            info={t('model.maxOutputHint')}
             control={
               <Select
                 className="w-32"

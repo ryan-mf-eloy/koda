@@ -1,15 +1,22 @@
-import { TriangleAlert } from 'lucide-react';
+import { Rocket, Send, Trash2, Wallet, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { AgentPermissions, PermissionMode } from '@/domain';
-import { permissionModeIcons as modeIcon } from '@/design-system/icons';
-import { Button, RadioGroup, Switch } from '@/design-system/primitives';
+import type { AgentPermissions } from '@/domain';
+import { Button, Switch } from '@/design-system/primitives';
 import { RuntimeGuarantee, usePermissionGate } from '@/features/providers';
+import { PermissionScale } from '../common/PermissionScale';
 import { BrowserProfileSelect } from './BrowserProfileSelect';
 import { ExternalAccess } from './ExternalAccess';
-import { permissionModes, permissionSwitches } from '../lib/permissions';
+import { permissionSwitches } from '../lib/permissions';
 import { useDraft } from '../store/draft-context';
 import { SectionFrame } from './SectionFrame';
 import { SettingRow } from './SettingRow';
+
+const switchIcons: Record<(typeof permissionSwitches)[number], LucideIcon> = {
+  canSendMessages: Send,
+  canSpendMoney: Wallet,
+  canDeleteFiles: Trash2,
+  canPublish: Rocket,
+};
 
 export function PermissionsSection({
   onCloseAudience,
@@ -32,60 +39,50 @@ export function PermissionsSection({
   );
 
   return (
-    <SectionFrame section="permissions">
-      <RuntimeGuarantee policy={gate.policy} />
+    <SectionFrame
+      section="permissions"
+      actions={
+        <>
+          {gate.needsReview && (
+            <Button variant="secondary" size="sm" onClick={() => gate.choose('full-access')}>
+              {t('providers:policy.title')}
+            </Button>
+          )}
+          <RuntimeGuarantee policy={gate.policy} />
+        </>
+      }
+    >
       {gate.dialog}
-      {gate.needsReview && (
-        <Button variant="secondary" size="sm" onClick={() => gate.choose('full-access')}>
-          {t('providers:policy.title')}
-        </Button>
-      )}
-      <RadioGroup<PermissionMode>
-        variant="card"
-        aria-label={t('permissions.mode')}
+      <PermissionScale
         value={permissions.mode}
         onValueChange={gate.choose}
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-        options={permissionModes.map((mode) => {
-          const Icon = modeIcon[mode];
-          return {
-            value: mode,
-            disabled: !!gate.reason(mode),
-            icon: (
-              <Icon
-                strokeWidth={1.75}
-                className={mode === 'full-access' ? 'text-warning' : undefined}
-              />
-            ),
-            label: t(`permissions.modes.${mode}.label`),
-            description: gate.reason(mode) ?? t(`permissions.modes.${mode}.description`),
-          };
-        })}
+        reasonOf={gate.reason}
       />
-      {permissions.mode === 'full-access' ? (
-        <p className="-mt-3 flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-fg">
-          <TriangleAlert strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-warning" />
-          {t('permissions.fullAccessWarning')}
-        </p>
-      ) : null}
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('permissions.sensitive')}</h3>
-        <div className="divide-y divide-line rounded-lg border border-line bg-surface">
-          {permissionSwitches.map((key) => (
-            <SettingRow
-              key={key}
-              title={t(`permissions.switches.${key}.label`)}
-              description={t(`permissions.switches.${key}.description`)}
-              control={
-                <Switch
-                  checked={permissions[key]}
-                  onCheckedChange={(value) => patch({ [key]: value })}
-                  aria-label={t(`permissions.switches.${key}.label`)}
+        <div className="@container rounded-lg border border-line bg-surface">
+          <div className="grid divide-y divide-line @md:grid-cols-2 @md:gap-px @md:divide-y-0 @md:overflow-hidden @md:rounded-lg @md:bg-line">
+            {permissionSwitches.map((key) => {
+              const Icon = switchIcons[key];
+              return (
+                <SettingRow
+                  key={key}
+                  className="@md:bg-surface"
+                  icon={<Icon strokeWidth={1.75} />}
+                  title={t(`permissions.switches.${key}.label`)}
+                  info={t(`permissions.switches.${key}.description`)}
+                  control={
+                    <Switch
+                      checked={permissions[key]}
+                      onCheckedChange={(value) => patch({ [key]: value })}
+                      aria-label={t(`permissions.switches.${key}.label`)}
+                    />
+                  }
                 />
-              }
-            />
-          ))}
+              );
+            })}
+          </div>
         </div>
         <p className="text-xs text-fg-muted">
           {t(

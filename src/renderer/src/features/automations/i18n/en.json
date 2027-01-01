@@ -14,14 +14,16 @@
     "runsWeek": "Runs this week",
     "successRate": "Success rate",
     "successHint": "last 7 days",
-    "noData": "—"
+    "noData": "—",
+    "lastRuns_one": "last run",
+    "lastRuns_many": "last {{count}}",
+    "lastRuns_other": "last {{count}}"
   },
   "upcoming": {
     "title": "Upcoming",
     "needsRunning": "A scheduled time passed while Koda was not running in the last 7 days.",
     "keepRunning": "Keep Koda running",
-    "none": "Nothing scheduled. Turn on a scheduled automation to see its next runs here.",
-    "now": "Now"
+    "none": "Nothing scheduled. Turn on a scheduled automation to see its next runs here."
   },
   "sentence": {
     "hourly": "Runs every hour at :{{minute}}",
@@ -38,8 +40,7 @@
     "weekdays": "Weekdays {{time}}",
     "weekly": "{{day}} {{time}}",
     "custom": "{{days}} {{time}}",
-    "webhook": "Incoming webhook",
-    "cron": "Cron {{cron}}"
+    "webhook": "Incoming webhook"
   },
   "nextRun": {
     "in": "in {{value}}",
@@ -60,7 +61,6 @@
     "noText": "Finished with no text"
   },
   "row": {
-    "lastRun": "Last run",
     "nextRun": "Next run",
     "history": "Last {{count}} runs: {{success}} succeeded, {{failed}} failed",
     "enable": "Enable {{name}}",
@@ -131,7 +131,6 @@
     "hide": "Hide secret",
     "copy": "Copy",
     "webhookHint": "POST JSON to this URL. The body is available to the prompt as {{payload}}.",
-    "agentHint": "The agent that runs it, with its own model, memory and tools.",
     "prompt": "Instructions",
     "promptPlaceholder": "What should the agent do each time it runs?",
     "variables": "Insert variable",
@@ -155,7 +154,6 @@
     "cron": "Cron expression",
     "cronInvalid": "This isn't a schedule Koda can run.",
     "cronNever": "This schedule has no next time.",
-    "nextTimes": "Next: {{times}}",
     "search": "Search…",
     "noMatch": "Nothing matches",
     "missed": "If a time was missed",
@@ -478,7 +476,7 @@
   "permissions": {
     "title": "Allowed without asking",
     "hint": "Nobody answers a question while this runs alone. What isn't here waits, or is refused.",
-    "none": "Nothing is allowed ahead of time.",
+    "none": "Nothing yet. What needs permission waits or is refused.",
     "fromAgent": "From the agent",
     "add": "Allow something",
     "remove": "Remove “{{rule}}”",
@@ -661,5 +659,12 @@
     "title": "Launch Koda at login so schedules run?",
     "description": "A schedule runs only while Koda is open.",
     "accept": "Launch at login"
+  },
+  "runs": {
+    "when": "When",
+    "duration": "Time",
+    "tokens": "Tokens",
+    "cost": "Cost",
+    "result": "Result"
   }
 }

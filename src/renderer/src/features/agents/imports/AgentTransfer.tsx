@@ -1,9 +1,18 @@
+import { Ellipsis, FileInput, FolderInput } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { ImportReview } from './types';
 import { legacyEntityId, pickGrants, runCommand, useDataLayer } from '@/services';
-import { Button, Checkbox, Dialog, toast } from '@/design-system/primitives';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  IconButton,
+  Menu,
+  MenuItem,
+  toast,
+} from '@/design-system/primitives';
 import { AgentImportReview } from './AgentImportReview';
 
 export function ImportAgent() {
@@ -25,12 +34,21 @@ export function ImportAgent() {
   }
   return (
     <>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void pick('file')}>
-        {t('transfer.agent')}
-      </Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void pick('directory')}>
-        {t('transfer.folder')}
-      </Button>
+      <Menu
+        align="end"
+        trigger={
+          <IconButton size="sm" label={t('common:actions.more')} disabled={busy}>
+            <Ellipsis strokeWidth={1.75} />
+          </IconButton>
+        }
+      >
+        <MenuItem icon={<FileInput strokeWidth={1.75} />} onSelect={() => void pick('file')}>
+          {t('transfer.agent')}
+        </MenuItem>
+        <MenuItem icon={<FolderInput strokeWidth={1.75} />} onSelect={() => void pick('directory')}>
+          {t('transfer.folder')}
+        </MenuItem>
+      </Menu>
       {review && (
         <AgentImportReview
           review={review}

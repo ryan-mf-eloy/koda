@@ -37,7 +37,6 @@ export function AutomationsTab() {
 
   return (
     <div className="flex flex-col gap-7">
-      <p className="px-1 text-sm text-fg-secondary">{t('workflow.automations.intro')}</p>
       <FlowPreview />
       {triggerGroups.map((group) =>
         group.source === 'agent' ? (

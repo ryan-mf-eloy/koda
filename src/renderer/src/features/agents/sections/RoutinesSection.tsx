@@ -49,7 +49,7 @@ export function RoutinesSection() {
         />
       );
     return (
-      <div className="grid grid-cols-1 gap-3">
+      <div className="divide-y divide-line rounded-lg border border-line bg-surface">
         {routines.data.map((routine) => (
           <RoutineCard
             key={routine.id}
@@ -66,15 +66,18 @@ export function RoutinesSection() {
     <SectionFrame
       section="routines"
       actions={
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Plus strokeWidth={1.75} />}
-          onClick={add}
-          disabled={routines.status === 'unavailable'}
-        >
-          {t('routines.new')}
-        </Button>
+        // The empty state has the same action, larger.
+        routines.data?.length === 0 ? null : (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Plus strokeWidth={1.75} />}
+            onClick={add}
+            disabled={routines.status === 'unavailable'}
+          >
+            {t('routines.new')}
+          </Button>
+        )
       }
     >
       {body()}

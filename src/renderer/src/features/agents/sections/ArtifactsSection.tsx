@@ -13,7 +13,8 @@ import { cn } from '@/shared/lib/cn';
 import { ArtifactRow } from '../artifacts/ArtifactRow';
 import { ArtifactsToolbar, type ArtifactView } from '../artifacts/ArtifactsToolbar';
 import { ArtifactTile } from '../artifacts/ArtifactTile';
-import { NewArtifactMenu } from '../artifacts/NewArtifactMenu';
+import { NewArtifactMenu, type CreatableType } from '../artifacts/NewArtifactMenu';
+import { NewArtifactTiles } from '../artifacts/NewArtifactTiles';
 import { useDeleteArtifacts } from '../artifacts/use-delete-artifacts';
 import { ArtifactViewer } from '../artifacts/viewer/ArtifactViewer';
 import {
@@ -73,6 +74,16 @@ export function ArtifactsSection() {
     }
   });
 
+  // The agent makes it: its chat opens with the request written, for the person to finish and send.
+  const create = (kind: CreatableType) =>
+    void runCommand('conversations.create', { kind: 'dm', agentIds: [agentId] })
+      .then((dm) =>
+        navigate('/chat/' + legacyEntityId(dm.id), {
+          state: { kodaPrefill: t('files.ask', { kind: t('artifacts.create.kinds.' + kind) }) },
+        }),
+      )
+      .catch(() => undefined);
+
   const actions = {
     onOpen: (artifact: Artifact) => setOpenId(artifact.id),
     ...fileActions,
@@ -86,36 +97,20 @@ export function ArtifactsSection() {
       section="artifacts"
       actions={
         <>
-          <FileControls agentId={agentId} />
-          <NewArtifactMenu
-            agentName={draft.name}
-            onCreate={(kind) =>
-              void runCommand('conversations.create', { kind: 'dm', agentIds: [agentId] })
-                .then((dm) =>
-                  navigate('/chat/' + legacyEntityId(dm.id), {
-                    state: {
-                      kodaPrefill: t('files.ask', { kind: t('artifacts.create.kinds.' + kind) }),
-                    },
-                  }),
-                )
-                .catch(() => undefined)
-            }
-          />
+          <FileControls agentId={agentId} manual={live.data?.liveUpdates === false} />
+          {rows.length > 0 ? <NewArtifactMenu agentName={draft.name} onCreate={create} /> : null}
         </>
       }
     >
-      {live.data?.liveUpdates === false && (
-        <p className="text-sm text-fg-secondary">{t('files.off')}</p>
-      )}
       {page.failed ? (
         <Retry retry={page.refetch} />
       ) : page.status === 'loading' ? (
         <Skeleton lines={3} />
       ) : rows.length === 0 ? (
         <EmptyState
-          icon={<Mascot spec={draft.mascot} mood="sleeping" size="xl" />}
-          title={t('artifacts.emptyTitle')}
-          description={t('artifacts.emptyHint', { name: draft.name })}
+          icon={<Mascot spec={draft.mascot} mood="idle" size="xl" />}
+          title={t('artifacts.create.title', { name: draft.name })}
+          action={<NewArtifactTiles onCreate={create} />}
         />
       ) : (
         <div className="flex flex-col gap-4">

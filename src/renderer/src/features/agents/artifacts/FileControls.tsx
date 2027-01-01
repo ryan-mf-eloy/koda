@@ -1,9 +1,27 @@
+import { Ellipsis, FilePlus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Dialog, Input, Field, toast } from '@/design-system/primitives';
+import {
+  Button,
+  Dialog,
+  Field,
+  IconButton,
+  InfoTip,
+  Input,
+  Menu,
+  MenuItem,
+  toast,
+} from '@/design-system/primitives';
 import { runCommand } from '@/services';
 
-export function FileControls({ agentId }: { agentId: string }) {
+interface FileControlsProps {
+  agentId: string;
+  /** The folder is not watched, so the list changes only when someone asks. */
+  manual: boolean;
+}
+
+/** What is rarely needed on the files of an agent: look at the folder again, add one file. */
+export function FileControls({ agentId, manual }: FileControlsProps) {
   const { t } = useTranslation('agents');
   const [path, set] = useState('');
   const [open, show] = useState(false);
@@ -16,22 +34,39 @@ export function FileControls({ agentId }: { agentId: string }) {
       toast({ tone: 'danger', title: t('library.unavailable') });
     }
   }
+  const rescan = () =>
+    void runCommand('artifacts.rescan', { agentId })
+      .then((result) => toast({ title: t('files.scanned', result) }))
+      .catch(() => undefined);
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() =>
-          void runCommand('artifacts.rescan', { agentId })
-            .then((result) => toast({ title: t('files.scanned', result) }))
-            .catch(() => undefined)
+      {/* Without live updates the list is only as new as the last look at the folder. */}
+      {manual ? (
+        <span className="flex items-center gap-1.5 text-xs text-fg-muted">
+          {t('files.manual')}
+          <InfoTip>{t('files.off')}</InfoTip>
+          <IconButton size="sm" label={t('files.rescan')} onClick={rescan}>
+            <RefreshCw strokeWidth={1.75} />
+          </IconButton>
+        </span>
+      ) : null}
+      <Menu
+        align="end"
+        trigger={
+          <IconButton size="sm" label={t('files.more')}>
+            <Ellipsis strokeWidth={1.75} />
+          </IconButton>
         }
       >
-        {t('files.rescan')}
-      </Button>
-      <Button size="sm" variant="ghost" onClick={() => show(true)}>
-        {t('files.track')}
-      </Button>
+        {manual ? null : (
+          <MenuItem icon={<RefreshCw strokeWidth={1.75} />} onSelect={rescan}>
+            {t('files.rescan')}
+          </MenuItem>
+        )}
+        <MenuItem icon={<FilePlus strokeWidth={1.75} />} onSelect={() => show(true)}>
+          {t('files.track')}
+        </MenuItem>
+      </Menu>
       <Dialog
         open={open}
         onOpenChange={show}

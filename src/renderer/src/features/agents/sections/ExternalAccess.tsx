@@ -1,3 +1,4 @@
+import { Link2, Lock, Users, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgentPermissions } from '@/domain';
@@ -7,6 +8,12 @@ import type { AgentView } from '@/services';
 import { audienceReview, updateApprovals } from '../lib/external-access';
 import { audiences } from '../lib/permissions';
 import { AudienceReview, ExternalSummary } from './AudienceReview';
+
+const audienceIcons: Record<AgentPermissions['audience'], LucideIcon> = {
+  'only-me': Lock,
+  workspace: Users,
+  anyone: Link2,
+};
 
 interface Props {
   agent: AgentView;
@@ -69,12 +76,16 @@ export function ExternalAccess({ agent, policy, dirty, compact, patch, onCloseAu
             onValueChange={choose}
             aria-label={t('permissions.audience')}
             className="self-start"
-            options={audiences.map((value) => ({
-              value,
-              label: t('permissions.audiences.' + value + '.label'),
-              disabled: disabled(value),
-              disabledHint: blocked,
-            }))}
+            options={audiences.map((value) => {
+              const Icon = audienceIcons[value];
+              return {
+                value,
+                label: t('permissions.audiences.' + value + '.label'),
+                icon: <Icon strokeWidth={1.75} />,
+                disabled: disabled(value),
+                disabledHint: blocked,
+              };
+            })}
           />
           <p className="text-xs text-fg-muted">
             {t('permissions.audiences.' + permissions.audience + '.description')}

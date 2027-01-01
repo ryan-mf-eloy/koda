@@ -30,13 +30,13 @@ export function AgentsPage() {
         icon={<Bot strokeWidth={1.75} />}
         actions={
           <>
-            <ImportAgent />
             <Button asChild variant="ghost" size="sm" icon={<SkillIcon strokeWidth={1.75} />}>
               <Link to="/agents/skills">{t('skills.title')}</Link>
             </Button>
             <Button asChild variant="primary" size="sm" icon={<Plus strokeWidth={1.75} />}>
               <Link to="/agents/new">{t('actions.new')}</Link>
             </Button>
+            <ImportAgent />
           </>
         }
         tabs={

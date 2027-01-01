@@ -24,7 +24,6 @@ import { SkillSectionView } from './SkillSectionView';
 import { SkillsSidePanel } from './SkillsSidePanel';
 import { useSkillLibrary } from './use-skill-library';
 import { Retry } from '../common/Retry';
-import { useSkillMeta } from './use-skill-meta';
 
 const SkillIcon = conceptIcons.skill;
 
@@ -45,7 +44,6 @@ export function SkillsLibraryPage() {
   useEffect(() => {
     if (selected) openSkill(selected);
   }, [selected, openSkill]);
-  const meta = useSkillMeta(agents);
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [query, setQuery] = useState('');
 
@@ -62,47 +60,45 @@ export function SkillsLibraryPage() {
       <PageHeader
         title={t('skills.title')}
         back={{ label: t('editor.backToAgents'), onClick: () => void navigate('/agents') }}
+        actions={
+          loaded ? (
+            <>
+              <SkillImport agents={agents} />
+              {sections.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<Plus strokeWidth={1.75} />}
+                  onClick={() => openNew({ scope: 'global' })}
+                >
+                  {t('skills.new')}
+                </Button>
+              ) : null}
+            </>
+          ) : null
+        }
       />
       {loaded ? (
-        <PageBody maxWidth="lg" className="@container flex flex-col gap-6 px-8 pt-8 pb-12">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 className="text-2xl font-semibold">{t('skills.hero.title')}</h2>
-              <p className="text-sm text-fg-secondary">{t('skills.hero.description')}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <SkillImport agents={agents} />
-              <Button
-                variant="primary"
-                icon={<Plus strokeWidth={1.75} />}
-                onClick={() => openNew({ scope: 'global' })}
-              >
-                {t('skills.new')}
-              </Button>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4">
+        <PageBody maxWidth="lg" className="@container flex flex-col gap-6 pb-12">
+          <div className="flex flex-wrap items-center gap-3">
             <SearchInput
               value={query}
               onValueChange={setQuery}
               placeholder={t('skills.search')}
               aria-label={t('skills.search')}
               clearLabel={t('common:actions.clear')}
-              size="lg"
-              containerClassName="rounded-full px-4 h-control-xl"
+              containerClassName="min-w-56 flex-1"
             />
             <SkillFilterPills value={filter} onValueChange={setFilter} />
           </div>
 
           {sections.length > 0 ? (
-            <div className="flex flex-col gap-10 pt-2">
+            <div className="flex flex-col gap-8">
               {sections.map((section, index) => (
                 <Reveal key={`${filter}-${section.id}`} index={index}>
                   <SkillSectionView
                     section={section}
                     agents={agents}
-                    meta={meta}
                     onOpen={(skill) => openSkill(skill.id)}
                   />
                 </Reveal>

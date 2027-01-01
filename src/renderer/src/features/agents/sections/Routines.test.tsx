@@ -42,11 +42,11 @@ const open = (options: MountOptions = {}) => mountScreen(<RoutinesSection />, op
 describe('the routines of an agent', () => {
   it('runs one through the Core and shows no end that the Core did not tell', async () => {
     const harness = await open({ answers: { 'routines.list': first() } });
-    expect(screen.getByText('Never ran')).toBeInTheDocument();
+    expect(screen.getByText(/Never ran/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
     await advance(500);
     expect(harness.callsTo('automations.runNow')).toHaveLength(1);
-    expect(screen.getByText('Never ran')).toBeInTheDocument();
+    expect(screen.getByText(/Never ran/)).toBeInTheDocument();
   });
 
   it('says that the agent wrote it, and why it is paused', async () => {

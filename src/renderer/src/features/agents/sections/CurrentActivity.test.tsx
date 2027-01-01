@@ -36,3 +36,25 @@ describe('CurrentActivity working count (adv-m3 #1)', () => {
     expect(screen.getByText('2 tasks running')).toBeInTheDocument();
   });
 });
+
+describe('CurrentActivity says the same as the header of the page (R5800)', () => {
+  const show = (mood: Agent['mood']) =>
+    render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <CurrentActivity agent={{ ...agent, mood }} onSelectSection={() => undefined} />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+
+  it('names the state of a busy agent that told no activity', () => {
+    show('working');
+    expect(screen.getByText('Working')).toBeInTheDocument();
+    expect(screen.queryByText(/is free/)).toBeNull();
+  });
+
+  it('is free only when idle', () => {
+    show('idle');
+    expect(screen.getByText(/is free/)).toBeInTheDocument();
+  });
+});

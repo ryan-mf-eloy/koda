@@ -14,9 +14,9 @@ export function SectionFrame({ section, actions, children }: SectionFrameProps) 
   const { t } = useTranslation('agents');
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex min-h-control-md items-center gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <h2 id={`section-${section}`} className="text-lg font-medium">
+      <header className="flex min-h-control-md flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-1 items-center gap-2">
+          <h2 id={`section-${section}`} className="text-lg font-medium whitespace-nowrap">
             {t(`sections.${section}`)}
           </h2>
           <InfoTip side="right">{t(`sectionHints.${section}`)}</InfoTip>

@@ -1,7 +1,7 @@
-import { Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, IconButton } from '@/design-system/primitives';
+import { Button, IconButton, InfoTip } from '@/design-system/primitives';
 import {
   ON_THIS_COMPUTER,
   coreEntityId,
@@ -39,12 +39,24 @@ export function PermissionsPanel({ automationId, agent }: PermissionsPanelProps)
 
   return (
     <section aria-labelledby="automation-permissions" className="flex flex-col gap-2">
-      <h2 id="automation-permissions" className="text-sm font-medium">
-        {t('permissions.title')}
-      </h2>
-      <p className="text-xs text-fg-muted">
-        {t(ON_THIS_COMPUTER ? 'permissions.hint' : 'localOnly')}
-      </p>
+      <div className="flex min-h-7 items-center gap-1.5">
+        <h2 id="automation-permissions" className="text-sm font-medium">
+          {t('permissions.title')}
+        </h2>
+        {ON_THIS_COMPUTER ? <InfoTip>{t('permissions.hint')}</InfoTip> : null}
+        <span className="flex-1" />
+        {ON_THIS_COMPUTER && !adding ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Plus strokeWidth={1.75} />}
+            onClick={() => setAdding(true)}
+          >
+            {t('permissions.add')}
+          </Button>
+        ) : null}
+      </div>
+      {ON_THIS_COMPUTER ? null : <p className="text-xs text-fg-muted">{t('localOnly')}</p>}
       {own.error ? (
         <p role="alert" className="text-xs text-danger">
           {translateMessage(own.error.messageRef)}
@@ -75,13 +87,9 @@ export function PermissionsPanel({ automationId, agent }: PermissionsPanelProps)
           ))}
         </ul>
       )}
-      {!ON_THIS_COMPUTER ? null : adding ? (
+      {ON_THIS_COMPUTER && adding ? (
         <NewPermission automationId={automationId} onClose={() => setAdding(false)} />
-      ) : (
-        <Button size="sm" className="self-start" onClick={() => setAdding(true)}>
-          {t('permissions.add')}
-        </Button>
-      )}
+      ) : null}
     </section>
   );
 }

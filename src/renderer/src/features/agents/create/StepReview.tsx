@@ -75,7 +75,7 @@ export function StepReview({
 
   return (
     <div>
-      <StepHeading title={t('create.review.title')} description={t('create.review.description')} />
+      <StepHeading title={t('create.review.title')} />
       {problems.length > 0 ? (
         <p className="mb-4 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
           {t('create.review.fix')}

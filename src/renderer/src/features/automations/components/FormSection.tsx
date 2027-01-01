@@ -1,22 +1,30 @@
 import type { ReactNode } from 'react';
 
 export interface FormSectionProps {
-  step: number;
   title: ReactNode;
+  /** What is chosen in this step: the trigger, the mascot of the agent, the place of the result. */
+  mark: ReactNode;
   children: ReactNode;
 }
 
-/** Numbered block of the automation form: 1 When · 2 Who · 3 What · 4 Where. */
-export function FormSection({ step, title, children }: FormSectionProps) {
+/** One step of an automation on its line: When, Who, What, Where, each with what is chosen in it. */
+export function FormSection({ title, mark, children }: FormSectionProps) {
   return (
-    <section className="flex flex-col gap-3">
-      <h3 className="flex items-center gap-2 text-sm font-medium text-fg">
-        <span className="flex size-5 items-center justify-center rounded-full bg-hover text-2xs text-fg-secondary tabular">
-          {step}
+    <section className="group/step relative flex flex-col gap-3 pb-8 pl-12 last-of-type:pb-0">
+      <span
+        aria-hidden
+        className="absolute top-9 bottom-1 left-[17px] w-px bg-line group-last-of-type/step:hidden"
+      />
+      <h3 className="flex min-h-9 items-center text-sm font-medium text-fg">
+        <span
+          aria-hidden
+          className="absolute top-0 left-0 flex size-9 items-center justify-center rounded-full border border-line bg-surface text-fg-secondary [&_svg:not(.km)]:size-4"
+        >
+          {mark}
         </span>
         {title}
       </h3>
-      <div className="flex flex-col gap-3 pl-7">{children}</div>
+      <div className="flex min-w-0 flex-col gap-3">{children}</div>
     </section>
   );
 }

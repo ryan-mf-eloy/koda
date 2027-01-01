@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { conceptIcons } from '@/design-system/icons';
 import { Mascot } from '@/design-system/mascots';
-import { Button, EmptyState, SearchInput, Skeleton } from '@/design-system/primitives';
+import { Button, SearchInput, Skeleton } from '@/design-system/primitives';
 import { librarySkills, ownSkills } from '../lib/skills';
 import { runCommand, useQuery } from '@/services';
 import { Retry } from '../common/Retry';
@@ -93,18 +93,10 @@ export function SkillsSection() {
               {t('skills.groups.own', { name: draft.name })}
             </h3>
             {own.length === 0 ? (
-              <EmptyState
-                size="sm"
-                className="rounded-lg border border-dashed border-line"
-                icon={<Mascot spec={draft.mascot} mood="idle" size="lg" />}
-                title={t('skills.emptyTitle', { name: draft.name })}
-                description={t('skills.emptyHint')}
-                action={
-                  <Button size="sm" icon={<Plus strokeWidth={1.75} />} onClick={newSkill}>
-                    {t('skills.new')}
-                  </Button>
-                }
-              />
+              <p className="flex items-center gap-3 rounded-lg border border-dashed border-line px-4 py-3 text-sm text-fg-muted">
+                <Mascot spec={draft.mascot} mood="idle" size="md" />
+                {t('skills.emptyHint')}
+              </p>
             ) : (
               <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
                 {visible(own).map((skill) => (

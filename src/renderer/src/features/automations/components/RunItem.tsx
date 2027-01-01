@@ -11,6 +11,7 @@ import { useNow } from '@/shared/live';
 import { useAutomationCommands } from '../data/use-automation-commands';
 import { isActive } from '../lib/stats';
 import { LiveTimer } from './LiveTimer';
+import { runColumns } from './run-columns';
 import { RunDetails } from './RunDetails';
 import { RunStatusGlyph } from './RunStatusGlyph';
 import { useRunSummary } from './use-run-summary';
@@ -48,7 +49,10 @@ export function RunItem({ run, expanded, onToggle }: RunItemProps) {
         type="button"
         aria-expanded={expanded}
         onClick={onToggle}
-        className="grid h-9 w-full grid-cols-[14px_68px_52px_52px_60px_minmax(0,1fr)_14px] items-center gap-3 rounded-md px-2 text-left text-xs outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+        className={cn(
+          runColumns,
+          'h-9 w-full rounded-md text-left text-xs outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring',
+        )}
       >
         <RunStatusGlyph status={run.status} size={13} />
         <span className="whitespace-nowrap text-fg-secondary tabular">
@@ -63,7 +67,7 @@ export function RunItem({ run, expanded, onToggle }: RunItemProps) {
             formatDuration(run.durationSeconds)
           )}
         </span>
-        <span className="text-fg-muted tabular">
+        <span className="hidden text-fg-muted tabular @md:block">
           {active || run.tokens === null ? '—' : formatTokens(run.tokens, i18n.language)}
         </span>
         <span className="text-fg-muted tabular">

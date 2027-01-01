@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { useQuery, runCommand } from '@/services';
 import { Retry } from '../common/Retry';
-import { Button, Skeleton, toast } from '@/design-system/primitives';
+import { Skeleton, toast } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 
 import { useDraft } from '../store/draft-context';
@@ -42,17 +42,7 @@ export function StorageSection() {
       })
       .catch(() => undefined);
   return (
-    <SectionFrame
-      section="storage"
-      actions={
-        <Button
-          size="sm"
-          onClick={() => void runCommand('storage.recount', { agentId }).catch(() => undefined)}
-        >
-          {t('indexing.recount')}
-        </Button>
-      }
-    >
+    <SectionFrame section="storage">
       {measured.status === 'loading' ? (
         <Skeleton lines={4} />
       ) : !data ? (
@@ -62,17 +52,15 @@ export function StorageSection() {
           storage={storage}
           agentName={draft.name}
           countedAt={data.recountedAt}
+          onRecount={() => void runCommand('storage.recount', { agentId }).catch(() => undefined)}
           onClearCache={onClearCache}
           onManageArtifacts={() => setParams({ section: 'artifacts' }, { replace: true })}
         />
       ) : null}
-      <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">{t('storage.limitTitle')}</h3>
-        <StorageLimit
-          storage={storage}
-          onLimitChange={(limitBytes) => set('storage', { ...storage, limitBytes })}
-        />
-      </div>
+      <StorageLimit
+        storage={storage}
+        onLimitChange={(limitBytes) => set('storage', { ...storage, limitBytes })}
+      />
       <OutputFolder
         agentId={agentId}
         storage={storage}

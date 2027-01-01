@@ -32,11 +32,11 @@ export function ToolGrantRow({
       <div className="flex min-w-40 flex-1 items-center gap-3">
         <span
           className={cn(
-            'flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-inset',
-            off ? 'text-fg-muted' : 'text-fg',
+            'flex size-6 shrink-0 items-center justify-center text-fg',
+            off && 'opacity-50 grayscale',
           )}
         >
-          <BrandIcon brand={brand ?? grant.integrationId} size={16} label={null} />
+          <BrandIcon brand={brand ?? grant.integrationId} size={20} label={null} />
         </span>
         <span className="flex min-w-0 flex-col">
           <span className={cn('truncate text-sm', off && 'text-fg-muted')}>{label}</span>
@@ -58,13 +58,35 @@ export function ToolGrantRow({
           { value: 'write', label: t('tools.access.write') },
         ]}
       />
-      <Switch
-        size="sm"
-        disabled={off}
-        checked={grant.requiresApproval && !off}
-        onCheckedChange={(requiresApproval) => onChange({ ...grant, requiresApproval })}
-        label={<span className="text-xs text-fg-secondary">{t('tools.ask')}</span>}
-      />
+      {/* A tool that is off asks for nothing: the control keeps its place, out of sight. */}
+      <div
+        className={cn('@2xl:flex @2xl:w-20 @2xl:justify-center', off && 'hidden @2xl:invisible')}
+      >
+        <Switch
+          size="sm"
+          disabled={off}
+          checked={grant.requiresApproval && !off}
+          onCheckedChange={(requiresApproval) => onChange({ ...grant, requiresApproval })}
+          label={
+            // The heading of the column says it where the row has its columns.
+            <span className="text-xs text-fg-secondary @2xl:sr-only">{t('tools.ask')}</span>
+          }
+        />
+      </div>
+    </div>
+  );
+}
+
+/** The names of the two controls, once above the list. Hidden where the rows wrap (`@container`). */
+export function ToolGrantHeadings() {
+  const { t } = useTranslation('agents');
+  return (
+    <div
+      aria-hidden
+      className="hidden items-center gap-4 px-3 pb-1.5 text-2xs font-medium text-fg-muted @2xl:flex"
+    >
+      <span className="flex-1" />
+      <span className="w-20 text-center">{t('tools.askShort')}</span>
     </div>
   );
 }

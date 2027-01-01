@@ -1,11 +1,14 @@
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowTrigger } from '@/domain';
-import { Select, type SelectOption } from '@/design-system/primitives';
+import { InfoTip, Select, type SelectOption } from '@/design-system/primitives';
 import type { TaskView } from '@/services';
+import { cn } from '@/shared/lib/cn';
 import { useRules } from '../../store/use-team-workflow';
 import { changeWorkflow } from '../../store/workflow-commands';
 import { SavedHint } from '../components/SavedHint';
+import { TriggerGlyph } from './TriggerGlyph';
 
 export const NOTHING = '__nothing';
 
@@ -40,21 +43,28 @@ export function RuleRow({ trigger, options }: RuleRowProps) {
   };
 
   return (
-    <div className="flex min-h-14 items-center gap-4 py-2 pr-2 pl-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm text-fg">{name}</span>
-        <span className="truncate text-xs text-fg-muted">
-          {t(`workflow.triggers.${trigger}.hint`)}
-        </span>
-      </div>
+    <div className="flex min-h-12 items-center gap-3 py-1.5 pr-1.5 pl-3 max-sm:flex-wrap">
+      <TriggerGlyph trigger={trigger} />
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-fg max-sm:min-w-48">
+        {name}
+        <InfoTip>{t(`workflow.triggers.${trigger}.hint`)}</InfoTip>
+      </span>
       <SavedHint visible={saved} />
+      <ArrowRight
+        aria-hidden
+        strokeWidth={1.75}
+        className={cn(
+          'size-3.5 shrink-0 text-fg-muted max-sm:hidden',
+          current === NOTHING && 'invisible',
+        )}
+      />
       <Select
         value={picked ?? current}
         disabled={picked !== undefined}
         onValueChange={(next) => void choose(next)}
         options={options}
         aria-label={t('workflow.automations.ruleLabel', { trigger: name })}
-        className="w-48 shrink-0"
+        className="w-48 shrink-0 max-sm:ml-7"
       />
     </div>
   );

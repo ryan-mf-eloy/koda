@@ -1,3 +1,4 @@
+import { FileInput } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SkillImportReview } from '../imports/types';
@@ -28,7 +29,13 @@ export function SkillImport({ agents }: { agents: Agent[] }) {
   }
   return (
     <>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={pick}>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<FileInput strokeWidth={1.75} />}
+        disabled={busy}
+        onClick={pick}
+      >
         {t('transfer.import')}
       </Button>
       {review && <SkillReview review={review} agents={agents} close={() => set(undefined)} />}

@@ -15,8 +15,8 @@ export interface SourceTilesProps {
 /** The brand's logo in its own colours, with nothing behind it. */
 function Logo({ brand }: { brand: KnowledgeSourceBrand }) {
   return (
-    <span className="flex size-8 shrink-0 items-center justify-center text-fg">
-      <BrandIcon brand={brand} size={24} label={null} color />
+    <span className="flex size-6 shrink-0 items-center justify-center text-fg">
+      <BrandIcon brand={brand} size={20} label={null} color />
     </span>
   );
 }
@@ -31,28 +31,28 @@ export function SourceTiles({ connected, onConnect, showMore = false }: SourceTi
         const body = (
           <>
             <Logo brand={brand} />
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate text-sm font-medium text-fg">{brandLabel(brand)}</span>
-              <span
-                className={cn(
-                  'flex items-center gap-1 text-xs',
-                  on ? 'text-success' : 'text-fg-muted',
-                )}
-              >
-                {on ? (
-                  <Check aria-hidden strokeWidth={2} className="size-3" />
-                ) : (
-                  <Plus aria-hidden strokeWidth={2} className="size-3" />
-                )}
-                {on ? t('knowledge.connect.connected') : t('knowledge.connect.action')}
-              </span>
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">
+              {brandLabel(brand)}
+              {on ? null : <span className="sr-only"> {t('knowledge.connect.action')}</span>}
             </span>
+            {on ? (
+              <span className="flex shrink-0 items-center text-success">
+                <Check aria-hidden strokeWidth={2} className="size-4" />
+                <span className="sr-only">{t('knowledge.connect.connected')}</span>
+              </span>
+            ) : (
+              <Plus
+                aria-hidden
+                strokeWidth={1.75}
+                className="size-4 shrink-0 text-fg-muted transition-colors duration-(--duration-fast) group-hover:text-fg"
+              />
+            )}
           </>
         );
         return (
           <li key={brand}>
             {on ? (
-              <div className="flex h-14 items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5">
+              <div className="flex h-12 items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5">
                 {body}
               </div>
             ) : (
@@ -60,7 +60,7 @@ export function SourceTiles({ connected, onConnect, showMore = false }: SourceTi
                 type="button"
                 onClick={() => onConnect(brand)}
                 className={cn(
-                  'flex h-14 w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5 text-left outline-none',
+                  'group flex h-12 w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-2.5 text-left outline-none',
                   'transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-hover',
                   'focus-visible:outline-2 focus-visible:outline-ring',
                 )}
@@ -76,23 +76,18 @@ export function SourceTiles({ connected, onConnect, showMore = false }: SourceTi
           <Link
             to="/integrations"
             className={cn(
-              'flex h-14 items-center gap-2.5 rounded-lg border border-dashed border-line px-2.5 outline-none',
+              'flex h-12 items-center gap-2.5 rounded-lg border border-dashed border-line px-2.5 outline-none',
               'transition-colors duration-(--duration-fast) hover:border-line-strong hover:bg-hover',
               'focus-visible:outline-2 focus-visible:outline-ring',
             )}
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset text-fg-muted">
-              <Blocks aria-hidden strokeWidth={1.75} className="size-4" />
+            <span className="flex size-6 shrink-0 items-center justify-center text-fg-muted">
+              <Blocks aria-hidden strokeWidth={1.75} className="size-4.5" />
             </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate text-sm font-medium text-fg">
-                {t('knowledge.connect.more')}
-              </span>
-              <span className="flex items-center gap-1 text-xs text-fg-muted">
-                {t('knowledge.connect.moreHint')}
-                <ArrowUpRight aria-hidden strokeWidth={2} className="size-3" />
-              </span>
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">
+              {t('knowledge.connect.more')}
             </span>
+            <ArrowUpRight aria-hidden strokeWidth={1.75} className="size-4 text-fg-muted" />
           </Link>
         </li>
       ) : null}

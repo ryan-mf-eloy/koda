@@ -1,7 +1,14 @@
 import { FolderOpen, FolderPlus, RotateCcw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AgentStorage, AllowedDirectory } from '@/domain';
-import { Button, IconButton, Input, SegmentedControl, Switch } from '@/design-system/primitives';
+import {
+  Button,
+  IconButton,
+  InfoTip,
+  Input,
+  SegmentedControl,
+  Switch,
+} from '@/design-system/primitives';
 import { runCommand } from '@/services';
 import { defaultOutputDir } from '../lib/storage';
 import { SettingRow } from '../sections/SettingRow';
@@ -25,7 +32,7 @@ export function OutputFolder({ agentId, storage, agentName, onChange }: OutputFo
     icon = <FolderOpen strokeWidth={1.75} />,
   ) => (
     <Button
-      size="md"
+      size="sm"
       variant="secondary"
       icon={icon}
       onClick={() =>
@@ -88,7 +95,7 @@ export function OutputFolder({ agentId, storage, agentName, onChange }: OutputFo
       <div className="divide-y divide-line rounded-lg border border-line bg-surface">
         <SettingRow
           title={t('storage.restrict')}
-          description={t('storage.restrictHint')}
+          info={t('storage.restrictHint')}
           control={
             <Switch
               checked={storage.restrictToOutputDir}
@@ -128,8 +135,9 @@ export function OutputFolder({ agentId, storage, agentName, onChange }: OutputFo
           </div>
         ))}
         <div className="flex min-h-13 items-center gap-3 px-4 py-2">
-          <span className="flex-1 text-xs text-fg-muted">
-            {storage.extraDirs.length === 0 ? t('storage.noExtraDirs') : t('storage.extraDirsHint')}
+          <span className="flex flex-1 items-center gap-1.5 text-sm">
+            {t('storage.extraDirs')}
+            <InfoTip>{t('storage.extraDirsHint')}</InfoTip>
           </span>
           {storage.extraDirs.length < 20
             ? picker(

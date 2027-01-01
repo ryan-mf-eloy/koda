@@ -14,7 +14,10 @@ export interface PromptToolbarProps {
 
 const SkillIcon = conceptIcons.skill;
 
-/** Quiet buttons under the instructions: insert a variable, mention an agent, add a skill. */
+/**
+ * Quiet buttons under the instructions: insert a variable, mention an agent, add a skill. Three names
+ * do not fit beside each other on a phone: the icons stay, and screen readers keep the names.
+ */
 export function PromptToolbar({ onInsert, className }: PromptToolbarProps) {
   const { t } = useTranslation('automations');
   return (
@@ -28,7 +31,7 @@ export function PromptToolbar({ onInsert, className }: PromptToolbarProps) {
             icon={<Braces strokeWidth={ICON_STROKE} />}
             className="text-fg-muted"
           >
-            {t('form.variables')}
+            <span className="max-sm:sr-only">{t('form.variables')}</span>
           </Button>
         }
       >
@@ -45,7 +48,7 @@ export function PromptToolbar({ onInsert, className }: PromptToolbarProps) {
         className="text-fg-muted"
         onClick={() => onInsert('@')}
       >
-        {t('mentions.mentionAgent')}
+        <span className="max-sm:sr-only">{t('mentions.mentionAgent')}</span>
       </Button>
       <Button
         size="sm"
@@ -54,7 +57,7 @@ export function PromptToolbar({ onInsert, className }: PromptToolbarProps) {
         className="text-fg-muted"
         onClick={() => onInsert(`@${SKILL_PREFIX}`)}
       >
-        {t('mentions.addSkill')}
+        <span className="max-sm:sr-only">{t('mentions.addSkill')}</span>
       </Button>
     </div>
   );
