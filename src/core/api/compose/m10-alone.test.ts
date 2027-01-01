@@ -19,7 +19,7 @@ import {
   runsHere,
   vaultOf,
 } from './m10-autonomy-fixture';
-import { automationHere, linked, putBack, quiet, startedBy } from './m10-alone-fixture';
+import { automationHere, ended, linked, putBack, quiet, startedBy } from './m10-alone-fixture';
 import { mirrorPair, replaced, said } from './m10-mirror-fixture';
 
 /** A host that works while its desktop is off, and what ends that (L24b §5.33). */
@@ -126,10 +126,12 @@ describe.skipIf(process.platform === 'win32')('a host while its desktop is off',
     await h.away();
     await fire(h, id, 3, 6 * HOUR);
     await pass(h, 6 * HOUR);
-    const known = startedBy(h, id).length;
     await quiet(h, id, 2 * DAY);
     h.t.clock.sleep(h.p.host.clock.now() - h.t.clock.now());
     await h.back();
+    // The hour that was due at the end of the lease waited for this link. It works now.
+    await ended(h);
+    const known = startedBy(h, id).length;
     await h.until(() => runsHere(h, id)).toHaveLength(known);
     // It is no pause: nobody here has to turn it on again.
     expect(automationHere(h, id)).toEqual({ enabled: 1, paused_reason: null });
@@ -227,6 +229,7 @@ describe.skipIf(process.platform === 'win32')('a host while its desktop is off',
         return hostInstall?.leaseEndsAt ?? null;
       })
       .toBeNull();
+    await ended(h);
     await h.away();
     await fire(h, id, inTwoDays + 12, 6 * HOUR);
     expect(runsHere(h, id).filter(({ origin }) => origin === 'local')).toEqual([]);

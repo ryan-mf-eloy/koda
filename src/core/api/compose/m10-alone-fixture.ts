@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { firedBy, type Pair, pass } from './m10-autonomy-fixture';
+import { AT_WORK, firedBy, type Pair, pass } from './m10-autonomy-fixture';
 
 /** A host that is alone, and what the desktop knows of it afterwards. */
 
@@ -14,6 +14,14 @@ export const automationHere = (h: Pair, id: string) =>
     enabled: number;
     paused_reason: string | null;
   };
+
+/**
+ * What began on the host is over. A run that is still on its way would fail when days go by at once.
+ */
+export async function ended(h: Pair): Promise<void> {
+  const working = h.host.prepare(AT_WORK).pluck();
+  await expect.poll(() => (h.p.host.clock.advance(100), working.get()), { timeout: 8_000 }).toBe(0);
+}
 
 /** Hours of the host alone in which nothing may start. */
 export async function quiet(h: Pair, id: string, ms: number): Promise<void> {
