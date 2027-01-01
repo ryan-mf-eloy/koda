@@ -1,0 +1,411 @@
+# A tag makes a draft of a release (L29 §5.7). A person reads it and publishes it (docs/release.md).
+# Every step that decides something is in `scripts/release`, and a test runs all of them in this order.
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+# Two releases never run at once, and none is stopped half way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  KODA_RELEASE_PUBLIC_KEY: ${{ vars.KODA_RELEASE_PUBLIC_KEY }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.begin.outputs.version }}
+      base: ${{ steps.begin.outputs.base }}
+      mac: ${{ steps.tracks.outputs.mac }}
+      windows: ${{ steps.tracks.outputs.windows }}
+    steps:
+      # The object ids of this repository are SHA-256, which `actions/checkout` cannot read. The token
+      # goes in through the environment: arguments are visible to every process.
+      - &checkout
+        name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_VALUE_0
+          git clone --branch "$GITHUB_REF_NAME" "https://github.com/${GITHUB_REPOSITORY}.git" .
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No cache in this file: another workflow could have put something else into it.
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # Nothing is built where a secret is, so no package runs a script of its own here.
+      - &install-quiet
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - &minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+      - id: begin
+        run: node --experimental-strip-types --no-warnings scripts/release/index.ts begin
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_SIGNING_PASSWORD: ${{ secrets.RELEASE_SIGNING_PASSWORD }}
+      - id: tracks
+        run: node --experimental-strip-types --no-warnings scripts/release/index.ts tracks
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+
+  # The programs for hosts come first: their hashes go into every package (L29 §5.2).
+  helpers:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - &install
+        run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools gcc-mingw-w64-x86-64
+      - run: pnpm helpers linux-x64 linux-arm64 win32-x64 win32-arm64
+      - uses: &upload actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helpers-linux
+          path: out/helpers/linux-*
+          if-no-files-found: error
+      - uses: *upload
+        with:
+          name: helpers-windows-false
+          path: out/helpers/win32-*
+          if-no-files-found: error
+
+  helpers-windows:
+    needs: [check, helpers]
+    if: needs.check.outputs.windows == 'true'
+    runs-on: windows-2025
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - uses: &download actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helpers-windows-false
+          path: out/helpers
+      - shell: pwsh
+        run: scripts/release/windows-helpers.ps1
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+      - uses: *upload
+        with:
+          name: helpers-windows-true
+          path: out/helpers/win32-*
+          if-no-files-found: error
+
+  helpers-macos:
+    needs: check
+    runs-on: macos-15
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - &keychain
+        name: Open the keychain with the Developer ID
+        if: runner.os == 'macOS' && needs.check.outputs.mac == 'true'
+        run: node --experimental-strip-types --no-warnings scripts/release/index.ts keychain
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+      # Signed here, before anybody takes their hashes.
+      - run: pnpm helpers darwin-arm64 darwin-x64
+      - uses: *upload
+        with:
+          name: helpers-macos
+          path: out/helpers
+          if-no-files-found: error
+
+  # What a host downloads: the Core for it, Node, uv and Chromium, and the relay.
+  bundles:
+    needs: [check, helpers, helpers-windows, helpers-macos]
+    # `helpers-windows` does not run on the unsigned track.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      KODA_RELEASE_BASE_URL: ${{ needs.check.outputs.base }}
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - &helpers-linux
+        uses: *download
+        with:
+          name: helpers-linux
+          path: out/helpers
+      - &helpers-windows
+        uses: *download
+        with:
+          name: helpers-windows-${{ needs.check.outputs.windows }}
+          path: out/helpers
+      - &helpers-macos
+        uses: *download
+        with:
+          name: helpers-macos
+          path: out/helpers
+      - run: node --experimental-strip-types --no-warnings scripts/package/publish/index.ts node-pins
+      # Before the build, because the Core has the pins of the runtimes inside.
+      - run: node --experimental-strip-types --no-warnings scripts/package/publish/index.ts fetch out/mirror
+      - run: node --experimental-strip-types --no-warnings scripts/release/index.ts uv out/mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: pnpm build
+      - run: >-
+          pnpm bundle:host linux-x64 linux-arm64 linux-musl-x64 linux-musl-arm64
+          darwin-arm64 darwin-x64 win32-x64 win32-arm64 portable
+      - run: scripts/host-bundle/smoke.sh out/host/koda-core-*-linux-x64.tar.gz
+      - run: pnpm build:pwa
+      - run: pnpm build:relay --out out/relay
+      - run: cp out/host/koda-core-* out/relay/koda-relay-*.tgz out/mirror/
+      - uses: *upload
+        with:
+          name: pins
+          path: |
+            out/host/*.json
+            resources/managed-runtimes.json
+            resources/browser-builds.json
+          if-no-files-found: error
+      - uses: *upload
+        with:
+          name: mirror
+          path: out/mirror
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  # Each package is made and started on the system it is for. A row that says `emulated` was started on
+  # another one, and its files get `-preview` in their names.
+  package-linux:
+    needs: [check, bundles]
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: linux-x64, how: native }
+          - { os: ubuntu-24.04-arm, target: linux-arm64, how: native }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      KODA_RELEASE_BASE_URL: ${{ needs.check.outputs.base }}
+      KODA_CRASH_DEFAULT_DSN: ${{ vars.KODA_CRASH_DEFAULT_DSN }}
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - *helpers-linux
+      - *helpers-windows
+      - *helpers-macos
+      - &pins
+        uses: *download
+        with:
+          name: pins
+          path: .
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: pnpm package
+        env:
+          # The key signs the finished files in the last job, where nothing is built.
+          KODA_RELEASE_SIGNED: 'yes'
+      - id: smoke
+        continue-on-error: true
+        run: xvfb-run -a pnpm package:smoke --report smoke.json
+      - &smoke-report
+        if: always()
+        uses: *upload
+        with:
+          name: smoke-${{ matrix.target }}
+          path: smoke.json
+          if-no-files-found: warn
+      - &pack
+        run: >-
+          node --experimental-strip-types --no-warnings scripts/release/index.ts
+          pack ${{ matrix.target }} ${{ steps.smoke.outcome }} ${{ matrix.how }}
+      - &ship
+        uses: *upload
+        with:
+          name: package-${{ matrix.target }}
+          path: out/ship/${{ matrix.target }}
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  package-desktop:
+    needs: [check, bundles]
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      matrix:
+        include:
+          - { os: macos-15, target: darwin-arm64, how: native }
+          - { os: macos-15-intel, target: darwin-x64, how: native }
+          - { os: windows-2025, target: win32-x64, how: native }
+          - { os: windows-11-arm, target: win32-arm64, how: native }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+    env:
+      KODA_RELEASE_BASE_URL: ${{ needs.check.outputs.base }}
+      KODA_CRASH_DEFAULT_DSN: ${{ vars.KODA_CRASH_DEFAULT_DSN }}
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - *helpers-linux
+      - *helpers-windows
+      - *helpers-macos
+      - *pins
+      - *keychain
+      - if: runner.os == 'macOS'
+        run: pnpm package
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      - if: runner.os == 'Windows'
+        run: pnpm package
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER }}
+      # A signature that the system refuses stops the release: people would see its warning.
+      - if: runner.os == 'macOS' && needs.check.outputs.mac == 'true'
+        run: scripts/release/verify-mac.sh
+      - if: runner.os == 'Windows' && needs.check.outputs.windows == 'true'
+        shell: pwsh
+        run: scripts/release/verify-windows.ps1
+      - id: smoke
+        continue-on-error: true
+        run: pnpm package:smoke --report smoke.json
+      - *smoke-report
+      - *pack
+      - *ship
+
+  # The budgets of L27 for the release checklist (M18). A hosted runner is no reference machine, and
+  # the first line of the table says so. No other job waits for this one.
+  perf:
+    needs: [check]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, runner: hosted-mac }
+          - { os: windows-2025, runner: hosted-win }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - run: node node_modules/electron/install.js
+      - run: pnpm perf --runner ${{ matrix.runner }}
+      - if: always()
+        uses: *upload
+        with:
+          name: perf-${{ matrix.runner }}
+          path: test-results/perf
+          if-no-files-found: error
+
+  # The only job that writes to the repository. It builds nothing and runs no script of a package.
+  release:
+    needs: [check, bundles, package-linux, package-desktop]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install-quiet
+      - *minisign
+      - uses: *download
+        with:
+          name: mirror
+          path: out/release
+      - uses: *download
+        with:
+          pattern: package-*
+          path: out/ship
+      - run: node --experimental-strip-types --no-warnings scripts/release/index.ts gather out/ship out/release
+      - run: node --experimental-strip-types --no-warnings scripts/release/index.ts sums out/release
+      - run: node --experimental-strip-types --no-warnings scripts/release/index.ts seal out/release
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          RELEASE_SIGNING_PASSWORD: ${{ secrets.RELEASE_SIGNING_PASSWORD }}
+      - run: node --experimental-strip-types --no-warnings scripts/package/publish/index.ts check out/release
+      - run: node --experimental-strip-types --no-warnings scripts/release/index.ts feeds out/release
+      # A statement of GitHub about where the files come from, on top of our own signature. Nobody has
+      # seen yet that it takes a commit with a SHA-256 id, so the release goes on without it.
+      - id: attest
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: out/release/SHA256SUMS
+      - run: node --experimental-strip-types --no-warnings scripts/release/index.ts notes out/release out/notes.md
+        env:
+          ATTESTED: ${{ steps.attest.outcome }}
+      - run: node --experimental-strip-types --no-warnings scripts/release/index.ts draft out/release out/notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

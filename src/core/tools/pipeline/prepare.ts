@@ -1,10 +1,15 @@
+import { asKodaError, type KodaErrorCode } from '../../kernel';
+import { connectedCall } from '../web/connected-call';
+import { availability } from '../registry/availability';
 import { createHash } from 'node:crypto';
 import type { ToolClass, UnknownSet } from '@koda/contracts/entities/tool';
 import type { SecretRedactor } from '../../secrets';
-import type { ToolCallRequest } from '../ports';
+import { prepareDynamic } from './dynamic';
+import type { DynamicToolSource, ToolCallRequest, ToolGuardrails } from '../ports';
 import type { Registry } from '../registry/registry';
-import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
-import type { DecisionFacts } from '../../guardrails';
+import type { AnyToolSpec, NativeOperation, ToolCtx, ViewKind } from '../registry/spec';
+import type { Db, WriteTx } from '../../db';
+import type { Decision, DecisionFacts, DecisionInput } from '../../guardrails';
 import { canonicalJson } from './calls';
 import { decisionFactsFor } from './decision-facts';
 import { unknownSetOf } from './unknown';
@@ -18,7 +23,11 @@ export const MAX_ARGS_JSON = 65_536;
 
 export interface PreparedCall {
   kind: 'ok';
+  operation?: NativeOperation;
+  dynamic?: { binding: string | null; accountId: string | null };
   spec: AnyToolSpec;
+  proposing?: true;
+  onFinish?: (tx: WriteTx) => void;
   input: unknown;
   classes: ToolClass[];
   unknownSet: UnknownSet | null;
@@ -32,10 +41,65 @@ export interface PreparedCall {
   timeoutMs: number;
 }
 
+/** What the grants and the taint say now is no part of what the call is. */
+function boundFacts(facts: NativeOperation['facts']) {
+  const { computer: _live, ...rest } = facts;
+  return rest;
+}
+
+function bindFacts(operation: NativeOperation, classes: ToolClass[]): NativeOperation {
+  const binding = sha256(
+    canonicalJson([
+      operation.binding,
+      classes,
+      boundFacts(operation.facts),
+      operation.target,
+      operation.accountId ?? null,
+      operation.processSet ?? false,
+      operation.remoteEffect ?? false,
+    ]),
+  );
+  return { ...operation, binding };
+}
+
+export function replayBinding(call: PreparedCall) {
+  return call.operation?.binding ?? call.dynamic?.binding;
+}
+
+export function bindingError(call: PreparedCall, expected: string | undefined) {
+  if (expected !== replayBinding(call))
+    return call.operation ? 'code.hash_stale' : 'mcp.tool_changed';
+}
+
+export function decisionInput(call: ToolCallRequest, prepared: PreparedCall): DecisionInput {
+  return {
+    ...(call.app ? { mcpApp: true as const } : {}),
+    ...(call.app?.target.serverId ? { appServerId: call.app.target.serverId } : {}),
+    runId: call.runId,
+    stepId: call.stepId,
+    agentId: call.agentId,
+    sessionId: call.sessionId,
+    toolName: prepared.spec.name,
+    classes: prepared.classes,
+    argsDigest: prepared.argsDigest,
+    args: prepared.canonicalArgs,
+    facts: prepared.facts,
+  };
+}
+
+export function proposalCall(call: PreparedCall, decision: Decision): PreparedCall {
+  if (decision.decision !== 'ask') return call;
+  const { propose, origin, persistence } = call.spec;
+  if (origin !== 'native' || !propose || (persistence !== 'memory' && persistence !== 'skill'))
+    return call;
+  // Keep the review path specific to this attempt. The registry is shared across sessions.
+  const execute = (input: unknown, ctx: ToolCtx) => propose(input, ctx, [...decision.reasonCodes]);
+  return { ...call, proposing: true, spec: { ...call.spec, execute } };
+}
+
 export interface RejectedCall {
   kind: 'rejected';
-  errorCode:
-    'tool.not_found' | 'tool.invalid_input' | 'tool.secret_ref_not_accepted' | 'tool.unavailable';
+  errorCode: KodaErrorCode;
   modelText: string;
   argsJson: string;
   argsDigest: string;
@@ -85,22 +149,43 @@ export function argsColumns(redactor: SecretRedactor, args: unknown) {
   return { argsJson, argsDigest: sha256(canonical) };
 }
 
+function unavailable(
+  registry: Registry,
+  call: ToolCallRequest,
+  ctx: ReturnType<typeof availability>,
+  known: boolean,
+  cols: ReturnType<typeof argsColumns>,
+): RejectedCall {
+  const names = registry.discover(ctx).map((tool) => tool.name);
+  const near = closestNames(call.toolName, names);
+  return {
+    kind: 'rejected',
+    errorCode: known ? 'tool.unavailable' : 'tool.not_found',
+    modelText: `Error ${known ? 'tool.unavailable' : 'tool.not_found'}: no tool named "${call.toolName}" is available. Closest: ${near.join(', ') || 'none'}.`,
+    ...cols,
+  };
+}
+
 export async function prepareCall(
-  deps: { registry: Registry; redactor: SecretRedactor; exposedNames: () => string[] },
+  deps: {
+    db: Db;
+    registry: Registry;
+    redactor: SecretRedactor;
+    guardrails: ToolGuardrails;
+    dynamic?: DynamicToolSource;
+  },
   call: ToolCallRequest,
   ctx: ToolCtx,
 ): Promise<PreparedCall | RejectedCall> {
   const cols = argsColumns(deps.redactor, call.args);
   const spec = deps.registry.spec(call.toolName);
-  if (!spec || !deps.registry.enabled(call.toolName)) {
-    const near = closestNames(call.toolName, deps.exposedNames());
-    return {
-      kind: 'rejected',
-      errorCode: spec ? 'tool.unavailable' : 'tool.not_found',
-      modelText: `Error ${spec ? 'tool.unavailable' : 'tool.not_found'}: no tool named "${call.toolName}" is available. Closest: ${near.join(', ') || 'none'}.`,
-      ...cols,
-    };
+  const visibility = availability(deps.db, call);
+  if (!spec) {
+    const live = deps.registry.dynamic(call.toolName, visibility);
+    if (live) return prepareDynamic(deps, call, live, cols, secretRefPaths(call.args));
   }
+  if (call.app || !spec || !deps.registry.enabled(call.toolName) || !spec.available(visibility))
+    return unavailable(deps.registry, call, visibility, !!spec, cols);
   const parsed = spec.input.safeParse(call.args);
   if (!parsed.success) {
     const issues = parsed.error.issues
@@ -124,20 +209,52 @@ export async function prepareCall(
       ...cols,
     };
   }
+  let operation: NativeOperation | undefined;
+  if (spec.operation) {
+    try {
+      operation = await spec.operation(parsed.data, ctx);
+    } catch (error) {
+      const errorCode = asKodaError(error).code;
+      const hint =
+        errorCode === 'git.pr_from_fork'
+          ? ' Specify both a remote and a branch you can write.'
+          : '';
+      return { kind: 'rejected', errorCode, modelText: 'Error ' + errorCode + hint, ...cols };
+    }
+  }
   const declared =
-    typeof spec.classes === 'function' ? await spec.classes(parsed.data, ctx) : spec.classes;
+    operation?.declared ??
+    (typeof spec.classes === 'function' ? await spec.classes(parsed.data, ctx) : spec.classes);
   const classes = deps.registry.effectiveFor(spec.name, declared);
   const requested = spec.requestedTimeoutMs?.(parsed.data);
   const timeoutMs = Math.min(requested ?? spec.timeout.defaultMs, spec.timeout.maxMs);
-  const targetRaw = spec.view.target?.(parsed.data) ?? null;
-  const facts = await decisionFactsFor(spec, parsed.data, classes, ctx.scope);
+  const targetRaw = operation?.target ?? spec.view.target?.(parsed.data) ?? null;
+  const facts =
+    operation?.facts ?? (await decisionFactsFor(spec, parsed.data, classes, ctx, deps.db));
+  if (spec.fileTargets) {
+    const paths = spec.fileTargets(parsed.data, ctx);
+    if (!paths)
+      return {
+        kind: 'rejected',
+        errorCode: 'artifact.path_forbidden',
+        modelText: 'Error artifact.path_forbidden: choose a path inside the output folder.',
+        ...cols,
+      };
+    facts.fileTool = true;
+    facts.paths = paths;
+  }
   const canonical = JSON.parse(canonicalJson(deps.redactor.redactValue(parsed.data))) as unknown;
-  return {
+  const prepared: PreparedCall = {
     kind: 'ok',
     spec,
     input: parsed.data,
     classes,
-    unknownSet: unknownSetOf(classes, { processSet: spec.processSet ?? false }),
+    ...(operation ? { operation: bindFacts(operation, classes) } : {}),
+    unknownSet: unknownSetOf(classes, {
+      processSet: operation?.processSet ?? spec.processSet ?? false,
+      remoteEffect: operation?.remoteEffect ?? false,
+      homeCall: spec.homeCall ?? false,
+    }),
     ...cols,
     canonicalArgs:
       canonical && typeof canonical === 'object' ? (canonical as Record<string, unknown>) : {},
@@ -146,4 +263,5 @@ export async function prepareCall(
     viewKind: spec.view.kind,
     timeoutMs,
   };
+  return spec.connectedSearch ? connectedCall(deps, call, prepared, ctx.clock) : prepared;
 }

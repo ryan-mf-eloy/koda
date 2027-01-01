@@ -3,13 +3,20 @@ import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contrac
 import { KodaError } from '@koda/contracts/errors';
 import { isOpenableExternalUrl } from '@koda/contracts/security/external-url';
 import { createVaultAnchorHandlers, type AnchorKeychain } from './bridge/vault-anchor';
+import { NO_COMPUTER, type ComputerHandlers } from './computer/handlers';
 import type { MainClock } from './crash-history';
+import type { DeskHandlers } from './desk-handlers';
+import type { ReleaseHandlers } from './release-handlers';
 import type { MainStrings } from './strings';
+import type { Tray } from './tray/tray';
 
 /** What main's side of the bridge needs from Electron (`electron-host.ts` in production). */
 export interface HostApi {
+  readLegacySettings?(): Promise<BridgeResult<'legacy.readUiSettings'>>;
   openExternal(url: string): Promise<void>;
   showItemInFolder(path: string): void;
+  openPath(path: string): Promise<string>;
+  trashItem(path: string): Promise<void>;
   vault: {
     backend(): string;
     asyncAvailable(): Promise<boolean>;
@@ -27,7 +34,7 @@ export interface HostApi {
     defaultName?: string;
     extensions?: string[];
   }): Promise<string | null>;
-  confirm(options: { title: string; detail: string }): Promise<boolean>;
+  confirm(options: { title: string; detail: string; yes: string; no: string }): Promise<boolean>;
   clipboard: { read(): Promise<string> | string; write(text: string): void; clear(): void };
   setLoginItem(openAtLogin: boolean): { ok: boolean; method: string };
   /** `null` where the platform's mechanism cannot be read (L29 tracks). */
@@ -35,6 +42,7 @@ export interface HostApi {
   removeLoginItem(): { ok: boolean; method: string };
   setThemeSource(source: 'system' | 'light' | 'dark'): void;
   environment(): { systemLanguages: string[]; reducedMotion: boolean };
+  appMetrics(): BridgeResult<'os.appMetrics'>;
 }
 
 type Handlers = {
@@ -51,8 +59,16 @@ export function createBridgeHandlers(deps: {
   host: HostApi;
   clock: MainClock;
   strings: MainStrings;
+  /** Notifications, the badge, idle time and wake timers (`desk.ts`). */
+  desk?: DeskHandlers | undefined;
+  /** Made when the app is ready. A process without a window has none. */
+  tray?: (() => Tray | undefined) | undefined;
+  /** Desktop use and the global shortcuts (`computer/`). */
+  computer?: ComputerHandlers | undefined;
+  /** The updater and the crash reports (L29). */
+  release?: Partial<ReleaseHandlers> | undefined;
   /** macOS only, with the `koda-keychain` addon loaded (L03 §5.14). */
-  anchorKeychain?: AnchorKeychain;
+  anchorKeychain?: AnchorKeychain | undefined;
 }): (method: CoreToMainMethod, params: unknown) => Promise<unknown> {
   const { host, strings } = deps;
   const title = (key: string | undefined) => (key ? strings.t(key) : undefined);
@@ -76,8 +92,7 @@ export function createBridgeHandlers(deps: {
         throw new KodaError('vault.unreadable', { detail: 'unwrap failed' });
       }
     },
-    // The leveldb reader of L30 §5.10.1 is not implemented yet: nothing to import.
-    'legacy.readUiSettings': () => Promise.resolve(null),
+    'legacy.readUiSettings': () => host.readLegacySettings?.() ?? Promise.resolve(null),
     async 'os.pickFolder'(params) {
       const options = { title: title(params.titleKey), defaultPath: params.defaultPath };
       return { path: await host.pickFolder(dropUndefined(options)) };
@@ -109,10 +124,21 @@ export function createBridgeHandlers(deps: {
       host.showItemInFolder(path);
       return Promise.resolve(OK);
     },
+    async 'os.openPath'({ path }) {
+      const error = await host.openPath(path).catch(nativeFailure);
+      if (error) nativeFailure();
+      return OK;
+    },
+    async 'os.trashItem'({ path }) {
+      await host.trashItem(path).catch(nativeFailure);
+      return OK;
+    },
     async 'os.confirm'(params) {
       const confirmed = await host.confirm({
         title: strings.t(params.titleKey, params.params),
         detail: strings.t(params.detailKey, params.params),
+        yes: strings.t('shell.confirm.yes'),
+        no: strings.t('shell.confirm.no'),
       });
       return { confirmed };
     },
@@ -135,23 +161,47 @@ export function createBridgeHandlers(deps: {
       return Promise.resolve(OK);
     },
     'loginItem.remove': () => Promise.resolve(host.removeLoginItem()),
-    // Wake entries arrive with L18 (M3+): Koda has created none, so none are removed.
-    'power.cancelAllWakes': () => Promise.resolve({ ok: true, removed: 0 }),
-    // L03 §5.14: the Keychain anchor on macOS when the `koda-keychain` addon is given (it does
-    // not exist yet, m3-verify); otherwise `unsupported` and the Core keeps it in kernel_meta.
+    // Without a Keychain the answer is `unsupported`, and the Core keeps the anchor (L03 §5.14).
     ...createVaultAnchorHandlers(deps.anchorKeychain),
-    // M3 freeze: declared in the contract, built by their packages (L: app metrics; A: tray and
-    // the kill-switch shortcut). Until then they refuse honestly.
-    'os.appMetrics': () => notYet('os.appMetrics'),
-    'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
-    'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
-    'tray.setState': () => notYet('tray.setState'),
+    'os.appMetrics': () => Promise.resolve(host.appMetrics()),
+    'tray.setState': (state) =>
+      deps.tray?.()?.handlers['tray.setState'](state) ?? notYet('tray.setState'),
+    ...(deps.desk ?? NO_DESK),
+    ...(deps.computer ?? NO_COMPUTER),
+    ...NO_RELEASE,
+    ...deps.release,
   };
 
   return (method, params) => {
     const handler = handlers[method] as (params: unknown) => Promise<unknown>;
     return handler(params);
   };
+}
+
+/** A process that gave no desk has drawn nothing and armed nothing. */
+const NO_DESK: DeskHandlers = {
+  'os.idleTime': () => notYet('os.idleTime'),
+  'os.setBadge': () => notYet('os.setBadge'),
+  'notify.show': () => notYet('notify.show'),
+  'notify.withdraw': () => notYet('notify.withdraw'),
+  'power.scheduleWake': () => notYet('power.scheduleWake'),
+  'power.cancelWake': () => notYet('power.cancelWake'),
+  'power.cancelAllWakes': () => Promise.resolve({ ok: true, removed: 0 }),
+};
+
+const NO_RELEASE: ReleaseHandlers = {
+  'update.check': () => notYet('update.check'),
+  'update.download': () => notYet('update.download'),
+  'update.install': () => notYet('update.install'),
+  'update.openDownloadPage': () => notYet('update.openDownloadPage'),
+  'update.recovery': () => notYet('update.recovery'),
+  'update.goBack': () => notYet('update.goBack'),
+  'crash.uploadStatus': () => notYet('crash.uploadStatus'),
+};
+
+// Electron includes local paths in both rejected promises and openPath's error string.
+function nativeFailure(): never {
+  throw new KodaError('artifact.path_forbidden');
 }
 
 function notYet(method: CoreToMainMethod): Promise<never> {

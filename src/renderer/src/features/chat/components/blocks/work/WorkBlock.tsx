@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { MascotSpec } from '@/domain';
 import { MascotLoader } from '@/design-system/mascots';
 import { Collapse, Shimmer } from '@/design-system/motion';
@@ -8,19 +8,22 @@ import { cn } from '@/shared/lib/cn';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 import { ToolCallRow } from './ToolCallRow';
+import { WorkResult } from './WorkResult';
 import { useElapsed } from './use-elapsed';
 
 export interface WorkBlockProps {
   block: BlockOf<'work'>;
+  warning?: ReactNode;
   /** The working agent's mascot, for the live row. */
   mascot?: MascotSpec;
 }
 
 /**
- * Reasoning and tool calls folded into one quiet line: "Worked for 38s · 8 steps ›". While running
+ * Reasoning and tool calls folded into one quiet line: "Worked for 38s", the tools it used, the lines it
+ * changed and what failed. While running
  * the agent's mascot reads along beside "Working for 6s · Reading checkout.ts".
  */
-export function WorkBlock({ block, mascot }: WorkBlockProps) {
+export function WorkBlock({ block, mascot, warning }: WorkBlockProps) {
   const { t } = useBlocksT();
   const running = block.status === 'running';
   const [open, setOpen] = useState(false);
@@ -28,7 +31,6 @@ export function WorkBlock({ block, mascot }: WorkBlockProps) {
   const current = running
     ? ([...block.calls].reverse().find((call) => call.status === 'running') ?? block.calls.at(-1))
     : undefined;
-  const failed = block.calls.filter((call) => call.status === 'failed').length;
   const duration = formatDuration(seconds);
 
   return (
@@ -58,12 +60,7 @@ export function WorkBlock({ block, mascot }: WorkBlockProps) {
         ) : (
           <>
             <span className="shrink-0">{t('work.worked', { duration })}</span>
-            <span className="shrink-0 tabular">
-              · {t('work.steps', { count: block.calls.length })}
-            </span>
-            {failed > 0 ? (
-              <span className="shrink-0 text-danger">· {t('work.failed', { count: failed })}</span>
-            ) : null}
+            <WorkResult calls={block.calls} />
           </>
         )}
         <ChevronRight
@@ -76,6 +73,7 @@ export function WorkBlock({ block, mascot }: WorkBlockProps) {
         />
       </button>
       <Collapse open={open}>
+        {warning}
         <ol className="mt-1 mb-1 ml-1 flex flex-col border-l border-line pl-2">
           {block.calls.map((call) => (
             <ToolCallRow key={call.id} call={call} mascot={mascot} />

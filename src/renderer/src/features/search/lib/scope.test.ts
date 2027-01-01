@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { parseScope, scopeGroup, scopePrefix } from './scope';
 
 describe('parseScope', () => {
+  it('L25 §5.1: keeps a numeric pull query intact through typing and respects explicit scope', () => {
+    expect(parseScope('#')).toEqual({ scope: null, query: '#' });
+    expect(parseScope('#4')).toEqual({ scope: null, query: '#4' });
+    expect(parseScope('#42')).toEqual({ scope: null, query: '#42' });
+    expect(parseScope('#42', 'channels')).toEqual({ scope: 'channels', query: '#42' });
+    expect(parseScope('#42launch')).toEqual({ scope: 'channels', query: '42launch' });
+    expect(parseScope('#launch')).toEqual({ scope: 'channels', query: 'launch' });
+  });
   it('reads each prefix', () => {
     expect(parseScope('@nova')).toEqual({ scope: 'agents', query: 'nova' });
     expect(parseScope('#launch')).toEqual({ scope: 'channels', query: 'launch' });

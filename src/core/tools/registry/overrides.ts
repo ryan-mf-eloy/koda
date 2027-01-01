@@ -5,7 +5,7 @@ import { KodaError } from '../../kernel';
 import type { ToolCoveredWrites } from '../ports';
 import { effectiveClasses, removesClasses, sortClasses } from './effective';
 import type { Registry } from './registry';
-import { coveredValues, declaredOf, readRow } from './rows';
+import { coveredValues, readRow } from './rows';
 
 /**
  * `tools.setOverride` (L08 §3.2): a covered write of `classes_override` and `enabled` through M's
@@ -36,6 +36,10 @@ export function overrideCanonical(classesOverride: string | null, enabled: numbe
   return Buffer.from(JSON.stringify([classesOverride, enabled]));
 }
 
+function sourceKey(source: ReturnType<Registry['overrideSource']>) {
+  return JSON.stringify([source.originRef, source.hash, source.declared, source.defaults]);
+}
+
 export async function setOverride(
   deps: OverrideDeps,
   input: OverrideInput,
@@ -45,9 +49,11 @@ export async function setOverride(
   }
   const row = readRow(deps.db, input.name);
   if (!row) throw new KodaError('tool.not_found', { params: { name: input.name } });
-  const spec = deps.registry.spec(input.name);
-  const declared = declaredOf(row, spec);
-  const current = coveredValues(row, deps.covered);
+  const source = deps.registry.overrideSource(input.name);
+  const key = sourceKey(source);
+  const { declared, defaults } = source;
+  const classes = JSON.stringify(sortClasses([...declared, ...defaults]));
+  const current = coveredValues({ ...row, classes }, deps.covered);
   const nextOverride =
     input.classes === undefined
       ? current.override
@@ -57,8 +63,18 @@ export async function setOverride(
   if (row.origin === 'native' && nextOverride && removesClasses(declared, nextOverride)) {
     throw new KodaError('tool.override_narrows_native', { params: { name: input.name } });
   }
-  const before = effectiveClasses({ origin: row.origin, declared, override: current.override });
-  const after = effectiveClasses({ origin: row.origin, declared, override: nextOverride });
+  const before = effectiveClasses({
+    origin: row.origin,
+    declared,
+    defaults,
+    override: current.override,
+  });
+  const after = effectiveClasses({
+    origin: row.origin,
+    declared,
+    defaults,
+    override: nextOverride,
+  });
   const nextEnabled = input.enabled ?? current.enabled;
   const coveredChange = input.classes !== undefined || input.enabled !== undefined;
   const widens = removesClasses(before, after) || (nextEnabled && !current.enabled);
@@ -66,6 +82,8 @@ export async function setOverride(
 
   const finish = (write: (tx: WriteTx) => void) =>
     deps.db.write((tx) => {
+      const latest = deps.registry.overrideSource(input.name);
+      if (sourceKey(latest) !== key) throw new KodaError('mcp.tool_changed');
       write(tx);
       if (input.deferred !== undefined) {
         const value = input.deferred === null ? null : input.deferred ? 1 : 0;

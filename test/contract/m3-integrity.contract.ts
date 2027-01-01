@@ -9,8 +9,7 @@ import { LEGS, type ContractBackend } from './transport';
  * `reviewPending`, `resets` and `anchorUnconfirmed` (L09 AC 69). A fresh install has nothing to
  * review. A backend whose vault is not unlocked refuses with `vault.locked` (the contract's only
  * listed error), and a principal other than the desktop with `rpc.forbidden`. Every call goes
- * through the validating client. The mock leg runs a case only once the mock Core implements the
- * procedure (`MOCK_IMPLEMENTED`).
+ * through the validating client.
  */
 
 const KEY = '01JM0CK00000000000000000M1';
@@ -42,8 +41,7 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('advertises guardrails.reviewIntegrity', async (ctx) => {
-      if (!ready().inScope(PATH)) ctx.skip();
+    it('advertises guardrails.reviewIntegrity', async () => {
       const hello = await client().system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
@@ -51,8 +49,7 @@ for (const leg of LEGS) {
       expect(hello.capabilities.some((c) => c.startsWith(`${PATH}@`))).toBe(true);
     });
 
-    it('L09 AC 69: reviewIntegrity { reviewed } on a fresh install answers the state with nothing to review, or a listed refusal', async (ctx) => {
-      if (!ready().inScope(PATH)) ctx.skip();
+    it('L09 AC 69: reviewIntegrity { reviewed } on a fresh install answers the state with nothing to review, or a listed refusal', async () => {
       const result = await outcome(
         client().guardrails.reviewIntegrity({ reviewed: true, idempotencyKey: KEY }),
       );
@@ -75,8 +72,7 @@ for (const leg of LEGS) {
       expect(value.killSwitch.engaged).toBe(false);
     });
 
-    it('L03 AC 50: reviewIntegrity { confirmAnchor } with a confirmed anchor changes nothing, or is a listed refusal', async (ctx) => {
-      if (!ready().inScope(PATH)) ctx.skip();
+    it('L03 AC 50: reviewIntegrity { confirmAnchor } with a confirmed anchor changes nothing, or is a listed refusal', async () => {
       const result = await outcome(client().guardrails.reviewIntegrity({ confirmAnchor: true }));
       if ('code' in result) {
         expect(REFUSALS).toContain(result.code);

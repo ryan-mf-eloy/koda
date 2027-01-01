@@ -182,6 +182,30 @@ describe('storage entities (L02 §3)', () => {
     expect(event.safeParse({ results: results(257) }).success).toBe(false);
   });
 
+  it('L16 §5.7: only public revocation links can survive a wipe', () => {
+    const row = {
+      step: 'integrations',
+      target: 'acc_1',
+      ok: false,
+      integrationId: 'github',
+      revokeUrl: 'https://github.com/settings/tokens',
+    };
+    const event = EVENT_CATALOGUE['storage.wiped'].payload;
+    expect(WipeStepResultSchema.parse(row)).toEqual(row);
+    expect(event.parse({ results: [row] })).toEqual({ results: [row] });
+    for (const revokeUrl of [
+      'http://example.test/',
+      'https://127.0.0.1/settings',
+      'https://localhost/',
+      'https://name@example.test',
+      'https://example.test/#fragment',
+      'https://example.test/?query',
+    ]) {
+      const unsafe = { ...row, revokeUrl };
+      expect(WipeStepResultSchema.safeParse(unsafe).success).toBe(false);
+      expect(event.safeParse({ results: [unsafe] }).success).toBe(false);
+    }
+  });
   it('re-exports the shared path grant schema', () => {
     expect(PathGrantSchema).toBe(SharedPathGrantSchema);
   });

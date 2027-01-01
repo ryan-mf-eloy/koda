@@ -51,6 +51,8 @@ export function Stepper({ steps, current, onStepClick, label, className }: Stepp
                   : state === 'done'
                     ? 'text-fg-secondary'
                     : 'text-fg-muted',
+                // A phone has room for the name of one step. The others keep their number.
+                state !== 'current' && 'max-sm:sr-only',
               )}
             >
               {step.label}

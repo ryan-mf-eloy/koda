@@ -1,9 +1,10 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, test } from '@playwright/test';
-import { launch, supervisor } from './launch';
+import { expect } from '@playwright/test';
+import { test } from './desktop';
+import type { BrowserWindow } from 'electron';
+import { coreRuns, mainWindow, supervisor } from './launch';
 
 /**
  * L01 §4.1 and §5.5 against the real app: five Core crashes within 120 s restart it in safe mode,
@@ -22,17 +23,35 @@ function lastShutdown(dataDir: string): string | undefined {
   }
 }
 
-let dataDir: string;
-test.beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-'));
-});
-test.afterEach(() => {
-  rmSync(dataDir, { recursive: true, force: true });
+test('L01 AC 1: launching a second desktop focuses the first window and exits within one second', async ({
+  desktop,
+}) => {
+  const app = await desktop.launch();
+  try {
+    const window = await app.browserWindow(await mainWindow(app));
+    await coreRuns(app);
+    const before = await supervisor(app);
+    const state = () =>
+      window.evaluate((w: BrowserWindow) => ({
+        visible: w.isVisible(),
+        focused: w.isFocused(),
+      }));
+    await expect.poll(state).toMatchObject({ visible: true });
+    await window.evaluate((w: BrowserWindow) => w.hide());
+    await expect.poll(state).toEqual({ visible: false, focused: false });
+
+    await desktop.launchAgain();
+    await expect.poll(state).toEqual({ visible: true, focused: true });
+    expect(await supervisor(app)).toEqual(before);
+    expect(app.windows()).toHaveLength(1);
+  } finally {
+    await app.close();
+  }
 });
 
-test('L01 AC 5: five Core crashes within 120 s restart it in safe mode', async () => {
+test('L01 AC 5: five Core crashes within 120 s restart it in safe mode', async ({ desktop }) => {
   test.setTimeout(120_000);
-  const app = await launch(dataDir);
+  const app = await desktop.launch();
   try {
     await app.firstWindow();
     for (let crash = 1; crash <= 5; crash++) {
@@ -53,12 +72,29 @@ test('L01 AC 5: five Core crashes within 120 s restart it in safe mode', async (
   }
 });
 
-test('quitting drains the Core: a clean shutdown is recorded and the lock released', async () => {
-  const app = await launch(dataDir);
+test('quitting drains the Core: a clean shutdown is recorded and the lock released', async ({
+  desktop,
+}) => {
+  const app = await desktop.launch();
+  const { dataDir } = desktop;
   await app.firstWindow();
   await expect.poll(async () => (await supervisor(app)).state, { timeout: 30_000 }).toBe('running');
   expect(existsSync(join(dataDir, 'koda.lock.json'))).toBe(true);
   await app.close();
   expect(existsSync(join(dataDir, 'koda.lock.json'))).toBe(false);
   expect(lastShutdown(dataDir)).toContain('clean');
+});
+
+test('L01 §5.1: the driver observes the initial document before renderer navigation', async ({
+  desktop,
+}) => {
+  let attached: Awaited<ReturnType<typeof mainWindow>> | undefined;
+  const app = await desktop.launch({
+    observeInitial: (page) => {
+      attached = page;
+    },
+  });
+  expect(attached).toBeDefined();
+  expect(await mainWindow(app)).toBe(attached);
+  expect(await app.evaluate(() => 'kodaFirstNavigation' in globalThis)).toBe(false);
 });

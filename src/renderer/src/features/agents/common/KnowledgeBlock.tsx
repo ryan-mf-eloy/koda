@@ -1,29 +1,21 @@
-import { Link2, Plus } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem } from '@/domain';
-import { brandLabel } from '@/design-system/brands';
-import { Button, FileDrop, Input, toast } from '@/design-system/primitives';
-import {
-  connectedSources,
-  fileItem,
-  linkItem,
-  normalizeUrl,
-  sourceItem,
-  type KnowledgeSourceBrand,
-} from '../lib/knowledge';
+import { runCommand } from '@/services';
+import { KnowledgeAdd } from './KnowledgeAdd';
+import { KnowledgeFiles } from './KnowledgeFiles';
+import { KnowledgeDetails } from './KnowledgeDetails';
+import { connectedSources, type KnowledgeSourceBrand } from '../lib/knowledge';
 import { ConnectSourceDialog } from './ConnectSourceDialog';
 import { KnowledgeRow } from './KnowledgeRow';
-import { forgetIndexing } from './use-indexing';
+
 import { SourceTiles } from './SourceTiles';
 
 export interface KnowledgeBlockProps {
   items: KnowledgeItem[];
-  onChange: (items: KnowledgeItem[]) => void;
-  /** Shown instead of the list when there is nothing yet. */
-  empty?: ReactNode;
-  /** Retry for failed items (the editor offers it; new agents have none). */
-  onRetry?: (item: KnowledgeItem) => void;
+  agentId?: string;
+  wizardModelId?: string;
+  onChange?: (items: KnowledgeItem[]) => void;
   size?: 'sm' | 'md';
   /** Offer a link to Integrations after the source tiles. */
   showMoreSources?: boolean;
@@ -35,69 +27,48 @@ export interface KnowledgeBlockProps {
  */
 export function KnowledgeBlock({
   items,
+  agentId,
+  wizardModelId,
   onChange,
-  empty,
-  onRetry,
   size = 'md',
   showMoreSources = false,
 }: KnowledgeBlockProps) {
   const { t } = useTranslation('agents');
   const headingId = useId();
-  const [link, setLink] = useState('');
   const [connecting, setConnecting] = useState<KnowledgeSourceBrand | null>(null);
-  const now = () => new Date().toISOString();
-  const add = (next: KnowledgeItem[]) => onChange([...next, ...items]);
-
-  const addLink = () => {
-    const url = normalizeUrl(link);
-    if (!url) return;
-    add([linkItem(url, now())]);
-    setLink('');
-  };
+  const [change, setChange] = useState<string>();
+  const add = (next: KnowledgeItem[]) => onChange?.([...next, ...items]);
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <FileDrop
+        <KnowledgeFiles
+          key={agentId}
+          agentId={agentId}
+          wizardModelId={wizardModelId}
           size={size}
-          multiple
-          title={t('knowledge.dropTitle')}
-          hint={t('knowledge.dropHint')}
-          onFiles={(files) => add(files.map((file) => fileItem(file, now())))}
+          add={add}
         />
-        <div className="flex gap-2">
-          <Input
-            containerClassName="flex-1"
-            leading={<Link2 strokeWidth={1.75} />}
-            value={link}
-            placeholder={t('knowledge.linkPlaceholder')}
-            aria-label={t('knowledge.linkLabel')}
-            onChange={(event) => setLink(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && addLink()}
-          />
-          <Button variant="secondary" icon={<Plus strokeWidth={1.75} />} onClick={addLink}>
-            {t('knowledge.addLink')}
-          </Button>
-        </div>
+        {!agentId && <p className="text-xs text-fg-muted">{t('indexing.stagedHint')}</p>}
+        <KnowledgeAdd agentId={agentId} add={add} />
       </div>
 
       <section className="flex flex-col gap-2" aria-labelledby={headingId}>
-        <div className="flex flex-col gap-0.5">
-          <p id={headingId} className="text-sm font-medium">
-            {t('knowledge.connect.title')}
-          </p>
-          <p className="text-xs text-fg-muted">{t('knowledge.connect.hint')}</p>
-        </div>
+        <p id={headingId} className="text-sm font-medium">
+          {t('knowledge.connect.title')}
+        </p>
         <SourceTiles
           connected={connectedSources(items)}
-          onConnect={setConnecting}
+          onConnect={(brand) => {
+            setChange(undefined);
+            setConnecting(brand);
+          }}
           showMore={showMoreSources}
         />
       </section>
 
-      {items.length === 0 ? (
-        empty
-      ) : (
+      {/* With nothing yet, the drop zone above says it already. */}
+      {items.length === 0 ? null : (
         <ul
           aria-label={t('knowledge.listLabel')}
           className="divide-y divide-line rounded-lg border border-line bg-surface"
@@ -106,36 +77,40 @@ export function KnowledgeBlock({
             <KnowledgeRow
               key={item.id}
               item={item}
+              staged={!agentId}
               onRemove={() => {
-                forgetIndexing(item.id);
-                onChange(items.filter((other) => other.id !== item.id));
+                if (agentId)
+                  void runCommand('knowledge.remove', { ids: [item.id] }).catch(() => undefined);
+                else onChange?.(items.filter((o) => o.id !== item.id));
               }}
-              onRetry={onRetry ? () => onRetry(item) : undefined}
-              onIndexed={() =>
-                onChange(
-                  items.map((other) =>
-                    other.id === item.id
-                      ? { ...other, status: 'indexed', progress: undefined }
-                      : other,
-                  ),
-                )
+              onRetry={
+                agentId
+                  ? () => void runCommand('knowledge.retry', { id: item.id }).catch(() => undefined)
+                  : undefined
               }
-            />
+            >
+              {agentId && (
+                <KnowledgeDetails
+                  item={item}
+                  change={(brand) => {
+                    setChange(item.id);
+                    setConnecting(brand);
+                  }}
+                />
+              )}
+            </KnowledgeRow>
           ))}
         </ul>
       )}
 
-      <ConnectSourceDialog
-        brand={connecting}
-        onOpenChange={(open) => !open && setConnecting(null)}
-        onConnect={(brand, picks) => {
-          add([sourceItem(brand, picks, now())]);
-          toast({
-            tone: 'success',
-            title: t('knowledge.connect.done', { name: brandLabel(brand) }),
-          });
-        }}
-      />
+      {connecting && (
+        <ConnectSourceDialog
+          brand={connecting}
+          close={() => setConnecting(null)}
+          agentId={agentId}
+          itemId={change}
+        />
+      )}
     </div>
   );
 }

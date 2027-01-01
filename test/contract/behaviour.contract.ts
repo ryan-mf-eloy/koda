@@ -1,42 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { drivenAgent, type ContractModel } from './seed';
-import { LEGS, type ContractBackend } from './transport';
+import { head, feedSince } from './behaviour-feed';
+import { contextScenarios } from './context-behaviour';
+import { registerProject, changeProjectRoles } from './m6-local';
+import { drivenAgent, MOCK_MODEL, type ContractModel } from './seed';
+import { LEGS, mockWithout, type ContractBackend } from './transport';
 
 const list = JSON.parse(
   readFileSync(resolve(import.meta.dirname, 'behaviour.list.json'), 'utf8'),
 ) as { commands: string[] };
 
 const KEY = '01JM0CK0000000000000000099';
-/** A well-formed connection id: no connection is needed to create an agent (L10 §5.2). */
-
-async function head(client: KodaClient): Promise<number> {
-  const hello = await client.system.hello({
-    contractVersion: CONTRACT_VERSION,
-    client: { kind: 'dev', version: '1' },
-  });
-  return hello.changeSeqHead;
-}
-
-/** Feed items `(topic, entityId)` written after `after`, read until the head. */
-async function feedSince(client: KodaClient, after: number): Promise<[string, string | null][]> {
-  const end = await head(client);
-  const out: [string, string | null][] = [];
-  if (end <= after) return out;
-  const feed = await client.feed.changes({ after, streamId: `behaviour-${after}-${end}` });
-  for (let cursor = after; cursor < end;) {
-    const next = await feed.next();
-    if (next.done || next.value.type !== 'items') break;
-    for (const item of next.value.items) out.push([item.topic, item.entityId]);
-    cursor = next.value.cursor;
-  }
-  await feed.return(undefined);
-  return out;
-}
 
 /** The identity step of a creation form (L10 §3.1); only `name` matters to the scenario. */
 const identityForm = {
@@ -62,12 +40,72 @@ async function dmOf(client: KodaClient) {
 }
 
 /** One scripted state-machine path per command (L28 §5.4 behaviour cases). */
-const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Promise<void>> = {
+const SCENARIOS: Record<
+  string,
+  (client: KodaClient, model: ContractModel, leg: 'mock' | 'real') => Promise<void>
+> = {
+  ...contextScenarios,
+  'code.updateProject': changeProjectRoles,
   'settings.set': async (client) => {
     const before = await head(client);
     await client.settings.set({ key: 'density', value: 'compact' });
     expect((await client.settings.all({})).device['density']).toBe('compact');
     expect(await feedSince(client, before)).toEqual([['settings', 'density']]);
+  },
+  'automations.update': async (client) => {
+    const agent = await drivenAgent(client);
+    const { value: row } = await client.automations.create({
+      name: 'Digest',
+      agentId: agent.id,
+      prompt: 'Write the digest',
+      trigger: { kind: 'schedule', cron: '0 7 * * *', tz: 'UTC' },
+    });
+    const before = await head(client);
+    const { value } = await client.automations.update({ id: row.id, patch: { name: 'News' } });
+    expect([value.name, value.prompt]).toEqual(['News', 'Write the digest']);
+    expect(await feedSince(client, before)).toContainEqual(['automations', row.id]);
+    await expect(
+      client.automations.update({ id: 'aut_01JM0CK0000000000000000099', patch: { name: 'x' } }),
+    ).rejects.toMatchObject({ code: 'rpc.not_found' });
+  },
+  'guardrails.setBudget': async (client) => {
+    const run = async () => {
+      const rows = await client.guardrails.budgets({});
+      const row = rows.find(({ scope }) => scope === 'run');
+      if (!row) throw new Error('every workspace has a budget of a run');
+      return row;
+    };
+    const set = (limitMicroUsd: number) =>
+      client.guardrails.setBudget({ scope: 'run', limitMicroUsd });
+    // A smaller limit takes no password, also where the vault is closed.
+    const { id, limitMicroUsd: held } = await run();
+    const less = Math.round(held / 2);
+    const before = await head(client);
+    expect((await set(less)).value).toMatchObject({ id, limitMicroUsd: less });
+    expect(await run()).toMatchObject({ id, limitMicroUsd: less });
+    expect(await feedSince(client, before)).toEqual([
+      ['guardrails', id],
+      ['usage', null],
+    ]);
+    await expect(set(1)).rejects.toMatchObject({ code: 'budget.out_of_range' });
+    expect(await run()).toMatchObject({ id, limitMicroUsd: less });
+  },
+  'app.revealPath': async (client) => {
+    // Only a desktop can open a folder. A Core without one says so, and changes nothing.
+    const before = await head(client);
+    for (const which of ['logs', 'workspace'] as const)
+      await expect(client.app.revealPath({ which })).rejects.toMatchObject({
+        code: 'core.no_host',
+      });
+    expect(await feedSince(client, before)).toEqual([]);
+  },
+  'bridge.setSettings': async (client) => {
+    // No account of a chat service is connected in this seed, so the entry of the state machine is
+    // the refusal. `m7-bridge.contract.ts` has the settings of a connected one.
+    const accountId = 'acc_01JM0CK0000000000000000099';
+    await expect(
+      client.bridge.setSettings({ accountId, senderHourlyLimit: 10 }),
+    ).rejects.toMatchObject({ code: 'bridge.not_a_bridge' });
   },
   'agents.update': async (client) => {
     const agent = await drivenAgent(client);
@@ -140,6 +178,23 @@ const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Pr
     expect(value.reset).toEqual(['density']);
     expect((await client.settings.all({})).device['density']).toEqual(initial);
     expect(await feedSince(client, before)).toEqual([['settings', 'density']]);
+  },
+  'secrets.createForm': async (client) => {
+    const open = () =>
+      client.secrets.createForm({
+        purposeKey: 'integrations.mcpManage.secret',
+        target: { kind: 'mcp' },
+        fields: [
+          { name: 'value', label: 'MCP', kind: 'secret', secretKind: 'generic', required: true },
+        ],
+      });
+    const first = await open();
+    const second = await open();
+    expect(first.value.requestId).not.toEqual(second.value.requestId);
+    for (const {
+      value: { requestId },
+    } of [second, first])
+      expect((await client.secrets.cancelRequested({ requestId })).value.ok).toBe(true);
   },
   'secrets.cancelRequested': async (client) => {
     // pending → cancelled is final (L03 §4.2): a second cancel is refused. A late submit is not
@@ -321,16 +376,39 @@ describe('behaviour list (L28 §5.4)', () => {
   });
 });
 
+describe('a mock that leaves a state out (R4574)', () => {
+  it.each([
+    ['secrets.cancelRequested', 'secure-form.cancelled'],
+    ['secrets.submitRequested', 'secure-form.submitted'],
+    ['vault.setup', 'vault.unlocked'],
+  ])(
+    'L28 AC 3: %s fails without the state %s, although every shape is right',
+    async (command, skip) => {
+      const scenario = SCENARIOS[command];
+      expect(scenario).toBeDefined();
+      for (const left of ['', skip]) {
+        const backend = await mockWithout(left, 'team');
+        try {
+          const work = scenario?.(backend.client, MOCK_MODEL, 'mock');
+          if (left === '') await work;
+          // A wrong shape would be a `ContractViolation`, and this is an expectation of the case.
+          else await expect(work).rejects.toMatchObject({ name: 'AssertionError' });
+        } finally {
+          await backend.close();
+        }
+      }
+    },
+  );
+});
+
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`behaviour cases on the ${leg.name} Core`, () => {
     let backend: ContractBackend | undefined;
-    const ready = (): ContractBackend => {
-      if (!backend) throw new Error(`the ${leg.name} backend did not start`);
+    const start = async (project = false) => {
+      backend = await leg.factory('team', { project });
+      if (project) await registerProject(backend);
       return backend;
     };
-    beforeEach(async () => {
-      backend = await leg.factory('team');
-    }, 30_000);
     afterEach(async () => {
       // A factory that failed has already stopped its Core.
       await backend?.close();
@@ -338,20 +416,32 @@ for (const leg of LEGS) {
     });
 
     it('a first start reports coreEpoch 1 (L01 §3.1), as the desktop Core does', async () => {
-      const hello = await ready().client.system.hello({
+      const { client } = await start();
+      const hello = await client.system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
       });
       expect(hello.coreEpoch).toBe(1);
     });
 
-    for (const command of list.commands) {
+    const regressions = [
+      'app.chooseFolder',
+      'code.updateProject',
+      'skills.export',
+      'conversations.create',
+      'memory.create',
+      'memory.clear',
+      'knowledge.addRepo',
+      'secrets.cancelRequested',
+      'secrets.submitRequested',
+    ];
+    for (const command of new Set([...list.commands, ...regressions])) {
       it(`L30 AC 2: ${command}`, async () => {
         const scenario = SCENARIOS[command];
         if (!scenario) throw new Error(`no scenario for ${command}`);
-        const { client, model } = ready();
+        const { client, model } = await start(command === 'code.updateProject');
         if (!model) throw new Error('a team backend names a model');
-        await scenario(client, model);
+        await scenario(client, model, leg.name);
       });
     }
   });

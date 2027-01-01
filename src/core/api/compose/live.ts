@@ -6,14 +6,17 @@ import {
   type AgentLive,
   type Agents,
 } from '../../agents';
+import { createEventCursors } from '../../db';
 import type { CancelTimer } from '../../kernel';
 import type { ContextModule } from '../../context';
 import type { EngineRuns } from '../../engine';
 import type { InboxService } from '../../inbox';
-import { createStatus, type Status } from '../../status';
+import { createStatus, type Status, type SnapshotSources, type VisibleProject } from '../../status';
+import { keyOf } from '../../work/board';
 import { createToday, type TodaySource } from '../../usage';
 import type { LiveFacade } from '../routes/live';
 import type { Late } from './late';
+import type { StatusParts } from './m8-status';
 import type { Kernel } from './types';
 
 /**
@@ -44,8 +47,14 @@ export function buildLive(
     inbox: InboxService;
     killSwitch: { isEngaged(): boolean };
     sandboxStatus: () => string;
+    terminals?: SnapshotSources['terminals'];
+    visibleProject?: VisibleProject;
+    /** The machine, sync, focus and limits (`m8-status.ts`). */
+    parts?: Pick<StatusParts, 'sources' | 'onChanged'>;
     /** L01 §5.5 counts from the run table (`core/status`). */
     activity: () => Activity;
+    /** L21 §5.9.9: both the budget timer and status readers observe the same boundary. */
+    onDayChanged: () => void;
   },
 ): LiveArea {
   const { conn } = k.db;
@@ -53,18 +62,32 @@ export function buildLive(
   const titles = { title: (id: string) => (titleRow.get(id) as string | undefined) ?? '' };
   const facts = {
     forAgent: (agentId: string) => deps.engineRuns.get().liveFacts.forAgent(agentId),
+    forAgents: (agentIds: readonly string[]) => deps.engineRuns.get().liveFacts.forAgents(agentIds),
   };
   const noticeRow = conn.prepare(
     'select read_at from inbox_items where run_id = ? order by at desc limit 1',
   );
-  const sessionOf = conn.prepare(
-    `select session_id from runs where agent_id = ?
-      order by (status in ${ACTIVE}) desc, coalesce(started_at, queued_at) desc limit 1`,
+  // The session of its latest run, else the latest one that it leads.
+  const sessionsOf = conn.prepare(
+    `select a.value agentId, coalesce(
+      (select session_id from runs where agent_id = a.value
+        order by (status in ${ACTIVE}) desc, coalesce(started_at, queued_at) desc limit 1),
+      (select s.id from sessions s join conversations c on c.id = s.conversation_id
+        where c.lead_agent_id = a.value order by s.created_at desc limit 1)) sessionId
+      from json_each(?) a`,
   );
-  const leadSession = conn.prepare(
-    `select s.id from sessions s join conversations c on c.id = s.conversation_id
-      where c.lead_agent_id = ? order by s.created_at desc limit 1`,
-  );
+  const usageOf = (agentIds: readonly string[]) => {
+    const rows = sessionsOf.all(JSON.stringify(agentIds)) as {
+      agentId: string;
+      sessionId: string | null;
+    }[];
+    return new Map(
+      rows.map(({ agentId, sessionId }) => [
+        agentId,
+        sessionId ? deps.context.accounting.contextUsage(sessionId) : null,
+      ]),
+    );
+  };
   const agentLive = createAgentLive({
     clock: k.clock,
     feed: k.feed,
@@ -87,12 +110,8 @@ export function buildLive(
       },
     },
     context: {
-      forAgent(agentId) {
-        const run = sessionOf.get(agentId) as { session_id: string } | undefined;
-        const session =
-          run?.session_id ?? (leadSession.get(agentId) as { id: string } | undefined)?.id;
-        return session ? deps.context.accounting.contextUsage(session) : null;
-      },
+      forAgent: (agentId) => usageOf([agentId]).get(agentId) ?? null,
+      forAgents: usageOf,
     },
   });
   const runningRows = conn.prepare(
@@ -109,6 +128,8 @@ export function buildLive(
     },
   });
   const status = createStatus({
+    ...deps.parts?.sources,
+    visibleProject: deps.visibleProject,
     clock: k.clock,
     feed: k.feed,
     bus: k.bus,
@@ -117,9 +138,8 @@ export function buildLive(
     version: k.opened.appVersion,
     today,
     killSwitch: deps.killSwitch,
-    // L21 §5.9.9 at local midnight (adv-m3 renderer #10): `usage.today` readers refetch too.
-    onDayChanged: () =>
-      k.db.write((tx) => k.feed.append(tx, [{ topic: 'usage', entityId: null, op: 'invalidate' }])),
+    terminals: deps.terminals,
+    onDayChanged: deps.onDayChanged,
     sandbox: { local: () => ({ target: 'local', status: deps.sandboxStatus() }) },
     // A's `needsYou.count` replaces this read of the projection when the producers land.
     needsYou: { count: () => needsYou.get() as number },
@@ -152,21 +172,33 @@ export function buildLive(
       },
     },
   });
+  deps.parts?.onChanged(() => status.changed());
+  const taskRow = conn.prepare<
+    [string, string],
+    { key_n: number; agent: string | null; state: string | null }
+  >(`select key_n, assignee_agent_id agent,
+      (select name from workflow_states where id = ?) state from tasks where id = ?`);
   const consumer = createActivityConsumer({
     db: k.db,
-    meta: k.meta,
+    cursors: createEventCursors(k),
     clock: k.clock,
     bus: k.bus,
     logger: k.logger,
     titles,
     tools: { toolFinished: (runId) => deps.engineRuns.get().sessionEvents.toolFinished(runId) },
+    tasks: {
+      find: (taskId, stateId) => {
+        const row = taskRow.get(stateId, taskId);
+        return row && { key: keyOf(row.key_n), agentId: row.agent, stateName: row.state };
+      },
+    },
   });
   const facade: LiveFacade = {
     agentsLive: (signal, principal) => agentLive.watch(signal, principal),
     usageToday: () => today.today(),
-    statusSnapshot: (principal) => status.view(principal),
+    statusSnapshot: (principal, focus) => status.view(principal, focus),
     statusWatch: (options) => status.watch(options),
-    statusSetFocus: (clientId, focus) => status.setFocus(clientId, focus),
+    statusSetFocus: (clientId, focus, principal) => status.setFocus(clientId, focus, principal),
     statusSetVisibility: (clientId, principal, state) =>
       status.setVisibility(clientId, principal, state),
     head: () => k.feed.head(),

@@ -1,13 +1,13 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import Database from 'better-sqlite3';
-import { RESTORE_REQUEST_FILE, RestoreRequestSchema } from '@koda/contracts/restore-request';
+import type Database from 'better-sqlite3';
 import type { Clock, IdGenerator, Logger } from '../kernel';
-import { stampOf, scanBackups, type BackupFile } from './backups';
-import { fsyncDir } from './blob-files';
+import { stampOf, scanBackups } from './backups';
+import { abandonGoBack, consumeRequest, readRequest, stageGoBack } from './go-back';
 import type { StorageLayout } from './layout';
 import { stageNext, writeMarker } from './replace';
-import { sealNext } from './seal';
+import { keepCurrent, readAvailable, readInstanceId } from './restore-files';
+import { sealNext, type SealOptions } from './seal';
 
 const UNDO_KINDS = new Set(['pre-restore', 'pre-import', 'rolled-back']);
 
@@ -16,25 +16,43 @@ const UNDO_KINDS = new Set(['pre-restore', 'pre-import', 'rolled-back']);
  * `applyPendingReplacement`, while no database is open: with a valid request file, the current
  * database files are kept as `backups/manual/pre-restore-<ts>.db` (a file copy: the database may
  * be the reason the Core failed), the newest backup (undo copies aside) whose head this binary knows is staged as
- * `koda.db.next`, sealed (L02 §4.4, foreign branch as M1's `storage.restore`) and committed with
- * the replace marker, which `applyPendingReplacement` then completes. The request is deleted in
- * every case, so a backup that fails too never loops. Returns the backup restored, if any.
+ * `koda.db.next`. The caller seals it and commits the marker before opening the database.
+ * Consuming the request first prevents a backup that fails too from starting a loop. "Go back"
+ * keeps its request until it is done (`go-back.ts`).
  */
-export function applyRestoreRequest(
+export function stageRestoreRequest(
   layout: StorageLayout,
-  deps: { clock: Clock; ids: IdGenerator; logger: Logger; isKnownHead: (head: string) => boolean },
-): BackupFile | undefined {
-  const file = join(layout.root, RESTORE_REQUEST_FILE);
-  if (!existsSync(file)) return undefined;
-  let valid: boolean;
-  try {
-    valid = RestoreRequestSchema.safeParse(JSON.parse(readFileSync(file, 'utf8'))).success;
-  } catch {
-    valid = false;
+  deps: {
+    clock: Clock;
+    ids: IdGenerator;
+    logger: Logger;
+    isKnownHead: (head: string) => boolean;
+    freeDiskBytes?: (dir: string) => number | undefined;
+  },
+) {
+  const request = readRequest(layout);
+  if (request === undefined) return undefined;
+  const staged = (goBack: boolean, instanceId: string | undefined) => ({
+    goBack,
+    instanceId: instanceId ?? readAvailable(layout.next, readInstanceId) ?? deps.ids.ulid(),
+    readCurrent: <T>(fn: (conn: Database.Database) => T) => readAvailable(layout.db, fn),
+  });
+  if (request !== 'invalid' && request.op === 'go-back') {
+    try {
+      const instanceId = readAvailable(layout.db, readInstanceId);
+      const now = deps.clock.now();
+      return stageGoBack(layout, request, { ...deps, now }) ? staged(true, instanceId) : undefined;
+    } catch (error) {
+      abandonGoBack(layout);
+      throw error;
+    }
   }
-  rmSync(file, { force: true });
-  fsyncDir(layout.root);
-  if (!valid) {
+  consumeRequest(layout);
+  if (existsSync(layout.replaceMarker)) {
+    deps.logger.warn('restore request ignored', { reason: 'committed replacement pending' });
+    return undefined;
+  }
+  if (request === 'invalid') {
     deps.logger.warn('restore request ignored', { reason: 'invalid' });
     return undefined;
   }
@@ -46,50 +64,23 @@ export function applyRestoreRequest(
     deps.logger.warn('restore request ignored', { reason: 'no usable backup' });
     return undefined;
   }
-  const instanceId = readInstanceId(layout.db);
-  keepCurrent(layout, deps.clock.now());
+  const instanceId = readAvailable(layout.db, readInstanceId);
+  keepCurrent(layout, join(layout.manual, `pre-restore-${stampOf(deps.clock.now())}.db`));
   stageNext(layout, backup.path);
-  try {
-    sealNext(layout, deps, {
-      source: 'restore',
-      instanceId: instanceId ?? readInstanceId(layout.next) ?? deps.ids.ulid(),
-      sanitizers: [],
-      devicesRevoked: 0,
-    });
-  } catch (error) {
-    rmSync(layout.next, { force: true });
-    throw error;
-  }
-  writeMarker(layout, { op: 'swap' });
   deps.logger.info('restore request staged', { kind: backup.kind, schemaHead: backup.schemaHead });
-  return backup;
+  return staged(false, instanceId);
 }
 
-/** The current database's files, copied as they are (`-wal` beside it) into `backups/manual`. */
-function keepCurrent(layout: StorageLayout, now: number): void {
-  if (!existsSync(layout.db)) return;
-  mkdirSync(layout.manual, { recursive: true, mode: 0o700 });
-  const target = join(layout.manual, `pre-restore-${stampOf(now)}.db`);
-  copyFileSync(layout.db, target);
-  if (existsSync(`${layout.db}-wal`)) copyFileSync(`${layout.db}-wal`, `${target}-wal`);
-  fsyncDir(layout.manual);
-}
-
-/** `instance.id` from a database's `kernel_meta`, or undefined when it cannot be read. */
-function readInstanceId(path: string): string | undefined {
-  if (!existsSync(path)) return undefined;
-  let conn: Database.Database | undefined;
+/** No host bridge on a synchronous headless boot. The anchor and rows commit together. */
+export function sealLocalRestore(
+  layout: StorageLayout,
+  deps: { clock: Clock; ids: IdGenerator },
+  options: SealOptions,
+): void {
   try {
-    conn = new Database(path, { readonly: true, fileMustExist: true });
-    const raw = conn
-      .prepare("select value from kernel_meta where key = 'instance.id'")
-      .pluck()
-      .get();
-    const value: unknown = typeof raw === 'string' ? JSON.parse(raw) : undefined;
-    return typeof value === 'string' && value.length > 0 ? value : undefined;
-  } catch {
-    return undefined;
+    sealNext(layout, deps, options);
+    writeMarker(layout, { op: 'swap' });
   } finally {
-    conn?.close();
+    if (!existsSync(layout.replaceMarker)) rmSync(layout.next, { force: true });
   }
 }

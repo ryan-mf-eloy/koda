@@ -8,8 +8,7 @@ import { LEGS, type ContractBackend } from './transport';
  * Shape cases of package C's five `providers.*` procedures (L04 §3, §5.8, §5.9; M2 team brief
  * rule 9) on a fresh backend: the seeded `model_defaults` row, the three setters and the errors a
  * backend with no connected provider answers. Every call goes through the validating client, so
- * inputs and outputs are parsed with the contract schemas. The mock leg runs a case only once the
- * mock Core implements its procedure (`MOCK_IMPLEMENTED`, package R).
+ * inputs and outputs are parsed with the contract schemas.
  */
 
 const UNKNOWN_MODEL = 'prv_01JM0CK0000000000000000099:no-such-model';
@@ -39,8 +38,6 @@ for (const leg of LEGS) {
       if (!backend) throw new Error(`the ${leg.name} backend did not start`);
       return backend;
     };
-    /** The case runs when the backend is held to every path it calls. */
-    const inScope = (...paths: string[]) => paths.every((p) => ready().inScope(p));
     const client = (): KodaClient => ready().client;
 
     beforeAll(async () => {
@@ -51,8 +48,7 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('advertises the five procedures it serves', async (ctx) => {
-      if (!inScope(...PATHS)) ctx.skip();
+    it('advertises the five procedures it serves', async () => {
       const hello = await client().system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
@@ -60,8 +56,7 @@ for (const leg of LEGS) {
       for (const path of PATHS) expect(hello.capabilities).toContain(`${path}@0.3`);
     });
 
-    it('providers.defaults: a fresh install has no role model, effort medium, fallback on without consent', async (ctx) => {
-      if (!inScope('providers.defaults')) ctx.skip();
+    it('providers.defaults: a fresh install has no role model, effort medium, fallback on without consent', async () => {
       expect(await client().providers.defaults({})).toEqual({
         chat: null,
         coding: null,
@@ -72,8 +67,7 @@ for (const leg of LEGS) {
       });
     });
 
-    it('providers.setDefaultEffort and providers.setFallback return the defaults and a change seq', async (ctx) => {
-      if (!inScope('providers.setDefaultEffort', 'providers.setFallback')) ctx.skip();
+    it('providers.setDefaultEffort and providers.setFallback return the defaults and a change seq', async () => {
       const effort = await client().providers.setDefaultEffort({
         effort: 'high',
         idempotencyKey: KEY,
@@ -100,8 +94,7 @@ for (const leg of LEGS) {
       expect(kept.value.fallback).toEqual({ modelId: null, enabled: true, allowCrossing: true });
     });
 
-    it('providers.setDefault clears title and refuses a model no connection serves', async (ctx) => {
-      if (!inScope('providers.setDefault')) ctx.skip();
+    it('providers.setDefault clears title and refuses a model no connection serves', async () => {
       const cleared = await client().providers.setDefault({ role: 'title', modelId: null });
       expect(cleared.value.title).toBeNull();
       expect(
@@ -109,22 +102,33 @@ for (const leg of LEGS) {
       ).toBe('model.unavailable');
     });
 
-    it('providers.modelUsage: a model without a models row is provider.model_not_found', async (ctx) => {
-      if (!inScope('providers.modelUsage')) ctx.skip();
+    it('providers.modelUsage: a model without a models row is provider.model_not_found', async () => {
       expect(await codeOf(client().providers.modelUsage({ modelId: UNKNOWN_MODEL }))).toBe(
         'provider.model_not_found',
       );
     });
 
-    it('real leg: a synced model becomes the chat default and answers its usage (L04 §5.8)', async (ctx) => {
-      const { provider } = ready();
-      if (!provider) return ctx.skip();
-      const model = await connectFakeModel(client(), provider.url);
-      const set = await client().providers.setDefault({ role: 'chat', modelId: model.modelId });
-      expect(set.value.chat).toBe(model.modelId);
-      expect((await client().providers.defaults({})).chat).toBe(model.modelId);
-      const usage = await client().providers.modelUsage({ modelId: model.modelId });
-      expect(usage).toBeDefined();
+    it('a synced model becomes the chat default and answers its usage (L04 §5.8)', async () => {
+      // Only the demo seed has a simulated local server. The headless team uses the HTTP fixture.
+      const target = leg.name === 'mock' ? await leg.factory('fresh') : ready();
+      try {
+        const api = target.client;
+        const url =
+          leg.name === 'mock'
+            ? (await api.providers.discoverLocal({})).value.found.find(
+                (row) => row.brand === 'ollama',
+              )?.baseUrl
+            : target.provider?.url;
+        if (!url) throw new Error('missing fake provider');
+        const model = await connectFakeModel(api, url);
+        const set = await api.providers.setDefault({ role: 'chat', modelId: model.modelId });
+        expect(set.value.chat).toBe(model.modelId);
+        expect((await api.providers.defaults({})).chat).toBe(model.modelId);
+        const usage = await api.providers.modelUsage({ modelId: model.modelId });
+        expect(usage).toBeDefined();
+      } finally {
+        if (target !== ready()) await target.close();
+      }
     });
   });
 }

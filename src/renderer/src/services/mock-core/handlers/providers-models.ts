@@ -36,7 +36,7 @@ function effort(value: unknown): EffortLevel {
  * `model.unavailable` (L04 §6): not available, disabled by the user (L10 §5.1), not a chat model,
  * or its connection is not connected.
  */
-function usable(ctx: MockContext, modelId: unknown): MockModel {
+export function usable(ctx: MockContext, modelId: unknown): MockModel {
   const providers = ctx.state.providers;
   const row = providers.models.find((candidate) => candidate.id === modelId);
   if (!row || !row.available || !row.enabled || row.profile.kind !== 'chat')
@@ -70,7 +70,15 @@ function profileOf(ctx: MockContext, row: MockModel) {
   const sources = Object.fromEntries(
     Object.keys(profile).map((field) => [field, override && field in override ? 'user' : base]),
   );
-  return { ...profile, price: row.price, sources };
+  const price = ctx.state.providers.currentPrice(row);
+  const own = ctx.state.providers.userPrice(row) !== null;
+  return {
+    ...profile,
+    catalogueKey: row.catalogueKey,
+    price,
+    priceSource: price === null ? null : own ? 'user' : 'models.dev',
+    sources,
+  };
 }
 
 /** An override names a key the catalogue has, or one a model row carries (L04 §3). */
@@ -95,10 +103,7 @@ function setModelOverride(input: Record<string, unknown>, ctx: MockContext) {
   if (!validProfile(merged)) fail('provider.override_invalid', key);
   if (empty) providers.overrides.delete(key);
   else providers.overrides.set(key, { ...patch, defaultEffort: merged.defaultEffort });
-  for (const row of rows) {
-    row.profile = { ...row.profile, ...providers.overrides.get(key) };
-    row.profileSource = empty ? 'catalogue' : 'override';
-  }
+  for (const row of rows) providers.applyOverride(row);
   return result(merged, providers.touch());
 }
 
@@ -116,8 +121,9 @@ function canonical(value: unknown): string {
 function setPriceOverride(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   const key = str(input, 'catalogueKey');
-  const rule = record(input.rule) as unknown as NonNullable<MockModel['price']>;
-  const tiers = rule.tiers ?? [];
+  const rule =
+    input.rule === null ? null : (record(input.rule) as unknown as NonNullable<MockModel['price']>);
+  const tiers = rule?.tiers ?? [];
   if (!tiers.every((tier, i) => i === 0 || (tiers[i - 1]?.aboveTokens ?? 0) < tier.aboveTokens))
     fail('provider.override_invalid', 'tiers must ascend by aboveTokens');
   assertKnownKey(ctx, key);
@@ -127,7 +133,6 @@ function setPriceOverride(input: Record<string, unknown>, ctx: MockContext) {
     return result({ id: last.id, version: last.version }, ctx.kernel.head);
   const ref = { id: ctx.kernel.newId('prr'), version: (last?.version ?? 1) + 1 };
   providers.priceVersions.set(key, { ...ref, rule });
-  for (const row of providers.models) if (row.catalogueKey === key) row.price = rule;
   return result(ref, providers.touch());
 }
 

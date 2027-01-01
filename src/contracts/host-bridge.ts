@@ -1,4 +1,16 @@
 import * as z from 'zod';
+import {
+  COMPUTER_MESSAGES,
+  COMPUTER_TO_CORE_CALLS,
+  COMPUTER_TO_MAIN_CALLS,
+} from './computer-bridge';
+import { PathGrantSchema } from './schemas/path-grant';
+import { AbsolutePathSchema } from './entities/vault';
+import { READ_BYTES } from './entities/uploads';
+import { BlobIdSchema } from './entities/storage';
+import { PresenceSchema } from './entities/inbox';
+import { CrashSenderSchema, UpdateRecoverySchema, UpdateStateSchema } from './entities/release';
+import { InAppRouteSchema } from './entities/search';
 import { KodaErrorSchema } from './schemas/error';
 
 /**
@@ -14,19 +26,23 @@ import { KodaErrorSchema } from './schemas/error';
  *   in headless mode every Core → main call fails with `core.no_host`.
  *
  * The caller validates a reply's `result` with `parseBridgeResult(direction, method, result)`.
- * This file holds the M1 messages only; `DEFERRED_BRIDGE_MESSAGES` lists the rest of L01 §3.6 with
- * the milestone that adds each, so a later milestone extends the unions without changing these.
+ * Every message of L01 §3.6 has a schema here.
  */
 
 /** L01 §3.6 default call timeout. */
 export const BRIDGE_TIMEOUT_MS = 10_000;
+/** A feed and its signature come from the internet. Shorter than the deadline of `updates.check`. */
+export const UPDATE_CHECK_TIMEOUT_MS = 45_000;
 /** Main pings every 5 s; 3 consecutive missed pongs (15 s) kill the Core (L01 §4.1). */
 export const PING_INTERVAL_MS = 5_000;
 export const MISSED_PONGS_LIMIT = 3;
-/** Supervisor start timer, restarted by every `boot.progress` (L01 §4.1). */
+/** How long a Core may say nothing before `ready` (L01 §4.1). */
 export const START_TIMEOUT_MS = 30_000;
-/** The Core sends `boot.progress` at least this often while a long boot step runs (L01 §5.2). */
-export const BOOT_PROGRESS_INTERVAL_MS = 10_000;
+/**
+ * The same while a step of `boot.progress` runs (R5668). The copy of a large database, or one
+ * migration of it, holds the thread of the Core, so it cannot say that it is still at work.
+ */
+export const STEP_TIMEOUT_MS = 30 * 60_000;
 /** `activity` is pushed on every change, debounced (L01 §3.6). */
 export const ACTIVITY_DEBOUNCE_MS = 250;
 
@@ -44,14 +60,17 @@ const Base64 = z
   .string()
   .max(16_384)
   .regex(/^[A-Za-z0-9+/]*={0,2}$/);
+/** The id the Core gave a notification; it names nothing outside the Core. */
+const NotificationId = z.string().min(1).max(64);
 const LegacyValue = z.string().max(1_048_576);
 
 /** Core lifecycle states (L01 §4.2); also `system.health.state`. */
 export const CoreStateSchema = z.enum(['booting', 'ready', 'suspended', 'draining', 'closing']);
 export type CoreState = z.infer<typeof CoreStateSchema>;
 
-/** L01 §5.5 `Activity`; also the output of `system.activity`. Run counts are 0 until M3. */
+/** L01 §5.5 `Activity`; also the output of `system.activity`. */
 export const ActivitySchema = z.object({
+  /** Runs that work here: a quit ends them. */
   runningRuns: z.number().int().min(0),
   /** Runs waiting on approval or input. */
   waitingRuns: z.number().int().min(0),
@@ -60,6 +79,12 @@ export const ActivitySchema = z.object({
   activeTerminals: z.number().int().min(0),
   activeComputerUse: z.boolean(),
   keepAwake: z.boolean(),
+  /** The remote server is `listening` (L01 §5.5, L24 §4.1). Absent: it is not. */
+  remoteListening: z.boolean().optional(),
+  /** Runs that work on hosts with a link now (L24b). They go on without this computer. Absent: none. */
+  hostRuns: z.number().int().min(1).optional(),
+  /** An automation or a routine is on (L18). Absent: none is. */
+  automationsEnabled: z.boolean().optional(),
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 
@@ -87,8 +112,109 @@ const NoParams = z.strictObject({});
 const Ok = z.object({ ok: z.literal(true) });
 const LoginItemResult = z.object({ ok: z.boolean(), method: z.string().max(64) });
 
+const NumericDropIdentity = z.strictObject({
+  dev: z.number().int(),
+  ino: z.number().int().nonnegative(),
+  size: z.int().nonnegative(),
+  mtimeMs: z.number(),
+});
+const ExactDropIdentity = z.strictObject({
+  dev: z
+    .string()
+    .max(21)
+    .regex(/^-?(0|[1-9][0-9]*)$/),
+  ino: z
+    .string()
+    .max(20)
+    .regex(/^[1-9][0-9]*$/),
+  size: z.int().nonnegative(),
+  mtimeNs: z
+    .string()
+    .max(24)
+    .regex(/^-?(0|[1-9][0-9]*)$/),
+});
+const DropIdentitySchema = z.union([NumericDropIdentity, ExactDropIdentity]);
+export function exactDropIdentity(stat: {
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+}) {
+  return {
+    dev: String(stat.dev),
+    ino: String(stat.ino),
+    size: Number(stat.size),
+    mtimeNs: String(stat.mtimeNs),
+  };
+}
+export type DropIdentity = z.infer<typeof DropIdentitySchema>;
+
+const FrameToken = z.string().regex(/^[0-9a-f]{32}$/);
+const Mime = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i);
+const FrameData = z.base64().max(14 * 1024 * 1024);
+
 /** main → Core calls. */
 export const MAIN_TO_CORE_CALLS = {
+  'paths.grant': {
+    params: z
+      .strictObject({
+        clientId: ClientId,
+        paths: z.array(AbsolutePathSchema).min(1).max(200),
+        identities: z.array(DropIdentitySchema).min(1).max(200).optional(),
+      })
+      .refine(({ paths, identities }) => !identities || identities.length === paths.length),
+    result: z.strictObject({ tokens: z.array(PathGrantSchema).max(200) }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'blobs.resolve': {
+    params: z.strictObject({
+      id: BlobIdSchema,
+      derivative: z.enum(['display-image', 'thumbnail']).optional(),
+    }),
+    result: z
+      .strictObject({ path: AbsolutePathSchema, mime: Mime, size: z.int().nonnegative() })
+      .nullable(),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'frames.resolve': {
+    params: z.strictObject({
+      id: FrameToken,
+      clientId: ClientId.optional(),
+      action: z.enum(['mount', 'touch', 'unmount']).optional(),
+    }),
+    result: z
+      .strictObject({
+        data: FrameData,
+        kind: z.enum(['artifact', 'mcp-app']).optional(),
+        connectDomains: z.array(z.string().min(1).max(2048)).max(64),
+      })
+      .nullable(),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'artifacts.resolveFrame': {
+    params: z.strictObject({
+      token: FrameToken,
+      clientId: ClientId.optional(),
+      entry: z.boolean().optional(),
+      path: z.string().min(1).max(4096),
+      offset: z.int().nonnegative().optional(),
+    }),
+    result: z
+      .strictObject({
+        mime: Mime,
+        data: z.base64().max(Math.ceil(READ_BYTES / 3) * 4),
+        size: z.int().nonnegative(),
+      })
+      .nullable(),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'activity.read': { params: NoParams, result: ActivitySchema, timeoutMs: 2_000 },
+  /** M9 (L23 §5.7). */
+  ...COMPUTER_TO_CORE_CALLS,
   /** Liveness, every `PING_INTERVAL_MS`; the reply is the `pong`. */
   ping: {
     params: NoParams,
@@ -215,6 +341,16 @@ export const CORE_TO_MAIN_CALLS = {
     result: Ok,
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
+  'os.openPath': {
+    params: z.strictObject({ path: AbsolutePathSchema }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'os.trashItem': {
+    params: z.strictObject({ path: AbsolutePathSchema }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
   /** Native confirmation (L03 §3 "native confirm"); a renderer cannot answer it. */
   'os.confirm': {
     params: z.strictObject({
@@ -296,6 +432,7 @@ export const CORE_TO_MAIN_CALLS = {
             pid: z.number().int().min(0),
             type: z.string().min(1).max(64),
             memoryBytes: z.number().int().min(0).nullable(),
+            /** Share of the whole machine: 100 is every core busy (R4427). */
             cpuPercent: z.number().min(0).nullable(),
           }),
         )
@@ -339,9 +476,99 @@ export const CORE_TO_MAIN_CALLS = {
     result: z.object({ ok: z.boolean(), removed: z.number().int().min(0) }),
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
+  /** M7 (L25 §5.10): how long the computer has gone without input. */
+  'os.idleTime': {
+    params: NoParams,
+    result: z.object({ seconds: z.number().min(0) }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** M7 (L25 §5.12): what waits for the user. 0 removes the badge. */
+  'os.setBadge': {
+    params: z.strictObject({ count: z.int().min(0) }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /**
+   * M7 (L25 §5.9): one OS notification. Main translates the keys; `bodyText` is text the user is
+   * allowed to see there and is never logged. The same id replaces the notification.
+   */
+  'notify.show': {
+    params: z.strictObject({
+      id: NotificationId,
+      titleKey: MessageKey,
+      titleParams: Params.optional(),
+      bodyKey: MessageKey.optional(),
+      bodyParams: Params.optional(),
+      bodyText: z.string().max(140).optional(),
+      href: InAppRouteSchema,
+      silent: z.boolean(),
+    }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'notify.withdraw': {
+    params: z.strictObject({ id: NotificationId }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /**
+   * M7 (L01 §5.6, L18 §5.4): the only wake timer Koda keeps; a new one replaces it. macOS may ask
+   * for an administrator, so the call has no deadline.
+   */
+  'power.scheduleWake': {
+    params: z.strictObject({ at: z.iso.datetime() }),
+    result: z.object({
+      ok: z.boolean(),
+      method: z.string().max(64),
+      reason: z.enum(['permission', 'unsupported']).optional(),
+    }),
+    timeoutMs: null,
+  },
+  'power.cancelWake': {
+    params: NoParams,
+    result: z.object({ ok: z.boolean() }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** M9 (L23 §5.3, §5.4, §5.7). */
+  ...COMPUTER_TO_MAIN_CALLS,
+  /** M11 (L29 §3): main owns the updater. An answer can be an error of `update.*`. */
+  'update.check': {
+    params: z.strictObject({ installAnyway: z.boolean() }),
+    result: UpdateStateSchema,
+    timeoutMs: UPDATE_CHECK_TIMEOUT_MS,
+  },
+  'update.download': {
+    params: NoParams,
+    result: UpdateStateSchema,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'update.install': {
+    params: z.strictObject({ force: z.boolean() }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'update.openDownloadPage': { params: NoParams, result: Ok, timeoutMs: BRIDGE_TIMEOUT_MS },
+  'update.recovery': {
+    params: NoParams,
+    result: z.strictObject({ recovery: UpdateRecoverySchema.nullable() }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** Asks the person, so it has no deadline. Main stops the Core after its answer. */
+  'update.goBack': {
+    params: z.strictObject({ version: UpdateRecoverySchema.shape.previousVersion }),
+    result: Ok,
+    timeoutMs: null,
+  },
+  /** M11 (L29 §5.9.2): the reports in `crash/outbox/` and the last answer of their server. */
+  'crash.uploadStatus': {
+    params: NoParams,
+    result: CrashSenderSchema,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
 } as const satisfies Record<string, CallSpec>;
 
 export type MainToCoreMethod = keyof typeof MAIN_TO_CORE_CALLS;
+export type ServiceCall = Exclude<MainToCoreMethod, 'ping' | 'activity.read'>;
 export type CoreToMainMethod = keyof typeof CORE_TO_MAIN_CALLS;
 export type BridgeParams<M extends CoreToMainMethod> = z.infer<
   (typeof CORE_TO_MAIN_CALLS)[M]['params']
@@ -361,7 +588,13 @@ function callSchema<M extends string, P extends z.ZodType>(method: M, params: P)
 }
 
 const MainToCoreCallSchema = z.discriminatedUnion('method', [
+  callSchema('paths.grant', MAIN_TO_CORE_CALLS['paths.grant'].params),
+  callSchema('blobs.resolve', MAIN_TO_CORE_CALLS['blobs.resolve'].params),
+  callSchema('frames.resolve', MAIN_TO_CORE_CALLS['frames.resolve'].params),
+  callSchema('artifacts.resolveFrame', MAIN_TO_CORE_CALLS['artifacts.resolveFrame'].params),
   callSchema('ping', MAIN_TO_CORE_CALLS.ping.params),
+  callSchema('activity.read', MAIN_TO_CORE_CALLS['activity.read'].params),
+  callSchema('computer.stopped', MAIN_TO_CORE_CALLS['computer.stopped'].params),
   callSchema('media.fetchImage', MAIN_TO_CORE_CALLS['media.fetchImage'].params),
 ]);
 
@@ -376,6 +609,8 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('os.pickSave', C['os.pickSave'].params),
   callSchema('os.openExternal', C['os.openExternal'].params),
   callSchema('os.environment', C['os.environment'].params),
+  callSchema('os.openPath', C['os.openPath'].params),
+  callSchema('os.trashItem', C['os.trashItem'].params),
   callSchema('os.showItemInFolder', C['os.showItemInFolder'].params),
   callSchema('os.confirm', C['os.confirm'].params),
   callSchema('os.clipboardWriteSecret', C['os.clipboardWriteSecret'].params),
@@ -391,6 +626,33 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('os.globalShortcut.register', C['os.globalShortcut.register'].params),
   callSchema('os.globalShortcut.unregister', C['os.globalShortcut.unregister'].params),
   callSchema('tray.setState', C['tray.setState'].params),
+  callSchema('os.idleTime', C['os.idleTime'].params),
+  callSchema('os.setBadge', C['os.setBadge'].params),
+  callSchema('notify.show', C['notify.show'].params),
+  callSchema('notify.withdraw', C['notify.withdraw'].params),
+  callSchema('power.scheduleWake', C['power.scheduleWake'].params),
+  callSchema('power.cancelWake', C['power.cancelWake'].params),
+  callSchema('computer.displays', C['computer.displays'].params),
+  callSchema('computer.capture', C['computer.capture'].params),
+  callSchema('computer.startDriver', C['computer.startDriver'].params),
+  callSchema('computer.indicator.show', C['computer.indicator.show'].params),
+  callSchema('computer.indicator.update', C['computer.indicator.update'].params),
+  callSchema('computer.indicator.hide', C['computer.indicator.hide'].params),
+  callSchema('computer.browserProcess', C['computer.browserProcess'].params),
+  callSchema('computer.approvalPanel.show', C['computer.approvalPanel.show'].params),
+  callSchema('computer.approvalPanel.update', C['computer.approvalPanel.update'].params),
+  callSchema('computer.approvalPanel.hide', C['computer.approvalPanel.hide'].params),
+  callSchema('computer.selfTest', C['computer.selfTest'].params),
+  callSchema('computer.wasInjected', C['computer.wasInjected'].params),
+  callSchema('computer.permissions', C['computer.permissions'].params),
+  callSchema('computer.requestPermission', C['computer.requestPermission'].params),
+  callSchema('update.check', C['update.check'].params),
+  callSchema('update.download', C['update.download'].params),
+  callSchema('update.install', C['update.install'].params),
+  callSchema('update.openDownloadPage', C['update.openDownloadPage'].params),
+  callSchema('update.recovery', C['update.recovery'].params),
+  callSchema('update.goBack', C['update.goBack'].params),
+  callSchema('crash.uploadStatus', C['crash.uploadStatus'].params),
 ]);
 
 /** The answer to a call of the other direction; `result` is checked with `parseBridgeResult`. */
@@ -406,7 +668,8 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
   /**
    * A client port is transferred with this message (L01 §3.1). `local-desktop` for a window;
    * `system` for main's bridge-internal client, which may call only `feed.changes` and
-   * `settings.all` (L01 §3.6, §5.9) and has no window (`windowId: null`).
+   * `settings.all` (L01 §3.6, §5.9) and has no window (`windowId: null`). A `local-desktop`
+   * without a window is `--prepare-removal`: nobody is there to answer a dialog (L29 §5.11).
    */
   z
     .object({
@@ -415,10 +678,13 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
       windowId: z.number().int().nullable(),
       principal: z.enum(['local-desktop', 'system']),
     })
-    .refine((m) => (m.principal === 'system') === (m.windowId === null), {
-      message: 'windowId is null exactly for the system client',
+    .refine((m) => m.principal !== 'system' || m.windowId === null, {
+      message: 'the system client has no window',
     }),
   z.object({ type: z.literal('detachClient'), clientId: ClientId }),
+  z.strictObject({ type: z.literal('ptyHost.port'), ptyEpoch: z.int().positive() }),
+  /** M9 (L23 §5.3, §5.4). */
+  ...COMPUTER_MESSAGES,
   z.object({
     type: z.literal('prepareShutdown'),
     reason: ShutdownReasonSchema,
@@ -435,14 +701,21 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('shortcut.fired'), id: z.string().min(1).max(64) }),
   z.object({
     type: z.literal('tray.action'),
-    action: z.enum(['engage-kill-switch', 'open', 'quit']),
+    /** Main opens the window and quits by itself. */
+    action: z.literal('engage-kill-switch'),
   }),
+  /** M7 (L25 §5.10): what a window shows. `PresenceSchema` is also `notifications.setPresence`. */
+  PresenceSchema.extend({ type: z.literal('presence') }),
+  /** M7 (L25): the user clicked the notification `notify.show` drew. */
+  z.object({ type: z.literal('notify.clicked'), id: NotificationId }),
+  /** M11 (L29 §4.1): after each change of the updater, and once when the Core is ready. */
+  z.object({ type: z.literal('update.state'), update: UpdateStateSchema }),
   MainToCoreCallSchema,
   BridgeReplySchema,
 ]);
 
 export const CoreToMainMessageSchema = z.discriminatedUnion('type', [
-  /** Boot step 5 (or a long step 8) started, and at least every 10 s while it runs (L01 §5.2). */
+  /** A long step of the boot begins (`step < of`), or the last one is over (`step = of`; L01 §5.2). */
   z.object({
     type: z.literal('boot.progress'),
     phase: BootPhaseSchema,
@@ -520,43 +793,3 @@ export function parseBridgeResult(
   if (!spec) return z.never().safeParse(result);
   return spec.result.safeParse(result);
 }
-
-/**
- * The rest of L01 §3.6, not in the M1 schemas: message → milestone that adds it. A message not in
- * the unions above or in this list does not exist (R25).
- */
-export const DEFERRED_BRIDGE_MESSAGES = {
-  // main → Core
-  presence: 'M7',
-  'notify.clicked': 'M7',
-  'computer.stopped': 'M9',
-  'ptyHost.port': 'M6',
-  'update.state': 'M11',
-  'blobs.resolve': 'M4',
-  'frames.resolve': 'M4',
-  'artifacts.resolveFrame': 'M4',
-  'paths.grant': 'M4',
-  // Core → main
-  'os.openPath': 'M4',
-  'os.idleTime': 'M7',
-  'os.setBadge': 'M7',
-  'notify.show': 'M7',
-  'notify.withdraw': 'M7',
-  'power.scheduleWake': 'M7',
-  'power.cancelWake': 'M7',
-  'update.check': 'M11',
-  'update.download': 'M11',
-  'update.install': 'M11',
-  'update.openDownloadPage': 'M11',
-  'computer.capture': 'M9',
-  'computer.startDriver': 'M9',
-  'computer.indicator.show': 'M9',
-  'computer.indicator.update': 'M9',
-  'computer.indicator.hide': 'M9',
-  'computer.browserProcess': 'M9',
-  'computer.approvalPanel.show': 'M9',
-  'computer.approvalPanel.update': 'M9',
-  'computer.approvalPanel.hide': 'M9',
-  'computer.selfTest': 'M9',
-  'computer.wasInjected': 'M9',
-} as const;

@@ -37,12 +37,12 @@ afterEach(async () => {
 const f = () => h.providers.facade;
 
 /** OpenAI with a key that passed its test (the first sync runs after it). */
-async function connected(listing: string[]) {
+async function connected(listing: string[], brand: 'openai' | 'anthropic' = 'openai') {
   h.net.state.listing = listing.map((slug) => ({ slug }));
   const conn = f()
     .list({}, LOCAL)
-    .find((p) => p.brand === 'openai');
-  if (!conn) throw new Error('no openai row');
+    .find((p) => p.brand === brand);
+  if (!conn) throw new Error('missing provider');
   f().addCredential(
     {
       connectionId: conn.id,
@@ -147,6 +147,27 @@ describe('model sync (L04 §5.4)', () => {
     expect((JSON.parse(a?.profile_json ?? '{}') as ModelProfile).deprecated).toBe(true);
   });
 
+  it('L04 §2.6: direct model listings can verify or revoke search and other providers cannot opt in', async () => {
+    const slug = 'listed';
+    catalogue.entries['anthropic/' + slug] = known(slug);
+    const id = await connected([slug], 'anthropic');
+    const profile = () => h.providers.directory.model(id + ':' + slug)?.profile;
+    expect(profile()?.webSearch).toBe(false);
+    h.net.state.listing = [{ slug, webSearch: true }];
+    catalogue.refresh();
+    await h.providers.settled();
+    expect(profile()?.webSearch).toBe(true);
+    h.net.state.listing = [{ slug, webSearch: false }];
+    catalogue.entries['anthropic/' + slug] = { ...known(slug), webSearch: true };
+    catalogue.refresh();
+    await h.providers.settled();
+    expect(profile()?.webSearch).toBe(false);
+    const other = await connected(['gpt-a']);
+    h.net.state.listing = [{ slug: 'gpt-a', webSearch: true }];
+    catalogue.refresh();
+    await h.providers.settled();
+    expect(h.providers.directory.model(other + ':gpt-a')?.profile.webSearch).toBe(false);
+  });
   it('a background sync that never answers does not hold the other connections (L04 §5.4)', async () => {
     const openai = await connected(['gpt-a']);
     const anthropic = f()

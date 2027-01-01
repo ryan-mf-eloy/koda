@@ -1,15 +1,12 @@
 import type { ContextUsage } from '@/domain';
 import {
-  baselineContext,
   compactThreshold,
   contextState,
   formatPercentShare,
   formatTokenCount,
   largestRemainder,
-  liveContext,
   segmentWidths,
   summarizeContext,
-  TOKENS_PER_MESSAGE,
 } from './context-usage';
 
 const sample: ContextUsage = {
@@ -113,22 +110,6 @@ describe('summarizeContext', () => {
   });
 });
 
-describe('liveContext', () => {
-  it('adds new messages, applies compaction and the chosen setting', () => {
-    const grown = liveContext(sample, { baseCount: 10 }, 12);
-    expect(grown.categories[0]!.tokens).toBe(116_600 + 2 * TOKENS_PER_MESSAGE);
-    const compacted = liveContext(
-      sample,
-      { baseCount: 12, messageTokens: 9_000, autoCompactAt: 'off' },
-      12,
-      1_000_000,
-    );
-    expect(compacted.categories[0]!.tokens).toBe(9_000);
-    expect(compacted.autoCompactAt).toBe('off');
-    expect(compacted.limitTokens).toBe(1_000_000);
-  });
-});
-
 describe('formatting', () => {
   it('formats token counts compactly', () => {
     expect(formatTokenCount(153)).toBe('153');
@@ -145,11 +126,9 @@ describe('formatting', () => {
   });
 });
 
-describe('baselineContext', () => {
-  it('starts from the system prompt and grows with live messages', () => {
-    const base = baselineContext(200_000);
-    expect(summarizeContext(base).used).toBe(7_600);
-    const live = liveContext(base, { baseCount: 0 }, 2);
-    expect(live.categories[0]).toEqual({ id: 'messages', tokens: 2 * TOKENS_PER_MESSAGE });
+it('uses the reported total when a runtime supplies no category breakdown', () => {
+  expect(summarizeContext({ ...sample, usedTokens: 70000, categories: [] })).toMatchObject({
+    used: 70000,
+    rows: [],
   });
 });

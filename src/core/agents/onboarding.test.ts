@@ -24,6 +24,33 @@ describe('onboarding starter team (L10 §5.10)', () => {
     ]);
   });
 
+  it('L10 §4.1: deselecting a busy starter refuses the entire selection and never stops its work', async () => {
+    h = agentsHarness();
+    const lead = starter('lead', 'Nova');
+    const team = await h.service.createTeam(
+      {
+        idempotencyKey: RUN,
+        starters: [lead, starter('builder', 'Bob')],
+      },
+      LOCAL,
+    );
+    const builder = team.value[1];
+    if (!builder) throw new Error('missing builder');
+    h.activeRuns.set(builder.id, 1);
+    await expect(
+      h.service.createTeam(
+        {
+          idempotencyKey: RUN,
+          starters: [lead, starter('reviewer', 'Rita')],
+        },
+        LOCAL,
+      ),
+    ).rejects.toMatchObject({ code: 'agent.busy' });
+    const active = await h.service.list({ state: 'active', limit: 200 }, 'local-desktop');
+    expect(active.items.map((a) => a.name).sort()).toEqual(['Bob', 'Nova']);
+    expect(h.cancelled).toEqual([]);
+  });
+
   it('L10 AC 21: with no provider, createTeam makes agents with modelStatus missing and one DM each; a repeat with a starter deselected archives it and creates nothing twice', async () => {
     h = agentsHarness();
     const input = {

@@ -78,13 +78,26 @@ text), `estimate`, `provider_count` (nullable; filled only when the model profil
 `context_sent_results`: `step_id` PK (FK `steps.id`, cascade), `text` (the result as sent: truncated,
 redacted and enveloped), `created_at`.
 
-History rules (adv-m3 renderer #4–#6): an agent message is sent as one assistant message (its text
-and calls) and one tool message (their results) per model step, in step order; a step's text is the
-message blocks between the previous model step's `steps.blocks_end` (L06 §2.3) and its own, so the
-pairs of finished steps are byte-stable and a cache breakpoint on them is read by the next step. A
-result is replayed from `context_sent_results`; a call that ended before that table existed sends
-its preview followed by a fixed "only the start was kept" line, enveloped with an id derived from
-the step. Agent text is estimated by content (`section_token_cache`), never by message id, because
+History rules (adv-m3 renderer #4–#6) group each agent message by model step, in order. Each
+step contributes an assistant message with its text and calls, followed by the tool results if
+any. Only text blocks between the previous model step's `steps.blocks_end` (L06 §2.3) and its
+own supply prose. A card added by a tool extends that step's boundary before the next step.
+Decision and form titles stay in the UI and search projection. Stop, kill and quit keep the
+boundary even if the message closes first. On crash recovery the last persisted snapshot counts
+towards the interrupted step. Older messages with a missing final boundary keep earlier pairs
+intact. This lets the next step reuse the exact bytes of finished pairs at a cache breakpoint.
+
+Each call writes `context_sent_results` in its terminal transaction, even when the next call
+waits for approval or fails. History replays those bytes. If a copy is missing, the tools module
+reconstructs the result from its redacted blob under the tool's current token budget and the
+assembler tries to save it. Reconstruction considers only current, visible messages. After the
+blob read the assembler checks visibility again before saving or sending the result, so a message
+deleted, superseded or rewound during that read stays excluded. With no readable blob, a retained
+preview gets the fixed "only the start was kept" line. Both fallbacks wrap untrusted text with an
+id derived from the step so later requests stay stable during a storage fault.
+See [ADR 0012](../../adr/0012-tool-result-history.md).
+
+Agent text is estimated by content (`section_token_cache`), never by message id, because
 an agent message grows while its run streams; `message_token_estimates` holds user messages only.
 
 ## 3. Contract
@@ -100,17 +113,22 @@ an agent message grows while its run streams; `message_token_estimates` holds us
 | `chat.slashCommands`  | `{ conversationId }`          | `SlashCommand[]` for that conversation's runtime and agent                        | remote-allowed | —                        |
 
 `context.usage` replaces `services.chat.contextUsage`. `chat.slashCommands` gains the
-`conversationId` input.
+`conversationId` input. For post-delivery assertions, wait for the run's committed terminal
+state and require `completed` before reading usage and attribution. A queued send receipt or
+elapsed poll interval cannot establish delivery (R1760).
 
 ### 3.2 Commands
 
 | Name                                    | Input                                    | Output                                               | Principal      | Errors                                                                                                                                            |
 | --------------------------------------- | ---------------------------------------- | ---------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `context.compact`                       | `{ conversationId, focus? ≤ 500 chars }` | `{ compactionId, status: 'running' \| 'scheduled' }` | remote-allowed | `context.nothing_to_compact`, `context.compaction_running`, `context.unsupported_by_runtime`, `guardrail.killed` (kill switch engaged, L09 §5.16) |
-| `conversations.update({ autoCompact })` | L06 §3.2                                 | —                                                    | remote-allowed | `context.invalid_threshold`                                                                                                                       |
+| `conversations.update({ autoCompact })` | L06 §3.2                                 | —                                                    | remote-allowed | `rpc.invalid_input`                                                                                                                               |
 | `sessions.clear`                        | L06 §3.2                                 | —                                                    | remote-allowed | —                                                                                                                                                 |
 
-`scheduled` means a run is `running`; compaction happens at its next step boundary, or between
+`scheduled` binds to the running run or the owner of an outstanding tool, including
+while a decision is pending. An explicit stop cancels that run's scheduled work,
+releases the queue and leaves the boundary intact (R454). Otherwise compaction
+happens at its next step boundary, or between
 runs when that run ends or is parked first (§4.1). `conversations.switchModel` (L06 §3.2) runs the
 `window_change` compaction of §4.1 before it commits. While the kill switch is engaged no
 compaction makes a model call: `context.compact`, and a `conversations.switchModel` that needs a
@@ -160,7 +178,9 @@ Consumed: `run.state_changed`, `step.finished` (L06), `usage.recorded` (L21) for
 | `idle` / `scheduled`    | `context.compact` while the kill switch is engaged                                                                                                                                   | unchanged; `guardrail.killed`                                                               | —              |
 
 While `running`, the run stays in `running` (L06) and the work row shows a `think` step labelled
-`context.compacting`. A compaction between runs (manual, `window_change`, or a `scheduled` one whose
+`context.compacting`. Set `context.usage.compacting` while active and invalidate the conversation
+on entry and exit. This view survives a reconnect without a synthetic model step. Scheduled work
+alone sets no activity flag. A compaction between runs (manual, `window_change`, or a `scheduled` one whose
 run ended first) holds the session queue head until it ends (L06 §4.1 row 2 guard).
 
 ## 5. Rules and limits
@@ -168,15 +188,19 @@ run ended first) holds the session queue head until it ends (L06 §4.1 row 2 gua
 ### 5.1 Assembly order
 
 The order is fixed so that everything above a cache breakpoint is byte-identical between calls.
-Changes to sections 1–9 take effect at the next **run** boundary, never mid-run (deferred tools
-loaded mid-run are appended, L08 §5.8).
+Changes to sections 3–9 and newly registered always-loaded built-ins take effect
+at the next **run** boundary. At each model step refresh the visible integration,
+MCP and on-demand tools, including any loaded since the previous step. Withdraw
+revoked tools immediately. Recompute deferred counts, cost and the provider
+prefix hash for the resulting definitions while retaining the original frozen
+system, turn, skill counts and blob reference (R1230, L08 §5.8).
 
 | #   | Section                                                                                                                                                                                                | Category                                                    | Segment                                   |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ----------------------------------------- |
 | 1   | Always-loaded built-in tool definitions (L08 §5.8)                                                                                                                                                     | `tools`                                                     | static                                    |
 | 2   | Inline integration and MCP tool definitions (L08 §5.8, L15 §5.9)                                                                                                                                       | `integrations`                                              | static                                    |
 | 3   | Koda system prompt (§5.2)                                                                                                                                                                              | `system`                                                    | static                                    |
-| 4   | Environment: OS, shell, host alias, working directory, branch, permission mode                                                                                                                         | `system`                                                    | static                                    |
+| 4   | Environment: OS, shell, host alias, working directory, branch, permission mode. A run on a host names that host and its folder there                                                                   | `system`                                                    | static                                    |
 | 5   | Agent instructions (L10)                                                                                                                                                                               | `system`                                                    | static                                    |
 | 6   | Project instructions: `AGENTS.md` at the worktree root, else `CLAUDE.md`; ≤ 8,000 tokens, truncated with a marker                                                                                      | `system`                                                    | static                                    |
 | 7   | Integration and MCP server instructions (L16, L15), each wrapped as untrusted when from MCP                                                                                                            | `instructions`                                              | static                                    |
@@ -232,7 +256,8 @@ roots are not mentioned.
 
 History conversion per provider (done by the native runtime adapter, L05): reasoning blocks from
 another provider are dropped; tool calls are re-keyed to the provider's id format; messages of
-other agents in a channel are presented as user-role text prefixed `[Name]:` (L19);
+other agents in a channel are presented as user-role text prefixed `[Name]:` (L19), inside an
+`untrusted_content` envelope and without their tool calls, cards or turn context (R4197);
 `deleted` and `rewound` messages (L06) are excluded; `superseded` versions are excluded. A tool
 call whose `tool_calls.status` is `unknown` is sent with the fixed result "outcome unknown: the
 user has not confirmed whether this happened; do not repeat it" (an English template in
@@ -256,6 +281,11 @@ Section 13 is assembled once per run, at the run's first model call, then frozen
 5. A message delivered into the conversation by another run (L06 §5.10 "Delivered messages") whose
    `deliveredBy.taint` is `tainted` is sent inside an `untrusted_content` envelope (source
    `run:<run_id>`) wherever it appears in section 12 (work4#2).
+
+Pass native files, images and tool images as byte views spanning the exact offset
+and length, without copying the backing allocation. During inspection, hash each
+view directly before serializing section 12. Never expand media into a JSON array
+of numbers (R508).
 
 This keeps BP3 valid across turns and keeps the snippets an answer cited in the context that follows.
 
@@ -304,6 +334,8 @@ The prompt never contains secrets, timestamps or IDs that change per call.
   only for sections 1–9 whose hash is not in `section_token_cache`. The local estimate is used with
   calibration.
 
+After local compaction estimate categories from the retained projection, including the section 11 wrapper. Refresh stored model limits on switch and derive the pending threshold from the current native profile on read (R451).
+
 Category of content placed in history:
 
 | Content                                                            | Category       | `items`                                        |
@@ -325,7 +357,8 @@ available but not loaded. `dropped[]` lists pinned memory left out by L11's budg
 ### 5.4 Thresholds
 
 `autoCompactAt` comes from the conversation (`auto_compact`, L06) or, when `inherit`, from the agent's
-`compact_policy` (L10: `auto` or `off`).
+`compact_policy` (L10: `auto` or `off`). Dispatch and the final usage estimate both
+decode the stored two-decimal threshold before checking the policy (R466).
 
 | Setting                   | Compaction threshold         | Notes                            |
 | ------------------------- | ---------------------------- | -------------------------------- |
@@ -353,6 +386,39 @@ reply".
 
 ### 5.5 Layered strategy
 
+The composed Core uses one coordinator for the five context RPCs, manual jobs, switches
+and model-call boundaries (R372). The run driver assembles the live attachments on each
+attempt. After a provider overflow, reassemble and retry once when enabled. Charge every
+attempt separately. An overflow with automatic compacting disabled or a second overflow
+ends the turn with `context.window_exceeded`. Recover interrupted compactions before
+dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
+
+Size manual, scheduled and pre-switch jobs with the same visible attachment parts, tool images and calibrated history as assembly. Between calls reuse the last frozen prefix and turn, with the tools laid out for the window of the model that comes next: a tool that waits behind `tool_search` there costs nothing (R4853). Check the destination projection as well as the last reported usage before skipping a smaller window (R448).
+
+The manual contract case grows reported input with each turn. Its three turns exceed the
+retained tail even at the lower calibration bound, while fitting below automatic compaction
+in the test window. Verify there is no earlier job before requesting the summary (R523).
+
+Evaluate the effective L09 §5.13 budget for each summary request, including every map,
+reduction and retry. Attribute active requests to their agent, run and root. A period limit
+holds the run. A run limit uses its normal extension approval. Without a running owner the
+period budgets still apply. Report `context.budget_paused` without sending an unaffordable
+request, retrying a refusal or truncating the transcript (R453).
+
+Never serialize a native `web_search` action or receipt into a portable transcript, including
+the map and reduce stages or a retry on a different model. Preserve the assistant response
+and the original turn's taint. Only same-model chat replay may use the validated evidence
+under ADR 0040 (R452). Pair each native search call and result by local step id
+before checking its own model usage, even when the vendor reuses a call id (R525).
+Treat every successful `read_tool_output` derived from such a receipt as equally
+restricted, including nested pages. Omit the complete call and result pair on
+another model, agent or session and from all summary inputs (R526).
+
+Apply persisted attachment prunes before adapting the remaining files for a model.
+Each reference is `<messageId>:<zero-based ordinal>` in the original attachment list.
+Keep the position and name for the recorded stub, even when a different attachment in
+the same message remains live. Only live images use the twenty image slots (R472).
+
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1
 runs per model profile (core#43). Layers run in order until the projected input is at or below
@@ -372,12 +438,20 @@ visible history since the last own boundary (L06 §5.8).
 **Tail**: the most recent messages totalling ≤ 20 % of the threshold, extended backwards to include
 at least the last complete user turn; a tool call and its result are never split.
 
+The 20% tail applies to summarisation only. After two failures reserve items 1–4 and fit the longest suffix of whole turns under the target. Advance through only the omitted prefix. If every turn fits, leave the boundary unchanged (R449).
+
 **When the target cannot be reached.** If the projected input is still above the threshold after
 layer 3, the re-injection items are dropped lowest priority first (§5.7, items 6 to 1), then the
 tail is shortened to the last user turn (whole turns; a call and its result stay together); if it
 still exceeds the window the run fails `context.window_exceeded` (§6). A compaction that would
 summarise nothing (no history between the effective boundary and the tail start) is not started, so
 the check before the next model call never loops.
+
+If fitting a summary would shorten its tail, rebuild the input from the previous effective
+summary and the full extended range before advancing the boundary. Recompute re-injections
+for that range. Try the fitted tail first and, if it shrinks again, retain the latest whole
+turn for the final fit. Only the accepted candidate can own a boundary or a blob. Charge each
+request with a distinct key and recheck the budget even within a single job (R527).
 
 **Summary size**: `clamp(⌊0.08 · summarised tokens⌋, 1,000, 8,000)` tokens (the panel's "keeps ~8 %").
 
@@ -391,11 +465,17 @@ govern titles and handoff summaries, L06 §5.8, §5.10). Two exceptions (core#44
 - **`window_change`**: the summary is written by the **previous** model before the switch commits
   (its window holds the history). If the previous model cannot be called (its credential failed,
   its usage window is exhausted), the new model summarises by map-reduce: the range is split into
-  chunks of at most `newLimit − bufferTokens − 8,000` tokens, each chunk is summarised, and the
+  chunks sized after the buffer, instructions, framing and reduction reserve. Each is summarised and the
   chunk summaries are merged in one final call. If both fail, the switch fails `handoff.failed` and
   the old model stays.
 - **Any range larger than the summariser's own window** minus its buffer is summarised by the same
   map-reduce.
+
+The usual reduction reserve is 8,000 tokens. When this leaves insufficient room for even
+the minimum summary, retry a fitting transcript directly. For oversized input on these small
+windows, allow the actual bounded output of one summary as a reserve, capped by the model's
+buffer and half the usable capacity. Cap generation by the available buffer. Keep the same
+heading checks, maximum of two attempts and decreasing reduction bound (R528).
 
 ### 5.6 Summary format
 
@@ -432,6 +512,8 @@ section 11), in this order, total ≤ 10,000 tokens (lowest priority dropped fir
 | 5   | Bodies of skills loaded in the summarised range, most recent first         | 6,000 tokens |
 | 6   | Paths of files edited in the summarised range (no content)                 | 100 paths    |
 
+Resolve covered skill steps by ID against visible sent results before pruning. Keep stubs in the summariser input and use the original sent instruction for item 5 (R450).
+
 Pinned memory and instructions need no re-injection: they live in sections 5–10.
 
 ### 5.8 Deferred loading
@@ -467,11 +549,22 @@ the same machine and model, so the longer TTL is reused across conversations; Go
 context caches are not created because they bill storage per hour while a conversation idles.
 Cache read and write tokens are recorded by L21; the cache hit rate is reported there.
 
+The cache reuse fixture (R441) processes the actual Messages wire payload. For each
+stream it counts tools, system and conversation blocks in order using the test provider's
+o200k token accounting. Only prefixes ending at a previous explicit cache marker qualify
+for reuse. It returns the measured read, write and uncached counts over SSE. The test
+checks that the ledger agrees and measures read share on the second and third calls.
+This estimates repeatability under the fixture. A live provider may use different
+tokenization, admission and eviction rules.
+
 ### 5.10 Slash commands that affect context
 
 `chat.slashCommands({ conversationId })` returns the commands below that the conversation's runtime
 supports, then the agent's user-invocable skills as `/<skill-name>` (L12), then commands the CLI
-runtime advertises (L05).
+runtime advertises (L05). Keep native and runtime spellings already accepted. Additionally
+support the complete L12 skill slug, including a leading digit and up to 48 characters.
+The response permits 1,000 entries to cover the 500 global skills, 100 agent skills,
+packaged skills and runtime commands (R397).
 
 | Command                                | Effect                              | Context effect                                                  | Runtimes                           |
 | -------------------------------------- | ----------------------------------- | --------------------------------------------------------------- | ---------------------------------- |
@@ -483,6 +576,39 @@ runtime advertises (L05).
 | `/remember <text>`                     | `memory.create` via the agent (L11) | pinned only if the user pins it                                 | all                                |
 | `/review`, `/task`, `/export`, `/help` | L20, L17, L06, client-side list     | none beyond the run they start                                  | all                                |
 | `/<skill>`                             | starts a run with the skill loaded  | skill body enters history as `skills`                           | native, CLI with skills sync (L12) |
+
+**Command dispatch (R394).** Only the initiating person's own message can request a command.
+A tool result, a delivered message, an imported transcript or an automated trigger grants
+nothing. Keep the visible message and its arguments intact. A recognized command needs its own
+run, including on steer or promotion. A queued command records its kind and, for a skill, the
+effective skill ID and version. Its text remains in the message so deletion also removes the
+arguments. Unrecognized names remain ordinary chat. Retrying a response, including a rewind,
+does not give stored text fresh authority to invoke a tool. The plan ceiling still applies.
+
+Before the first model call, dispatch one ordinary tool step through L08 and L09. A resume with
+an existing step cannot repeat it. For `/remember`, send the exact trimmed argument as an
+unpinned agent-scope fact to `remember`. Use a single-line title of up to 120 characters and
+reject a missing argument or more than 4,000 characters. Apply L11 checks including nonblocking
+approval for tainted or exposed writes. For `/<skill>`, recheck availability and the selected
+version at dispatch and at `load_skill` execution after any approval. A stale selection fails
+before the model sees instructions. The ordinary tool history accounts for the returned body
+under skills. No slash command bypasses script trust or grants access to a file.
+
+**M4 implementation (R279, ADR 0038).** The native command list now includes `/compact` and
+`/remember`. CLI compact support comes from the runtime capability. The step boundary receives
+the calibrated input before dispatch. A scheduled manual attempt is durable as a running row
+and waits in the current process for the step or the end of its run. Startup marks any abandoned
+attempt cancelled. A pause request aborts a summary immediately and the driver parks the run at
+that boundary. An overflow reuses the frozen turn, scales calibration once and allows one retry.
+
+The portable boundary stores the source and tail message ids and redacted re-injection text in
+`reinjected`. The order and styling of existing messages stay unchanged. New notices carry the
+compaction id. A native item has its own end marker and leaves the portable boundary untouched
+so a switch can still summarise the original range. The item is bound to its full model id.
+A catalogue flag is necessary but insufficient. A verified adapter must know how to obtain and
+apply that provider's item. Shipped profiles use local estimates and the portable layers.
+Catch-up takes the current branch of a single delivering session and advances the CLI cursor
+on turn start. CLI session ownership and vendor calls remain with the corresponding adapters.
 
 **M3 implementation notes (package X; recorded at the M3 integration, R123).**
 
@@ -500,6 +626,15 @@ runtime advertises (L05).
 
 ### 5.11 CLI runtimes
 
+R3239. Assemble against the runtime recorded for the run. The command menu instead
+follows the lead model selected for the next message, with the conversation override
+taking priority. Offer CLI compaction only for a live, capable process in that session.
+Before a new or cleared session has a recorded run, use the selected model's
+runtime for the context panel and manual compaction. An unsupported CLI still
+reports its runtime and rejects compaction with `context.unsupported_by_runtime` (R3923).
+For CLI skills, check the current checkout and audience before listing commands.
+Group messages remain ephemeral, separate from the persistent trigger context.
+
 CLI runtimes (`claude-cli`, `codex`, `copilot`, `acp`, L05) assemble and compact their own context.
 Koda contributes instructions, pinned memory, skills (materialised into the CLI's working root, L12)
 and tools through the `koda` bridge (L05 §5.6), which also relays MCP tools (L15); it does not
@@ -516,6 +651,19 @@ insert summaries. For an external-instruction run each of these is reduced as th
 | No usage reported         | `source = 'unknown'`, `categories = []`; the control shows "Context usage unavailable"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Compaction notice         | when the runtime reports one, a `compacted` notice with `strategy = 'runtime'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | External-instruction runs | (`instruction_source = 'external'`, L09 §5.6.1; core5#5) the CLI session's `cwd` and only root passed to the CLI is `<outputDir>/external/<cnv_id>/` (L05 `runtime_sessions.cwd`: "worktree, agent output dir, or the per-thread folder of an external-instruction run"); L12 materialises into it only the agent's own skills (L12 §3.3); no project instruction file (`AGENTS.md`, `CLAUDE.md`, …) is copied or written there; pinned memory is what L11's provider returns for the run (empty at the defaults, §5.1); the `koda` bridge offers only the tools L09 §5.6.1 leaves; the catch-up block holds only the delivering thread's session. Where the runtime's column does not enforce the folder (`approval`, `scope` or `denylist` `A`/`N`), the run is accepted only under L09 §5.6.1's runtime rule |
+
+A runtime confirms compaction by reporting completion. A command acknowledgement alone cannot
+produce an applied compaction. Use observed before and after totals for a numeric card, including
+a previously observed baseline when available. If either total is missing, show the confirmed
+`runtime` notice without a savings figure. Keep an unknown total unavailable until the runtime
+reports it. The panel and slash command check the current session's capability (R3082).
+The browser simulator reserves the request until its simulated completion. Without a
+reported baseline, a successful completion adds only the system notice. Cancellation
+releases the request without a notice. Neither path adds a numeric history row or
+publishes a savings event (R3295).
+The browser fixtures exercise this distinction with Claude CLI and Codex advertising compact
+and Copilot omitting it. An unsupported or rejected command stays in the composer and never
+becomes an ordinary message (R3287).
 
 #### 5.11.1 Catch-up injection
 
@@ -565,6 +713,19 @@ A session's model-visible history depends on its `seed` (L06 §2.2):
 | `inherit` | (rewind; same conversation) the parent session's history up to `parent_seq`, resolved recursively, followed by its own events                                                                                                                                                                                                                                        |
 | `handoff` | the handoff summary in section 11, the last 6 messages of the predecessor (L06 §5.8), then its own events. A fork of a `handoff` session copies the predecessor's events first and the handoff summary as an applied compaction row (`trigger = 'inherited'`) whose tail starts at those last 6 messages (L06 §5.6), so the fork's first request equals the source's |
 
+R5110. A CLI thread that starts in the middle of a conversation knows nothing of it: after a rewind, in
+a fork, with the history that a desktop gave to a host, or when its program changes on a host. Its
+first turn then carries the visible messages before the one that it answers, the newest 64,000
+characters of them, each in an `untrusted_content` envelope with who said it. After a handoff it is
+the summary and six messages. In a channel the catch-up of §5.11.1 is enough. A thread that is resumed
+gets none.
+
+R3234. Apply each recorded parent sequence before counting a handoff tail.
+Count at most six visible predecessor messages across the chain, including
+earlier inherited or transferred history. Filter queued inputs and hidden or
+superseded rows before counting. A missing boundary grants no access to an
+earlier session. Count messages before expanding their tool steps.
+
 **Taint of seeded text** (R56; work3#5; L09 §4.3 owns the rule). A `copy`, `inherit` or `handoff`
 session copies the source's `session_taint` (L06 §2.2). When the source was tainted, the handoff
 summary in section 11 and the summary of an inherited compaction row are each wrapped in an
@@ -591,19 +752,24 @@ host gets the catch-up block of §5.11 from the host Core.
 
 ## 6. Failure and recovery
 
-| Failure                                         | Behaviour                                                                                                                                           | User sees                                            |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Summariser error or invalid format              | retry once with the range split in two halves summarised separately, then merged                                                                    | nothing                                              |
-| Second failure                                  | layer 4 truncate; `context.compaction_failed`                                                                                                       | notice "Older messages were left out of the context" |
-| `window_change` summary fails with both models  | switch refused `handoff.failed`; old model kept; no truncation                                                                                      | error toast on the model picker                      |
-| Provider overflow despite estimate              | ratio × 1.25 for that model; compact with target 60 % of limit; retry the call once; a second overflow fails the run with `context.window_exceeded` | error block with "Compact now" and "Clear"           |
-| `off` and the next call would exceed the window | run fails `context.window_exceeded` before calling                                                                                                  | same error block                                     |
-| Sections 1–9 alone exceed 60 % of the window    | run fails `context.prefix_too_large` with the three largest categories                                                                              | error block naming them                              |
-| A single user message > 50 % of the window      | `sessions.send` refuses with `context.message_too_large`                                                                                            | composer suggests attaching it as a file             |
-| Frozen turn-context blob missing (restore)      | the message is sent without it and a one-line marker `[earlier context unavailable]`                                                                | nothing                                              |
-| Native compaction item rejected (layer 1 only)  | drop it, run layer 3 from the last own boundary                                                                                                     | nothing                                              |
-| Core crash during compaction                    | row stays `running`; at boot it is marked `failed` and the next check point retries                                                                 | nothing                                              |
-| Token count endpoint unavailable (if enabled)   | local estimate only                                                                                                                                 | `source = 'estimate'`                                |
+A rejected provider call keeps `provider.context_overflow` in the ledger. With automatic
+compaction off, report `context.window_exceeded` to the session immediately. With it enabled,
+the recovery attempt below belongs to context assembly, outside the provider's transient retry
+loop. Keep a ledger row for each actual call and never log the vendor error body (R353).
+
+| Failure                                         | Behaviour                                                                                                                                           | User sees                                                                                        |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Summariser error or invalid format              | retry once by splitting, summarising and merging, or directly for a fitting range on a small window (§5.5)                                          | nothing                                                                                          |
+| Second failure                                  | layer 4 truncate; `context.compaction_failed`                                                                                                       | notice "Older messages were left out of the context"                                             |
+| `window_change` summary fails with both models  | switch refused `handoff.failed`; old model kept; no truncation                                                                                      | error toast on the model picker                                                                  |
+| Provider overflow despite estimate              | ratio × 1.25 for that model; compact with target 60 % of limit; retry the call once; a second overflow fails the run with `context.window_exceeded` | error block with "Compact now" (while `canCompact`) and "Clear", on the last answer only (R5730) |
+| `off` and the next call would exceed the window | run fails `context.window_exceeded` before calling                                                                                                  | same error block                                                                                 |
+| Sections 1–9 alone exceed 60 % of the window    | run fails `context.prefix_too_large` with the three largest categories                                                                              | error block naming them                                                                          |
+| A single user message > 50 % of the window      | `sessions.send` refuses with `context.message_too_large`                                                                                            | composer suggests attaching it as a file                                                         |
+| Frozen turn-context blob missing (restore)      | the message is sent without it and a one-line marker `[earlier context unavailable]`                                                                | nothing                                                                                          |
+| Native compaction item rejected (layer 1 only)  | drop it, run layer 3 from the last own boundary                                                                                                     | nothing                                                                                          |
+| Core crash during compaction                    | row stays `running`; at boot it is marked `failed` and the next check point retries                                                                 | nothing                                                                                          |
+| Token count endpoint unavailable (if enabled)   | local estimate only                                                                                                                                 | `source = 'estimate'`                                                                            |
 
 ## 7. Security
 
@@ -615,7 +781,12 @@ host gets the catch-up block of §5.11 from the host Core.
 - The catch-up block wraps other agents' text and tainted content (§5.11.1), so a CLI agent in a
   channel cannot receive injected text as trusted instructions.
 - Project instructions (`AGENTS.md`) are read only from trusted project folders (L03 folder trust).
-- `context.inspect` exposes full prompt text and is local-only; it passes the redactor (L03).
+  The first 128 KiB of a plain file at the root of the session's checkout are read for every run. A
+  link is not followed, also on Windows, where the file that was opened is compared with the one that
+  has the name (R4740), and the next name of row 6 has its turn. The working directory and the branch
+  of row 4 are those of that checkout; `none` when they are not known (R4736).
+- `context.inspect` is local-only. It exposes ordered section hashes, categories, token counts and
+  cache segments. Prompt text and opaque provider items never appear in the result (R279).
 - Secrets never enter the prompt: `request_secret` values go to tools, not history (L03). Frozen
   turn contexts pass the redactor before they are stored.
 
@@ -633,10 +804,15 @@ host gets the catch-up block of §5.11 from the host Core.
 
 ## 9. UI mapping
 
+A runtime may support manual compaction without reporting token counts.
+Keep that action when the Core offers it. Never add a meter, threshold or
+estimated saving to an unreported count. Unsupported commands stay in the
+draft and do not become chat messages.
+
 | UI piece                                           | Change                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `services.chat.contextUsage`                       | becomes `context.usage`; refetched on `conversation:<id>` changes                                                                                                                                                                                                          |
-| `use-conversation-context.ts`                      | returns the server snapshot; `liveContext`, `baselineContext` and `TOKENS_PER_MESSAGE` leave the desktop path (kept for the mock Core)                                                                                                                                     |
+| `use-conversation-context.ts`                      | uses the same Core snapshot on all targets. The mock Core computes its own estimates (R364)                                                                                                                                                                                |
 | `ContextUsagePanel`, `ContextBar`, `ContextLegend` | unchanged rendering; add `dropped` row ("N pinned memories left out") and the `source` hint ("estimated", "reported by {runtime}")                                                                                                                                         |
 | `ContextControls`                                  | `onAutoCompactChange` → `conversations.update({ autoCompact })`; `onCompact` → `context.compact` with a toast on `context.compacted` ("Freed {n} tokens"); `canCompact` from the snapshot; read-only "Managed by {runtime}" for CLI runtimes; `onClear` → `sessions.clear` |
 | Notice line                                        | "will be summarised before the next reply" from `pendingCompaction`                                                                                                                                                                                                        |
@@ -646,8 +822,25 @@ host gets the catch-up block of §5.11 from the host Core.
 | Session panel summary variant                      | unchanged                                                                                                                                                                                                                                                                  |
 | `Agent.contextUsage`                               | L10 reads `usedTokens / limitTokens` from `context_snapshots`                                                                                                                                                                                                              |
 
+The conversation shares one cached snapshot between the composer and the side panel. Disclose
+the count source, excluded pins and pending compaction. A runtime may report a total without
+a breakdown. Show the actual total in that case and omit the segmented bar. An unknown count
+or limit leaves the control available with an explicit unavailable state. Changing a threshold
+patches the shared snapshot and rolls back on failure. A transcript reload or loading an older
+page never adds a local estimate. Only a committed `context.compacted` reports token savings.
+Offer a summary link only for a summary record. Read its text when the person opens that link.
+
+The slash menu follows the active conversation, including changes in runtime, skill availability
+and tool grants. On a native conversation it offers eligible skills of the lead after built-ins.
+It scrolls the selected command into view and inserts only the command name. A typed built-in
+that is unavailable leaves the draft in place. `/clear` asks for confirmation, `/help` lists
+available commands, and `/plan` without text arms the next message in that composer until sent
+or cancelled. The renderer passes plan, memory and skill invocations as text for Core handling.
+The model picker and `/model` send one switch with the connection and resolved effort. Keep the
+previous settings and draft until acknowledgement and refresh the runtime controls on success.
+
 View changes (R18): `ContextUsage` gains `usedTokens`, `source: 'provider' | 'estimate' | 'runtime' |
-'unknown'`, `managedBy?: string` (runtime name), `canCompact: boolean`, `pendingCompaction: boolean`,
+'unknown'`, `managedBy?: string` (runtime name), `canCompact: boolean`, `pendingCompaction: boolean`, `compacting?: boolean`,
 `dropped?: { id: 'memory'; count; tokens }[]`, `lastCompaction?: { id, at, freedTokens }`;
 `chat.slashCommands` takes `conversationId`.
 
@@ -758,6 +951,10 @@ All criteria run on `linux-ci` with the fake provider and fake clock (core#42).
 40. A pruned attachment's stub names the file and says to read it again with the file tools.
 
 ## 11. Open contract additions
+
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
 
 Requests other documents made of this one are applied: L19 (channel section), L18 (synthetic
 instruction message; previous-run text marked untrusted, R56), L10, L11 and L13 (memory and

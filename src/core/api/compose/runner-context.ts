@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as z from 'zod';
-import { AutoCompactSchema, ConversationKindSchema } from '@koda/contracts/entities/conversation';
+import { RuntimeKindSchema } from '@koda/contracts/entities/runtime';
+import { autoCompactFromColumn } from '../../engine';
+import { ConversationKindSchema } from '@koda/contracts/entities/conversation';
+import { PrincipalSchema } from '@koda/contracts/schemas/principal';
 import { PermissionModeSchema } from '@koda/contracts/entities/common';
 import { InstructionSourceSchema, RunTriggerSchema } from '@koda/contracts/entities/session';
 import { TurnContextRefSchema } from '@koda/contracts/entities/context';
@@ -17,8 +20,11 @@ import type { RandomSource } from '../../kernel';
 import type { GuardrailsPolicy } from '../../guardrails';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
+import { createLanguages, createProfileStore } from '../../settings';
 import type { Storage } from '../../storage';
-import { envelopeId, wrapUntrusted, type ToolsModule } from '../../tools';
+import { envelopeId, recoverModelResult, wrapUntrusted, type ToolsModule } from '../../tools';
+import { channelHistory } from './m7-channel-history';
+import { historyWindows } from './runner-history';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -27,7 +33,7 @@ import type { Kernel } from './types';
  * run driver (M3 breakdown §2.5 step 9): S's runs, messages and `turn.context` events, the agents
  * table, T's registry and envelope, G's visibility and taint, the providers directory, storage's
  * blobs and the secrets redactor. A tool call's result is replayed from `context_sent_results`
- * (exactly what the model was sent); a call from before that store has its preview and a marker.
+ * (exactly what the model was sent). Missing copies use the redacted blob or a marked preview.
  * An agent message is sent as one assistant/tool pair per model step (`steps.blocks_end`), so
  * the pairs of earlier steps are byte-stable across steps and restarts (L07 §5.1, §5.9).
  */
@@ -48,12 +54,14 @@ const CALL_STATUS = z.enum([
 const RESOLUTION = z.enum(['happened', 'run_again', 'skip']).nullable();
 
 interface RunRow {
+  initiating_principal: string;
   id: string;
   session_id: string;
   conversation_id: string;
   agent_id: string;
   trigger: string;
   instruction_source: string;
+  runtime: string;
   unattended: number;
   permission_mode: string;
   input_message_id: string | null;
@@ -64,8 +72,13 @@ interface RunRow {
 }
 
 interface MessageRow {
+  principal: string | null;
+  imported: number | null;
+  delivered: string | null;
+  first_seq: number;
   id: string;
   author_kind: string;
+  author_agent_id: string | null;
   run_id: string | null;
   text: string;
   blocks: string;
@@ -86,23 +99,15 @@ interface StepRow {
   resolution: string | null;
 }
 
-/** Blocks as the history reads them: text, and the titles of decisions and forms (`textOf`). */
-const BlocksSchema = z.array(
-  z.looseObject({
-    type: z.string(),
-    markdown: z.string().optional(),
-    title: z.string().optional(),
-  }),
-);
+// The search projection also includes UI titles, including internal approval keys.
+const BlocksSchema = z.array(z.object({ type: z.string(), markdown: z.string().optional() }));
 
 function textOfBlocks(blocks: z.infer<typeof BlocksSchema>): string {
-  const parts: string[] = [];
-  for (const block of blocks) {
-    if (block.type === 'text' && block.markdown !== undefined) parts.push(block.markdown);
-    else if ((block.type === 'decision' || block.type === 'form') && block.title !== undefined)
-      parts.push(block.title);
-  }
-  return parts.join('\n');
+  return blocks
+    .flatMap((block) =>
+      block.type === 'text' && block.markdown !== undefined ? [block.markdown] : [],
+    )
+    .join('\n');
 }
 
 /** One model step of an agent message: its text and the calls it made. */
@@ -113,21 +118,24 @@ interface StepGroup {
 
 /**
  * Splits an agent message into its model steps (L07 §5.1 section 12): step i owns the blocks from
- * the previous step's `blocks_end` to its own, and the tool steps that follow it. Blocks after the
- * last step's end (a UI tool's decision) join the last step. A message with no model step, or one
- * written before `blocks_end` existed, is one group as stored.
+ * the previous step's `blocks_end` to its own, and the tool steps that follow it. An interrupted
+ * tail in older data has no end. It takes the remaining blocks without flattening earlier pairs.
+ * With no known boundaries the message stays in one group.
  */
 export function stepGroups(
   text: string,
   blocksJson: string,
   steps: readonly StepRow[],
+  notices?: ReadonlySet<number>,
 ): StepGroup[] {
-  const model = steps.filter((s) => s.kind === 'model');
   const parsed = BlocksSchema.safeParse(parseJson(blocksJson));
-  if (model.length === 0 || model.some((s) => s.blocks_end === null) || !parsed.success) {
-    return [{ text, calls: steps.filter((s) => s.kind === 'tool') }];
+  const blocks = parsed.success ? parsed.data : [];
+  for (const i of notices ?? [])
+    if (blocks[i]?.markdown === 'mcp.app_available_off') blocks[i] = { type: 'notice' };
+  if (!steps.some((s) => s.kind === 'model' && s.blocks_end !== null)) {
+    const prose = parsed.success && !blocks.length ? text : textOfBlocks(blocks);
+    return [{ text: prose, calls: steps.filter((s) => s.kind === 'tool') }];
   }
-  const blocks = parsed.data;
   const groups: (StepGroup & { from: number; to: number })[] = [];
   let from = 0;
   for (const step of steps) {
@@ -157,38 +165,72 @@ const parseJson = (text: string): unknown => {
 export function assemblerPortsOf(
   k: Kernel,
   deps: {
+    outputDir(agentId: string): string;
+    resources?: AssemblerPorts['resources'];
+    compactions?: AssemblerPorts['compactions'];
     secrets: Secrets;
     storage: Storage;
     providers: Late<Providers>;
     policy: GuardrailsPolicy;
     tools: ToolsModule;
     sent: SentResults;
+    /** L19: what a follow-up or a transferred request starts from. */
+    channels?: { payload(runId: string): string | null };
     /** The envelope ids of wrapped text (injected: rule 4). */
     random: RandomSource;
-    /** The machine facts of the environment section, read once by compose. */
-    machine: { os: string; hostAlias: string };
+    environment: AssemblerPorts['environment'];
   },
 ): AssemblerPorts {
   const { db } = k;
+  const profile = createProfileStore(k);
+  const languages = createLanguages(k);
   const runRow = db.conn.prepare(
-    `select r.id, r.session_id, r.conversation_id, r.agent_id, r.trigger, r.instruction_source,
-       r.unattended, r.permission_mode, r.input_message_id, r.model_id, r.provider_connection_id,
+    `select r.id, r.session_id, r.conversation_id, r.agent_id, r.trigger, r.instruction_source, r.runtime,
+       r.initiating_principal, r.unattended, r.permission_mode, r.input_message_id, r.model_id, r.provider_connection_id,
        c.kind, c.auto_compact
        from runs r join conversations c on c.id = r.conversation_id where r.id = ?`,
   );
   const agentRow = db.conn.prepare(
-    `select a.name, a.role, a.max_output_tokens, a.output_dir, a.memory_enabled,
+    `select a.name, a.role, a.max_output_tokens, a.memory_enabled,
        a.compact_policy, a.instructions_version, v.text as instructions
        from agents a left join agent_instruction_versions v
          on v.agent_id = a.id and v.version = a.instructions_version
       where a.id = ?`,
   );
+  const visible = "m.branch = 'current' and m.status not in ('deleted', 'superseded')";
+  const missingResults = db.conn
+    .prepare(
+      `select c.step_id from tool_calls c
+       join steps s on s.id = c.step_id
+       join messages m on m.id = s.message_id and m.session_id = c.session_id
+      where c.session_id = ? and c.result_blob is not null and m.author_kind = 'agent'
+        and m.id in (select value from json_each(?))
+        and ${visible}
+        and not exists (select 1 from context_sent_results r where r.step_id = c.step_id)`,
+    )
+    .pluck();
   const messageRows = db.conn.prepare(
-    `select id, author_kind, run_id, text, blocks, status, branch from messages
-      where session_id = ? and author_kind <> 'system' order by ord`,
+    `select m.id, m.author_kind, m.author_agent_id, m.run_id, m.text, m.blocks, m.status, m.branch, m.first_seq,
+        e.principal, json_extract(e.payload,'$.deliveredBy') delivered, json_extract(e.payload,'$.imported') imported
+      from messages m left join session_events e on e.session_id=m.session_id
+        and e.seq=m.first_seq and e.type='message.created' and e.message_id=m.id
+      where m.session_id = ? and ${visible} and (m.author_kind <> 'system'
+          or exists (select 1 from runs i where i.input_message_id = m.id))
+        and m.first_seq<=? and m.last_seq<=?
+        and not exists (select 1 from runs q where q.session_id=m.session_id and q.input_message_id=m.id
+          and q.started_at is null and q.status in ('queued','held','paused')
+          and not exists (select 1 from runs s where s.session_id=q.session_id
+            and s.input_message_id=m.id and s.started_at is not null))
+        order by m.ord desc limit ?`,
   );
-  const triggered = db.conn
-    .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
+  const shared = channelHistory(db);
+  const appNotices = db.conn
+    .prepare(
+      `select json_extract(e.payload,'$.index') from session_events e
+    join steps s on s.id=e.step_id and s.message_id=e.message_id and s.kind='tool'
+    where e.message_id=? and e.type='message.block_closed'
+    and json_extract(e.payload,'$.block.markdown')='mcp.app_available_off'`,
+    )
     .pluck();
   const stepRows = db.conn.prepare(
     `select s.id, s.kind, s.blocks_end, c.provider_call_id, c.tool_name, c.args_json, c.status,
@@ -202,33 +244,66 @@ export function assemblerPortsOf(
         order by seq desc limit 1`,
     )
     .pluck();
+  const agentName = db.conn.prepare('select name from agents where id = ?').pluck();
   const directory = () => deps.providers.get().directory;
   const setting = (key: string): unknown => k.settings.get(key);
 
-  /**
-   * What the call's result sent (adv-m3 renderer #6): the stored text; for a call from before the
-   * store, its preview with a fixed marker, enveloped with an id derived from the step (stable).
-   */
-  const sentResult = (row: StepRow): string | null => {
-    const sent = deps.sent.get(row.id);
-    if (sent !== undefined) return sent;
+  // A legacy or recovered envelope must be stable even while writes are unavailable.
+  const recoveryId = (stepId: string) =>
+    createHash('sha256').update(stepId).digest('hex').slice(0, 16);
+  // Each copy gets a fresh local id. Reuse its envelope across steps to keep the prefix stable.
+  const historyText = (row: MessageRow, text: string) =>
+    row.imported === 1 && text.length
+      ? wrapUntrusted(text, { id: recoveryId(row.id), source: 'import:' + row.id, origin: null })
+      : text;
+  const preview = (row: StepRow): string | null => {
     if (row.result_preview === null) return null;
     const text = `${row.result_preview}\n${RESULT_PREVIEW_ONLY}`;
     if (row.untrusted !== 1) return text;
-    const id = createHash('sha256').update(row.id).digest('hex').slice(0, 16);
-    return wrapUntrusted(text, { id, source: row.tool_name ?? 'tool', origin: null });
+    return wrapUntrusted(text, {
+      id: recoveryId(row.id),
+      source: row.tool_name ?? 'tool',
+      origin: null,
+    });
   };
-  const toolCall = (row: StepRow): HistoryToolCall => ({
-    stepId: row.id,
-    providerCallId: row.provider_call_id,
-    toolName: row.tool_name ?? '',
-    args: parseJson(row.args_json ?? '{}'),
-    status: CALL_STATUS.parse(row.status),
-    modelResult: sentResult(row),
-    resolution: RESOLUTION.parse(row.resolution),
-  });
+  const recover = async (sessionId: string, ids: string[]) => {
+    const results = new Map<string, string>();
+    for (const stepId of missingResults.all(sessionId, JSON.stringify(ids)) as string[]) {
+      const text = await recoverModelResult(
+        { db, registry: deps.tools.registry, results: deps.tools.results },
+        stepId,
+        recoveryId(stepId),
+      );
+      if (text !== undefined) results.set(stepId, text);
+    }
+    return results;
+  };
+  const toolCall = (row: StepRow, recovered: ReadonlyMap<string, string>): HistoryToolCall => {
+    const sent = deps.sent.get(row.id);
+    const restored = recovered.get(row.id);
+    if (sent === undefined && restored !== undefined) {
+      // A storage fault must not suppress a result already recovered from the blob.
+      db.whenIdle(() => deps.sent.record(row.id, restored));
+    }
+    return {
+      stepId: row.id,
+      searchOrigin:
+        row.tool_name === 'read_tool_output' ? deps.tools.results.searchOrigin(row.id) : undefined,
+      providerCallId: row.provider_call_id,
+      toolName: row.tool_name ?? '',
+      args: parseJson(row.args_json ?? '{}'),
+      status: CALL_STATUS.parse(row.status),
+      modelResult: sent ?? restored ?? preview(row),
+      resolution: RESOLUTION.parse(row.resolution),
+    };
+  };
 
+  const windows = historyWindows(db, (sessionId, end, limit) =>
+    (messageRows.all(sessionId, end, end, limit) as MessageRow[]).reverse(),
+  );
   return {
+    ...(deps.resources ? { resources: deps.resources } : {}),
+    ...(deps.compactions ? { compactions: deps.compactions } : {}),
     runs: {
       run(runId): ContextRun | undefined {
         const row = runRow.get(runId) as RunRow | undefined;
@@ -241,16 +316,17 @@ export function assemblerPortsOf(
           conversationId: row.conversation_id,
           conversationKind: ConversationKindSchema.parse(row.kind),
           agentId: row.agent_id,
+          initiatingPrincipal: PrincipalSchema.parse(row.initiating_principal),
           trigger: RunTriggerSchema.parse(row.trigger),
           instructionSource: InstructionSourceSchema.parse(row.instruction_source),
           unattended: row.unattended === 1,
           permissionMode: PermissionModeSchema.parse(row.permission_mode),
           inputMessageId: row.input_message_id,
-          runtime: 'native',
+          runtime: RuntimeKindSchema.parse(row.runtime),
           modelId: row.model_id,
           modelSlug: model?.slug ?? row.model_id.slice(row.model_id.indexOf(':') + 1),
           providerBrand: brand,
-          autoCompact: AutoCompactSchema.catch('inherit').parse(row.auto_compact),
+          autoCompact: autoCompactFromColumn(row.auto_compact),
           sessionTainted: deps.policy.taint.state(row.session_id) === 'tainted',
         };
       },
@@ -262,7 +338,6 @@ export function assemblerPortsOf(
               name: string;
               role: string;
               max_output_tokens: number | null;
-              output_dir: string;
               memory_enabled: number;
               compact_policy: string;
               instructions_version: number;
@@ -270,44 +345,30 @@ export function assemblerPortsOf(
             }
           | undefined;
         if (!row) return undefined;
-        const locale = setting('agentLocale');
-        const userName = setting('profile.name');
         return {
           agentId,
           name: row.name,
           role: row.role,
           instructions: row.instructions ?? '',
           instructionsVersion: row.instructions_version,
-          locale: typeof locale === 'string' ? locale : 'en',
+          locale: languages.agents(),
           maxOutputTokens: row.max_output_tokens,
-          outputDir: row.output_dir,
+          outputDir: deps.outputDir(agentId),
           memoryEnabled: row.memory_enabled === 1,
           compactPolicy: row.compact_policy === 'off' ? 'off' : 'auto',
-          userName: typeof userName === 'string' ? userName : '',
+          userName: profile.get()?.name ?? '',
         };
       },
     },
-    environment: {
-      forRun(run) {
-        const agent = agentRow.get(run.agentId) as { output_dir: string } | undefined;
-        return {
-          os: deps.machine.os,
-          shell: deps.machine.os === 'win32' ? 'powershell' : 'bash',
-          hostAlias: deps.machine.hostAlias,
-          workingDirectory: agent?.output_dir ?? null,
-          branch: null,
-          projectInstructions: null,
-        };
-      },
-    },
+    environment: deps.environment,
     tools: {
-      definitionsFor(runId, visible) {
-        return deps.tools.registry.definitionsFor(runId, visible).map((view) => {
-          const detail = deps.tools.registry.detail(view.name);
+      definitionsFor(runId, visible, contextWindow) {
+        return deps.tools.registry.contextFor(runId, visible, contextWindow).map((view) => {
           return {
             name: view.name,
-            description: detail.description,
-            inputSchema: detail.inputSchema,
+            description: view.description,
+            inputSchema: view.inputSchema,
+            ...(view.onDemand ? { onDemand: true } : {}),
             group: view.group,
             origin: view.origin,
             originRef: view.originRef,
@@ -318,37 +379,85 @@ export function assemblerPortsOf(
       },
     },
     guardrails: { visibleClasses: (runId) => deps.policy.guardrails.visibleClasses(runId) },
-    profiles: { profileOf: (modelId) => directory().model(modelId)?.profile },
+    profiles: {
+      profileOf: (modelId) => directory().model(modelId)?.profile,
+      identity(id) {
+        const m = directory().model(id);
+        return m
+          ? {
+              modelSlug: m.slug,
+              providerBrand: directory().connection(m.connectionId)?.brand ?? 'custom',
+            }
+          : undefined;
+      },
+    },
     messages: {
-      history(sessionId) {
+      async history(sessionId, forAgent) {
+        const view = shared(sessionId, forAgent);
         const out: HistoryEntry[] = [];
-        for (const row of messageRows.all(sessionId) as MessageRow[]) {
-          const status = STATUS.parse(row.status);
-          const branch = BRANCH.parse(row.branch);
-          if (row.author_kind === 'user') {
-            out.push({
-              kind: 'user',
-              messageId: row.id,
-              triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
-              text: row.text,
-              authorLabel: null,
-              deliveredBy: null,
-              status,
-              branch,
-            });
-          } else {
-            const steps = stepRows.all(row.id) as StepRow[];
-            for (const group of stepGroups(row.text, row.blocks, steps)) {
+        // A message may be deleted while its blob is read. Only the fresh visible rows below
+        // can publish a recovered result or restore its history copy.
+        const restored = new Map<string, ReadonlyMap<string, string>>();
+        for (const { session, rows } of windows(sessionId)) {
+          if (rows.some((row) => row.author_kind === 'agent'))
+            restored.set(
+              session,
+              await recover(
+                session,
+                rows.map((r) => r.id),
+              ),
+            );
+        }
+        for (const { session, rows } of windows(sessionId)) {
+          const recovered = restored.get(session) ?? new Map<string, string>();
+          for (const row of rows) {
+            const status = STATUS.parse(row.status);
+            const branch = BRANCH.parse(row.branch);
+            const other = view.attributed(row);
+            if (other === 'left out') continue;
+            if (other) {
+              out.push({ ...other, status, branch });
+              continue;
+            }
+            // A run that Koda started has a system message as its input (L18 §5.8). A delivered
+            // result is news to this session, not something its own agent said here (L06 §5.10).
+            if (row.author_kind !== 'agent' || row.delivered) {
               out.push({
-                kind: 'assistant',
+                kind: 'user',
                 messageId: row.id,
-                runId: row.run_id,
-                text: group.text,
-                reasoning: null,
-                toolCalls: group.calls.map(toolCall),
+                ...(row.principal === null
+                  ? {}
+                  : { principal: PrincipalSchema.parse(row.principal) }),
+                triggeredRunId: view.runOf(row.id),
+                text: historyText(row, view.textOf(row)),
+                authorLabel: row.delivered
+                  ? ((agentName.get(row.author_agent_id) as string | undefined) ?? null)
+                  : null,
+                deliveredBy: row.delivered
+                  ? z
+                      .object({ runId: z.string(), taint: z.enum(['clean', 'exposed', 'tainted']) })
+                      .parse(parseJson(row.delivered))
+                  : null,
                 status,
                 branch,
               });
+            } else {
+              const steps = stepRows.all(row.id) as StepRow[];
+              const notices = row.blocks.includes('mcp.app_available_off')
+                ? new Set(appNotices.all(row.id) as number[])
+                : undefined;
+              for (const group of stepGroups(row.text, row.blocks, steps, notices)) {
+                out.push({
+                  kind: 'assistant',
+                  messageId: row.id,
+                  runId: row.run_id,
+                  text: historyText(row, group.text),
+                  reasoning: null,
+                  toolCalls: group.calls.map((row) => toolCall(row, recovered)),
+                  status,
+                  branch,
+                });
+              }
             }
           }
         }
@@ -360,8 +469,20 @@ export function assemblerPortsOf(
       replyToOf: (messageId) =>
         (db.conn.prepare('select reply_to_id from messages where id = ?').pluck().get(messageId) as
           string | null | undefined) ?? null,
-      handoffSummary: () => null,
-      triggerPayload: () => null,
+      handoffSummary(sessionId) {
+        const blob = db.conn
+          .prepare("select handoff_summary_blob from sessions where id=? and seed='handoff'")
+          .pluck()
+          .get(sessionId) as string | null | undefined;
+        if (!blob) return null;
+        const file = deps.storage.blobs.resolve(blob);
+        if (!file) return null;
+        const bytes = readFileSync(file.path);
+        return 'blb_' + createHash('sha256').update(bytes).digest('hex') === blob
+          ? bytes.toString('utf8')
+          : null;
+      },
+      triggerPayload: (runId) => deps.channels?.payload(runId) ?? null,
     },
     turnContexts: {
       forRun(runId) {

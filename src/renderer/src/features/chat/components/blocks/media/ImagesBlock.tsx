@@ -1,11 +1,10 @@
-import { Play } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
-import { formatAudioTime } from './audio';
 import { Lightbox } from './Lightbox';
 import { RemoteImage } from './RemoteImage';
+import { VideoLength } from './VideoLength';
 
 const MAX_TILES = 4;
 
@@ -22,9 +21,9 @@ export interface ImagesBlockProps {
 }
 
 /**
- * A gallery of images and videos. One item shows large; three make a mosaic with the first one
- * featured; four or more a 2×2 grid ending in "+N". Videos show a play mark and their length.
- * Everything opens in the lightbox, where videos play.
+ * A gallery of images. One item shows large; three make a mosaic with the first one
+ * featured; four or more a 2×2 grid ending in "+N". A still of a video says how long that
+ * is. Everything opens in the lightbox.
  */
 export function ImagesBlock({ block }: ImagesBlockProps) {
   const { t } = useBlocksT();
@@ -58,9 +57,7 @@ export function ImagesBlock({ block }: ImagesBlockProps) {
           }
           const label = isLast
             ? t('images.more', { count: extra })
-            : image.video
-              ? t('video.play', { title: image.alt })
-              : t('images.open', { alt: image.alt });
+            : t('images.open', { alt: image.alt });
           return (
             <button
               key={image.id}
@@ -86,21 +83,7 @@ export function ImagesBlock({ block }: ImagesBlockProps) {
                 )}
               />
               {image.video && !isLast ? (
-                <>
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span
-                      className={cn(
-                        'flex items-center justify-center rounded-full bg-canvas/75 text-fg shadow-md backdrop-blur-sm',
-                        featured || single ? 'size-12' : 'size-9',
-                      )}
-                    >
-                      <Play strokeWidth={1.75} className="ml-0.5 size-4" fill="currentColor" />
-                    </span>
-                  </span>
-                  <span className="absolute right-1.5 bottom-1.5 rounded-sm bg-canvas/75 px-1.5 py-0.5 text-2xs font-medium text-fg tabular backdrop-blur-sm">
-                    {formatAudioTime(image.video.durationSeconds)}
-                  </span>
-                </>
+                <VideoLength seconds={image.video.durationSeconds} />
               ) : null}
               {isLast ? (
                 <span className="absolute inset-0 flex items-center justify-center bg-canvas/70 text-xl font-semibold text-fg backdrop-blur-[2px]">

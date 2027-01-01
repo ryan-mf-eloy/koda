@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -65,6 +65,21 @@ describe('kodaAttach (L30 §5.1 rule 2)', () => {
 
   it('is a dev-server plugin only (absent from build:web)', () => {
     expect(kodaAttach('/repo').apply).toBe('serve');
+  });
+});
+
+describe('the policy of the page (L03 §5.8, L30 §5.1 rule 4)', () => {
+  const page = readFileSync(resolve('src/renderer/index.html'), 'utf8');
+
+  it('a build connects to its own origin only', () => {
+    expect(page).toContain("connect-src 'self'\"");
+  });
+
+  it('the dev server adds the address of the attached Core and nothing else', () => {
+    const hook = kodaAttach('/repo').transformIndexHtml as (html: string) => string;
+    expect(hook(page)).toBe(
+      page.replace("connect-src 'self'", "connect-src 'self' ws://127.0.0.1:7317"),
+    );
   });
 });
 

@@ -7,6 +7,7 @@ import type { KodaClient } from '@koda/contracts/rpc';
 import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/testing';
 import { toKodaError } from '@koda/contracts/errors';
 import { KodaError } from '../kernel';
+import { createTables, table, LOCAL_MODEL, localProfile } from '../memory';
 import { tempDir, testKernel } from '../kernel/testing';
 import { listingProblems } from './archive-check';
 import { ARCHIVE_TTL_MS } from './imports';
@@ -223,6 +224,80 @@ const mutateManifest = (items: Item[], patch: (m: Record<string, unknown>) => vo
 };
 
 describe('inspectImport (L02 §5.10)', SLOW, () => {
+  it.each([false, true])(
+    'round-trips a workspace memory through export and import with an active vector space set to %s',
+    async (indexed) => {
+      const { t, client } = boot(data.path);
+      const memoryId = kernel.ids.next('mem');
+      const space = kernel.ids.next('ems');
+      t.core.settings.set('workspaceFolder', join(data.path, 'ws'), 'system');
+      t.core.db.write(({ conn: db }) => {
+        const info = db
+          .prepare(
+            `INSERT INTO memories(id,scope,kind,title,content,source,content_hash,created_at,updated_at)
+        VALUES(?,'workspace','fact','Preferred spelling','Use Oxford spelling','user',?,1,1)`,
+          )
+          .run(memoryId, createHash('sha256').update('Use Oxford spelling').digest('hex'));
+        if (indexed) {
+          expect(t.core.db.vector).toBe(true);
+          const id = space;
+          const p = localProfile;
+          db.prepare(
+            `INSERT INTO embedding_spaces(id,kind,model,model_revision,dimensions,recall_floor,vector_only_floor,state,created_at,activated_at)
+          VALUES(?,'local',?,?,?,?,?,'active',1,1)`,
+          ).run(id, LOCAL_MODEL, p.revision, p.dimensions, p.recallFloor, p.vectorOnlyFloor);
+          createTables(db, id, p.dimensions);
+          const vector = new Float32Array(p.dimensions);
+          vector[0] = 1;
+          db.prepare(
+            'INSERT INTO ' +
+              table('memory', id) +
+              "(rowid,agent_key,embedding) VALUES(CAST(? AS INTEGER),'ws',?)",
+          ).run(info.lastInsertRowid, vector);
+        }
+      });
+      const zip = join(out.path, 'memory.zip');
+      const exported = await client.storage.export({ destination: grant(zip) });
+      // A retry waits on the fake clock. Check the first attempt of each job.
+      const firstAttempt = (jobId: string) => {
+        t.core.db.write(({ conn }) => {
+          conn.prepare('UPDATE jobs SET max_attempts=1 WHERE id=?').run(jobId);
+        });
+        return finish(client, jobId);
+      };
+      expect(await firstAttempt(exported.value.jobId)).toBe('done');
+      const archive = await client.storage.inspectImport({ archive: grant(zip) }).then(
+        ({ value }) => value,
+        (e: unknown) => toKodaError(e).code,
+      );
+      if (typeof archive === 'string') throw new Error('inspectImport returned ' + archive);
+      if (indexed) {
+        expect(archive.manifest.counts[table('memory', space)]).toBe(1);
+        expect(archive.manifest.counts[table('knowledge', space)]).toBe(0);
+      }
+      const imported = await client.storage.import({
+        archiveId: archive.archiveId,
+        confirm: 'replace',
+      });
+      expect(await firstAttempt(imported.value.jobId)).toBe('done');
+      t.close();
+      const replacement = boot(data.path);
+      const reader = replacement.t.core.db.conn;
+      try {
+        expect(
+          reader.prepare('SELECT content FROM memories WHERE id=?').pluck().get(memoryId),
+        ).toBe('Use Oxford spelling');
+        if (indexed) {
+          const sql = `select embedding from ${table('memory', space)} where agent_key='ws'`;
+          const bytes = reader.prepare<[], Buffer>(sql).pluck().get();
+          expect(bytes?.length).toBe(localProfile.dimensions * Float32Array.BYTES_PER_ELEMENT);
+          expect(bytes?.readFloatLE(0)).toBe(1);
+        }
+      } finally {
+        replacement.t.close();
+      }
+    },
+  );
   const cases: [string, (items: Item[]) => void, boolean, string][] = [
     [
       'a ../ entry',
@@ -380,7 +455,16 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
              values ('vk_garbage', 'safe-storage', x'00', x'00', 1);
            insert into secrets (id, kind, label, key_id, nonce, ciphertext, created_at, updated_at)
              values ('sec_evil', 'api-key', 'k', 'vk_garbage', x'01', x'02', 1, 1);
-           insert into kernel_meta (key, value, updated_at) values ('vault.unlockAttempts', '{}', 1);
+           insert into mcp_servers(id,name,transport,launch_kind,command,enabled,config_hash,consented_hash,created_at,updated_at)
+             values ('mcp_01KDY021J00000000000000000','fixture','stdio','binary','node',1,printf('%064x',0),printf('%064x',0),0,0);
+           insert into mcp_tools(server_id,name,exposed_name,input_schema_json,def_hash,approved_hash,state,risk_json,seen_at)
+             values ('mcp_01KDY021J00000000000000000','list','list','{}','a','a','approved','[]',0);
+           insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,secret_ref,allow_on_hosts,connected_at)
+             values ('acc_01KDY021J00000000000000000','github','one','User','test','token','secret://sec_evil',1,0);
+           insert into kernel_meta (key, value, updated_at) values ('vault.unlockAttempts', '{}', 1), ('automations.clockMark', '{}', 1);
+           insert into kernel_meta (key, value, updated_at)
+             values ('guardrail.anchor', '{"clear":{"reset":"foreign"}}', 1),
+                    ('import.lastReport', '{"source":"foreign"}', 1);
            insert into jobs (id, kind, payload, status, portable, run_at, created_at, updated_at)
              values ('job_evil', 'storage.export', '${payload}', 'queued', 1, 0, 1, 1);`,
         );
@@ -409,12 +493,35 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
     expect(existsSync(victim())).toBe(false);
     const conn = new Database(join(data.path, 'koda.db'), { readonly: true });
     const count = (sql: string) => conn.prepare(sql).pluck().get();
+    expect(
+      count('select count(*) from mcp_servers where enabled=0 and consented_hash is null'),
+    ).toBe(1);
+    expect(
+      count("select count(*) from mcp_tools where approved_hash is null and state='pending'"),
+    ).toBe(1);
+    expect(
+      count(
+        "select count(*) from integration_accounts where allow_on_hosts=0 and secret_ref is null and status='expired'",
+      ),
+    ).toBe(1);
     expect(count('select count(*) from trusted_folders')).toBe(0);
     expect(count("select count(*) from media_allowlist where source = 'user'")).toBe(0);
     expect(count('select count(*) from secrets')).toBe(0);
     expect(count("select count(*) from vault_keys where id = 'vk_garbage'")).toBe(0);
     expect(count("select count(*) from jobs where id = 'job_evil'")).toBe(0);
-    expect(count("select count(*) from kernel_meta where key = 'vault.unlockAttempts'")).toBe(0);
+    expect(
+      count(
+        "select count(*) from kernel_meta where key in ('vault.unlockAttempts', 'automations.clockMark')",
+      ),
+    ).toBe(0);
+    const reset = count(
+      "select json_extract(value, '$.clear.reset') from kernel_meta where key = 'guardrail.anchor'",
+    );
+    expect(reset).not.toBe('foreign');
+    expect(reset).toBe(
+      count("select json_extract(value, '$') from kernel_meta where key = 'data.epoch'"),
+    );
+    expect(report?.source).toBe('import');
     conn.close();
     expect(report?.disabled).toEqual(
       expect.arrayContaining([

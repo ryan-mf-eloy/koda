@@ -1,27 +1,14 @@
 import { chmodSync } from 'node:fs';
 import Database from 'better-sqlite3';
-import { KodaError, type Clock, type Logger } from '../kernel';
-import type { Db, WriteBatchesOptions, WriteTx } from './ports';
+import { isKodaError, KodaError, type Clock, type Logger } from '../kernel';
+import { WRITER_PRAGMAS } from './pragmas.ts';
+import { enableVectors } from './vectors';
+import type { Db, DbObserver, WriteBatchesOptions, WriteTx } from './ports';
+import { keepStatements } from './statement-cache';
+import { timeStatements } from './statement-timer';
 
 const MIN_SQLITE = [3, 45, 0] as const;
 const SLOW_TX_MS = 25;
-/** L02 §5.2: a foreign process holding the write lock delays a write up to 2 s, then `db.busy`. */
-export const WRITER_BUSY_TIMEOUT_MS = 2_000;
-
-/** Writer pragmas (L02 §5.2). */
-const WRITER_PRAGMAS = [
-  'journal_mode = WAL',
-  'synchronous = NORMAL',
-  'foreign_keys = ON',
-  `busy_timeout = ${WRITER_BUSY_TIMEOUT_MS}`,
-  'temp_store = MEMORY',
-  'cache_size = -65536',
-  'mmap_size = 268435456',
-  'wal_autocheckpoint = 1000',
-  'journal_size_limit = 67108864',
-  'trusted_schema = OFF',
-];
-
 function sqliteVersionOk(version: string): boolean {
   const parts = version.split('.').map(Number);
   for (let i = 0; i < MIN_SQLITE.length; i++) {
@@ -48,6 +35,42 @@ function mapDriverError(error: unknown): unknown {
   return error;
 }
 
+/**
+ * The database takes no write now: the disk is full, or another program holds the file. It says
+ * nothing about what was to be written, so the same write can succeed later (R5766).
+ */
+export function isUnwritable(error: unknown): boolean {
+  const cause = mapDriverError(error);
+  return isKodaError(cause) && (cause.code === 'storage.disk_full' || cause.code === 'db.busy');
+}
+
+interface Hook {
+  run: () => void;
+  once: boolean;
+}
+/** The hooks of each open transaction, for `attempt`. */
+const hooksOf = new WeakMap<WriteTx, Hook[]>();
+
+/**
+ * A part of a transaction that fails alone: when `work` throws, what it wrote and what it wanted
+ * after the commit is gone, and the transaction goes on without it. The error is thrown here too.
+ * An error that ended the whole transaction leaves `conn.inTransaction` false.
+ */
+export function attempt<T>(tx: WriteTx, work: () => T): T {
+  const hooks = hooksOf.get(tx);
+  const before = hooks?.length ?? 0;
+  tx.conn.prepare('savepoint attempt').run();
+  try {
+    const result = work();
+    tx.conn.prepare('release attempt').run();
+    return result;
+  } catch (error) {
+    if (tx.conn.inTransaction) tx.conn.exec('rollback to attempt; release attempt');
+    if (hooks) hooks.length = before;
+    throw error;
+  }
+}
+
 export interface OpenDbOptions {
   clock: Clock;
   logger: Logger;
@@ -68,6 +91,12 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     throw new KodaError('db.sqlite_too_old', { detail: `sqlite ${version}` });
   }
   for (const pragma of WRITER_PRAGMAS) conn.pragma(pragma);
+  let observer: DbObserver | undefined;
+  const committed: (() => void)[] = [];
+  // A durable transaction waits for the disk, so it is judged as a whole (L27 §5.3).
+  let inDurable = false;
+  timeStatements(conn, () => (inDurable ? undefined : observer));
+  keepStatements(conn);
 
   let inWrite = false;
   // After-commit hooks still running: a hook that writes must not run the idle hooks of the outer
@@ -85,19 +114,32 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       }
     }
   }
-  function write<T>(fn: (tx: WriteTx) => T): T {
+  function write<T>(
+    fn: (tx: WriteTx) => T,
+    { durable = false, later }: { durable?: boolean; later?: Set<() => void> | undefined } = {},
+  ): T {
     if (inWrite) throw new KodaError('core.internal', { detail: 'nested db.write' });
     try {
-      return writeOnce(fn);
+      return writeOnce(fn, durable, later);
     } finally {
       runIdle();
     }
   }
-  function writeOnce<T>(fn: (tx: WriteTx) => T): T {
-    const hooks: (() => void)[] = [];
-    const tx: WriteTx = { conn, afterCommit: (hook) => hooks.push(hook) };
-    const started = clock.now();
+  function writeOnce<T>(
+    fn: (tx: WriteTx) => T,
+    durable: boolean,
+    later: Set<() => void> | undefined,
+  ): T {
+    const hooks: Hook[] = [];
+    const tx: WriteTx = {
+      conn,
+      afterCommit: (run, once = false) => hooks.push({ run, once }),
+    };
+    hooksOf.set(tx, hooks);
+    const started = clock.monotonic();
+    const from = observer?.elapsed();
     inWrite = true;
+    inDurable = durable;
     let result: T;
     try {
       try {
@@ -118,21 +160,30 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       }
     } finally {
       inWrite = false;
+      inDurable = false;
     }
-    const ms = clock.now() - started;
+    const took = observer && from !== undefined ? observer.elapsed() - from : undefined;
+    const ms = clock.monotonic() - started;
     if (ms > SLOW_TX_MS) logger.warn('slow write transaction', { ms });
     inHooks++;
     try {
-      for (const hook of hooks) hook();
+      const lastAt = new Map(hooks.map(({ run }, at) => [run, at]));
+      for (const [at, { run, once }] of hooks.entries())
+        if (once && later) later.add(run);
+        else if (!once || lastAt.get(run) === at) run();
     } finally {
       inHooks--;
     }
+    for (const tell of committed) tell();
+    // Last, because a strict observer throws and the transaction is committed.
+    if (took !== undefined) observer?.transaction(took, durable);
     return result;
   }
 
   return {
     conn,
-    write,
+    vector: enableVectors(conn),
+    write: (fn, later) => write(fn, { later }),
     setBeforeCommit(hook) {
       beforeCommit = hook;
     },
@@ -140,10 +191,14 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
       idle.push(fn);
       runIdle();
     },
+    onCommit: (fn) => void committed.push(fn),
+    observe(next) {
+      observer = next;
+    },
     writeDurable<T>(fn: (tx: WriteTx) => T): T {
       conn.pragma('synchronous = FULL');
       try {
-        return write(fn);
+        return write(fn, { durable: true });
       } finally {
         conn.pragma('synchronous = NORMAL');
       }

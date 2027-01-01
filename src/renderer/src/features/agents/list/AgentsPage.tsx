@@ -1,3 +1,4 @@
+import { ImportAgent } from '../imports/AgentTransfer';
 import { Bot, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -35,6 +36,7 @@ export function AgentsPage() {
             <Button asChild variant="primary" size="sm" icon={<Plus strokeWidth={1.75} />}>
               <Link to="/agents/new">{t('actions.new')}</Link>
             </Button>
+            <ImportAgent />
           </>
         }
         tabs={
@@ -50,7 +52,7 @@ export function AgentsPage() {
         }
       />
       <PageBody maxWidth="lg">{tab === 'agents' ? <AgentGrid /> : <TemplateGallery />}</PageBody>
-      <RightPanelContent>
+      <RightPanelContent kind="overview">
         <TeamPanel />
       </RightPanelContent>
     </Page>

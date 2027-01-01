@@ -1,7 +1,7 @@
 import type { ProviderBrand } from '@/domain';
 import { brandLabel } from './labels';
 import { Mark } from './Mark';
-import { modelMarks, providerMarks } from './marks';
+import { modelMarks, providerMarks } from './shell-marks';
 import { modelFamily } from './model-family';
 
 export interface ModelIconProps {

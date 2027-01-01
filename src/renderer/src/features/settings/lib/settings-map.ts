@@ -8,19 +8,22 @@ const SAME_NAME = [
   'confirmClose',
   'permissionMode',
   'workspaceFolder',
-  'dateFormat',
-  'timeFormat',
-  'timezone',
 ] as const;
 
 /** Store fields stored under another registry key. */
 const RENAMED = {
+  mcpApps: 'labs.mcpApps',
   badge: 'notifications.badge',
   branchPrefix: 'git.branchPrefix',
   autoFetch: 'git.autoFetch',
   worktreePath: 'git.worktreePath',
+  projectsFolder: 'git.projectsFolder',
+  autoCleanupWorktrees: 'git.autoCleanupWorktrees',
+  terminalScrollback: 'terminal.scrollback',
   draftPrs: 'git.draftPrs',
   coAuthor: 'git.coAuthor',
+  automaticBackups: 'backup.auto',
+  backupRetention: 'backup.keep',
 } as const satisfies Partial<Record<keyof SettingsValues, string>>;
 
 const DND_KEY = 'notifications.doNotDisturb';
@@ -60,9 +63,6 @@ export function settingsFromCore(
       'plan',
     ] as const),
     workspaceFolder: str(values['workspaceFolder']),
-    dateFormat: oneOf(values['dateFormat'], ['auto', 'dmy', 'mdy', 'ymd'] as const),
-    timeFormat: oneOf(values['timeFormat'], ['12h', '24h'] as const),
-    timezone: str(values['timezone']),
     doNotDisturb: window?.enabled,
     dndFrom: window?.from,
     dndTo: window?.to,
@@ -70,9 +70,19 @@ export function settingsFromCore(
     branchPrefix: str(values[RENAMED.branchPrefix]),
     autoFetch: oneOf(values[RENAMED.autoFetch], ['off', '5m', '15m', '60m'] as const),
     worktreePath: str(values[RENAMED.worktreePath]),
+    projectsFolder: str(values[RENAMED.projectsFolder]),
+    autoCleanupWorktrees: oneOf(values[RENAMED.autoCleanupWorktrees], [
+      'off',
+      '1d',
+      '7d',
+      '30d',
+    ] as const),
+    terminalScrollback: pickValue.num(values[RENAMED.terminalScrollback]),
     draftPrs: bool(values[RENAMED.draftPrs]),
+    mcpApps: bool(values[RENAMED.mcpApps]),
     coAuthor: bool(values[RENAMED.coAuthor]),
-    storeLocally: undefined,
+    automaticBackups: bool(values[RENAMED.automaticBackups]),
+    backupRetention: pickValue.num(values[RENAMED.backupRetention]),
   });
   return Object.fromEntries(
     Object.entries(read).filter(

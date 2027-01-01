@@ -59,35 +59,49 @@ credential (status `disconnected`); `custom`, `local` extras and ACP agents add 
 `fake` (deterministic fake model, L28) is registered only in test builds; the desktop build's Zod
 schema rejects it.
 
+R3284. Include GitHub Copilot in the same initial brand set as the other built-ins.
+A normal boot adds missing brands once without publishing a user change. Preserve
+user rows when the name is already taken or the connection limit is reached.
+An explicit login then reports the name conflict or the limit. A CLI-only brand
+accepts subscription logins and is ineligible for additional API connections.
+
 ### 2.2 `provider_credentials`
 
-| Column                      | Type    | Null | Default      | Notes                                                                                                                  |
-| --------------------------- | ------- | ---- | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `id`                        | TEXT PK | no   |              | `crd_…`                                                                                                                |
-| `connection_id`             | TEXT    | no   |              | FK `provider_connections.id` ON DELETE CASCADE, indexed                                                                |
-| `kind`                      | TEXT    | no   |              | `api-key` \| `cli` \| `local` \| `none` (custom endpoint without a key)                                                |
-| `label`                     | TEXT    | no   |              | "Work key", "System login", "maya@acme.dev"                                                                            |
-| `secret_id`                 | TEXT    | yes  | null         | `sec_…` (L03) for `api-key`; never the value                                                                           |
-| `masked`                    | TEXT    | yes  | null         | `maskKey()` output, computed once on save                                                                              |
-| `runtime`                   | TEXT    | yes  | null         | `cli` only: `claude-cli` \| `codex` \| `copilot` \| `acp` (L05)                                                        |
-| `config_dir`                | TEXT    | yes  | null         | `cli` only: isolated dir; null = the CLI's own default login ("System login")                                          |
-| `host_id`                   | TEXT    | yes  | null         | `cli` only: FK `hosts.id` ON DELETE CASCADE; the machine whose CLI login this is (L05 §2.6, R59); null = this computer |
-| `status`                    | TEXT    | no   | `'untested'` | `untested` \| `ok` \| `error` \| `signed-out`                                                                          |
-| `last_error`                | TEXT    | yes  | null         | `KodaError.code` of the last failure                                                                                   |
-| `last_tested_at`            | INTEGER | yes  | null         | ms                                                                                                                     |
-| `latency_ms`                | INTEGER | yes  | null         | last successful test                                                                                                   |
-| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (§2.8), if the user picked one                                                |
-| `plan_name`                 | TEXT    | yes  | null         | as shown ("Max 20x")                                                                                                   |
-| `plan_name_source`          | TEXT    | yes  | null         | `runtime` (the CLI reported it) \| `user`                                                                              |
-| `plan_monthly_micro`        | INTEGER | yes  | null         | price the user entered or confirmed, micro-USD; null = unknown (§5.11)                                                 |
-| `rotate_on_limit`           | INTEGER | no   | 0            | 1 = may be used when the default credential hits a limit (§5.9)                                                        |
-| `created_at` / `updated_at` | INTEGER | no   |              | ms                                                                                                                     |
+| Column                      | Type    | Null | Default      | Notes                                                                                                          |
+| --------------------------- | ------- | ---- | ------------ | -------------------------------------------------------------------------------------------------------------- |
+| `id`                        | TEXT PK | no   |              | `crd_…`                                                                                                        |
+| `connection_id`             | TEXT    | no   |              | FK `provider_connections.id` ON DELETE CASCADE, indexed                                                        |
+| `kind`                      | TEXT    | no   |              | `api-key` \| `cli` \| `local` \| `none` (custom endpoint without a key)                                        |
+| `label`                     | TEXT    | no   |              | "Work key", "System login", "maya@acme.dev"                                                                    |
+| `secret_id`                 | TEXT    | yes  | null         | `sec_…` (L03) for `api-key`; never the value                                                                   |
+| `masked`                    | TEXT    | yes  | null         | `maskKey()` output, computed once on save                                                                      |
+| `runtime`                   | TEXT    | yes  | null         | `cli` only: `claude-cli` \| `codex` \| `copilot` \| `acp` (L05)                                                |
+| `config_dir`                | TEXT    | yes  | null         | `cli` only: isolated dir; null = the CLI's own default login ("System login")                                  |
+| `host_id`                   | TEXT    | yes  | null         | CLI machine, null for this computer. No foreign key (R4477 replaces R2366): forgetting a host deletes its rows |
+| `account`                   | TEXT    | yes  | null         | Nonsecret CLI account label reported by the login probe                                                        |
+| `installation`              | TEXT    | yes  | null         | Installation identifier for the CLI login                                                                      |
+| `status`                    | TEXT    | no   | `'untested'` | `untested` \| `ok` \| `error` \| `signed-out`                                                                  |
+| `last_error`                | TEXT    | yes  | null         | `KodaError.code` of the last failure                                                                           |
+| `last_tested_at`            | INTEGER | yes  | null         | ms                                                                                                             |
+| `latency_ms`                | INTEGER | yes  | null         | last successful test                                                                                           |
+| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (§2.8), if the user picked one                                        |
+| `plan_name`                 | TEXT    | yes  | null         | as shown ("Max 20x")                                                                                           |
+| `plan_name_source`          | TEXT    | yes  | null         | `runtime` (the CLI reported it) \| `user`                                                                      |
+| `plan_monthly_micro`        | INTEGER | yes  | null         | price the user entered or confirmed, micro-USD; null = unknown (§5.11)                                         |
+| `rotate_on_limit`           | INTEGER | no   | 0            | 1 = may be used when the default credential hits a limit (§5.9)                                                |
+| `created_at` / `updated_at` | INTEGER | no   |              | ms                                                                                                             |
 
 Indexes: `(connection_id)`; `UNIQUE(connection_id, label)`; one system login per runtime and machine:
 `UNIQUE(runtime, IFNULL(host_id, ''))` where `kind = 'cli' AND config_dir IS NULL` (L05 §5.1).
-By R98 (b), M2 creates the table without `host_id` (its FK target `hosts` is M10) and without the
-system-login index; M6 adds `UNIQUE(runtime) WHERE kind = 'cli' AND config_dir IS NULL`, M10
-rebuilds it with `IFNULL(host_id, '')`. The vault secret of an `api-key` credential is owned by it
+M6 adds `host_id` before the M10 host registry so local logins and
+logins on the test peer can coexist (R2366). Keep the existing local
+rows at null. The `hst_local` installation key has no second spelling
+in credential rows. Clear the account and installation projections on
+replacement. M10 adds the host foreign key. The login grant covers the credential, connection,
+installation, runtime, machine and
+configuration directory. A replaced isolated CLI credential has an empty
+`config_dir` and is signed out until freshly bound. Only null denotes a system login.
+Never use the empty string as a path or fall back to the system login (R2347). The vault secret of an `api-key` credential is owned by it
 (L03 owner `provider`, owner id the `crd_…` id; R102), so removing a credential deletes exactly its
 secret and removing a connection deletes each credential's.
 
@@ -127,7 +141,10 @@ Append-only, versioned; L21 snapshots `(id, version)` on every ledger row. The f
 (R102); later versions take effect at fetch or edit time. `providers.setPriceOverride` and
 `providers.setModelOverride` accept only a key the catalogue has or a `models` row still carries
 (else `provider.override_invalid`); a price override equal to the newest `user` rule appends nothing
-and answers that rule's `{ id, version }`, so a retry does not add versions.
+and answers that rule's `{ id, version }`, so a retry does not add versions. `rule: null` takes the
+price of the person back: it appends a `user` row whose `rule_json` is `null`, and that row and every
+`user` row before it no longer take part in the choice. The rows stay, because a ledger row may name
+one (R5597).
 
 | Column           | Type    | Null | Notes                                                             |
 | ---------------- | ------- | ---- | ----------------------------------------------------------------- |
@@ -231,6 +248,24 @@ are maintained. A model whose `kind` is not `chat` never appears in `ModelSelect
 There is no separate `nativeComputerTool` flag (L08 §11): `computerUse` plus `computerUseTool` carry
 it.
 
+Provider search is capability-gated (R249). The bundled direct Anthropic
+`claude-opus-5-5` override follows the basic search example in the
+[web search documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool).
+For other direct catalogue chat profiles with tools, a boolean
+`capabilities.server_tools.web_search.supported` in the
+[Models API](https://platform.claude.com/docs/en/api/models/retrieve) can establish support at sync.
+A reported false revokes the capability. A user can turn it off. A user patch alone cannot
+introduce support, and a positive listing cannot replace a user's override. Local servers,
+custom bases and other adapters remain ineligible. See the [M4 verification record](../../testing/verify-log.md#direct-provider-search) (R384).
+
+Use the basic `web_search_20250305` server tool after L09 admission (R280, ADR 0040).
+Preserve current-answer citations for exact validated results whose URLs pass redaction.
+The [provider's continuation protocol](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+requires retaining encrypted search content. Koda discards these handles and the encrypted
+citation index. Later requests to the same model may include the verified untrusted result as
+context, without a native continuation or a replay of the query. A fallback to a different
+model omits those search parts. The ordinary conversation remains visible under L07.
+
 `NativeEffort.param` is the dotted `providerOptions` path (§5.6): one to five identifiers
 (`[A-Za-z][A-Za-z0-9]*`), never `__proto__`, `constructor` or `prototype`. Overrides, the Koda
 overrides file and rows restored from an archive are untrusted input (§7): a patch or row that
@@ -252,7 +287,8 @@ fails the schema is ignored when read, and the path is never walked through an o
 `usage_window_history(credential_id, window_key, window_end INTEGER, peak_used REAL, PRIMARY KEY
 (credential_id, window_key, window_end))` — one row written when a window resets (§4.3), from
 `peak_used`, so the Reports Limits sparkline shows the last 7 real windows. Written only when
-`peak_used` is not null. Retained 180 days.
+`peak_used` is not null. Retained 180 days. A new `resets_at` starts a period only when it is more
+than 60 seconds from the stored one (R4407).
 
 ### 2.8 Plans: `plan_periods` and the bundled plan list
 
@@ -303,50 +339,62 @@ re-resolution must run in the connection's transaction).
 | `updated_at`              | INTEGER | no   | ms                                                                       |
 
 The migration inserts the row with every model id null; `chat` and `coding` are filled when a
-connection is first connected (§5.8).
+connection is first connected (§5.8). If this singleton is deleted outside the Core, reads use
+the initial values with no crossing consent. L03 §5.14 reports the deletion and signs a fresh
+singleton at those defaults. No model selection or consent is inferred from other rows.
 
 ## 3. Contract
 
+R2388. Each model in a catalogue or provider view can carry the merged profile's
+`runtime`. Use this field to select the CLI controls. A brand can serve multiple runtimes,
+so an absent value is unknown.
+
 Principal rules per L00 §4.2. Every command emits a change on topic `providers`.
 
-| Name                             | Kind    | Input                                                                                              | Output                                                                                                 | Principal                                                                                                                                                                                                                                               | Errors                                                                                                                                             |
-| -------------------------------- | ------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `providers.list`                 | query   | —                                                                                                  | `Provider[]` (view, §9)                                                                                | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
-| `providers.models`               | query   | `{ connectionId?, enabledOnly?, kind? }` (`kind` default `chat`)                                   | `Model[]`                                                                                              | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
-| `providers.modelUsage`           | query   | `{ modelId }`                                                                                      | `{ agents: { id, name, as: 'primary' \| 'fallback' }[], defaults: Role[] }`                            | remote-allowed                                                                                                                                                                                                                                          | `provider.model_not_found`                                                                                                                         |
-| `providers.subscriptionOptions`  | query   | —                                                                                                  | `{ brand, runtime, installed, signedIn }[]` (L05 detection, onboarding)                                | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
-| `providers.profile`              | query   | `{ modelId }`                                                                                      | `ModelProfile & { price: PriceRule \| null, sources }` (`sources`: the winning source per field, §5.3) | remote-allowed                                                                                                                                                                                                                                          | `provider.model_not_found`                                                                                                                         |
-| `providers.defaults`             | query   | —                                                                                                  | `ModelDefaults` (§5.8)                                                                                 | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
-| `providers.catalogue`            | query   | `{ brand }`                                                                                        | `Model[]` that would appear if connected (not-connected state)                                         | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
-| `providers.addConnection`        | command | `{ kind: 'catalog' \| 'custom' \| 'local' \| 'acp', brand?, name, baseUrl?, acp?: AcpAgentInput }` | `Provider`                                                                                             | local-only                                                                                                                                                                                                                                              | `provider.name_taken`, `provider.invalid_url`                                                                                                      |
-| `providers.updateConnection`     | command | `{ id, name?, baseUrl?, enabled?, maxInFlight?, maxConcurrentRuns? }`                              | `Provider`                                                                                             | local-only                                                                                                                                                                                                                                              | `provider.invalid_url`, `provider.not_found`, `provider.key_origin_changed` (§7)                                                                   |
-| `providers.removeConnection`     | command | `{ id, force?: boolean }`                                                                          | `{ ok, unpinnedAgents: ID[] }` (R99)                                                                   | local-only                                                                                                                                                                                                                                              | `provider.not_removable`, `provider.in_use` (lists agents; `force: true` re-points them per §5.8)                                                  |
-| `providers.addCredential`        | command | `{ connectionId, kind, label, secretFormId? }`                                                     | `Credential` view                                                                                      | local-only                                                                                                                                                                                                                                              | `provider.label_taken`                                                                                                                             |
-| `providers.updateCredential`     | command | `{ id, label?, rotateOnLimit?, plan?: { key?, name?, monthlyUsd?: number \| null } }`              | `Credential`                                                                                           | local-only                                                                                                                                                                                                                                              | `provider.plan_invalid`                                                                                                                            |
-| `providers.setDefaultCredential` | command | `{ connectionId, credentialId }`                                                                   | `Provider`                                                                                             | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
-| `providers.removeCredential`     | command | `{ id, force?: boolean }`                                                                          | `{ ok, unpinnedAgents: ID[] }`                                                                         | local-only                                                                                                                                                                                                                                              | `provider.in_use` (lists agents that pin it, §5.2; `force: true` clears their pin); secret deleted via L03; `cli` config dir deleted after confirm |
-| `providers.test`                 | command | `{ credentialId }` or `{ draft: { brand, kind, baseUrl?, secretFormId? } }`                        | `{ ok: true, latencyMs, models: number } \| { ok: false, error: KodaError }`                           | remote-with-approval                                                                                                                                                                                                                                    | never throws; error inside result                                                                                                                  |
-| `providers.syncModels`           | command | `{ connectionId }`                                                                                 | `{ added, removed, updated }`                                                                          | remote-allowed                                                                                                                                                                                                                                          | `provider.*` from §6                                                                                                                               |
-| `providers.setModelEnabled`      | command | `{ modelId, enabled }`                                                                             | `Model`                                                                                                | remote-allowed                                                                                                                                                                                                                                          | `provider.model_not_found`                                                                                                                         |
-| `providers.setDefault`           | command | `{ role: 'chat'\|'coding'\|'fast'\|'title', modelId }` (`modelId` null clears `fast`/`title` only) | `ModelDefaults`                                                                                        | remote-allowed; `accessFor` (L01 §3.2): **local-only** for `fast` and `title` (the explicit role choice is the consent of §5.8); remote-with-approval for `chat` and `coding` when going from the current default to `modelId` is a crossing hop (§5.9) | `model.unavailable`, `rpc.forbidden`                                                                                                               |
-| `providers.setFallback`          | command | `{ modelId \| null, enabled, allowCrossing? }`                                                     | `ModelDefaults`                                                                                        | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
-| `providers.setDefaultEffort`     | command | `{ effort: EffortLevel }`                                                                          | `ModelDefaults`                                                                                        | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
-| `providers.resolveEffort`        | query   | `{ modelId, effort }`                                                                              | `{ effective: EffortLevel \| null, adjusted: boolean }`                                                | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
-| `providers.setModelOverride`     | command | `{ catalogueKey, patch }`                                                                          | `ModelProfile`                                                                                         | local-only                                                                                                                                                                                                                                              | `provider.override_invalid`                                                                                                                        |
-| `providers.setPriceOverride`     | command | `{ catalogueKey, rule: PriceRule }`                                                                | `{ id, version }`                                                                                      | local-only                                                                                                                                                                                                                                              | `provider.override_invalid`                                                                                                                        |
-| `providers.discoverLocal`        | command | —                                                                                                  | `{ found: { brand, baseUrl, models: number }[] }`                                                      | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
-| `providers.pullModel`            | command | `{ connectionId, slug }`                                                                           | `{ jobId }`                                                                                            | local-only                                                                                                                                                                                                                                              | `provider.not_local`                                                                                                                               |
-| `providers.pullProgress`         | stream  | `{ jobId }`                                                                                        | `{ status, completedBytes, totalBytes }`                                                               | local-only                                                                                                                                                                                                                                              | `provider.pull_failed`                                                                                                                             |
-| `providers.cancelPull`           | command | `{ jobId }`                                                                                        | `{ ok }`                                                                                               | local-only                                                                                                                                                                                                                                              | `rpc.not_found` (not a live pull)                                                                                                                  |
-| `providers.refreshCatalogue`     | command | —                                                                                                  | `{ changedModels, newPriceVersions }`                                                                  | local-only                                                                                                                                                                                                                                              | `provider.catalogue_invalid`                                                                                                                       |
-| `providers.refreshUsage`         | command | `{ connectionId }`                                                                                 | `UsageWindow[]`                                                                                        | remote-allowed                                                                                                                                                                                                                                          | — (unknown stays unknown)                                                                                                                          |
+| Name                             | Kind    | Input                                                                                              | Output                                                                                                                                                                                                                                         | Principal                                                                                                                                                                                                                                               | Errors                                                                                                                                             |
+| -------------------------------- | ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providers.list`                 | query   | —                                                                                                  | `Provider[]` (view, §9)                                                                                                                                                                                                                        | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
+| `providers.models`               | query   | `{ connectionId?, enabledOnly?, kind? }` (`kind` default `chat`)                                   | `Model[]`                                                                                                                                                                                                                                      | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
+| `providers.modelUsage`           | query   | `{ modelId }`                                                                                      | `{ agents: { id, name, as: 'primary' \| 'fallback' }[], defaults: Role[] }`                                                                                                                                                                    | remote-allowed                                                                                                                                                                                                                                          | `provider.model_not_found`                                                                                                                         |
+| `providers.subscriptionOptions`  | query   | —                                                                                                  | `{ brand, runtime, installed, signedIn, supported, flagEnabled, disclosureAccepted }[]` (L05 detection, onboarding)                                                                                                                            | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
+| `providers.profile`              | query   | `{ modelId }`                                                                                      | `ModelProfile & { price: PriceRule \| null, sources, catalogueKey, priceSource }` (`sources`: the winning source per field, §5.3; `catalogueKey`: null when the catalogue does not list the model; `priceSource`: whose rule `price` is, §2.5) | remote-allowed                                                                                                                                                                                                                                          | `provider.model_not_found`                                                                                                                         |
+| `providers.defaults`             | query   | —                                                                                                  | `ModelDefaults` (§5.8)                                                                                                                                                                                                                         | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
+| `providers.catalogue`            | query   | `{ brand }`                                                                                        | `Model[]` that would appear if connected (not-connected state)                                                                                                                                                                                 | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
+| `providers.addConnection`        | command | `{ kind: 'catalog' \| 'custom' \| 'local' \| 'acp', brand?, name, baseUrl?, acp?: AcpAgentInput }` | `Provider`                                                                                                                                                                                                                                     | local-only                                                                                                                                                                                                                                              | `provider.name_taken`, `provider.invalid_url`                                                                                                      |
+| `providers.updateConnection`     | command | `{ id, name?, baseUrl?, enabled?, maxInFlight?, maxConcurrentRuns? }`                              | `Provider`                                                                                                                                                                                                                                     | local-only                                                                                                                                                                                                                                              | `provider.invalid_url`, `provider.not_found`, `provider.key_origin_changed` (§7)                                                                   |
+| `providers.removeConnection`     | command | `{ id, force?: boolean }`                                                                          | `{ ok, unpinnedAgents: ID[] }` (R99)                                                                                                                                                                                                           | local-only                                                                                                                                                                                                                                              | `provider.not_removable`, `provider.in_use` (lists agents; `force: true` re-points them per §5.8)                                                  |
+| `providers.addCredential`        | command | `{ connectionId, kind, label, secretFormId? }`                                                     | `Credential` view                                                                                                                                                                                                                              | local-only                                                                                                                                                                                                                                              | `provider.label_taken`                                                                                                                             |
+| `providers.updateCredential`     | command | `{ id, label?, rotateOnLimit?, plan?: { key?, name?, monthlyUsd?: number \| null } }`              | `Credential`                                                                                                                                                                                                                                   | local-only                                                                                                                                                                                                                                              | `provider.plan_invalid`                                                                                                                            |
+| `providers.setDefaultCredential` | command | `{ connectionId, credentialId }`                                                                   | `Provider`                                                                                                                                                                                                                                     | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
+| `providers.removeCredential`     | command | `{ id, force?: boolean }`                                                                          | `{ ok, unpinnedAgents: ID[] }`                                                                                                                                                                                                                 | local-only                                                                                                                                                                                                                                              | `provider.in_use` (lists agents that pin it, §5.2; `force: true` clears their pin); secret deleted via L03; `cli` config dir deleted after confirm |
+| `providers.test`                 | command | `{ credentialId }` or `{ draft: { brand, kind, baseUrl?, secretFormId? } }`                        | `{ ok: true, latencyMs, models: number } \| { ok: false, error: KodaError }`                                                                                                                                                                   | remote-with-approval                                                                                                                                                                                                                                    | never throws; error inside result                                                                                                                  |
+| `providers.syncModels`           | command | `{ connectionId }`                                                                                 | `{ added, removed, updated }`                                                                                                                                                                                                                  | remote-allowed                                                                                                                                                                                                                                          | `provider.*` from §6                                                                                                                               |
+| `providers.setModelEnabled`      | command | `{ modelId, enabled }`                                                                             | `Model`                                                                                                                                                                                                                                        | remote-allowed                                                                                                                                                                                                                                          | `provider.model_not_found`                                                                                                                         |
+| `providers.setDefault`           | command | `{ role: 'chat'\|'coding'\|'fast'\|'title', modelId }` (`modelId` null clears `fast`/`title` only) | `ModelDefaults`                                                                                                                                                                                                                                | remote-allowed; `accessFor` (L01 §3.2): **local-only** for `fast` and `title` (the explicit role choice is the consent of §5.8); remote-with-approval for `chat` and `coding` when going from the current default to `modelId` is a crossing hop (§5.9) | `model.unavailable`, `rpc.forbidden`                                                                                                               |
+| `providers.setFallback`          | command | `{ modelId \| null, enabled, allowCrossing? }`                                                     | `ModelDefaults`                                                                                                                                                                                                                                | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
+| `providers.setDefaultEffort`     | command | `{ effort: EffortLevel }`                                                                          | `ModelDefaults`                                                                                                                                                                                                                                | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
+| `providers.resolveEffort`        | query   | `{ modelId, effort }`                                                                              | `{ effective: EffortLevel \| null, adjusted: boolean }`                                                                                                                                                                                        | remote-allowed                                                                                                                                                                                                                                          | —                                                                                                                                                  |
+| `providers.setModelOverride`     | command | `{ catalogueKey, patch }`                                                                          | `ModelProfile`                                                                                                                                                                                                                                 | local-only                                                                                                                                                                                                                                              | `provider.override_invalid`                                                                                                                        |
+| `providers.setPriceOverride`     | command | `{ catalogueKey, rule: PriceRule \| null }`                                                        | `{ id, version }`                                                                                                                                                                                                                              | local-only                                                                                                                                                                                                                                              | `provider.override_invalid`                                                                                                                        |
+| `providers.discoverLocal`        | command | —                                                                                                  | `{ found: { brand, baseUrl, models: number }[] }`                                                                                                                                                                                              | local-only                                                                                                                                                                                                                                              | —                                                                                                                                                  |
+| `providers.pullModel`            | command | `{ connectionId, slug }`                                                                           | `{ jobId }`                                                                                                                                                                                                                                    | local-only                                                                                                                                                                                                                                              | `provider.not_local`                                                                                                                               |
+| `providers.pullProgress`         | stream  | `{ jobId }`                                                                                        | `{ status, completedBytes, totalBytes }`                                                                                                                                                                                                       | local-only                                                                                                                                                                                                                                              | `provider.pull_failed`                                                                                                                             |
+| `providers.cancelPull`           | command | `{ jobId }`                                                                                        | `{ ok }`                                                                                                                                                                                                                                       | local-only                                                                                                                                                                                                                                              | `rpc.not_found` (not a live pull)                                                                                                                  |
+| `providers.refreshCatalogue`     | command | —                                                                                                  | `{ changedModels, newPriceVersions }`                                                                                                                                                                                                          | local-only                                                                                                                                                                                                                                              | `provider.catalogue_invalid`                                                                                                                       |
+| `providers.refreshUsage`         | command | `{ connectionId }`                                                                                 | `UsageWindow[]`                                                                                                                                                                                                                                | remote-allowed                                                                                                                                                                                                                                          | — (unknown stays unknown)                                                                                                                          |
 
 `secretFormId` is the Secure Form handle (L03): the key goes from the form to the vault and never
 crosses the RPC as a value.
 
 `addConnection` and `addCredential` also fail `provider.limit_reached` (`params.limit`) at the §5.12
-caps, as does `setModelEnabled` past 200 enabled models; `addConnection({ kind: 'acp' })` is refused
-with `provider.subscription_unsupported` until L05 lands (M6). `removeConnection` with `force`
+caps, as does `setModelEnabled` past 200 enabled models. A new ACP connection requires an explicit
+agent definition and a separate L05 trust decision. Adding a CLI credential through Providers
+creates an isolated login. Both transports resolve an ACP login only when the
+connection has exactly one agent. Reject an API credential form on a CLI login.
+Registering an agent through Providers creates the same untrusted record as
+`runtimes.addAcpAgent`, with separate review before use (R3286).
+Use `runtimes.addLogin` for a specific installation, system login or
+host. Testing and syncing a CLI default calls its runtime probe with no provider API key. `removeConnection` with `force`
 clears the pins of agents whose model or credential was on the connection; their model ids are
 kept and show `modelStatus: 'missing'` (L10 §6): nothing is re-pointed to another provider (§7).
 Commands that publish nothing new still return `CommandResult` (L00 §4.3); `providers.test` returns
@@ -371,8 +419,10 @@ never synced starts its first sync (§5.4 "on connect").
 `allowCrossing` on `setFallback` (and the agent's equivalent, L10) is the consent of §5.9; it is
 `local-only` because it lets a run be billed or sent to another provider. The consent names the
 fallback's provider: a `setFallback` without `allowCrossing` keeps it only when the new fallback
-model is on the same connection as the stored one, and clears it otherwise (another connection, or
-no fallback model). For the same reason a
+model is on the same connection as the verified one, and clears it otherwise. The signature
+binds the consent to the fallback model. A same-provider edit transfers only a verified consent.
+A local selection before vault setup can authorize that exact choice for this process only. No
+consent is inferred from unsigned bytes on disk. For the same reason a
 `fast` or `title` default is set only at `local-desktop` (§5.8), and a device's change of the `chat`
 or `coding` default, or of an agent's model or credential (L10 §3.2), that would be a crossing hop
 waits for a `remote_call` approval. With no current model (an agent without one, an unset `chat` or
@@ -446,7 +496,9 @@ connections: `connected` while the server answered within the last discovery rou
 new period, so the window is `unknown` (never 0%) until the next report. A report whose `resets_at`
 is later than the stored one starts a new period: the old period is closed first (history row), then
 the report is applied. Only `system` triggers transitions; the reset is a scheduled check at
-`resets_at` (kernel clock) and is re-evaluated at boot.
+`resets_at` (kernel clock) and is re-evaluated at boot. A fresh window may reset
+before the stale threshold. Each period contributes at most one peak for its
+credential and window, including after recovery (R3266).
 
 ## 5. Rules and limits
 
@@ -474,10 +526,16 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   Removing the default while others remain promotes none: the connection is `error` (§4.2) with the
   action "Choose a default credential" until `providers.setDefaultCredential`; no run silently
   moves to another credential: a run of an agent without a pin is held `credentials` (L06 §4.2, "a
-  credential the run needs is missing") and released when a default is chosen.
+  credential the run needs is missing") and released when a default is chosen. The send check
+  accepts this case for an available model on an enabled connection. A run pinned to a remaining
+  usable credential can proceed. The scheduler and native chat use the same selection, including
+  live vault health, and the ledger records the credential used for each call.
 - Removing a credential that agents pin (`agents.credential_id`) fails `provider.in_use` listing
   them; with `force: true` the pins are cleared in the same transaction (those agents then follow
   the rule above) and the result lists them in `unpinnedAgents`. A pin never dangles.
+- A credential removal, including the cascade when removing its connection, records the deleted
+  consent key in the same transaction (L03 §5.14 item 1). The Core signs the removal immediately
+  after commit when unlocked, or during the next unlock.
 - Agents use the connection's default unless the agent pins a credential (`agents.credential_id`,
   L10 §2). Each ledger row records the credential, so Reports split plan versus API spend per
   connection (L21).
@@ -487,7 +545,18 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   credential is eligible only if it has `rotate_on_limit = 1`, which the UI labels "Use this key
   when the subscription is at its limit (billed)".
 
+Resolve the agent's verified pin on the destination connection for every attributed one-shot
+or media request. A provider target must reject an unavailable explicit credential before sending.
+Workspace calls and destinations outside the pinned connection use normal selection.
+
 ### 5.3 Catalogue
+
+For embedding models use the default vector width verified for the API model id. Never
+infer the width from an output-token limit. The six bundled embedding overrides specify
+the dimension plus explicit recall and vector-only floors. Their initial thresholds, 0.35
+and 0.50, follow the local search policy. They are Koda configuration and can be tuned
+per model. A model with no embedding profile remains unavailable for indexing until the
+profile is supplied. See [verification evidence](../../testing/verify-log.md#embedding-dimensions) (R328).
 
 - **Bundled snapshot (R100):** a committed file. `pnpm catalogue:update` (`scripts/catalogue.ts`)
   downloads `https://models.dev/api.json`, keeps the providers in the brand map below plus their
@@ -516,7 +585,8 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 - **Sync job:** the refresh registers the `sync_jobs` row `catalogue:models.dev` (L22 §2.1) and
   updates it on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
   `last_error`, `network_error`), with `next_due_at` = the next scheduled refresh; it emits
-  `sync_job.changed`. "Sync now" (L22) runs a refresh no more than once per 30 s. Model sync of
+  `sync_job.changed`. A boot ends a refresh that was running, and a refresh with the setting off
+  removes the row. "Sync now" (L22) runs a refresh no more than once per 30 s. Model sync of
   connections (§5.4) is not a sync job (it is user-visible on the Providers page instead).
 - **Merge order** (later wins, field by field): bundled snapshot < remote snapshot < Koda overrides
   file < runtime/local-server reported data < user overrides. Each field keeps its winning source
@@ -532,6 +602,9 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 - New price values from the refresh create a new `price_rules` version effective at fetch time.
 
 ### 5.4 Model sync
+
+Apply user overrides by catalogue key even when the first sync occurs after the
+override. Context limits and the model profile must agree on both transports (R381).
 
 For connection C (on connect, on "Refresh models", on catalogue refresh, every 24 h for connected
 connections):
@@ -563,6 +636,10 @@ Tier rule when the overrides file has no tier: `local` for local connections; el
 per MTok: ≥ $10 `flagship`, ≥ $2 `balanced`, below `fast`; unknown price → `balanced`.
 
 ### 5.5 Connection test
+
+A credential form naming an existing connection can only probe that connection’s
+brand and effective origin. The same client must submit, test and claim the form
+for the selected connection (R741).
 
 | Kind                              | Probe                                                                                                                                  | Cost                                                |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
@@ -665,7 +742,9 @@ Where it applies:
   request and its progress stream at once and leaves the job `cancelled` with no sync; the Core
   stopping (`core.stopping`) aborts a running pull too (its lease is recovered at the next boot).
   An abort reaches the response body, not only the wait for headers. The user's "Cancel" on the
-  progress row calls `providers.cancelPull { jobId }` (§3).
+  progress row calls `providers.cancelPull { jobId }` (§3). A subscriber sees the final `cancelled`
+  snapshot followed by a completed stream, and cancelling the same finished job again returns
+  `rpc.not_found` on both transports.
 - Local models: price rule none, `tier = local`, ledger `source = local`, cost 0 (L21).
 
 ### 5.8 `ModelDefaults`
@@ -709,6 +788,15 @@ agent turn. A model qualifies for a one-shot role only if its runtime can make s
 always; a CLI runtime only when L05 declares the runtime capability `oneShot = true` for it. Role
 resolution (`resolveRole`) skips models that do not qualify.
 
+**Mixed credentials (R3380).** Resolve the pin for the destination connection before
+consulting the model profile. A CLI login can serve a shared slug even if the
+default credential populated a native profile. Require a current verified local
+installation for that exact login, account revision and connection, with a tested
+version that supports one-shot calls. A missing pin, signed-out login, mismatched
+installation or CLI profile without a matching subscription cannot authorize a
+native call. The normal role boundary below still applies. Resolve these facts
+again on every call, including after a failure.
+
 Resolution when a role's model is missing, disabled, not qualified or its connection is not
 `connected`: role → `chat` (if it qualifies) → the first enabled qualifying model with
 `tier = flagship` of the first connected connection in list order → for `chat`/`coding`, error
@@ -750,6 +838,9 @@ and new model).
 
 ### 5.9 Fallback model
 
+The composed fallback proof waits for a committed terminal run before inspecting requests and
+model-specific receipts. A run still working at an intermediate poll is not a fallback verdict (R524).
+
 **Triggers** (after retries in §5.10 are exhausted, or immediately where marked):
 
 | Failure                                                         | Fallback?                              |
@@ -771,6 +862,16 @@ model already tried in this run is skipped. The fallback model's effort is round
 switch appends a `model.fallback { from, to, reason }` session event that renders as a quiet chat
 notice (L06).
 
+Native chat evaluates the policy after the last attempt of each failed call
+([ADR 0013](../../adr/0013-native-fallback-routing.md)). A rotation keeps
+the model and excludes rejected credentials for this dispatch on that model. Model hops use the
+persisted `model.fallback` events to enforce the two-hop bound across pauses and recovery. A hop
+changes the active run's model and connection, then checks the destination's available slots and
+starts the next step with that profile's context, budget and effective effort. The next run uses
+the conversation and agent choices. When rounding changes a supported effort, only its first
+adjustment in the session adds an event and a notice. A model with no effort support receives no
+effort and records a null effective effort.
+
 **Crossing a billing or provider boundary.** A hop is _crossing_ when the target model's
 connection differs from the current one, or when the current call is on a `subscription` or `local`
 source (L21 `source`) and the target is on an `api-key` or `custom` credential (billed). A crossing
@@ -781,6 +882,20 @@ fallback picker (Defaults tab, agent Model section); default off. Without it the
 skipped exactly like a missing fallback. Credential rotation follows the same rule through
 `rotate_on_limit` (§5.2). Unattended runs (L09 §5.14) follow the same rule; there is no path by
 which an unattended run reaches a billed or different-provider model without that flag.
+Native chat reads each proposal's verified consent before the hop. The sender checks consent
+again for a crossing hop and for a rotated credential before each request, including after a
+hold or backoff. A blocked model hop records `model.fallback_blocked` and a translated notice.
+Verify the grant, notice and usage ledger at the first committed hold or terminal state
+for the submitted run. Subscribe before submission so a quick decision and a slow
+filesystem exercise the same assertion (R388).
+Revocation during backoff stops the next request before any provider or ledger call.
+
+**Failed CLI turns** (R3500, R3501). Apply the same consent, cooldown and hop rules to a
+terminal subscription refusal (L05 §3.2). Use the executing host's pinned login for the
+usage row, window lookup and cooldown. Reaching 100% alone does not start a hop.
+Unlike a native model call, a CLI turn can execute tools before a refusal. Before any automatic
+handoff or retry, check this turn's effects (L06 §5.8). Keep the cooldown even if the run
+cannot retry. See [ADR 0170](../../adr/0170-cli-quota-handoff.md).
 
 **Reachable models** (R57). A model M is _reachable_ from a run whose current model is P when the
 hop P → M is not crossing, or M is the run's agent fallback model (or the workspace fallback, for a
@@ -799,13 +914,17 @@ those events reach the desktop through the mirror (L24b §5.16). A model the bun
 never called on the host. Differences, each a consequence of where the run is, not a limit on it:
 
 - A `cli` hop is included when the host's own CLI runtime is signed in (L24b §5.31, R59); it uses
-  the host's login, never a token from the desktop (ADR 0003). A hop the host cannot reach at
-  dispatch is left out and named in a `model.fallback_blocked` notice at the run's start.
+  the host's login, never a token from the desktop (ADR 0003). One that is not signed in there is in
+  `blockedModels` of the bundle (R4967). A hop the host cannot reach at dispatch is left out. The
+  host names both in `model.fallback_blocked` right after `run.queued`, before it asks a model.
 - A `local` connection on the desktop's loopback is reached through the run's SSH forward (L24b
   §5.15 "Providers"); while the link is down its calls fail retryably and the chain moves on.
 - Cool-downs (below) are learned on whichever side saw the limit: the host's `model.fallback` with
-  reason `usage_limit` or a known `retry-after` updates the desktop's `usage_windows` when mirrored,
-  and the next bundle skips the cooled-down primary the same way a local run would.
+  reason `usage_limit` or a known `retry-after` updates the desktop's `usage_windows` when mirrored.
+  Its `resetsAt` counts only for a model of that run's bundle, for the account whose key was lent,
+  and only between now and eight days ahead. Any other time is ignored (R4968). The next bundle
+  begins with the first model that has something to give; when none has, it keeps its order and the
+  host waits as a local run would (R4969).
 - A run that keeps running while the desktop is off (L18 §5.13, L24b §5.26) keeps the chain it was
   dispatched with; credentials expire per L24b §5.10, and a hop whose credential expired is skipped
   like a missing fallback.
@@ -818,9 +937,23 @@ passing and a model switch, the hold is released by `runs.resume` from the user 
 `usage-limit` row), so a null `hold_until` never leaves the run held for good; auth failure → `held` with reason `credentials`; any other trigger → the run
 fails with the original code (L06).
 
+For native chat the failing call identifies the affected credential. An authentication failure
+sets its status to `error` and records the catalogued code without changing its last test time.
+The scheduler checks this state before the next dispatch. A successful explicit test releases
+only usage holds whose latest chat attempt used that credential. A background probe or a test of
+another credential cannot release them. The kill switch still governs row 30a.
+
 **Returning:** the next run starts on the primary again, except when the primary failed with a
 usage limit or `retry-after` whose reset time is known: the primary is skipped until that time
-(cool-down, stored in memory and in `usage_windows.resets_at`).
+(cool-down, stored in memory and in `usage_windows.resets_at`). Native chat keys this hint by
+credential and full model id. The reserved `retry:<modelId>` window has `source = none` and null
+usage and peak. A reset more than 32 days away, longer than the window of any plan, counts as
+unknown wherever it comes from or is stored (R5756). The hint is private to routing, excluded from the reported windows in §2.7, the usage
+view and history. Only future resets hold a call. A zero or expired hint with no other known
+reset leaves an unknown deadline, avoiding an immediate redispatch loop. A signed alternative
+credential can still serve the model. Row 30a permits the owner to retry a held chat before the
+reset without clearing the hint for other runs. For a run held before sending any request,
+`providers.test` must match the credential that the run would select.
 
 ### 5.10 Retry, backoff and `retry-after`
 
@@ -828,6 +961,19 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   network reset/refused/DNS-temporary, TLS handshake timeout, first-byte timeout.
 - Not retryable: 400, 401, 403, 404, 413, 422, content filter, context overflow, cancel.
 - Attempts: 1 + up to 4 retries (range 0–8, setting `providers.maxRetries`).
+  Native chat uses the same retry decision as other provider calls. The SDK itself makes exactly
+  one attempt and its default error printer is disabled, since vendor errors can contain the
+  request. The driver keeps the step id and increments the attempt in L21's idempotency key.
+  Every recorded attempt has one `usage.recorded` session event. The step links the final row.
+  A stop during backoff cancels the step and sends no new request.
+  L06 row 31 parks a native run after three attempts without reaching a provider, or sooner if
+  the user set fewer retries. The next attempt waits for a successful reachability probe. Other
+  retryable errors and non-chat callers retain the configured retry ceiling.
+  For paid knowledge OCR and transcription, the transport tracks possible delivery for the
+  individual attempt (R438, ADR 0043). A refused connection before transmission or an explicit
+  HTTP rejection follows the normal policy. A lost response after sending the request or an
+  unreadable successful response may represent paid work. Keep the original error code, record
+  unknown usage when no counts arrived and pause for a new decision under L13 §5.3.1.
 - Delay before retry _n_ (1-based): `random(0, min(30 s, 1 s × 2^(n−1)))` (full jitter).
 - A server hint overrides the computed delay when present: `retry-after-ms`, `retry-after`
   (seconds or HTTP date), `anthropic-ratelimit-*-reset`, `x-ratelimit-reset-requests|tokens`
@@ -840,13 +986,33 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   rate-limit windows and come on every response, so they count only for a 429 or 529, and only
   the window that is exhausted (its `…-remaining` header is 0); with none named, the soonest
   reset, never the longest of unrelated windows.
+- Apply the same model target, credential scope, limits, cancellation and usage accounting to
+  text, image, transcription, speech and embedding calls. One-shot prompts can attach in-memory
+  audio and images. They never instruct the SDK to retrieve a URL (R312).
+- Resolve the selected model again before sending audio or text for embedding. Reject a wrong
+  model kind before dispatch. An audio-input chat model can also transcribe a file. Use the
+  provider SDK's dedicated audio and embedding operations through the same restricted transport.
+  Supply in-memory bytes to transcription, request WAV for speech and use the profile's query or
+  document prefix once per embedding. Validate every vector and dimension before caching. Meter
+  each dispatched batch separately and leave missing token counts unknown (R314).
+- Multipart requests (R308): the provider transport encodes the parts once and takes the
+  boundary from the same encoding. Keep the per-connection limiter and key-origin checks.
 - Timeouts: time to first byte 90 s (reasoning models can be slow to start); idle between stream
   chunks 120 s; both count as retryable timeouts. The first-byte time (and a caller's abort) runs
   from the start of each request, so it covers the DNS lookup and the proxy tunnel too; a request
   that timed out or was aborted before it was written is never written later.
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
-  live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).
+  live view with a notice. If the stream breaks after the first generated token, record the call
+  as `aborted` with the original error code. Keep any reported usage. Otherwise estimate just
+  that attempt and set `estimated = 1` and `estimate_reason = aborted` (L21 §5.8). An explicit
+  `error` finish is a terminal provider response with status `error`.
+  Before resending, check the budget again and apply any lower output cap. Publish
+  `message.blocks_discarded` and a `run.notice.model_retry` message in the same transaction as
+  the failed attempt's usage link. Keep the original input estimate and count streamed text and
+  reasoning anew. A credential rotation or fallback after a broken stream also discards the
+  interrupted attempt. It resets that step's block boundary to the last retained block count, so
+  the replacement text belongs only to the next step in history. A final stop reason of error, refusal or length follows L06 §6.3.
 - The concurrency limit per connection (`max_in_flight`, default 4 in-flight calls, range 1–32)
   queues calls; a 429 halves it for 60 s (AIMD; further 429s inside those 60 s do not cut again), then it grows by 1 per successful minute.
 - Separately, `max_concurrent_runs` (default 4, or 2 when the default credential is `cli`; range
@@ -854,6 +1020,11 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   (L00 §5.1).
 
 ### 5.11 Usage windows: where each number comes from
+
+L05 supplies a percentage on each rate-limit report. Convert it to a fraction once when writing
+the window. A missing or invalid report leaves the previous value alone. On reset, archive the
+observed peak and show unknown until the next report. A read of Codex limits starts a short-lived
+app server against the selected login. This request never sends a model prompt.
 
 | Credential                       | Windows                                                 | Source of `used` and `resets_at`                                                                                                                     | Plan name                             | Plan price                            |
 | -------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------- |
@@ -990,6 +1161,11 @@ with `active = 0` and flipped in one transaction after validation.
   addresses only (a vendor name answering with a LAN or loopback address is refused), discovery
   targets to loopback only. A refused host, a blocked address and a bad base URL all fail
   `provider.invalid_url` (the catalogue has no separate egress code; M2).
+- The AI SDK can download files outside the provider transport. Streaming and one-shot calls
+  (including titles and connection tests) refuse every SDK download request with
+  `provider.invalid_url` before fetching the URL (R115). Inline bytes remain valid. A refused
+  prompt URL costs no model call. A URL in a generated file or reasoning file proves the model
+  answered, so missing usage is estimated under L21 §5.8 even before the first streamed token.
 - Corporate proxies (R100): `HTTPS_PROXY` and `NO_PROXY` are honoured with L03 §5.11's method (the
   target is resolved and checked first, then reached by a `CONNECT` tunnel to the checked IP
   literal). TLS runs inside that tunnel, end to end with the vendor, and its certificate is checked
@@ -1028,6 +1204,25 @@ with `active = 0` and flipped in one transaction after validation.
 
 ## 9. UI mapping
 
+"Test connection" checks the selected CLI login through the runtime probe.
+Only present a latency for a key or server test that returned one. To make
+a CLI login the default or enable rotation, require a matching signed-in
+account on an enabled, supported local installation. Keep an existing but
+unavailable choice visible. Credential changes require the local client.
+
+The agent editor pins a credential by ID only when it belongs to the model's
+provider and matches its runtime. Changing the model clears the pin.
+A change to the primary account or fallback clears crossing consent.
+
+A connection's selected sign-in tab is local UI state. Changing the default
+credential is a separate provider command. CLI accounts use the installation's
+credential ID, label and verified status. A probe may add an account or plan
+name. The desktop profile email never identifies a subscription. Show the
+duplicate system-login warning only on an explicit positive match.
+
+"Where do I find my key?" is a link to the page where the vendor makes keys (`lib/key-pages.ts`). It is
+there only for a brand that has one.
+
 **View assembly** (`providers.list` → `Provider`):
 
 | `Provider` field                 | Source                                                                                               |
@@ -1052,20 +1247,20 @@ for local, and `null` when unknown (§9.1); `capabilities`: `vision` ⇐ `image 
 1. `ReasoningEffort` becomes the 7-level ladder; `useEffortLabels` adds `none`, `minimal`, `xhigh`
    (en, pt-BR), and `agents:model.efforts.<level>.description` adds the three.
 2. `EffortSlider` takes `levels: readonly ReasoningEffort[]` (from `profile.efforts`); steps and
-   keyboard use that list; the "max" glow applies to the last level. With `levels = []` the slider
-   and `EffortPill` are not rendered and the composer shows "No reasoning control". The constant
-   `effortLevels` in `design-system/primitives/effort-levels.ts` becomes the canonical ladder used
-   only for rounding display.
+   keyboard use that list; the drawing of the maximum (R5785) is there at the last level of the model only, and there is none for one level. With `levels = []`, or while they are unknown, the slider
+   and `EffortPill` are not rendered and the composer shows "No reasoning control". No screen has
+   a list of levels of its own; `EFFORT_LADDER` in `design-system/primitives/effort-levels.ts` is
+   the canonical order, used only for rounding display.
 3. `EffortControl`, composer `ModelPicker`, `HomeSettingsTab`, `DefaultsTab` and automations
    `AdvancedFields` pass the selected model's levels and call `providers.resolveEffort` on model
    change (toast on adjustment).
-4. `ModelSelect` unchanged in shape; options come from `providers.models({ enabledOnly: true })`
-   plus the current value; `price` label shows "Price unknown" when prices are null.
+4. `ModelSelect` keeps unavailable or disabled selections visible, names the executor of CLI
+   models when reported and shows "Price unknown" when prices are null.
 5. Connection card: the auth segmented control (Subscription / API key) shows for brands where
    `supportsSubscription(brand)`; "Subscription" is selectable only once the runtime flag is on
-   (M6, L05). Until then a real Core shows it disabled with the "Coming soon" tooltip, and "Switch
-   account" on a subscription account row likewise (no feature of the finished UI is removed;
-   the web mock keeps the UI demo, where both work). The API key field keeps **Reveal**: it calls
+   with an accepted disclosure. The web and desktop controls both use the offered procedures.
+   Keep existing CLI accounts accessible to manage sign-in or remove a login. A CLI-only brand
+   offers no key form. The API key field keeps **Reveal** and calls
    `secrets.reveal` for the credential's vault entry (`secrets.list({ ownerKind: 'provider',
 ownerId: credentialId })`), the Core asks main for the native confirm (L03 §5.3), and the value
    is shown in the field only, for 30 s at most, never in a store, the query cache or a log. It is
@@ -1090,8 +1285,13 @@ ownerId: credentialId })`), the Core asks main for the native confirm (L03 §5.3
    default credential" on the connection (§5.2).
 8. Usage card and Limits: a `cli` connection with `usageState: 'unknown'` shows "This CLI doesn't
    report usage limits" instead of meters; `stale` windows show "as of {time}".
-9. Models drawer: "Edit capabilities" (advanced) writes `providers.setModelOverride`; each field
-   shows its source. "Used by" lists `providers.modelUsage({ modelId })` (agents as primary or
+9. Models drawer: "Facts and price" → "Change" writes `providers.setModelOverride` for the context
+   window, the longest reply, what the model reads (images, PDF, audio), tools, structured output
+   and the reasoning levels, and `providers.setPriceOverride` for input, output and input read from
+   the cache, per million tokens. Each field shows its source. What the form does not offer keeps
+   its value. "Use the published facts" and "Use the published price" take the person's values back.
+   A model that the catalogue does not list says so and cannot be changed, a local model has no
+   price, and a phone does not show the section (both commands are local-only). "Used by" lists `providers.modelUsage({ modelId })` (agents as primary or
    fallback, and default roles).
 10. Mock data: API-key providers (`openai`, `xai` in `mocks/providers.ts`) lose their usage windows,
     since API keys report none (§5.11).
@@ -1112,7 +1312,7 @@ ownerId: credentialId })`), the Core asks main for the native confirm (L03 §5.3
 rotateOnLimit; plan?: { name; monthlyUsd: number | null; nameSource: 'runtime' | 'user' } }[]`,
    `usageState: 'reported' | 'unknown' | 'stale' | 'not-applicable'`, `maxConcurrentRuns`. Added at
    the M2 freeze (R99): `enabled`, `removable` and `maxInFlight` on the connection (the page hides
-   Remove on seeded rows and edits the limits), and `lastError?` (a catalogued code), `lastTestedAt?`
+   Remove on seeded rows and edits the limits in the card "At the same time", R5639), and `lastError?` (a catalogued code), `lastTestedAt?`
    and `latencyMs?` on each credential; a locked vault or a missing secret shows as `status:
 'error'` with `lastError` `vault.locked` / `secret.not_found`, derived without writing the row.
 5. `UsageWindow`: `used: number | null`, `resetsInSeconds: number | null`, add `observedAt?:
@@ -1121,7 +1321,7 @@ ISODate` and `stale: boolean`.
    and `effort`; `fast` and `title` become `ID | null`, and so do `chat` and `coding` until a
    connection is first connected (R99).
 7. `ModelProfile` contract type as in §2.6.
-8. `KodaServices.providers` gains the queries, commands and streams of §3.
+8. The renderer reads and writes providers with the queries, commands and streams of §3.
 
 ## 10. Acceptance criteria
 
@@ -1232,7 +1432,9 @@ ISODate` and `stale: boolean`.
     agent's `credential_id` is null and `unpinnedAgents` lists it. Removing the default credential
     of a connection that keeps another credential leaves `default_credential_id` null, the
     connection `error` with "Choose a default credential", and a new run of an unpinned agent held
-    `credentials` until `setDefaultCredential`.
+    `credentials` until `setDefaultCredential`. Selecting the removed credential returns
+    `provider.not_found` without promoting any other credential. Selecting a tested, connected
+    replacement updates the default returned by `providers.list` on both transports.
 41. Device changes (§7): from a `device:` principal, `providers.setDefault({ role: 'chat' })` to a
     model of another connection, and `agents.update` moving an agent from a `cli` credential to an
     `api-key` credential, each wait for a `remote_call` approval and write nothing when it is denied;
@@ -1253,6 +1455,10 @@ provider-api`, polled every 15 min while connected; a key without a limit or wit
     `true`. The compaction of a session on that Ollama model calls only that model (§5.8).
 
 ## 11. Open contract additions
+
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
 
 Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `runtimes.list` fields,
 `provider_credentials.host_id` and the per-machine system-login index, §2.2), L06, L07, L08, L10

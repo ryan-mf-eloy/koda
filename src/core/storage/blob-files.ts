@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, openSync, closeSync, fsyncSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, type FileHandle } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import { KodaError } from '../kernel';
@@ -12,6 +12,16 @@ export function toReadable(source: Readable | Uint8Array): Readable {
   return source instanceof Uint8Array ? Readable.from([source]) : source;
 }
 
+/** A successful write can store only a prefix. A zero-byte result cannot make progress. */
+async function writeChunk(file: FileHandle, chunk: Uint8Array) {
+  let offset = 0;
+  while (offset < chunk.length) {
+    const { bytesWritten } = await file.write(chunk.subarray(offset));
+    if (bytesWritten === 0) throw new KodaError('storage.dir_unavailable');
+    offset += bytesWritten;
+  }
+}
+
 /** Streams `source` into `path` while hashing it, then fsyncs. Returns the hex digest and size. */
 export async function writeHashed(
   source: Readable | Uint8Array,
@@ -19,6 +29,7 @@ export async function writeHashed(
   maxBytes = MAX_BLOB_BYTES,
 ): Promise<{ hex: string; size: number }> {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new KodaError('upload.too_large');
   const hash = createHash('sha256');
   const file = await open(path, 'wx', 0o600);
   let size = 0;
@@ -26,9 +37,9 @@ export async function writeHashed(
     for await (const chunk of toReadable(source)) {
       const bytes = typeof chunk === 'string' ? Buffer.from(chunk) : (chunk as Uint8Array);
       size += bytes.byteLength;
-      if (size > maxBytes) throw new KodaError('core.internal', { detail: 'blob over 4 GiB' });
+      if (size > maxBytes || size > MAX_BLOB_BYTES) throw new KodaError('upload.too_large');
       hash.update(bytes);
-      await file.write(bytes);
+      await writeChunk(file, bytes);
     }
     await file.sync();
   } finally {

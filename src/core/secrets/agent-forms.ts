@@ -5,9 +5,10 @@ import {
 } from '@koda/contracts/entities/vault';
 import type { Id } from '@koda/contracts/ids';
 import * as z from 'zod';
-import type { ChangeFeed, Db, WriteTx } from '../db';
-import { KodaError, type CancelTimer, type Clock, type IdGenerator } from '../kernel';
+import { writePersistently, type ChangeFeed, type Db, type WriteTx } from '../db';
+import { KodaError, type CancelTimer, type Clock, type IdGenerator, type Logger } from '../kernel';
 import { vaultTopic, type Emitter } from './emit';
+import type { OneUseForms } from './one-use-forms';
 import type { AgentFormOutcome, AgentFormRequest, AgentForms } from './ports';
 
 /**
@@ -45,8 +46,11 @@ export interface AgentFormsDeps {
   clock: Clock;
   ids: IdGenerator;
   emit: Emitter;
+  once: OneUseForms;
   /** Subscribes to form changes the store commits (submit, cancel, expiry, sweep). */
   onFormChanged(listener: (formId: string) => void): () => void;
+  changed(tx: WriteTx, formId: string): void;
+  logger?: Pick<Logger, 'warn'>;
 }
 
 export function createAgentForms(deps: AgentFormsDeps): AgentForms {
@@ -54,25 +58,24 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
   const byId = db.conn.prepare("select * from secure_forms where id = ? and origin = 'agent'");
   const get = (id: string) => byId.get(id) as Row | undefined;
 
-  function close(id: Id<'sfm'>, to: 'expired' | 'cancelled'): void {
-    db.write((tx) => {
-      const changed = tx.conn
-        .prepare(
-          `update secure_forms set state = ?, answered_at = ? where id = ? and state = 'pending'`,
-        )
-        .run(to, clock.now(), id).changes;
-      if (changed === 0) return;
-      if (to === 'cancelled') {
-        deps.emit.emit(
-          tx,
-          'secure_form.cancelled',
-          'system',
-          { formId: id, origin: 'agent', purposeKey: AGENT_FORM_PURPOSE },
-          { kind: 'secure_form', id },
-        );
-      }
-      deps.feed.append(tx, [vaultTopic()]);
-    });
+  function close(tx: WriteTx, id: Id<'sfm'>, to: 'expired' | 'cancelled'): void {
+    const changed = tx.conn
+      .prepare(
+        `update secure_forms set state = ?, answered_at = ? where id = ? and origin = 'agent' and state = 'pending'`,
+      )
+      .run(to, clock.now(), id).changes;
+    if (changed === 0) return;
+    if (to === 'cancelled') {
+      deps.emit.emit(
+        tx,
+        'secure_form.cancelled',
+        'system',
+        { formId: id, origin: 'agent', purposeKey: AGENT_FORM_PURPOSE },
+        { kind: 'secure_form', id },
+      );
+    }
+    deps.feed.append(tx, [vaultTopic()]);
+    deps.changed(tx, id);
   }
 
   /** The outcome of a form that is no longer pending (read-only). */
@@ -90,7 +93,31 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
     return ref === undefined ? { state: 'expired' } : { state: 'submitted', ref };
   }
 
-  return {
+  const forms: AgentForms = {
+    openOnce(tx, request, check) {
+      const { id, field } = forms.open(tx, request);
+      const expiresAt = get(id)?.expires_at;
+      if (expiresAt === undefined) throw new KodaError('secure_form.not_found');
+      // The marker survives a restart so a lost invocation can never become a vault write.
+      tx.conn
+        .prepare('update secure_forms set claimed_by = ? where id = ?')
+        .run(deps.once.marker, id);
+      const take = deps.once.issue(tx, id, request, field, expiresAt, check);
+      let waited = false;
+      return {
+        id,
+        field,
+        expiresAt,
+        async wait(signal) {
+          if (waited) throw new KodaError('secure_form.answered');
+          waited = true;
+          const outcome = await forms.wait(id, signal);
+          const value = take();
+          if (value !== undefined && !signal.aborted) return { state: 'submitted', value };
+          return { state: outcome.state === 'expired' ? 'expired' : 'cancelled' };
+        },
+      };
+    },
     open(tx: WriteTx, request: AgentFormRequest) {
       const id = deps.ids.next('sfm');
       const now = clock.now();
@@ -129,6 +156,17 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
       return { id, field };
     },
 
+    cancelForRun(runId, tx) {
+      const pending = tx.conn
+        .prepare(
+          "select id from secure_forms where origin = 'agent' and run_id = ? and state = 'pending'",
+        )
+        .pluck()
+        .all(runId) as Id<'sfm'>[];
+      for (const id of pending) close(tx, id, 'cancelled');
+      return pending.length;
+    },
+
     wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome> {
       return new Promise((resolve, reject) => {
         let done = false;
@@ -154,9 +192,15 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
             reject(error instanceof KodaError ? error : new KodaError('core.internal'));
           }
         };
+        const end = (to: 'expired' | 'cancelled') => {
+          cancelTimer();
+          cancelTimer = writePersistently(deps, 'the end of a form', () => {
+            db.write((tx) => close(tx, id, to));
+            check();
+          });
+        };
         const onAbort = () => {
-          close(id, 'cancelled');
-          check();
+          if (!done) end('cancelled');
         };
         const row = get(id);
         if (!row) {
@@ -167,8 +211,7 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
           if (formId === id) check();
         });
         cancelTimer = clock.setTimer(Math.max(0, row.expires_at - clock.now()), () => {
-          close(id, 'expired');
-          check();
+          end('expired');
         });
         if (signal.aborted) onAbort();
         else signal.addEventListener('abort', onAbort, { once: true });
@@ -176,4 +219,5 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
       });
     },
   };
+  return forms;
 }

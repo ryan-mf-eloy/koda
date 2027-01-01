@@ -61,7 +61,7 @@ export interface Jobs {
   get(id: string): JobRow | undefined;
   snapshot(id: string): JobSnapshot | undefined;
   /** Takes the due job with the highest priority (`queued` → `leased`). */
-  leaseNext(): JobRow | undefined;
+  leaseNext(heldKinds?: readonly string[]): JobRow | undefined;
   setProgress(id: string, progress: JobProgress): void;
   complete(id: string): void;
   /** Retryable errors back off (`min(2^attempts s, 1 h) ± 20 %`) until `max_attempts` → `dead`. */
@@ -86,7 +86,8 @@ export type JobHandler = (job: JobRow, ctx: JobContext) => Promise<void> | void;
 
 /** Runs due jobs one at a time on the Core thread (no read workers in M1). */
 export interface JobRunner {
-  register(kind: string, handler: JobHandler): void;
+  /** Readiness is checked outside the lease transaction. A held kind spends no attempts. */
+  register(kind: string, handler: JobHandler, ready?: () => boolean): void;
   /** Runs every due job now; resolves with the number run. */
   drain(): Promise<number>;
   /** Wakes the runner soon (after an enqueue). */
@@ -109,11 +110,16 @@ export const BLOB_OWNER_KINDS = [
   'attachment',
   'derivative',
   'artifact_version',
+  'artifact_download',
   'knowledge_item',
+  'mcp_lock',
+  'mcp_app',
   'template_skill',
   'audio_block',
+  'image_block',
   'skill_file',
   'tool_result',
+  'link_preview',
   'file_preimage',
   'session_event',
   'compaction_summary',
@@ -121,7 +127,12 @@ export const BLOB_OWNER_KINDS = [
   'avatar',
   'terminal_scrollback',
   'automation_payload',
+  'computer_frame',
   'export',
+  // What a run on a host carries (L24b §5.25): the files of its message, its bundle, its history.
+  'host_run',
+  // On a host: the content of an install and every file that it names (L24b §5.33.4).
+  'link_install',
 ] as const;
 export type BlobOwnerKind = (typeof BLOB_OWNER_KINDS)[number];
 
@@ -144,12 +155,21 @@ export interface Blobs {
   put(
     source: Readable | Uint8Array,
     owner: BlobOwner,
-    options?: { mime?: string },
+    options?: {
+      mime?: string;
+      maxBytes?: number;
+      expectedId?: string;
+      /** Synchronous owner commit after insertRef. A throw rolls back both rows. */
+      bind?: (tx: WriteTx, blobId: string, sizeBytes: number) => void;
+    },
   ): Promise<{ id: string; sizeBytes: number }>;
   /** Writes a file only (import, §4.4 `preparing`); fails when its hash is not `expectedId`. */
   putFile(source: Readable, expectedId: string): Promise<void>;
   addRef(tx: WriteTx, blobId: string, owner: BlobOwner): void;
   removeRef(tx: WriteTx, blobId: string, owner: BlobOwner): void;
+  /** For L14's retention limits only. Await dropPrunedVersion after committing the owner. */
+  pruneVersion(tx: WriteTx, blobId: string, ownerId: string): void;
+  dropPrunedVersion(blobId: string): Promise<void>;
   info(id: string): BlobInfo | undefined;
   /** HostBridge `blobs.resolve` (§3, §5.6): only an `ok`, referenced blob with its file. */
   resolve(id: string): { path: string; mime: string; size: number } | undefined;
@@ -173,7 +193,14 @@ export interface DiskMonitor {
 
 /** The HostBridge calls this module makes (L01 §3.6). */
 export interface StorageBridge {
-  call<M extends 'os.confirm' | 'loginItem.remove' | 'power.cancelAllWakes'>(
+  call<
+    M extends
+      | 'os.confirm'
+      | 'os.pickSave'
+      | 'loginItem.remove'
+      | 'power.cancelAllWakes'
+      | 'vault.anchorDelete',
+  >(
     method: M,
     params: BridgeParams<M>,
   ): Promise<BridgeResult<M>>;
@@ -181,6 +208,7 @@ export interface StorageBridge {
 
 /** L03 §5.8 path grants (P2). `redeem` fails `path.grant_invalid` on an unknown/reused token. */
 export interface PathGrants {
+  grant?(targets: readonly { path: string; kind: 'file' }[], clientId: string): string[];
   redeem(token: string, clientId: string): { path: string; kind: 'file' | 'directory' };
 }
 
@@ -200,12 +228,57 @@ export interface SecretsForStorage {
  */
 export interface ImportSanitizer {
   name: string;
+  /** Only for the archive of an import: a backup of this computer keeps what this step resets. */
+  importOnly?: true;
   sanitize(conn: WriteTx['conn']): readonly ImportReport['disabled'][number][];
   /**
    * Endpoints the report names before a key is typed (L02 AC 41: every imported provider
    * connection with a `base_url`). Read after `sanitize`, in the same transaction.
    */
   endpoints?(conn: WriteTx['conn']): readonly ImportReport['endpoints'][number][];
+}
+
+/** Something that a backup allows and the current database does not (L03 §5.14, AC 39). */
+export interface RestoredGrant {
+  group: 'rules' | 'folders' | 'other';
+  /** A name to show: a tool, a folder, the key of a setting. */
+  label: string;
+  /** Names the row and its values, so that what was confirmed is what comes back. */
+  id: string;
+}
+
+/**
+ * The same-machine branch of a restore: undefined when the backup or the current database cannot
+ * be verified here, which makes the restore a foreign one.
+ */
+export type ReviewRestore = (backup: WriteTx['conn']) => readonly RestoredGrant[] | undefined;
+
+/** Reserved before sealing. No bridge call runs inside the staging transaction (L03 §5.14). */
+export interface PreparedSeal extends ImportSanitizer {
+  /** The last step of the transaction: it signs what the other steps left. */
+  sign?(conn: WriteTx['conn']): void;
+  stageAnchor(): Promise<void>;
+  finish(committed: boolean): void;
+}
+
+/** `confirmed`: what the person allowed in the same-machine branch. Absent: the foreign one. */
+export type PrepareSeal = (
+  instanceId: string,
+  confirmed?: readonly RestoredGrant[],
+) => Promise<PreparedSeal>;
+
+/**
+ * What a restore does with the devices of the backup (L02 §4.4 step 7; L24 §5.13 owns the rule).
+ * `current` is the database that is replaced, or null when it cannot be read.
+ */
+export interface DeviceSeal {
+  countRestore(current: WriteTx['conn'] | null, next: WriteTx['conn']): number;
+  /** In the transaction that seals `next`. */
+  sealRestore(
+    current: WriteTx['conn'] | null,
+    next: WriteTx['conn'],
+    deps: { now: number; eventId(): string },
+  ): { revoked: number };
 }
 
 /** One wipe participant's outcome rows (L02 §5.11 steps 2–4, 6). */
@@ -226,7 +299,7 @@ export interface WipeParticipants {
 }
 
 /** Projection owners (L02 §2.4) answering `storage.rebuildProjections`. */
-export type ProjectionRebuilders = Partial<Record<string, () => Promise<void> | void>>;
+export type ProjectionRebuilders = Partial<Record<Projection, () => Promise<void> | void>>;
 
 /** Asks the host to restart the Core (L02 §4.4 "Core restarts", §5.11). P1 owns the mechanics. */
 export interface CoreRestart {
@@ -244,6 +317,8 @@ export interface StorageSettings {
   backupAuto(): boolean;
   backupKeep(): number;
   workspaceFolder(): Promise<string>;
+  workspaceFolderSync?(): string | undefined;
+  workspaceLimitBytes?(): number | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -262,7 +337,7 @@ export interface StorageService {
   restore(backupId: string): Promise<{ ok: true }>;
   deleteBackup(id: string): Promise<{ ok: true; freedBytes: number }>;
   exportData(args: {
-    destination: string;
+    destination: string | { pick: true };
     includeWorkspaceFiles: boolean;
     clientId: string;
   }): Promise<{ jobId: string }>;
@@ -271,8 +346,10 @@ export interface StorageService {
   wipe(args: { alsoWorkspaceFiles: boolean }): Promise<{ results: WipeStepResult[] }>;
   checkIntegrity(full: boolean): { jobId: string };
   rebuildProjections(which: readonly Projection[]): { jobId: string };
+  recount(agentId?: string): { jobId: string };
   clearCache(agentId: string | undefined): { freedBytes: number };
   watchJob(jobId: string, signal: AbortSignal | undefined): AsyncGenerator<StorageJobFrame>;
   /** The feed head, for commands that publish nothing (`CommandResult.changeSeq`). */
   changeSeq(): number;
 }
+export type * from './agent-usage-ports';

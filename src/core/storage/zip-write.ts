@@ -23,6 +23,10 @@ export interface ZipSource {
   file?: string;
   bytes?: Uint8Array;
   mode?: number;
+  /** What the bytes have to be. An entry with others, or one that cannot be read, is left out. */
+  sha256?: string;
+  /** A file that others may delete meanwhile. One that cannot be read is left out (R5749). */
+  mayBeGone?: boolean;
 }
 
 /** What was actually written for one entry: its name, SHA-256 and size. */
@@ -82,7 +86,8 @@ function centralEntry(w: Written): Buffer {
 /**
  * Writes `entries` to `dest` (created exclusively), fsyncs it and returns its size. `last`, when
  * given, builds one more entry from the hashes and sizes of the bytes just written, so a manifest
- * describes exactly what the archive holds even if a source file changed meanwhile.
+ * describes exactly what the archive holds even if a source file changed meanwhile. A source that
+ * is not what its `sha256` says, or that may be gone and is, is in neither.
  */
 export async function writeZip(
   dest: string,
@@ -94,8 +99,11 @@ export async function writeZip(
   const hashed: ZipWritten[] = [];
   let offset = 0;
   const put = async (bytes: Uint8Array) => {
-    await file.write(bytes);
-    offset += bytes.byteLength;
+    for (let done = 0; done < bytes.byteLength;) {
+      const { bytesWritten } = await file.write(bytes, done, bytes.byteLength - done, offset);
+      done += bytesWritten;
+      offset += bytesWritten;
+    }
   };
   const writeEntry = async (entry: ZipSource) => {
     if (written.length >= MAX_ENTRIES) {
@@ -105,21 +113,35 @@ export async function writeZip(
     const w: Written = { name, crc: 0, size: 0, offset, mode: entry.mode ?? 0o100644 };
     await put(localHeader(name));
     const hash = createHash('sha256');
-    const chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> = entry.file
-      ? (createReadStream(entry.file) as AsyncIterable<Uint8Array>)
-      : [entry.bytes ?? new Uint8Array()];
-    for await (const chunk of chunks) {
+    let unread = false;
+    async function* chunks(): AsyncGenerator<Uint8Array, void, void> {
+      if (entry.file === undefined) return yield entry.bytes ?? new Uint8Array();
+      try {
+        yield* createReadStream(entry.file) as AsyncIterable<Uint8Array>;
+      } catch (error) {
+        if (entry.sha256 === undefined && !entry.mayBeGone) throw error;
+        unread = true;
+      }
+    }
+    for await (const chunk of chunks()) {
       w.crc = crc32(chunk, w.crc);
       w.size += chunk.byteLength;
       hash.update(chunk);
       await put(chunk);
+    }
+    const sha256 = hash.digest('hex');
+    if (unread || (entry.sha256 !== undefined && entry.sha256 !== sha256)) {
+      // The next entry begins where this one did.
+      offset = w.offset;
+      await file.truncate(offset);
+      return;
     }
     if (w.size > U32 || offset > U32) {
       throw new KodaError('core.internal', { detail: 'archive over 4 GiB (no ZIP64)' });
     }
     await put(descriptor(w));
     written.push(w);
-    hashed.push({ name: entry.name, sha256: hash.digest('hex'), bytes: w.size });
+    hashed.push({ name: entry.name, sha256, bytes: w.size });
   };
   try {
     for (const entry of entries) await writeEntry(entry);

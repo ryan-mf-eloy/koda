@@ -1,7 +1,9 @@
 import {
   MessageBlockSchema,
   type MessageBlockEntity,
+  type WorkChange,
 } from '@koda/contracts/entities/message-blocks';
+import { foldWork } from '@koda/contracts/work-rows';
 import { MessageAuthorSchema } from '@koda/contracts/entities/message';
 import type { WriteTx } from '../../db';
 import type { StoredEvent } from '../runs/ports';
@@ -42,7 +44,12 @@ function touch(tx: WriteTx, event: StoredEvent, messageId: string): void {
     .run(event.seq, event.at, messageId);
 }
 
-function created(tx: WriteTx, event: StoredEvent, conversationId: string): void {
+function created(
+  tx: WriteTx,
+  event: StoredEvent,
+  conversationId: string,
+  refresh: typeof refreshConversation,
+): void {
   const p = event.payload;
   const messageId = str(p['messageId']);
   const author = MessageAuthorSchema.safeParse(p['author']);
@@ -50,7 +57,7 @@ function created(tx: WriteTx, event: StoredEvent, conversationId: string): void 
   const blocks = event.tombstone ? [] : (p['blocks'] as MessageBlockEntity[]);
   const status = event.tombstone
     ? 'deleted'
-    : author.data.kind === 'agent'
+    : author.data.kind === 'agent' && !p['copiedFromId']
       ? 'streaming'
       : 'complete';
   tx.conn
@@ -79,7 +86,7 @@ function created(tx: WriteTx, event: StoredEvent, conversationId: string): void 
       event.at,
       event.at,
     );
-  if (status === 'complete') refreshConversation(tx, conversationId);
+  if (status === 'complete') refresh(tx, conversationId);
 }
 
 function setBlock(tx: WriteTx, event: StoredEvent): void {
@@ -90,10 +97,14 @@ function setBlock(tx: WriteTx, event: StoredEvent): void {
     BlocksRow | undefined;
   if (!row) return;
   const blocks = parseBlocks(row.blocks);
-  const index = num(event.payload['index']);
-  const block = event.payload['block'] as MessageBlockEntity;
-  if (index >= blocks.length) blocks.push(block);
-  else blocks[index] = block;
+  if (event.type === 'message.blocks_discarded') {
+    blocks.splice(num(event.payload['fromIndex']));
+  } else {
+    const index = num(event.payload['index']);
+    const block = event.payload['block'] as MessageBlockEntity;
+    if (index >= blocks.length) blocks.push(block);
+    else blocks[index] = block;
+  }
   const text = event.type === 'message.block_snapshot' ? null : textOf(blocks);
   tx.conn
     .prepare(
@@ -103,26 +114,57 @@ function setBlock(tx: WriteTx, event: StoredEvent): void {
     .run(JSON.stringify(blocks), text, event.seq, event.at, messageId);
 }
 
+/**
+ * One row of a `work` block. It is not text, so the message keeps its `last_seq`: a row that changes
+ * after the reply must not move the reply in the history or in the search index (R4836).
+ */
+function setWork(tx: WriteTx, event: StoredEvent): void {
+  const messageId = str(event.payload['messageId']);
+  if (!messageId || event.tombstone) return;
+  const row = tx.conn.prepare('select blocks from messages where id = ?').get(messageId) as
+    BlocksRow | undefined;
+  const blocks = parseBlocks(row?.blocks ?? '[]');
+  const index = num(event.payload['index']);
+  const block = blocks[index];
+  if (!block) return;
+  blocks[index] = foldWork(block, event.payload as unknown as WorkChange);
+  tx.conn
+    .prepare('update messages set blocks = ? where id = ?')
+    .run(JSON.stringify(blocks), messageId);
+}
+
 function setStatus(tx: WriteTx, event: StoredEvent, messageId: string, status: string): void {
   tx.conn
     .prepare('update messages set status = ?, last_seq = ?, updated_at = ? where id = ?')
     .run(status, event.seq, event.at, messageId);
 }
 
-export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: string): void {
+/**
+ * `refresh` writes the columns of the conversation, which count its unread messages. A replay of a
+ * whole log does that once at its end (R5504).
+ */
+export function projectEvent(
+  tx: WriteTx,
+  event: StoredEvent,
+  conversationId: string,
+  refresh = refreshConversation,
+): void {
   const p = event.payload;
   const messageId = str(p['messageId']);
   switch (event.type) {
     case 'message.created':
-      return created(tx, event, conversationId);
+      return created(tx, event, conversationId, refresh);
+    case 'message.blocks_discarded':
     case 'message.block_snapshot':
     case 'message.block_closed':
     case 'message.block_updated':
       return setBlock(tx, event);
+    case 'message.work_updated':
+      return setWork(tx, event);
     case 'message.completed':
       if (!messageId) return;
       setStatus(tx, event, messageId, p['status'] === 'steered' ? 'complete' : String(p['status']));
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     case 'message.superseded': {
       const by = str(p['byMessageId']);
       if (!messageId || !by) return;
@@ -133,7 +175,7 @@ export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: st
       tx.conn
         .prepare('update messages set version_of = ? where id = ?')
         .run(old?.version_of ?? messageId, by);
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     }
     case 'message.deleted':
       if (!messageId) return;
@@ -144,12 +186,12 @@ export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: st
         )
         .run(event.seq, event.at, messageId);
       tx.conn.prepare('delete from message_reactions where message_id = ?').run(messageId);
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     case 'messages.rewound':
       tx.conn
         .prepare("update messages set branch = 'rewound' where session_id = ? and ord >= ?")
         .run(event.sessionId, num(p['fromOrd']));
-      return refreshConversation(tx, conversationId);
+      return refresh(tx, conversationId);
     case 'reaction.set':
       if (!messageId) return;
       if (p['on'] === true) {

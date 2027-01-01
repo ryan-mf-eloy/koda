@@ -37,14 +37,20 @@ export function overBudget(text: string, maxTokens: number): boolean {
   return tokensOf(text) > maxTokens;
 }
 
-/** Head 70 % and tail 30 % of the budget around the marker; the result fits `maxTokens`. */
-export function headTail(text: string, maxTokens: number, blobId: string): string {
+/** Head 70 % and tail 30 % of the budget around the marker. When reading only the two
+ * ends of a stored result, count the full blob for the omission marker. */
+export function headTail(
+  text: string,
+  maxTokens: number,
+  blobId: string,
+  totalBytes = byteLength(text),
+): string {
   const budget = Math.floor(maxTokens * CHARS_PER_TOKEN);
-  const probe = omissionMarker(byteLength(text), blobId);
+  const probe = omissionMarker(totalBytes, blobId);
   const room = Math.max(0, budget - probe.length - 8);
   const head = text.slice(0, Math.floor(room * 0.7));
   const tail = text.slice(text.length - Math.floor(room * 0.3));
-  const omitted = byteLength(text) - byteLength(head) - byteLength(tail);
+  const omitted = totalBytes - byteLength(head) - byteLength(tail);
   return `${head}${omissionMarker(omitted, blobId)}${tail}`;
 }
 

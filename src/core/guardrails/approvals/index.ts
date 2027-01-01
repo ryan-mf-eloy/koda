@@ -2,6 +2,7 @@
 export { createApprovals, type ApprovalsService } from './service';
 export type { ApprovalsDeps } from './context';
 export type { AnswerInput, AnswerOutcome } from './answer';
+export type { RemoteCalls } from './remote-call';
 export type { ListApprovalsInput } from './list';
 export type { RetryValue } from './retry';
 export { KIND_SPECS, expiresAt, optionsFor } from './kinds';

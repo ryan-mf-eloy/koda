@@ -1,3 +1,4 @@
+import type { KnowledgeItem as KnowledgeRecord } from '../entities/knowledge';
 import type { ID, ISODate } from './common';
 
 /** Visual + behavioural state of an agent's mascot. */
@@ -65,7 +66,7 @@ export interface MemoryEntry {
   title: string;
   content: string;
   kind: 'fact' | 'preference' | 'project' | 'feedback';
-  source: 'user' | 'agent';
+  source: 'user' | 'agent' | 'import';
   updatedAt: ISODate;
   pinned?: boolean;
 }
@@ -75,7 +76,15 @@ export interface MemoryEntry {
  * understood by `BrandIcon` (`@/design-system/brands`).
  */
 export type KnowledgeSourceBrand =
-  'google-drive' | 'dropbox' | 'notion' | 'confluence' | 'github' | 'onedrive' | 'sharepoint';
+  | 'google-drive'
+  | 'dropbox'
+  | 'notion'
+  | 'confluence'
+  | 'github'
+  | 'gitlab'
+  | 'bitbucket'
+  | 'onedrive'
+  | 'sharepoint';
 
 /** A connected tool behind a knowledge item: which tool, how much it pulls in, how often it syncs. */
 export interface KnowledgeSource {
@@ -86,6 +95,11 @@ export interface KnowledgeSource {
 }
 
 export interface KnowledgeItem {
+  readImages?: KnowledgeRecord['readImages'];
+  ocrModelId?: string;
+  transcribeMedia?: boolean;
+  uploadId?: string;
+  grant?: string;
   id: ID;
   kind: 'file' | 'link' | 'folder' | 'repo';
   name: string;
@@ -102,6 +116,9 @@ export interface KnowledgeItem {
 
 /** Reference material or a script that ships with a skill. */
 export interface SkillFile {
+  uploadId?: string;
+  script?: boolean;
+  executable?: boolean;
   name: string;
   sizeBytes: number;
 }
@@ -110,13 +127,17 @@ export interface SkillFile {
 export type SkillScope = 'global' | 'agent';
 
 /** `built-in` skills ship with Koda and are read-only; `custom` ones are written by the team. */
-export type SkillSource = 'built-in' | 'custom';
+export type SkillSource = 'built-in' | 'custom' | 'imported';
 
 /**
  * A reusable capability an agent loads when its description matches the work at hand:
  * a trigger description, markdown instructions and optional files and tools.
  */
 export interface Skill {
+  version?: number;
+  scriptsTrusted?: boolean;
+  available?: boolean;
+  missingTools?: string[];
   id: ID;
   /** Slug, unique among the skills one agent can see (e.g. `release-notes`). */
   name: string;
@@ -136,12 +157,95 @@ export interface Skill {
 }
 
 export type RoutineTrigger =
-  | { kind: 'schedule'; cron: string; label: string }
-  | { kind: 'event'; integrationId: ID; event: string; label: string }
-  | { kind: 'webhook'; label: string };
+  | {
+      kind: 'schedule';
+      cron: string;
+      label: string;
+      /** IANA zone. The fields below come from the Core; the draft leaves them out. */
+      tz?: string;
+      missed?: 'skip' | 'run-once' | 'catch-up';
+      catchUpMax?: number;
+      overlap?: 'skip' | 'queue';
+    }
+  | {
+      kind: 'event';
+      integrationId: ID;
+      event: string;
+      label: string;
+      accountId?: ID;
+      scope?: { kind: EventScopeKind; ids: string[]; query?: string };
+      delivery?: 'auto' | 'poll' | 'webhook' | 'stream';
+      filter?: string;
+      payloadIsRequest?: boolean;
+      overlap?: 'skip' | 'queue';
+    }
+  | {
+      kind: 'webhook';
+      label: string;
+      scheme?: 'koda' | 'standard' | 'github';
+      filter?: string;
+      payloadIsRequest?: boolean;
+      overlap?: 'skip' | 'queue';
+    };
+
+export type EventScopeKind =
+  'repository' | 'project' | 'team' | 'channel' | 'organization' | 'label' | 'account' | 'resource';
+
+/** Why Koda or the user paused an automation. */
+export type AutomationPausedReason =
+  | 'user'
+  | 'failures'
+  | 'agent-missing'
+  | 'agent-archived'
+  | 'needs-confirmation'
+  | 'integration'
+  | 'secret'
+  | 'import';
+
+/** The copy of an automation that a host keeps running while this computer is off. */
+export interface HostInstall {
+  hostId: ID;
+  state: 'installing' | 'installed' | 'uninstall_owed' | 'desktop';
+  revInstalled: number | null;
+  revWanted: number;
+  desktopFires: boolean;
+  lastHostRunAt: ISODate | null;
+  desired: 'installed' | 'paused' | 'removed';
+  desiredReason?: string;
+  observed?: { pausedReason: string; at: ISODate };
+  /** The host has not heard the last change yet. */
+  controlOwed: boolean;
+  /** Since when the host does something else than what is wanted. */
+  owedSince?: ISODate;
+  /** The code of why the newest version is not there. */
+  error?: string;
+  lastSyncAt: ISODate | null;
+  leaseEndsAt?: ISODate | null;
+}
+
+/** What an automation and a routine have in common besides the instruction. */
+export interface AutomationSettings {
+  pausedReason?: AutomationPausedReason;
+  modelId?: ID;
+  maxRunSeconds?: number;
+  maxRunsPerHour?: number;
+  skipIfUnchanged?: boolean;
+  precheck?: { argv: string[]; cwd?: string };
+  hostId?: ID;
+  runsOnHost?: boolean;
+  hostInstall?: HostInstall;
+  eventDelivery?: {
+    mode: 'auto' | 'poll' | 'webhook' | 'stream';
+    active: 'poll' | 'webhook' | 'stream';
+    latencyKey: string;
+    pollSeconds?: number;
+  };
+  author?: 'user' | 'agent';
+  authorRunId?: ID;
+}
 
 /** A saved instruction the agent runs on a trigger. */
-export interface Routine {
+export interface Routine extends AutomationSettings {
   id: ID;
   name: string;
   instruction: string;
@@ -176,6 +280,8 @@ export interface ArtifactOrigin {
 }
 
 export interface Artifact {
+  currentVersion?: number;
+  state?: 'present' | 'missing' | 'deleted';
   id: ID;
   /** File name shown to the user. */
   title: string;
@@ -199,6 +305,10 @@ export interface Artifact {
   path: string;
   /** Images: has an alpha channel (previewed on a checkerboard). */
   transparent?: boolean;
+  /** The bytes are still on the host only. */
+  onHost?: boolean;
+  /** The host that keeps the file. */
+  hostId?: ID;
 }
 
 /** Preview data for one artifact, by type (mock content in this phase). */
@@ -279,6 +389,13 @@ export interface AgentActivity {
 }
 
 export interface Agent {
+  counts?: {
+    memory: number;
+    knowledge: number;
+    skills: number;
+    routines: number;
+    artifacts: number;
+  };
   id: ID;
   name: string;
   /** Short role tag shown next to the name, e.g. "Team lead". */
@@ -313,17 +430,13 @@ export interface Agent {
   /** M3: from `agents.live` `workingCount` (non-terminal runs). */
   workingCount: number;
   createdAt: ISODate;
-  /** Usage over the last seven days, for the agent overview. */
+  /** Over the last seven days, for the agent overview. */
   stats?: AgentStats;
 }
 
 export interface AgentStats {
   messages: number;
   tasksDone: number;
-  tokensThisWeek: number;
-  costThisWeekUsd: number;
-  /** Tokens per day, oldest first (7 values). */
-  tokensByDay: number[];
 }
 
 /**

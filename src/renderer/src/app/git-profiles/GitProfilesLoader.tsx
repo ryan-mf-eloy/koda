@@ -1,24 +1,7 @@
-import { useEffect } from 'react';
-import { isLegacyUnavailable, services } from '@/services';
-import { useGitProfilesStore } from '@/shared/git-profiles';
+import { useGitProfiles } from '@/services/code';
 
-/** Loads the user's Git profiles into the shared store once, at app start. Renders nothing. */
+/** Keep the shared query subscribed so account and profile changes reach every picker. */
 export function GitProfilesLoader() {
-  useEffect(() => {
-    let cancelled = false;
-    void services.code.gitProfiles().then(
-      (profiles) => {
-        if (!cancelled) useGitProfilesStore.getState().seed(profiles);
-      },
-      (error: unknown) => {
-        // Desktop: no Git profiles on the Core yet; the settings say so (never a spinner).
-        if (!isLegacyUnavailable(error)) throw error;
-        if (!cancelled) useGitProfilesStore.getState().markUnavailable();
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  useGitProfiles();
   return null;
 }

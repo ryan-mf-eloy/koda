@@ -24,6 +24,51 @@ async function failure(call: Promise<unknown>) {
 }
 
 describe('system procedures', () => {
+  it('advertises exactly the attached Code and runtime methods and excludes absent handlers', async () => {
+    t.close();
+    const calls: string[] = [];
+    t = openTestCore({}, undefined, {
+      facades: {
+        code: {
+          listHosts: (_, caller) => {
+            calls.push(caller.principal);
+            return [];
+          },
+        },
+        runtimes: { list: () => [] },
+        subscription: { subscriptionOptions: () => [] },
+      },
+      guards: { scopes: { scopesOf: () => ['read', 'manage'] } },
+    });
+    const local = createInProcessClient(t.core);
+    const hello = await local.system.hello({
+      contractVersion: CONTRACT_VERSION,
+      client: { kind: 'dev', version: '1' },
+    });
+    expect(hello.capabilities.filter((c) => c.endsWith('@0.7')).sort()).toEqual([
+      'code.listHosts@0.7',
+      'providers.subscriptionOptions@0.7',
+      'runtimes.list@0.7',
+    ]);
+    await expect(local.providers.subscriptionOptions({})).resolves.toEqual([]);
+    await expect(local.runtimes.list({})).resolves.toEqual([]);
+    expect((await failure(local.code.listRepos({}))).code).toBe('rpc.not_found');
+    const principal = 'device:dev_01JF0000000000000000000000';
+    const remote = createInProcessClient(t.core, principal);
+    await expect(remote.code.listHosts({})).resolves.toEqual([]);
+    expect(calls).toEqual([principal]);
+    const repoId = 'rep_01JF0000000000000000000000';
+    expect((await failure(remote.code.getRepo({ repoId, preview: true }))).code).toBe(
+      'rpc.forbidden',
+    );
+    expect((await failure(remote.providers.subscriptionOptions({}))).code).toBe('rpc.forbidden');
+    const id = 'trm_01JF0000000000000000000000';
+    // The terminals ask by themselves (L20 §5.13.2), and this Core has none.
+    expect((await failure(remote.code.restartTerminal({ id }))).code).toBe('rpc.not_found');
+    expect((await failure(remote.code.createTerminal({ cols: 80, rows: 24 }))).code).toBe(
+      'rpc.not_found',
+    );
+  });
   it('ping echoes the nonce with the clock time', async () => {
     await expect(client.system.ping({ nonce: 'abc' })).resolves.toEqual({
       ok: true,
@@ -84,6 +129,7 @@ describe('system procedures', () => {
       'agents.list',
       'app.storageStats',
       'storage.stats',
+      'storage.recount',
       'storage.wipe',
       'jobs.watch',
       'vault.status',
@@ -91,7 +137,7 @@ describe('system procedures', () => {
     ]) {
       expect(hello.capabilities).toContain(`${path}@0.2`);
     }
-    expect(hello.capabilities).not.toContain('storage.recount@0.2');
+    expect(hello.capabilities).toContain('storage.importAgents@0.2');
   });
 
   it('rejects invalid input with rpc.invalid_input, naming the path but not the value (L01 §10.12)', async () => {
@@ -112,6 +158,8 @@ describe('system procedures', () => {
     t = openTestCore({}, undefined, { guards: { scopes: { scopesOf: () => ['read'] } } });
     const device = createInProcessClient(t.core, 'device:dev_01JF0000000000000000000000');
     expect((await failure(device.system.info({}))).code).toBe('rpc.forbidden');
+    const input = { url: 'https://img.example/a.png' };
+    expect((await failure(device.media.blockedRedirect(input))).code).toBe('rpc.forbidden');
     await expect(device.system.ping({})).resolves.toMatchObject({ ok: true });
     const webhook = createInProcessClient(t.core, 'webhook:aut_01JF0000000000000000000000');
     expect((await failure(webhook.system.ping({}))).code).toBe('rpc.forbidden');

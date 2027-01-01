@@ -6,17 +6,15 @@ import {
   currentWorktree,
   dayPart,
   firstName,
-  isSameDay,
   openPullRequests,
   pullStatus,
   checksState,
   recentPipelines,
   activeTasks,
-  tasksByAgent,
   taskState,
   capRows,
   summarizeAgents,
-  summarizeTasks,
+  countKinds,
   tightestLimit,
 } from './summary';
 
@@ -60,37 +58,18 @@ function pull(number: number, extra: Partial<PullRequest>): PullRequest {
   } as PullRequest;
 }
 
-describe('summarizeTasks', () => {
-  it('lists what needs the user first by priority, then by recency', () => {
-    const summary = summarizeTasks(
-      [
-        task('1', 'needs-you', { priority: 'low', updatedAt: hoursAgo(0.5) }),
-        task('2', 'needs-you', { priority: 'urgent', updatedAt: hoursAgo(5) }),
-        task('3', 'needs-you', { priority: 'low', updatedAt: hoursAgo(0.1) }),
-        task('4', 'in-progress'),
-      ],
-      NOW,
-    );
-    expect(summary.needsYou.map((item) => item.id)).toEqual(['2', '3', '1']);
-  });
-
-  it('counts in progress, in review and done today only', () => {
-    const summary = summarizeTasks(
-      [
-        task('1', 'in-progress'),
-        task('2', 'in-progress'),
-        task('3', 'in-review'),
-        task('4', 'done', { updatedAt: hoursAgo(2) }),
-        task('5', 'done', { updatedAt: hoursAgo(30) }),
-        task('6', 'cancelled'),
-      ],
-      NOW,
-    );
-    expect(summary).toMatchObject({ inProgress: 2, inReview: 1, doneToday: 1, open: 3 });
-  });
-
-  it('is empty for a fresh board', () => {
-    expect(summarizeTasks([], NOW)).toMatchObject({ needsYou: [], open: 0, doneToday: 0 });
+describe('countKinds', () => {
+  it('adds the states of a kind, and a state without a count has no task', () => {
+    const states = [
+      { id: 'planned', category: 'planned' as const },
+      { id: 'in-review', category: 'in-review' as const },
+      { id: 'staging', category: 'in-review' as const },
+    ];
+    expect(countKinds({ 'in-review': 2, staging: 3 }, states)).toMatchObject({
+      planned: 0,
+      'in-review': 5,
+      done: 0,
+    });
   });
 });
 
@@ -106,8 +85,6 @@ describe('summarizeAgents', () => {
     ];
     const summary = summarizeAgents(team, (item) => ({ mood: item.mood, activity: item.activity }));
     expect(summary.team.map((entry) => entry.agent.id)).toEqual(['d', 'c', 'a', 'b', 'e', 'f']);
-    expect(summary.active.map((entry) => entry.agent.id)).toEqual(['d', 'c', 'b', 'e']);
-    expect(summary).toMatchObject({ working: 2, needsYou: 1, failed: 1 });
   });
 
   it('follows the live mood over the record', () => {
@@ -115,8 +92,7 @@ describe('summarizeAgents', () => {
       mood: 'thinking',
       activity: 'Planning',
     }));
-    expect(summary.working).toBe(1);
-    expect(summary.active[0]?.activity).toBe('Planning');
+    expect(summary.team[0]).toMatchObject({ state: 'working', activity: 'Planning' });
   });
 
   it('maps moods to states', () => {
@@ -171,10 +147,16 @@ describe('git', () => {
 
   it('adds up uncommitted changes', () => {
     const changes = [
-      { added: 10, removed: 2 },
-      { added: 0, removed: 4 },
+      { path: 'a', added: 10, removed: 2 },
+      { path: 'b', added: 0, removed: 4 },
     ] as FileChange[];
     expect(changeTotals(changes)).toEqual({ files: 2, added: 10, removed: 6 });
+    // A staged file with further edits also has a working-tree row.
+    expect(changeTotals(changes.map((row) => ({ ...row, path: 'a' })))).toEqual({
+      files: 1,
+      added: 10,
+      removed: 6,
+    });
   });
 
   it('lists open and draft pull requests, the ones that want attention first', () => {
@@ -228,13 +210,6 @@ describe('active tasks', () => {
     expect(activeTasks(board).map((item) => item.id)).toEqual(['3', '5', '4', '1']);
   });
 
-  it('groups active tasks by assignee and leaves unassigned ones out', () => {
-    const byAgent = tasksByAgent(board);
-    expect(byAgent.get('rune')?.map((item) => item.id)).toEqual(['3', '1']);
-    expect(byAgent.get('juno')?.map((item) => item.id)).toEqual(['4']);
-    expect(byAgent.size).toBe(2);
-  });
-
   it("resolves a task's workflow state, falling back to the first of its kind", () => {
     const workflow = {
       states: [
@@ -267,10 +242,5 @@ describe('greeting', () => {
 
   it('greets by first name', () => {
     expect(firstName('  Maya Costa ')).toBe('Maya');
-  });
-
-  it('compares calendar days', () => {
-    expect(isSameDay(new Date(2026, 0, 1, 0, 1), new Date(2026, 0, 1, 23, 59))).toBe(true);
-    expect(isSameDay(new Date(2026, 0, 1), new Date(2026, 0, 2))).toBe(false);
   });
 });

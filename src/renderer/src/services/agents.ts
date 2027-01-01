@@ -5,9 +5,9 @@ import { usePagedQuery, useQuery, type QueryResult } from './data/hooks';
 import type { QueryStatus } from './data/entry';
 import { readQuery } from './data/read';
 import { coreEntityId } from './legacy/fixture-ids';
-import { LEGACY_UNAVAILABLE } from './legacy/adapters';
+import { LEGACY_UNAVAILABLE } from './legacy/unavailable';
 import type { Resource } from './use-resource';
-import { agentExtras, useAgentExtrasStore } from './views/agent-extras';
+import { agentExtras } from './views/agent-extras';
 import { toAgentView, type AgentView, type Translate } from './views/agents';
 
 /**
@@ -41,13 +41,12 @@ function isMissing(error: KodaError | undefined): boolean {
 /** Every non-archived agent, in sidebar order. */
 export function useAgentViews(translate?: Translate): Resource<AgentView[]> {
   const list = usePagedQuery('agents.list', LIST_INPUT);
-  const edits = useAgentExtrasStore((state) => state.edits);
   return useMemo(() => {
     const views = list.items.map((row: AgentSummary) =>
-      toAgentView(row, agentExtras(row.id, edits), translate),
+      toAgentView(row, agentExtras(row.id), translate),
     );
     return asResource(list.status, list.status === 'ready' ? views : undefined, list.error);
-  }, [list.items, list.status, list.error, edits, translate]);
+  }, [list.items, list.status, list.error, translate]);
 }
 
 /** One agent by screen id; `data` is undefined when it does not exist (or was deleted). */
@@ -56,24 +55,22 @@ export function useAgentView(
   translate?: Translate,
 ): Resource<AgentView | undefined> & { refetch: () => Promise<void> } {
   const query: QueryResult<CoreAgent> = useQuery('agents.get', agentQueryInput(id));
-  const edits = useAgentExtrasStore((state) => state.edits);
   const { status, data, error, refetch } = query;
   return useMemo(() => {
     if (status === 'error' && isMissing(error)) {
       return { status: 'ready' as const, data: undefined, error: undefined, refetch };
     }
-    const view = data ? toAgentView(data, agentExtras(data.id, edits), translate) : undefined;
+    const view = data ? toAgentView(data, agentExtras(data.id), translate) : undefined;
     // `op: delete` leaves a ready entry with no data (L30 §5.6): the not-found state.
     if (status === 'ready') return { status, data: view, error: undefined, refetch };
     return { ...asResource<AgentView | undefined>(status, view, error), refetch };
-  }, [status, data, error, edits, translate, refetch]);
+  }, [status, data, error, translate, refetch]);
 }
 
 /** `useAgentViews` for loaders outside React (`Promise.all` of the unmigrated screens). */
 export async function loadAgentViews(translate?: Translate): Promise<AgentView[]> {
   const page = await readQuery('agents.list', LIST_INPUT);
-  const edits = useAgentExtrasStore.getState().edits;
-  return page.items.map((row) => toAgentView(row, agentExtras(row.id, edits), translate));
+  return page.items.map((row) => toAgentView(row, agentExtras(row.id), translate));
 }
 
 /** One agent by screen id, or undefined when there is none. */

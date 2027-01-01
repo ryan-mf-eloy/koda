@@ -1,7 +1,10 @@
 import type { HoldReason } from '@koda/contracts/entities/session';
+import type { Db } from '../../db';
 import { KodaError, isKodaError, type Logger } from '../../kernel';
+import { requireRun } from '../runs/rows';
 import type { RunTransitions } from '../runs/ports';
-import type { RunnerCommits } from './ports';
+import type { StepOutcome } from './model-step';
+import type { RoutedModel, RunnerCommits, RunnerRouting } from './ports';
 
 /**
  * How a run leaves `running` after a failure (L06 rows 26, 27, 31; §6.3): a usage or rate limit
@@ -13,16 +16,58 @@ import type { RunnerCommits } from './ports';
  * successful commit (§4.2, "When the append that would record `held(storage)` itself fails").
  */
 
+type Failed = Extract<StepOutcome, { kind: 'failed' }>;
+
 const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
   'provider.usage_limit',
   'provider.billing',
   'provider.rate_limited',
 ]);
 
+export function noteCredentialLimit(
+  routing: RunnerRouting,
+  model: RoutedModel,
+  failure: Failed,
+): number | null {
+  const { error, cliAttempt, resetAt } = failure;
+  if (USAGE_LIMIT_CODES.has(error.code) || (error.retryable && resetAt !== null)) {
+    // A remote turn can run under a different login from the one selected locally.
+    const account = cliAttempt ? { ...model, credentialId: cliAttempt.credentialId } : model;
+    failure.resetAt = routing.limit(account, error.code, resetAt);
+    return failure.resetAt;
+  }
+  return null;
+}
+
+/** L06 §5.8. A permission callback can commit a call without an item in the CLI stream. */
+export function preventCliReplay(db: Db, runId: string, failure: Failed) {
+  const attempt = failure.cliAttempt;
+  if (!attempt) return;
+  // The driver leaves a blocking approval or an existing hold in charge of the next transition.
+  if (requireRun(db, runId).status !== 'running') return failure;
+  const executed =
+    attempt.fileChanged ||
+    db.conn
+      .prepare(
+        `select 1 from steps s join tool_calls c on c.step_id = s.id
+       where s.run_id = ? and s.ord > (select ord from steps where id = ?)
+         and c.started_at is not null and c.status not in ('denied', 'skipped')
+         and exists (select 1 from json_each(c.classes) where value <> 'read')
+       limit 1`,
+      )
+      .get(runId, attempt.stepId);
+  if (executed)
+    return { kind: 'failed' as const, error: new KodaError('run.interrupted'), resetAt: null };
+}
+
 const CONDITIONS: Readonly<Record<string, HoldReason>> = {
   'vault.locked': 'credentials',
+  'provider.auth_failed': 'credentials',
   'provider.unreachable': 'offline',
   'provider.local_unreachable': 'offline',
+  // L06 §4.2: the run goes on when its host is back.
+  'host.offline': 'offline',
+  'host.unreachable': 'offline',
   'storage.disk_full': 'storage',
 };
 
@@ -31,6 +76,8 @@ export interface FailureDeps {
   commits: RunnerCommits;
   /** L04 `limitResetAt` of the run's credential, when the provider gave no reset hint. */
   resetAt?: ((runId: string) => number | null) | undefined;
+  /** What a person calls the connection of the run: a failure of its vendor says whose it is. */
+  provider?: ((runId: string) => string | undefined) | undefined;
   logger?: Logger | undefined;
 }
 
@@ -53,7 +100,12 @@ export function createFailures(deps: FailureDeps) {
     if (unwritten.size > 0) flush();
   });
 
-  /** Writes the state a failure leads to; `finish` completes the run's message first. */
+  function paramsOf(runId: string, { code, messageRef: { params } }: KodaError) {
+    const provider = code.startsWith('provider.') ? deps.provider?.(runId) : undefined;
+    return provider === undefined ? params : { provider, ...params };
+  }
+
+  /** Writes the state a failure leads to; `finish` completes the run's message. */
   function record(
     runId: string,
     error: unknown,
@@ -76,12 +128,13 @@ export function createFailures(deps: FailureDeps) {
         transitions.apply(runId, 'condition', 'system', { holdReason: condition });
         return;
       }
-      finish('failed');
-      const params = failure.messageRef.params;
+      const params = paramsOf(runId, failure);
       transitions.apply(runId, 'error', 'system', {
         errorCode: failure.code,
         ...(params ? { errorParams: params } : {}),
       });
+      // The move ended the answer in its own transaction, with the reason (`failed.ts`).
+      finish('failed');
     } catch (writeError) {
       recordWriteFailure(runId, writeError);
     }

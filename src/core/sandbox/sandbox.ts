@@ -1,5 +1,4 @@
 import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Logger } from '../kernel';
@@ -7,8 +6,11 @@ import type { Confiner, ProbeRunner } from '../processes';
 import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './ports';
 import { guardGitRedirects } from './git-guard';
 import { libraryDirs } from './srt-adapter';
-import { guardNestedInstructions, nestedInstructionPaths } from './instruction-guard';
-import { buildFsConfig, cacheEnv, type ProfileContext } from './profile';
+import { under } from './scan';
+import { beginScan, type CommandFiles } from './command-files';
+import { createDeniedNames } from './denied-names';
+import { linksOnTheWay, putBack, type DeniedWays, type HeldLinks } from './denied-ways';
+import { buildFsConfig, cacheEnv, deniedPaths, type ProfileContext } from './profile';
 import { probeSandbox, type ProbeOutcome } from './status';
 
 /**
@@ -19,12 +21,16 @@ import { probeSandbox, type ProbeOutcome } from './status';
  */
 
 export interface SandboxDeps {
+  files?: CommandFiles;
   platform: NodeJS.Platform;
   probe: ProbeRunner;
   backend: SandboxBackend;
   logger: Logger;
   /** The home directory, Koda's data dirs and G's denylist (§5.9). */
-  context: () => Omit<ProfileContext, 'listDir'>;
+  context: () => Omit<ProfileContext, 'listDir'> & {
+    /** The denylist as it is written. The links on the way to an entry are held (R5346). */
+    denyEntries?: readonly string[];
+  };
   listDir: (path: string) => readonly string[];
   osRelease: () => string | null;
   /**
@@ -32,6 +38,8 @@ export interface SandboxDeps {
    * the library's default, `rg` on PATH. Probe and spawn use the same answer.
    */
   ripgrep?: () => Promise<string | null>;
+  /** Linux: a copy of bubblewrap for a system that holds its own one back (R5671). */
+  ownBwrap?: () => Promise<string | null>;
 }
 
 const lstatKind = (path: string): 'file' | 'dir' | 'other' | null => {
@@ -53,6 +61,9 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
   let outcome: ProbeOutcome = { status: 'unavailable', reason: null, reasonKey: null };
   let probing: Promise<SandboxStatus> | null = null;
   let rgCommand: string | null = null;
+  const deniedNames = createDeniedNames(deps.platform);
+  /** What the commands that run now may have to give back, and what one that ended could not. */
+  const held = new Map<HeldLinks, 'running' | 'ended'>();
 
   const refuse = () =>
     new KodaError('guardrail.denied', {
@@ -80,6 +91,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
             osRelease: deps.osRelease,
             ripgrep: rg,
             seccompHelper,
+            ...(deps.ownBwrap ? { ownBwrap: deps.ownBwrap } : {}),
           });
         })
         .then((next) => {
@@ -87,6 +99,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           deps.logger.info('sandbox.probed', {
             status: next.status,
             reason: next.reason,
+            ...(next.bwrap ? { bwrap: 'own' } : {}),
             ...(next.detail ? { detail: next.detail } : {}),
           });
           return next.status;
@@ -95,6 +108,9 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           probing = null;
         });
       return probing;
+    },
+    async answered() {
+      await probing?.catch(() => undefined);
     },
     wrap() {
       // Synchronous confinement is impossible with the library (see the port): fail closed.
@@ -105,66 +121,119 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       if (profile.proxyPort === null) {
         throw new KodaError('core.internal', { detail: 'sandboxed command without a proxy' });
       }
-      const config = buildFsConfig(profile, {
-        ...deps.context(),
-        listDir: deps.listDir,
-        kind: lstatKind,
-        denyAbsent: deps.platform === 'darwin',
-        nestedInstructions: nestedInstructionPaths,
-        libraryPaths: [
-          ...libraryDirs(),
-          ...(deps.platform === 'linux'
-            ? [join(tmpdir(), 'claude-http-*.sock'), join(tmpdir(), 'claude-socks-*.sock')]
-            : []),
-        ],
+      // A link that another command took away would hide where a denied path really is. That one
+      // can take it away again before this one looks, so its links are asked too (R5440), and it is
+      // no reason to refuse this command.
+      for (const [links, state] of held)
+        if ((await putBack(links).catch(() => false)) && state === 'ended') held.delete(links);
+      const others = new Set(held.keys());
+      const written = deps.context();
+      const scan = await beginScan(profile, deps.logger, deps.files).catch(() => {
+        throw refuse();
       });
+      const before = scan.git;
+      const existing = new Set(before.existing);
+      for (const links of held.keys()) others.add(links);
+      let links: DeniedWays;
+      try {
+        links = linksOnTheWay(
+          [...(written.denyEntries ?? written.denylist), ...(profile.denyExtra ?? [])],
+          scan.roots,
+          others,
+        );
+      } catch {
+        await scan.finish().catch(() => deps.logger.warn('sandbox.review_pending_recovery', {}));
+        throw refuse();
+      }
+      const context = { ...written, denylist: [...written.denylist, ...links.places] };
+      const config = buildFsConfig(
+        {
+          ...profile,
+          gitDirs: [...new Set([...before.dirs, ...(profile.gitDirs ?? [])])],
+        },
+        {
+          ...context,
+          listDir: () => [],
+          kind: lstatKind,
+          denyAbsent: deps.platform === 'darwin',
+          libraryPaths: libraryDirs(),
+        },
+      );
+      if (deps.platform === 'linux') {
+        // Bubblewrap mounts on a name, and that fails while another command has the link away. The
+        // path is closed where it leads, and what lies in the place of a link is put aside.
+        const away = [...others].flatMap((other) => [...other.links.keys()]);
+        const stays = (path: string) => !under(path, away);
+        config.denyRead = config.denyRead.filter(stays);
+        config.denyWrite = config.denyWrite.filter(stays);
+      }
+      config.denyWrite.push(...before.pointers, ...before.aliases);
       let wrapped: string;
       try {
+        // A denied file is closed by its name, so each other name of it is closed too.
+        const names = await deniedNames(before.linked, deniedPaths(profile, context), scan.roots);
+        config.denyRead.push(...names);
+        config.denyWrite.push(...names);
         // Inside the try: a cache a confined command tampered with refuses the command.
-        if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
-        await deps.backend.initialize(profile.proxyPort, rgCommand);
+        if (profile.cacheDir) prepareCache(profile.cacheDir, context.home);
+        await deps.backend.initialize(profile.proxyPort, rgCommand, outcome.bwrap ?? null);
         wrapped = await deps.backend.wrap({
-          commandLine: commandLine(command, args, cwd, {
-            ...proxyExports(profile, deps.platform),
-            ...tempExports(profile),
-          }),
+          commandLine:
+            sshTransport(env) +
+            commandLine(command, args, cwd, {
+              ...proxyExports(profile, deps.platform),
+              ...tempExports(profile),
+            }),
           cwd,
           config,
         });
       } catch (error) {
+        await scan.finish().catch(() => deps.logger.warn('sandbox.review_pending_recovery', {}));
         deps.logger.warn('sandbox.wrap_failed', {
           error: error instanceof Error ? error.name : 'unknown',
           message: error instanceof Error ? error.message.slice(0, 300) : 'unknown',
         });
         throw refuse();
       }
-      const guard =
-        deps.platform === 'linux'
-          ? guardGitRedirects(profile.gitDirs ?? [], deps.listDir, (path) =>
-              deps.logger.warn('sandbox.git_redirect_removed', { path }),
-            )
-          : null;
-      const instructions =
-        deps.platform === 'linux' && !profile.allowInstructionWrites
-          ? guardNestedInstructions(profile.writeRoots, (path) =>
-              deps.logger.warn('sandbox.instruction_write_removed', { path }),
-            )
-          : null;
+      const stop = deps.platform === 'linux' ? guardGitRedirects(before.dirs, existing) : null;
+      held.set(links, 'running');
       let released = false;
       return {
         command: '/bin/sh',
-        args: ['-c', wrapped],
+        // dash keeps a waiting parent without exec. Keep the supervisor at the recorded PID.
+        args: ['-c', deps.platform === 'linux' ? `exec ${wrapped}` : wrapped],
         env: { ...env },
-        release() {
+        async release() {
           if (released) return;
           released = true;
-          guard?.stop();
-          instructions?.stop();
-          deps.backend.release();
+          try {
+            try {
+              // The next command learns from it where a denied path is, until all of it is back.
+              held.set(links, 'ended');
+              deps.backend.release();
+              await stop?.();
+              if (await putBack(links)) held.delete(links);
+              await profile.onExit?.();
+            } finally {
+              await scan.finish();
+            }
+          } catch {
+            throw refuse();
+          }
         },
       };
     },
   };
+}
+
+// The runtime injects its own SSH proxy after the outer environment is filtered.
+// Keep the route for an authorized transfer, with batch mode before the proxy options.
+function sshTransport(env: Readonly<Record<string, string>>): string {
+  const batch = 'ssh -o BatchMode=yes';
+  if (env.GIT_ALLOW_PROTOCOL !== 'ssh' || env.GIT_SSH_COMMAND !== batch) {
+    return 'unset GIT_SSH_COMMAND SRT_SSH_PROXY_COMMAND || exit 1; ';
+  }
+  return `case "$GIT_SSH_COMMAND" in "${batch}") ;; "ssh "*) export GIT_SSH_COMMAND="${batch} \${GIT_SSH_COMMAND#ssh }" ;; *) exit 1 ;; esac; `;
 }
 
 /** POSIX single quoting: the only metacharacter inside `'…'` is `'` itself. */

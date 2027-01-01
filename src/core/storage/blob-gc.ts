@@ -4,7 +4,7 @@ import type { Db } from '../db';
 import type { Clock, Logger } from '../kernel';
 import type { KeyedMutex } from './keyed-mutex';
 import { blobPath, type StorageLayout } from './layout';
-import type { FaultPoint } from './ports';
+import type { Blobs, FaultPoint } from './ports';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -14,12 +14,19 @@ export const GC_GRACE_MS = DAY;
 export const BACKUP_PROTECTION_CAP_MS = 8 * DAY;
 /** L02 §5.6: reconcile never touches a file or temp file younger than 1 h. */
 export const RECONCILE_MIN_AGE_MS = HOUR;
+/** L02 §5.9: so much of the blobs is read in a week, whatever comes first. */
+export const SAMPLE = { blobs: 200, bytes: 512 * 1024 * 1024 } as const;
 
 export interface BlobMaintenance {
   /** `blobs.gc`: deletes zero-ref blobs past the grace, file first, then row. */
   gc(): Promise<number>;
   /** `blobs.reconcile`: row-less files and old temp files removed; row without file → `missing`. */
   reconcile(): Promise<{ removedFiles: number; markedMissing: number }>;
+  /**
+   * Reads some blobs again, those that follow `start` (0 to 1) in the order of their hashes, and
+   * marks what is lost (L02 §5.9). How many were not what their name says.
+   */
+  sample(start: number): Promise<number>;
   /** Boot: empties `blobs/.tmp/` and `tmp/` (L02 §5.1, AC 9). */
   sweepAtBoot(): void;
 }
@@ -52,12 +59,17 @@ export function createBlobMaintenance(deps: {
   layout: StorageLayout;
   mutex: KeyedMutex;
   backups: BackupTimes;
+  verify: Blobs['verify'];
   fault?: FaultPoint;
 }): BlobMaintenance {
   const { db, clock, layout, mutex, backups } = deps;
   const fault = deps.fault;
   const c = db.conn;
-  const refs = c.prepare('select count(*) from blob_refs where blob_id = ?').pluck();
+  const refs = c
+    .prepare(
+      'select exists(select 1 from blob_refs where blob_id = @id) or exists(select 1 from tool_result_images where blob_id=@id) or exists(select 1 from native_tool_files where blob_id=@id)',
+    )
+    .pluck();
   const row = c.prepare('select zero_ref_since from blobs where id = ?');
 
   /** Protected by a kept daily backup: zero-ref only since that backup, within 8 days. */
@@ -67,9 +79,31 @@ export function createBlobMaintenance(deps: {
     return zeroRefSince > oldest && zeroRefSince > clock.now() - BACKUP_PROTECTION_CAP_MS;
   }
 
+  function expirePreviews(now: number): void {
+    const cutoff = now - DAY;
+    const stale = c.prepare(
+      "select 1 from blob_refs where owner_kind = 'link_preview' and created_at <= ? limit 1",
+    );
+    if (!stale.get(cutoff)) return;
+    db.write(({ conn }) => {
+      const released = conn
+        .prepare(
+          "delete from blob_refs where owner_kind = 'link_preview' and created_at <= ? returning blob_id",
+        )
+        .pluck()
+        .all(cutoff) as string[];
+      // The last-reference trigger uses SQLite time. GC measures the grace period on the kernel clock.
+      const stamp = conn.prepare(
+        'update blobs set zero_ref_since = ? where id = ? and zero_ref_since is not null',
+      );
+      for (const id of released) stamp.run(now, id);
+    });
+  }
+
   return {
     async gc() {
       const now = clock.now();
+      expirePreviews(now);
       const candidates = c
         .prepare(
           'select id, zero_ref_since as z from blobs where zero_ref_since is not null and zero_ref_since <= ?',
@@ -82,7 +116,7 @@ export function createBlobMaintenance(deps: {
         await mutex.run(hex, async () => {
           // Re-check in the same tick: a writer may have added a ref meanwhile.
           const current = row.get(id) as { zero_ref_since: number | null } | undefined;
-          if (!current || current.zero_ref_since === null || refs.get(id) !== 0) return;
+          if (!current || current.zero_ref_since === null || refs.get({ id }) !== 0) return;
           rmSync(blobPath(layout, hex), { force: true });
           // No yield here in production: only an injected fault awaits (review M1 #16).
           if (fault) await fault('gc.afterUnlink');
@@ -140,6 +174,24 @@ export function createBlobMaintenance(deps: {
         });
       }
       return { removedFiles, markedMissing };
+    },
+    async sample(start) {
+      const page = c.prepare<[string, number], { id: string; size: number }>(
+        "select id, size_bytes as size from blobs where status = 'ok' and id >= ? order by id limit ?",
+      );
+      const from = Math.floor(start * 0x1_0000_0000);
+      const first = page.all(`blb_${from.toString(16).padStart(8, '0')}`, SAMPLE.blobs);
+      // The hashes are even over their range, so the ones after any point are as good as drawn.
+      const rest = page.all('', SAMPLE.blobs - first.length);
+      const chosen = new Map([...first, ...rest].map(({ id, size }) => [id, size]));
+      let bytes = 0;
+      let lost = 0;
+      for (const [id, size] of chosen) {
+        if (bytes >= SAMPLE.bytes) break;
+        bytes += size;
+        if ((await deps.verify(id)) !== 'ok') lost += 1;
+      }
+      return lost;
     },
     sweepAtBoot() {
       emptyDir(layout.blobsTmp);

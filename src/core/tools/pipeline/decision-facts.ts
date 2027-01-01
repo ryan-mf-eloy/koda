@@ -1,9 +1,13 @@
+import { join as joinHere, posix } from 'node:path';
 import type { ApprovalKind } from '@koda/contracts/entities/approval';
 import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { ToolClass } from '@koda/contracts/entities/tool';
-import type { DecisionFacts } from '../../guardrails';
+import type { Db } from '../../db';
+import { protectedRecord } from '../context/protection';
+import { isGuardedName, type DecisionFacts } from '../../guardrails';
 import type { ToolScope } from '../ports';
-import type { AnyToolSpec } from '../registry/spec';
+import { renderTargets } from '../ui/render-check';
+import type { AnyToolSpec, ToolCtx } from '../registry/spec';
 
 /**
  * The call facts `decide` needs beyond the canonical args (L09 §5.1; adv-m3 guardrails #3, #4),
@@ -15,12 +19,12 @@ import type { AnyToolSpec } from '../registry/spec';
  *   (instruction files such as `AGENTS.md`, `CLAUDE.md`, `.claude/**`), 18 and 20 and the
  *   `execute` class of CI and hook paths apply;
  * - `persistence` from the spec (step 15–17);
- * - `shell`: the working directory (realpath) and the names of the variables set out of band;
- * - native fetches (`web_fetch`, `browser_open`, `render_block`): every remote URL (step 23).
+ * - `shell`: the command line as validated (never the redacted copy), the working directory
+ *   (realpath) and the names of the variables set out of band;
+ * - native fetches and blocks: every remote URL (step 23), and every local image or file
+ *   resolved as a read (steps 3 and 18).
  *
- * Recipient, protected-record, pre-authorised-send, borrowed-grant and external-read facts come
- * from integration, memory and skill tools, none of which is registered at M3; their owners add
- * them here with their tools (L16 M5, L11/L12 M4).
+ * Compute protected records against the current run, including each explicit replay.
  */
 
 interface PathField {
@@ -28,7 +32,7 @@ interface PathField {
   access: 'read' | 'write' | 'delete';
 }
 
-const FETCH_TOOLS = new Set(['web_fetch', 'browser_open', 'render_block']);
+const FETCH_TOOLS = new Set(['web_fetch', 'browser_open']);
 
 const record = (input: unknown): Record<string, unknown> =>
   input !== null && typeof input === 'object' ? (input as Record<string, unknown>) : {};
@@ -56,7 +60,7 @@ function pathFields(spec: AnyToolSpec, classes: readonly ToolClass[]): PathField
   ];
 }
 
-/** Every `http(s)` URL among the input's string values (a rendered block's images and links). */
+/** Every `http(s)` URL among the native fetch inputs. */
 function remoteUrls(value: unknown, out: string[] = [], depth = 0): string[] {
   if (depth > 8 || out.length >= 100) return out;
   if (typeof value === 'string') {
@@ -79,17 +83,53 @@ async function resolved(scope: ToolScope, path: string, access: 'read' | 'write'
   }
 }
 
+const MOVED_CAP = 10_000;
+const AT_ONCE = 64;
+
+/**
+ * The guarded names that a moved folder brings to its new place (L09 §5.15). Every name counts, an
+ * ignored one too. A repository in it stays one, and packages are not instructions.
+ */
+async function placedBy(
+  { workspace, hostId }: ToolScope,
+  from: string,
+  to: string,
+): Promise<DecisionFacts['placed']> {
+  const kindOf = async (path: string) => (await workspace.lstat(path).catch(() => null))?.kind;
+  if ((await kindOf(from)) !== 'dir') return undefined;
+  const join = hostId === null ? joinHere : posix.join;
+  const paths: string[] = [];
+  const folders = [''];
+  for (let seen = 0; ;) {
+    const folder = folders.pop();
+    if (folder === undefined) return { paths, capped: false };
+    const names = await workspace.readNames(join(from, folder)).catch(() => null);
+    if (!names || (seen += names.length) > MOVED_CAP) return { paths, capped: true };
+    const entries = names.map((name) => join(folder, name));
+    paths.push(...entries.map((entry) => join(to, entry)).filter(isGuardedName));
+    const open = entries.filter((_, k) => !['.git', 'node_modules'].includes(names[k] ?? ''));
+    for (let k = 0; k < open.length; k += AT_ONCE) {
+      const some = open.slice(k, k + AT_ONCE);
+      const kinds = await Promise.all(some.map((entry) => kindOf(join(from, entry))));
+      folders.push(...some.filter((_, n) => kinds[n] === 'dir'));
+    }
+  }
+}
+
 export async function decisionFactsFor(
   spec: AnyToolSpec,
   input: unknown,
   classes: readonly ToolClass[],
-  scope: ToolScope,
+  ctx: ToolCtx,
+  db: Db,
 ): Promise<DecisionFacts> {
+  const { scope } = ctx;
   const args = record(input);
   const facts: DecisionFacts = {};
   if (spec.persistence) {
     // No tool changes agent instructions (L08 §5.10): `instructions` asks like a routine.
     facts.persistence = spec.persistence === 'instructions' ? 'routine' : spec.persistence;
+    facts.protectedRecord = protectedRecord(db, spec.name, args, ctx);
   }
   if (spec.group === 'files') {
     facts.fileTool = true;
@@ -101,12 +141,30 @@ export async function decisionFactsFor(
       paths.push({ path: real ?? raw, access });
     }
     facts.paths = paths;
+    const [from, to] = paths;
+    const placed =
+      spec.name === 'move_path' && from && to
+        ? await placedBy(scope, from.path, to.path)
+        : undefined;
+    if (placed) facts.placed = placed;
     facts.recursiveDelete = classes.includes('delete') && args.recursive === true;
   }
   if (spec.name === 'shell' && text(args.command) !== null) {
     const cwd = await resolved(scope, text(args.cwd) ?? '.', 'read');
     const env = Object.keys(record(args.env));
-    facts.shell = { ...(cwd !== null ? { cwd } : {}), env };
+    // The validated line itself, never the redacted copy `decide`'s args carry: a secret-shaped
+    // string must not hide a second command (adv-m3 round 2 N1).
+    facts.shell = { line: text(args.command) ?? '', ...(cwd !== null ? { cwd } : {}), env };
+  }
+  if (spec.name === 'render_block') {
+    const { paths, urls } = renderTargets(input, scope.renderArtifact?.select);
+    facts.urls = urls;
+    facts.paths = await Promise.all(
+      paths.map(async (raw) => ({
+        path: (await resolved(scope, raw, 'read')) ?? raw,
+        access: 'read' as const,
+      })),
+    );
   }
   if (FETCH_TOOLS.has(spec.name)) facts.urls = remoteUrls(input);
   return facts;

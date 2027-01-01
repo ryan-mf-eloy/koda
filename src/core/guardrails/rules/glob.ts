@@ -10,9 +10,9 @@ export interface GlobOptions {
   caseInsensitive: boolean;
 }
 
-/** Forward slashes, no trailing slash (except the root). */
+/** Only drive paths use backslashes as separators. Keep POSIX names literal. */
 export function toSlashes(path: string): string {
-  const slashed = path.replace(/\\/g, '/');
+  const slashed = path.startsWith('/') ? path : path.replace(/\\/g, '/');
   return slashed.length > 1 ? slashed.replace(/\/+$/, '') : slashed;
 }
 

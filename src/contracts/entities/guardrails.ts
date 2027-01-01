@@ -3,6 +3,7 @@ import { PrincipalSchema } from '../schemas/principal';
 import { idSchema } from '../schemas/ids';
 import { KeyTextSchema } from '../text';
 import { PermissionModeSchema } from './common';
+import { RuntimeAckRowsSchema } from './runtime-access';
 import { EnforcementRowSchema } from './runtime';
 import { ToolClassSchema } from './tool';
 
@@ -18,6 +19,8 @@ const Micro = z.number().int().min(0);
 
 export const RuleIdSchema = idSchema('rul');
 export const BudgetIdSchema = idSchema('bud');
+/** The automation or routine that a rule belongs to: one type for reading and writing it. */
+const RuleAutomationIdSchema = z.union([idSchema('aut'), idSchema('rtn')]).nullable();
 
 /** L09 §5.1: `plan` < `ask` < `auto-edit` < `full-access`; the effective mode is a min of these. */
 export const EffectiveModeSchema = PermissionModeSchema;
@@ -39,6 +42,7 @@ export const REASON_CODES = [
   'preauthorised_send',
   'rule_ask',
   'grant_ask_first',
+  'sql_write_review',
   'spend',
   'tainted_sensitive',
   'tainted_persistent',
@@ -51,9 +55,12 @@ export const REASON_CODES = [
   'dangerous_command',
   'unattended_sensitive',
   'tainted_new_url',
+  'host_network',
   'grant_borrowed',
   'external_read',
   'rule_allow',
+  'session_grant',
+  'computer_action',
   'first_use',
   'too_many_approvals',
   'decision_timeout',
@@ -63,6 +70,8 @@ export const ReasonCodeSchema = z.union([
   z.string().regex(/^flag_[a-z]+$/),
   z.string().regex(/^mode_[a-z-]+$/),
 ]);
+
+const PathAccessSchema = z.enum(['read', 'write', 'delete']);
 
 /** L09 §5.7.1 matchers. `tool` carries the tool name in the rule's `toolName`. */
 export const RuleMatcherSchema = z.discriminatedUnion('kind', [
@@ -75,7 +84,13 @@ export const RuleMatcherSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('path'),
     glob: z.string().min(1).max(4_096),
-    access: z.enum(['read', 'write']),
+    access: PathAccessSchema,
+  }),
+  z.object({
+    kind: z.literal('literal_path'),
+    path: z.string().min(1).max(4_096),
+    scope: z.enum(['file', 'directory']),
+    access: PathAccessSchema,
   }),
   z.object({ kind: z.literal('host'), host: z.string().min(1).max(253) }),
   z.object({
@@ -95,7 +110,7 @@ export const RuleSourceSchema = z.enum(['approval', 'settings', 'automation_edit
 export const GuardrailRuleSchema = z.object({
   id: RuleIdSchema,
   agentId: idSchema('agt').nullable(),
-  automationId: z.string().max(64).nullable(),
+  automationId: RuleAutomationIdSchema,
   effect: RuleEffectSchema,
   matcher: RuleMatcherSchema,
   toolName: z.string().max(128).nullable(),
@@ -112,6 +127,8 @@ export const GuardrailRuleSchema = z.object({
 /** Writable fields of `guardrails.createRule` / `updateRule`. */
 export const RuleFieldsSchema = z.object({
   agentId: idSchema('agt').nullable().optional(),
+  /** Only runs of this automation follow the rule (L09 §5.14). It cannot change later. */
+  automationId: RuleAutomationIdSchema.optional(),
   effect: RuleEffectSchema,
   matcher: RuleMatcherSchema,
   toolName: z.string().max(128).nullable().optional(),
@@ -207,8 +224,10 @@ export const EnforcementViewSchema = z.object({
   runtime: z.string().min(1).max(32),
   target: z.string().min(1).max(64),
   rows: z.array(EnforcementRowSchema).max(13),
-  guarantee: z.enum(['full', 'partial', 'none']),
+  guarantee: z.enum(['full', 'partial', 'minimal', 'none']),
   fullAccess: z.object({
+    ackVersion: z.int().positive().optional(),
+    uncovered: RuntimeAckRowsSchema.optional(),
     ackRequired: z.boolean(),
     unenforced: z.array(EnforcementRowSchema).max(13),
   }),

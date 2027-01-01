@@ -168,9 +168,35 @@ describe('the focus of the window (L22 §9)', () => {
 });
 
 describe('focusOf', () => {
+  it('L22 §5.2 tracks the visible project and selected pull or pipeline without accepting extra segments', () => {
+    const repoId = fixtureId('rep', 'acme-web');
+    const project = { repoId };
+    for (const path of ['', '/issues', '/terminal', '/pulls', '/pipelines'])
+      expect(focusOf('/code/' + repoId + path)).toEqual({ project });
+    expect(focusOf('/code/acme-web/pulls/42')).toEqual({ project: { repoId, number: 42 } });
+    expect(focusOf('/code/' + repoId + '/pipelines/run%201')).toEqual({
+      project: { repoId, pipelineId: 'run 1' },
+    });
+    for (const path of [
+      'pulls/0',
+      'pulls/-1',
+      'pulls/1x',
+      'pulls/42/more',
+      'pipelines/%00',
+      'pipelines/%',
+      'changes/bogus',
+      'unknown',
+    ])
+      expect(focusOf('/code/' + repoId + '/' + path)).toEqual({});
+    expect(focusOf('/code/rep_not_valid/pulls/1')).toEqual({});
+  });
   it('reads the conversation and the worktree of a route', () => {
     expect(focusOf('/home')).toEqual({});
-    expect(focusOf('/code/acme-web/changes/wt-1')).toEqual({ worktreeId: 'wt-1' });
+    expect(focusOf('/code/acme-web/changes/wt-1')).toEqual({});
+    expect(focusOf('/code/acme-web/changes/wt-checkout')).toEqual({
+      project: { repoId: fixtureId('rep', 'acme-web') },
+      worktreeId: fixtureId('wtr', 'wt-checkout'),
+    });
     expect(focusOf('/chat/not-a-conversation')).toEqual({});
   });
 });

@@ -1,5 +1,6 @@
 import type { SwitchModelAccessRow } from '@koda/contracts/rpc/sessions-meta';
 import type { AgentCoveredWrites } from '../../agents';
+import { crossingFor } from '../../model-policy';
 import type { EgressPolicy } from '../../egress-proxy';
 import type { EngineRuns } from '../../engine';
 import type { GuardrailsPolicy } from '../../guardrails';
@@ -8,6 +9,7 @@ import type { CoveredValue } from '@koda/contracts/security/covered-rows';
 import { narrowerOf } from '../../secrets';
 import type { SettingsCoveredWrites } from '../../settings';
 import type { MessageLookup, SessionEventSink } from '../../tools';
+import { agentVerification } from './agent-scope';
 import { entryOf, type CoveredSigning } from './covered';
 import type { ModelPolicyFacade } from '../routes/model-policy';
 import type { ProvidersFacade } from '../routes/providers';
@@ -20,28 +22,48 @@ import type { Kernel } from './types';
  */
 
 /** L10 `agents` writers sign `perm_mac` through M (L03 §5.14). */
-export function agentCovered(signing: CoveredSigning): AgentCoveredWrites {
+export function agentCovered(k: Kernel, signing: CoveredSigning): AgentCoveredWrites {
   return {
     columns: entryOf(signing.registry, 'agents').columns,
     unlocked: () => signing.unlocked(),
     locked: () => signing.locked(),
     prepare: (ids) =>
       signing.prepare(ids.map((key) => ({ table: 'agents', key, op: 'update' as const }))),
+    ...agentVerification(k, signing),
     sign: (tx, id, ticket) => {
       signing.signStored(tx, 'agents', id, ticket);
     },
     narrow: (tx, id, values, by) => signing.narrowLocked(tx, 'agents', id, values, by),
+    remove: (id, by, commit) =>
+      signing.remove(
+        (conn) => [
+          { table: 'agents', key: id },
+          ...conn
+            .prepare<[string, string, string], { table: string; key: string }>(
+              `select 'budgets' as "table", id as "key" from budgets where agent_id = ?
+         union all select 'guardrail_rules', id from guardrail_rules where agent_id = ?
+         union all select 'integration_grants', grant_key from integration_grants where agent_id = ?
+         order by 1, 2`,
+            )
+            .all(id, id, id),
+        ],
+        by,
+        commit,
+      ),
   };
 }
 
 const asCovered = (value: unknown): CoveredValue => JSON.stringify(value ?? null);
 
 /** L26 `settings.set` of the workspace `guardrails.*` keys signs through M (L09 §2.5). */
-export function settingsCovered(signing: CoveredSigning): SettingsCoveredWrites {
+export function settingsCovered(
+  signing: CoveredSigning,
+  settings: Kernel['settings'],
+): SettingsCoveredWrites {
   return {
     covers: (key) => key.startsWith('guardrails.'),
+    read: (key) => settings.get(key),
     unlocked: () => signing.unlocked(),
-    locked: () => signing.locked(),
     prepare: (changes) =>
       signing.prepare(changes.map((c) => ({ table: 'settings', key: c.key, op: c.op }))),
     sign: (tx, key, ticket) => {
@@ -68,10 +90,15 @@ export async function signConsent(
   signing: CoveredSigning,
   table: 'provider_credentials' | 'model_defaults',
   key: string,
+  expected: Readonly<Record<string, string | number | null>>,
 ): Promise<void> {
   if (!signing.unlocked()) return;
   try {
     await signing.write([{ table, key, op: 'update' }], (tx, ticket) => {
+      const row = signing.stored(table, key);
+      if (!row || Object.entries(expected).some(([column, value]) => row[column] !== value)) {
+        throw new KodaError('db.conflict');
+      }
       signing.signStored(tx, table, key, ticket);
     });
   } catch (error) {
@@ -91,9 +118,11 @@ export function egressPolicyOf(
   k: Pick<Kernel, 'db'>,
   policy: Late<GuardrailsPolicy>,
   killEngaged: () => boolean,
+  network?: NonNullable<EngineRuns['ctx']['git']>['network'],
 ): EgressPolicy {
   const runRow = k.db.conn.prepare(
-    'select session_id, unattended from runs where id = ? and agent_id = ?',
+    `select r.session_id, r.root_run_id, r.unattended,r.instruction_source,c.worktree_id
+      from runs r join conversations c on c.id=r.conversation_id where r.id=? and r.agent_id=?`,
   );
   // §5.11 "Allow once (this run)": an answered `egress` approval of the run for that host.
   const allowedOnce = k.db.conn
@@ -103,23 +132,44 @@ export function egressPolicyOf(
     )
     .pluck();
   return {
+    killEngaged,
     decide({ runId, agentId, host }) {
       if (killEngaged()) return { allow: false, reason: 'killed', hostClass: 'write-capable' };
       const run = runRow.get(runId, agentId) as
-        { session_id: string; unattended: number } | undefined;
+        | {
+            session_id: string;
+            root_run_id: string;
+            unattended: number;
+            instruction_source: string;
+            worktree_id: string | null;
+          }
+        | undefined;
       if (!run) return { allow: false, reason: 'not_allowed', hostClass: 'write-capable' };
       const p = policy.get();
       const restricted = run.unattended === 1 || p.taint.state(run.session_id) === 'tainted';
       const name = host.toLowerCase().replace(/\.$/, '');
-      // No session repository before L20's worktrees: `repoId` is null, so no repo remote or
-      // repo-scoped entry applies yet. Wildcard entries and rules match (adv-m3 #21).
-      const rules = p.rules.compiled(agentId);
-      const query = { agentId, repoId: null, restricted, rules };
+      const checkout =
+        run.worktree_id &&
+        (run.instruction_source === 'agent' || run.instruction_source === 'owner')
+          ? network?.(runId)
+          : undefined;
+      if (run.worktree_id && checkout?.worktreeId !== run.worktree_id)
+        return { allow: false, reason: 'not_allowed', hostClass: 'write-capable' };
+      const rules = [
+        ...p.rules.compiled(agentId),
+        ...(p.runRules?.(run.root_run_id, agentId) ?? []),
+      ];
+      const query = {
+        agentId,
+        repoId: checkout?.repoId ?? null,
+        remoteHosts: checkout?.remoteHosts ?? [],
+        restricted,
+        rules,
+      };
       if (p.egress.hostClass(query, name) !== null) return { allow: true };
       if (allowedOnce.get(runId, name) !== undefined) return { allow: true };
       const unrestricted =
-        p.egress.hostClass({ agentId, repoId: null, restricted: false, rules: [] }, name) ??
-        undefined;
+        p.egress.hostClass({ ...query, restricted: false, rules: [] }, name) ?? undefined;
       return unrestricted === 'write-capable' && restricted
         ? { allow: false, reason: 'write_on_fetch_only', hostClass: 'write-capable' }
         : { allow: false, reason: 'not_allowed', hostClass: unrestricted ?? 'write-capable' };
@@ -201,7 +251,9 @@ export function consentingProviders(
       refuseLockedGrant(signing, input.rotateOnLimit === true);
       const out = await facade.updateCredential(input, context);
       if (input.rotateOnLimit !== undefined) {
-        await signConsent(k, signing, 'provider_credentials', input.id);
+        await signConsent(k, signing, 'provider_credentials', input.id, {
+          rotate_on_limit: input.rotateOnLimit ? 1 : 0,
+        });
       }
       return out;
     },
@@ -218,8 +270,14 @@ export function consentingPolicy(
     ...facade,
     async setFallback(input, context) {
       refuseLockedGrant(signing, input.allowCrossing === true);
-      const out = await facade.setFallback(input, context);
-      await signConsent(k, signing, 'model_defaults', '1');
+      const previous = (await facade.defaults({}, context)).fallback;
+      const allowCrossing = crossingFor(previous, input);
+      const out = await facade.setFallback({ ...input, allowCrossing }, context);
+      signing.rememberFallback(allowCrossing ? input.modelId : undefined);
+      await signConsent(k, signing, 'model_defaults', '1', {
+        fallback_allow_crossing: allowCrossing ? 1 : 0,
+        fallback_model_id: input.modelId,
+      });
       // The answer is read again once the consent is signed: decisions read it verified
       // (adv-m3 tools #2), so the value written before signing would read as withheld.
       return { ...out, value: await facade.defaults({}, context) };

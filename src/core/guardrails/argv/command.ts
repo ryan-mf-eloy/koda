@@ -1,5 +1,6 @@
 import { normaliseWinProgram } from './pwsh-aliases';
 import type { CommandLine, Redirect, ShellTarget, SimpleCommand, Word } from './types';
+import { commandVerdict, exactRunner } from './grammar';
 import { isCommandString, unwrap } from './wrappers';
 
 /**
@@ -100,7 +101,20 @@ export function buildCommand(
   const name = command.base;
   if (name === '' || !program.literal || OPAQUE_PROGRAMS.has(name) || RESERVED.has(name))
     state.opaque = true;
-  if (isCommandString(name, args, target)) {
+  // POSIX: the command-level grammar (§5.7.2, adv-m3 round 2 N5/N6); `exact` is a command that
+  // runs code it is handed, matched by a full-argv rule only when it stands alone.
+  const verdict =
+    target === 'posix'
+      ? commandVerdict(command)
+      : isCommandString(name, args, target) ||
+          exactRunner(
+            name,
+            args.map((arg) => arg.text),
+          )
+        ? 'exact'
+        : 'ok';
+  if (verdict === 'opaque') state.opaque = true;
+  if (verdict === 'exact') {
     if (depth === 0) state.commandString = true;
     else state.opaque = true;
   }

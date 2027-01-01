@@ -7,8 +7,12 @@ import {
   writeFileSync,
   mkdirSync,
 } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WriteTx } from '../db';
+import { KodaError } from '../kernel';
+import { seedImageRead } from '../../../test/fixtures/tool-image';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createBlobMaintenance, GC_GRACE_MS, type BackupTimes } from './blob-gc';
 import { createBlobStore } from './blob-store';
@@ -32,7 +36,10 @@ function setup() {
     oldestDaily: () => backupTimes.daily,
     oldestUndo: () => backupTimes.undo,
   };
-  const maint = createBlobMaintenance({ ...t, layout, mutex, backups, fault: faultPoint });
+  const maint = createBlobMaintenance({
+    ...{ ...t, layout, mutex, backups, fault: faultPoint },
+    verify: blobs.verify,
+  });
   return { layout, blobs, maint };
 }
 
@@ -55,6 +62,90 @@ beforeEach(() => {
 afterEach(() => t.close());
 
 describe('blob store (L02 §5.6)', () => {
+  it.each([1, 0])(
+    'never publishes a truncated blob when the first write returns %i',
+    async (first) => {
+      const { blobs, layout } = setup();
+      const probe = await open(join(t.dir, 'probe'), 'wx');
+      const handles = Object.getPrototypeOf(probe) as {
+        write(chunk: Uint8Array): Promise<{ bytesWritten: number; buffer: Uint8Array }>;
+      };
+      await probe.close();
+      const original = handles.write;
+      const partial = vi.spyOn(handles, 'write').mockImplementationOnce(function (
+        this: typeof handles,
+        chunk,
+      ) {
+        return original.call(this, chunk.subarray(0, first));
+      });
+      try {
+        const text = 'a complete chunk';
+        const id = idOf(text);
+        const result = blobs.put(bytes(text), owner('upl_partial'), { expectedId: id });
+        if (first === 0) {
+          await expect(result).rejects.toMatchObject({ code: 'storage.dir_unavailable' });
+          expect(rows()).toBe(0);
+          expect(existsSync(blobs.pathOf(id))).toBe(false);
+        } else {
+          await expect(result).resolves.toMatchObject({ id, sizeBytes: bytes(text).length });
+          expect(readFileSync(blobs.pathOf(id), 'utf8')).toBe(text);
+        }
+        expect(readdirSync(layout.blobsTmp)).toEqual([]);
+      } finally {
+        partial.mockRestore();
+      }
+    },
+  );
+
+  it('rejects streamed upload size and hash mismatches before publishing bytes or an owner', async () => {
+    const { blobs, layout } = setup();
+    const source = bytes('test');
+    const ref = owner('upl_test');
+    await expect(blobs.put(source, ref, { maxBytes: 3 })).rejects.toMatchObject({
+      code: 'upload.too_large',
+    });
+    await expect(blobs.put(source, ref, { expectedId: idOf('other') })).rejects.toMatchObject({
+      code: 'upload.hash_mismatch',
+    });
+    expect(readdirSync(layout.blobsTmp)).toEqual([]);
+    expect(existsSync(blobs.pathOf(idOf('test')))).toBe(false);
+    expect(rows()).toBe(0);
+  });
+
+  it('rejects an asynchronous owner bind before committing the blob and reference', async () => {
+    const { blobs } = setup();
+    await expect(
+      blobs.put(bytes('test'), owner('upl_async'), {
+        bind: () => Promise.resolve(),
+      }),
+    ).rejects.toMatchObject({ code: 'core.internal' });
+    expect(rows()).toBe(0);
+    expect(t.db.conn.prepare('select count(*) from blob_refs').pluck().get()).toBe(0);
+  });
+
+  it('binds a pending upload after the reference and rolls back both when binding fails', async () => {
+    const { blobs } = setup();
+    const source = bytes('hé');
+    const ref = owner('upl_test');
+    const bind = vi.fn((tx: WriteTx, id: string, size: number) => {
+      expect(tx.conn.inTransaction).toBe(true);
+      expect(blobs.info(id)).toMatchObject({ refs: 1, sizeBytes: 3 });
+      expect(size).toBe(3);
+      tx.conn
+        .prepare('insert into kernel_meta(key,value,updated_at) values (?, ?, 0)')
+        .run('test', 'true');
+      throw new KodaError('upload.expired');
+    });
+    await expect(blobs.put(source, ref, { bind })).rejects.toMatchObject({
+      code: 'upload.expired',
+    });
+    expect(bind).toHaveBeenCalledTimes(1);
+    expect(rows()).toBe(0);
+    expect(t.db.conn.prepare("select 1 from kernel_meta where key='test'").get()).toBeUndefined();
+    const result = await blobs.put(source, ref, { expectedId: idOf('hé'), maxBytes: 3 });
+    expect(blobs.info(result.id)).toMatchObject({ refs: 1, sizeBytes: 3 });
+  });
+
   it('L02 AC 7: same bytes for two owners → one file, one row, two refs', async () => {
     const { blobs, layout } = setup();
     const a = await blobs.put(bytes('hello'), owner('upl_a'));
@@ -69,6 +160,26 @@ describe('blob store (L02 §5.6)', () => {
     expect(blobs.info(a.id)?.zeroRefSince).toBeNull();
     t.db.write((tx) => blobs.removeRef(tx, a.id, owner('upl_b')));
     expect(blobs.info(a.id)?.zeroRefSince).toBe(t.clock.now());
+  });
+
+  it('L02 AC 8: preview cache refresh and expiry preserve other blob owners and the GC grace period', async () => {
+    const { blobs, maint } = setup();
+    const cache = { kind: 'link_preview' as const, id: 'page' };
+    const { id } = await blobs.put(bytes('image'), cache);
+    const shared = await blobs.put(bytes('shared'), cache);
+    await blobs.put(bytes('shared'), owner('upl_1'));
+    t.clock.advance(GC_GRACE_MS - 1);
+    await blobs.put(bytes('image'), cache);
+    t.clock.advance(1);
+    expect(await maint.gc()).toBe(0);
+    expect(blobs.info(shared.id)?.refs).toBe(1);
+    expect(blobs.info(id)?.refs).toBe(1);
+    t.clock.advance(GC_GRACE_MS - 1);
+    expect(await maint.gc()).toBe(0);
+    expect(blobs.info(id)).toMatchObject({ refs: 0, zeroRefSince: t.clock.now() });
+    t.clock.advance(GC_GRACE_MS);
+    expect(await maint.gc()).toBe(1);
+    expect(blobs.resolve(shared.id)).toBeDefined();
   });
 
   it('L02 AC 8: zero refs for 24 h → GC removes file and row; a new ref cancels it', async () => {
@@ -99,6 +210,56 @@ describe('blob store (L02 §5.6)', () => {
     expect(await maint.gc()).toBe(0);
     t.clock.advance(8 * GC_GRACE_MS);
     expect(await maint.gc()).toBe(1);
+  });
+
+  it('L02 AC 37: pruning bypasses the grace period and backups only on the last version ref', async () => {
+    const { blobs, maint } = setup();
+    const version = { kind: 'artifact_version' as const, id: 'art_1:3' };
+    const { id } = await blobs.put(bytes('last'), version);
+    const shared = await blobs.put(bytes('shared'), version);
+    const extra = owner('shared');
+    backupTimes.daily = t.clock.now() - 1;
+    t.db.write((tx) => {
+      blobs.addRef(tx, shared.id, extra);
+      blobs.pruneVersion(tx, id, version.id);
+      blobs.pruneVersion(tx, shared.id, version.id);
+      blobs.removeRef(tx, shared.id, extra);
+    });
+    await blobs.dropPrunedVersion(id);
+    await blobs.dropPrunedVersion(shared.id);
+    expect(existsSync(blobs.pathOf(id))).toBe(false);
+    expect(blobs.info(id)).toBeUndefined();
+    expect(existsSync(blobs.pathOf(shared.id))).toBe(true);
+    backupTimes.daily = null;
+    t.clock.advance(GC_GRACE_MS - 1);
+    expect(await maint.gc()).toBe(0);
+    t.clock.advance(1);
+    expect(await maint.gc()).toBe(1);
+  });
+
+  it('L02 AC 37: rollback and same-tick reacquisition cancel a queued deletion', async () => {
+    const { blobs } = setup();
+    const version = { kind: 'artifact_version' as const, id: 'art_1:2' };
+    const { id } = await blobs.put(bytes('renew'), version);
+    const prune = (tx: WriteTx) => blobs.pruneVersion(tx, id, version.id);
+    expect(() =>
+      t.db.write((tx) => {
+        prune(tx);
+        throw new Error('rollback');
+      }),
+    ).toThrow('rollback');
+    await blobs.dropPrunedVersion(id);
+    expect(blobs.info(id)?.refs).toBe(1);
+    t.db.write(prune);
+    const drop = blobs.dropPrunedVersion(id);
+    t.db.write((tx) => {
+      blobs.addRef(tx, id, owner('again'));
+      blobs.removeRef(tx, id, owner('again'));
+      blobs.pruneVersion(tx, id, version.id);
+    });
+    await drop;
+    expect(blobs.info(id)).toMatchObject({ refs: 0, zeroRefSince: t.clock.now() });
+    expect(existsSync(blobs.pathOf(id))).toBe(true);
   });
 
   it('L02 AC 9: a crash between temp write and rename leaves no row; boot removes the temp', async () => {
@@ -251,4 +412,56 @@ describe('blob reconcile (L02 §5.6)', () => {
     await maint.reconcile();
     expect(existsSync(file)).toBe(false);
   });
+});
+
+it.each(['steps', 'agents', 'conversations'] as const)(
+  'L02 §5.6: a bound image survives GC before repair and releases on cascade from %s',
+  async (table) => {
+    const { blobs, maint } = setup();
+    const { agentId, step: id, runId } = seedImageRead(t, 'done');
+    const { conn } = t.db;
+    const tool = { kind: 'tool_result' as const, id };
+    const image = await blobs.put(bytes('rendition'), tool);
+    conn.prepare('insert into tool_result_images values(?,0,?)').run(id, image.id);
+    t.db.write((tx) => blobs.removeRef(tx, image.id, tool));
+    t.clock.advance(GC_GRACE_MS + 1);
+    expect(await maint.gc()).toBe(0);
+    expect(existsSync(blobs.pathOf(image.id))).toBe(true);
+    t.db.write((tx) => blobs.addRef(tx, image.id, tool));
+    if (table === 'agents') conn.prepare('delete from agents where id=?').run(agentId);
+    else if (table === 'conversations')
+      conn
+        .prepare('delete from conversations where id=(select conversation_id from runs where id=?)')
+        .run(runId);
+    else conn.prepare('delete from steps where id=?').run(id);
+    expect(blobs.info(image.id)?.refs).toBe(0);
+    // The deletion trigger timestamps the last reference with SQLite's wall clock.
+    const released = blobs.info(image.id)?.zeroRefSince;
+    expect(released).toBeTypeOf('number');
+    t.clock.advance(Math.max(0, Number(released) - t.clock.now()));
+    t.clock.advance(GC_GRACE_MS + 1);
+    expect(await maint.gc()).toBe(1);
+  },
+);
+
+it('L02 §5.6 / L16 AC 27: protects a native file from version pruning and GC until its last owner goes away', async () => {
+  const { blobs, maint } = setup();
+  const { step } = seedImageRead(t, 'running');
+  const tool = { kind: 'tool_result' as const, id: step };
+  const file = await blobs.put(bytes('inert'), tool);
+  const copy = { kind: 'artifact_version' as const, id: 'version:1' };
+  t.db.write((tx) => {
+    tx.conn
+      .prepare('insert into native_tool_files(step_id,blob_id) values(?,?)')
+      .run(step, file.id);
+    blobs.addRef(tx, file.id, copy);
+    blobs.removeRef(tx, file.id, tool);
+    blobs.pruneVersion(tx, file.id, copy.id);
+  });
+  await blobs.dropPrunedVersion(file.id);
+  t.clock.advance(GC_GRACE_MS + 1);
+  expect(await maint.gc()).toBe(0);
+  expect(existsSync(blobs.pathOf(file.id))).toBe(true);
+  t.db.conn.prepare('delete from steps where id=?').run(step);
+  expect(await maint.gc()).toBe(1);
 });

@@ -108,7 +108,12 @@ export function mergeProfile(layers: MergeLayers): MergeOutcome {
   apply(layers.remote?.fields, 'remote');
   for (const patch of layers.koda ?? []) apply(patch, 'koda-overrides');
   if (layers.reported) apply(layers.reported.fields, layers.reported.source);
-  apply(layers.user, 'user');
+  // A user can opt out, but only the publisher or a verified listing can offer a server tool.
+  const user =
+    layers.user?.webSearch && !draft.webSearch
+      ? { ...layers.user, webSearch: undefined }
+      : layers.user;
+  apply(user, 'user');
   draft.slug = layers.slug;
 
   if (sources.tier === undefined) {

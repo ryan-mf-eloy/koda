@@ -82,6 +82,8 @@ export interface AppFolders {
   dataDir: string;
   logsDir: string;
   crashDir: string;
+  /** The folder that a package brings. Absent in a build of the source. */
+  resourcesDir?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -89,6 +91,7 @@ export interface AppFolders {
 
 /** L10: who the workspace lead is and where agents write. */
 export interface AgentDirectory {
+  outputFolder?(id: string): string;
   /** The workspace lead (setting `workspace.leadAgentId`, else the starter lead), or `null`. */
   workspaceLead(): Promise<string | null>;
   /** The first agent created, or `null` with no agents. */
@@ -116,9 +119,8 @@ export interface ActiveRuns {
  */
 export interface SettingsCoveredWrites {
   covers(key: string): boolean;
+  read(key: string): unknown;
   unlocked(): boolean;
-  /** A vault exists and is locked (no vault at all: written unsigned, as before M3). */
-  locked(): boolean;
   prepare(changes: readonly { key: string; op: 'update' | 'delete' }[]): Promise<unknown>;
   /** Signs the stored row of `key` (`settings.mac`). */
   sign(tx: WriteTx, key: string, ticket: unknown): void;

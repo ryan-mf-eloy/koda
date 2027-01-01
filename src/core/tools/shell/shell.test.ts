@@ -54,6 +54,45 @@ const run = (args: unknown, signal = new AbortController().signal) =>
 const lastChild = () => h.spawn.children.at(-1);
 
 describe('shell (L08 §5.10)', () => {
+  it('N1: a reattached shell approval rechecks the validated line, cwd and environment', async () => {
+    const command =
+      "echo '-----BEGIN PRIVATE KEY-----'; echo marker; echo '-----END PRIVATE KEY-----'";
+    const call = h.call('shell', { command, env: { MY_FLAG: '1' } });
+    const decide = vi.spyOn(h.guard.guardrails, 'decide');
+    decide.mockReturnValueOnce({
+      decision: 'ask',
+      effectiveMode: 'ask',
+      reasonCodes: ['mode_ask'],
+      taint: 'clean',
+      ruleId: null,
+      details: {
+        rows: [{ labelKey: 'tool.command', value: command }],
+        external: false,
+        global: false,
+      },
+    });
+    const controller = new AbortController();
+    const first = h.pipeline.run(call, controller.signal);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    controller.abort('quit');
+    expect((await first).status).toBe('awaiting_approval');
+    const card = h.approvals.raised[0];
+    expect(JSON.stringify([h.row(call.stepId), card])).not.toContain('echo marker');
+    const resumed = h.pipeline.run(
+      { ...call, args: { truncated: true } },
+      new AbortController().signal,
+    );
+    h.approvals.answer(card?.approvalId ?? '', 'allow-once');
+    expect((await resumed).status).toBe('done');
+    expect(decide).toHaveBeenCalledTimes(2);
+    expect(decide.mock.calls[1]?.[0].facts?.shell).toEqual({
+      line: command,
+      cwd: expect.any(String),
+      env: ['MY_FLAG'],
+    });
+    expect(lastChild()?.request.args).toEqual(['-c', command]);
+  });
+
   it('L08 AC 10 / L03 AC 10: the child env holds only the allow-list and the four shell variables', async () => {
     const out = await run({ command: 'env' });
     expect(out.status).toBe('done');
@@ -102,9 +141,11 @@ describe('shell (L08 §5.10)', () => {
     script = (c) => c.emit('working\n');
     const call = h.call('shell', { command: 'sleep 999', timeout_ms: 2_000 });
     const pending = h.pipeline.run(call, new AbortController().signal);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     // The call concludes once the process is gone (adv-m3 tools #10), here after its SIGKILL.
     t.clock.advance(3_000);
     expect(lastChild()?.signals).toEqual(['SIGTERM', 'SIGKILL']);
@@ -145,9 +186,11 @@ describe('shell (L08 §5.10)', () => {
       timeout_ms: 2_000,
     });
     const pending = h.pipeline.run(call, new AbortController().signal);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     t.clock.advance(5_000);
     const out = await pending;
     expect(out.status).toBe('cancelled');
@@ -162,9 +205,11 @@ describe('shell (L08 §5.10)', () => {
     script = (c) => c.emit('compiling\n');
     const call = h.call('shell', { command: 'make', timeout_ms: 2_000 });
     const pending = h.pipeline.run(call, new AbortController().signal);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     t.clock.advance(5_000);
     const out = await pending;
     expect(out.modelResult).not.toContain('untrusted_content');
@@ -178,9 +223,11 @@ describe('shell (L08 §5.10)', () => {
     const pending = h.pipeline.run(call, new AbortController().signal).finally(() => {
       settled = true;
     });
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     await new Promise((r) => setImmediate(r));
     expect(settled).toBe(false); // the process has not stopped yet: no result to the model
     t.clock.advance(5_000);
@@ -192,12 +239,11 @@ describe('shell (L08 §5.10)', () => {
     script = (c) => c.emit('step 1\n');
     const ac = new AbortController();
     const pending = run({ command: 'make' }, ac.signal);
-    await vi
-      .waitFor(() => expect(h.session.outputs.length).toBeGreaterThan(0), { timeout: 2000 })
-      .catch(() => undefined);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     ac.abort('stop');
-    await vi.waitFor(() => expect(lastChild()?.signals).toContain('SIGTERM'));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toContain('SIGTERM');
     t.clock.advance(5_000); // the SIGKILL, then the end of the abort grace
     const out = await pending;
     expect(out).toMatchObject({ status: 'cancelled', errorCode: 'tool.terminated' });
@@ -221,6 +267,73 @@ describe('shell (L08 §5.10)', () => {
 });
 
 describe('background jobs (L08 §2.3, §4.2)', () => {
+  it('L08 §5.6: a failed output pump cannot leave a child alive without its lifetime timer', async () => {
+    script = () => undefined;
+    const out = await run({ command: 'sleep 120', background: true });
+    const id = /shj_[0-9A-Z]{26}/.exec(out.modelResult)?.[0] ?? '';
+    const job = jobs.live(id);
+    if (!job) throw new Error('expected a live job');
+    vi.spyOn(job.ring, 'append').mockImplementationOnce(() => {
+      throw new Error('injected write failure');
+    });
+    const finished = jobs.waitForChange(id, new AbortController().signal);
+    lastChild()?.emit('ready '.repeat(150));
+    await finished;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
+    t.clock.advance(3_000);
+    expect(lastChild()?.signals).toEqual(['SIGTERM', 'SIGKILL']);
+    expect(jobs.get(id).status).toBe('killed');
+  });
+
+  it.each([undefined, 2_000, 24 * 3_600_000])(
+    'L08 §5.6: background lifetime %s expires once and keeps the timeout reason',
+    async (timeout) => {
+      script = () => undefined;
+      const out = await run({
+        command: 'sleep 120',
+        background: true,
+        ...(timeout ? { timeout_ms: timeout } : {}),
+      });
+      expect(out.status).toBe('done');
+      const id = /shj_[0-9A-Z]{26}/.exec(out.modelResult)?.[0] ?? '';
+      const job = jobs.get(id);
+      const lifetime = timeout ?? 8 * 3_600_000;
+      expect(job.expires_at - job.started_at).toBe(lifetime);
+      const finished = jobs.waitForChange(id, new AbortController().signal);
+      t.clock.advance(lifetime - 1);
+      expect(lastChild()?.signals).toEqual([]);
+      t.clock.advance(1);
+      expect(lastChild()?.signals).toEqual(['SIGTERM']);
+      t.clock.advance(3_000);
+      await finished;
+      expect(lastChild()?.signals).toEqual(['SIGTERM', 'SIGKILL']);
+      expect(jobs.get(id).status).toBe('killed');
+      jobs.kill(id);
+      expect(
+        t.db.conn
+          .prepare(
+            "select json_extract(payload, '$.reason') from events where name = 'shell_job.exited' and entity_id = ?",
+          )
+          .pluck()
+          .all(id),
+      ).toEqual(['timeout']);
+    },
+  );
+
+  it.each([
+    [false, 600_001],
+    [true, 24 * 3_600_000 + 1],
+  ] as const)(
+    'L08 §5.6: background=%s rejects timeout %s before spawn',
+    async (background, timeout_ms) => {
+      expect(await run({ command: 'echo ready', background, timeout_ms })).toMatchObject({
+        status: 'failed',
+        errorCode: 'tool.invalid_input',
+      });
+      expect(h.spawn.children).toHaveLength(0);
+    },
+  );
+
   it('L08 AC 12: a job survives the run, streams its output, is killed with the session, and is lost at boot', async () => {
     script = (c) => c.emit(`listening on 5173\n${'.'.repeat(300)}\n`);
     const out = await run({ command: 'npm run dev', background: true });
@@ -259,6 +372,34 @@ describe('background jobs (L08 §2.3, §4.2)', () => {
     expect(fresh.reconcileAtBoot()).toBe(1);
     expect(fresh.get(jobId).status).toBe('lost');
     expect(fresh.read(jobId, 0, 1000).text).toContain('listening on 5173');
+  });
+
+  it('L08 §5.6: the end of the Core waits for its jobs, but not for ever', async () => {
+    script = () => undefined;
+    const start = async () => {
+      const out = await run({ command: 'sleep 120', background: true });
+      const child = lastChild();
+      if (!child) throw new Error('expected a child');
+      return { id: /shj_[0-9A-Z]{26}/.exec(out.modelResult)?.[0] ?? '', child };
+    };
+    const good = await start();
+    const stuck = await start();
+    const over = vi.fn();
+    const drained = jobs.drain(2_000).then(over);
+    expect([good.child.signals, stuck.child.signals]).toEqual([['SIGTERM'], ['SIGTERM']]);
+    good.child.exit(0);
+    await vi.waitFor(() =>
+      expect(jobs.get(good.id)).toMatchObject({ status: 'killed', ended_at: t.clock.now() }),
+    );
+    expect(over).not.toHaveBeenCalled();
+    t.clock.advance(2_000);
+    await drained;
+    expect(jobs.get(stuck.id)).toMatchObject({ status: 'killed', ended_at: null });
+    // The database is closed by now.
+    const write = vi.spyOn(t.db, 'write');
+    stuck.child.exit(0);
+    await vi.waitFor(() => expect(jobs.live(stuck.id)?.exit).not.toBeNull());
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('adv-m3 tools #18 / #22: a stored output_path is never followed; a lost job with no byte count still pages', async () => {

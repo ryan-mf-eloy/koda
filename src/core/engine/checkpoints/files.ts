@@ -26,30 +26,48 @@ export interface WorkspaceRewindDeps {
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
-/** A non-file at a recorded path: never equal to a recorded sha256, so it is a conflict. */
-const NOT_A_FILE = 'not-a-file';
+function changed(path: string): KodaError {
+  return new KodaError('rewind.conflict', { params: { paths: path, count: 1, shown: 1 } });
+}
+
+/** A file preimage never authorizes replacing a directory, or moving its contents to trash. */
+async function currentSha256(ws: RestoreWorkspace, path: string) {
+  const stat = await ws.lstat(path);
+  if (!stat) return null;
+  if (stat.kind !== 'file') throw changed(path);
+  return sha256(await ws.readFile(path));
+}
+
+async function verifiedBlob(deps: WorkspaceRewindDeps, blobId: string) {
+  const bytes = await deps.readBlob(blobId);
+  if (!bytes) throw new KodaError('storage.blob_missing', { params: { id: blobId } });
+  if (`blb_${sha256(bytes)}` !== blobId) {
+    throw new KodaError('storage.blob_corrupt', { params: { id: blobId } });
+  }
+  return bytes;
+}
 
 export function workspaceRewindFiles(deps: WorkspaceRewindDeps): RewindFiles {
   return {
-    async currentSha256(path) {
-      const ws = deps.workspaceFor(path);
-      const stat = await ws.lstat(path);
-      if (!stat) return null;
-      if (stat.kind !== 'file') return NOT_A_FILE;
-      return sha256(await ws.readFile(path));
-    },
-    async restore(path, blobId, mode) {
+    currentSha256: (path) => currentSha256(deps.workspaceFor(path), path),
+    async restore(path, blobId, mode, reviewedSha256) {
       const ws = deps.workspaceFor(path);
       if (blobId === null) {
-        if (await ws.lstat(path)) await ws.trash(path);
+        if ((await currentSha256(ws, path)) !== reviewedSha256) throw changed(path);
+        if (reviewedSha256 !== null) await ws.trash(path);
         return;
       }
-      const bytes = await deps.readBlob(blobId);
-      if (!bytes) throw new KodaError('storage.blob_missing', { params: { id: blobId } });
-      if (`blb_${sha256(bytes)}` !== blobId) {
-        throw new KodaError('storage.blob_corrupt', { params: { id: blobId } });
+      const bytes = await verifiedBlob(deps, blobId);
+      if (reviewedSha256 === null && (await ws.lstat(path))) throw changed(path);
+      try {
+        await ws.writeFileAtomic(path, bytes, {
+          ...(mode === null ? {} : { mode: mode & 0o777 }),
+          ...(reviewedSha256 === null ? {} : { expectSha256: reviewedSha256 }),
+        });
+      } catch (error) {
+        if (error instanceof KodaError && error.code === 'tool.stale_file') throw changed(path);
+        throw error;
       }
-      await ws.writeFileAtomic(path, bytes, mode === null ? {} : { mode: mode & 0o777 });
     },
   };
 }

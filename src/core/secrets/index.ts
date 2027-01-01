@@ -4,9 +4,22 @@
  * external-URL check, and the row MAC of §5.14 (M3): `COVERED_ROWS`, the write protocol, the anchor,
  * the overlay, the sealing steps and the integrity surface.
  */
-export { createSecrets, PRIME_AT_UNLOCK, type Secrets, type SecretsDeps } from './create-secrets';
+export { open as openSealed, seal, type RandomBytes, type Sealed } from './crypto';
+export { inspectDrop } from './path-grants';
+export { prepareBootSeal } from './row-mac/replacement';
+export { createCoveredSanitizer } from './row-mac/sanitizer';
+export {
+  createSecretsRegistry,
+  createSecrets,
+  PRIME_AT_UNLOCK,
+  type Secrets,
+  type SecretsDeps,
+} from './create-secrets';
+export { parseLoginValue } from './login-value';
+export { originAllowed } from './secret-cipher';
 export { AGENT_FORM_FIELD, AGENT_FORM_PURPOSE } from './agent-forms';
 export { bridgeKeyWrapper } from './bridge-key-wrapper';
+export { createEmitter as createSecurityEmitter } from './emit';
 export { createRedactor } from './redactor';
 export { redactingLogger } from './redacting-logger';
 export {
@@ -14,9 +27,11 @@ export {
   CONSUMER_ENV,
   PLATFORM_ENV,
   buildChildEnv,
+  inheritedEnvironment,
   gitEnv,
   GIT_HARDENING_ARGS,
   isListedEnvName,
+  changesPrograms,
   isNeverPassed,
   type ChildEnvOptions,
   type EnvConsumer,
@@ -28,6 +43,12 @@ export {
   type VaultCliIo,
 } from './vault-cli';
 export type { Vault } from './vault';
+export {
+  createBoundSealer,
+  type BoundOpen,
+  type BoundSealed,
+  type BoundSealer,
+} from './bound-seal';
 export {
   createCoveredRows,
   canonicalRow,
@@ -51,4 +72,6 @@ export {
   type IntegrityView,
   type RowMac,
 } from './row-mac';
+export { SNAPSHOT_MARK } from './snapshot';
+export { KEPT_AFTER_MS } from './held';
 export type * from './ports';

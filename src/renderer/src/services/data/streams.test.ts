@@ -70,6 +70,32 @@ afterEach(() => {
 });
 
 describe('streams (L30 §5.7)', () => {
+  it.each(['mcp.authFlow', 'integrations.connectFlow', 'mcp.runtimeJob'] as const)(
+    'replays %s from the operation id after disconnect and when a viewer returns during grace',
+    async (path) => {
+      const { registry, opened, last } = setup();
+      const key = path === 'mcp.runtimeJob' ? { jobId: 'job_1' } : { flowId: 'flow_1' };
+      const off = registry.subscribe(path, key, () => {});
+      last().stream.push(items(1));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(registry.cursorOf(path, key)).toBe(1);
+      registry.dropAll();
+      registry.reopenAll();
+      expect(last().input).toMatchObject(key);
+      expect(last().input).not.toHaveProperty('after');
+      off();
+      last().stream.push(items(2));
+      await vi.advanceTimersByTimeAsync(10);
+      const resumed = vi.fn();
+      const close = registry.subscribe(path, key, resumed);
+      expect(opened).toHaveLength(3);
+      expect(last().input).not.toHaveProperty('after');
+      last().stream.push(items(3));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resumed).toHaveBeenCalledExactlyOnceWith(items(3));
+      close();
+    },
+  );
   it('computes the input again on every open, so a reconnect sends the state of the moment (adv-m3 #20)', async () => {
     let visible = false;
     const { registry, opened } = setup((_path, input) => ({ ...input, visible }));
@@ -172,6 +198,48 @@ describe('streams (L30 §5.7)', () => {
     await vi.advanceTimersByTimeAsync(STREAM_TIMING.deadAfterMs + 1);
     expect(opened).toHaveLength(2);
   });
+
+  it('L27 AC 4: keeps no timer while the window is hidden, and looks when it is visible again', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const turn = (value: boolean) => {
+      hidden.mockReturnValue(value);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const { registry, opened } = setup();
+    registry.subscribe('feed.changes', {}, () => {}, 0);
+    await vi.advanceTimersByTimeAsync(STREAM_TIMING.deadAfterMs * 3);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(opened).toHaveLength(1);
+    turn(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened).toHaveLength(2);
+    turn(true);
+    expect(vi.getTimerCount()).toBe(0);
+    hidden.mockRestore();
+  });
+
+  it('L27 AC 4, R5680: a hidden window answers a heartbeat only when something waits for an ack', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const { registry, acks, last } = setup();
+    registry.subscribe('feed.changes', {}, () => {}, 0);
+    await vi.advanceTimersByTimeAsync(0);
+    const heartbeat = async () => {
+      last().stream.push({ type: 'heartbeat', at: new Date(0).toISOString() });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    // Each ack is a call, and a call has a timer for the time that it may take.
+    await heartbeat();
+    expect(acks).toHaveLength(0);
+    last().stream.push(items(1));
+    await heartbeat();
+    expect(acks.map((ack) => ack.cursor)).toEqual([1]);
+    await heartbeat();
+    expect(acks).toHaveLength(1);
+    // Visible again, the next one repairs an ack that was lost.
+    hidden.mockRestore();
+    await heartbeat();
+    expect(acks.map((ack) => ack.cursor)).toEqual([1, 1]);
+  });
 });
 
 describe('mock feed credit (L01 §5.7, L30 §5.2)', () => {
@@ -202,4 +270,108 @@ describe('mock feed credit (L01 §5.7, L30 §5.2)', () => {
     expect(cursor).toBe(3_000);
     await acked.return();
   });
+});
+
+describe('Code stream delivery', () => {
+  it('L20 AC 17 / L30 AC 34: resumes the applied cursor on reconnect, but a new terminal needs the full screen', async () => {
+    const { registry, acks, last } = setup();
+    const key = { id: 'term' };
+    let applied: () => void = () => undefined;
+    const close = registry.subscribe(
+      'code.attachTerminal',
+      key,
+      () =>
+        new Promise<void>((resolve) => {
+          applied = resolve;
+        }),
+    );
+    last().stream.push({
+      type: 'snapshot',
+      cursor: 9,
+      value: { kind: 'snapshot', seq: 9, data: 'ready' },
+    });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(acks).toHaveLength(0);
+    applied();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(acks.map((row) => row.cursor)).toEqual([9]);
+    registry.dropAll();
+    registry.reopenAll();
+    expect(last().input).toMatchObject({ after: 9 });
+    close();
+    const remove = registry.subscribe('code.attachTerminal', key, vi.fn());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).not.toHaveProperty('after');
+    remove();
+    await vi.advanceTimersByTimeAsync(STREAM_TIMING.closeAfterMs);
+    expect(registry.cursorOf('code.attachTerminal', key)).toBeUndefined();
+  });
+  it('L20 §5.11: handles a raw byte cursor, a log replacement and a new viewer within grace', async () => {
+    const { registry, last } = setup();
+    const key = { jobId: 'job' };
+    const close = registry.subscribe('code.jobLog', key, vi.fn());
+    last().stream.push({ type: 'items', items: [{ offset: 0, text: 'é' }], cursor: 8 });
+    await vi.advanceTimersByTimeAsync(1);
+    registry.dropAll();
+    registry.reopenAll();
+    expect(last().input).toMatchObject({ after: 8 });
+    last().stream.push({ type: 'resync', head: 0 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).toMatchObject({ after: 0 });
+    close();
+    const remove = registry.subscribe('code.jobLog', key, vi.fn());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).not.toHaveProperty('after');
+    remove();
+  });
+  it('L20 AC 15: explanation has no after and clears the display before replay', async () => {
+    const { registry, last } = setup();
+    const reader = vi.fn();
+    registry.subscribe('code.explanation', { explanationId: 'abc' }, reader);
+    last().stream.push(items(1));
+    await vi.advanceTimersByTimeAsync(1);
+    registry.dropAll();
+    registry.reopenAll();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).not.toHaveProperty('after');
+    expect(reader).toHaveBeenLastCalledWith({ type: 'resync', head: 0 });
+  });
+  it('L30 §5.7: an unavailable Code stream reports an end without an idle retry loop', async () => {
+    const open = vi.fn(async () => {
+      throw { code: 'rpc.not_found' };
+    });
+    const registry = new StreamRegistry({
+      timers: realTimers,
+      isReady: () => true,
+      newStreamId: () => 'stream-1',
+      ack: vi.fn(),
+      seen: vi.fn(),
+      open,
+    });
+    const reader = vi.fn();
+    registry.subscribe('code.jobLog', { jobId: 'x' }, reader);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(open).toHaveBeenCalledOnce();
+    expect(reader).toHaveBeenCalledWith({ type: 'end', reason: 'unavailable' });
+  });
+});
+
+describe('streams of pictures (L23 §3.1)', () => {
+  it.each(['computer.live', 'computer.takeover.view'] as const)(
+    'L23 §9: %s closes with its last viewer and never sends a cursor back',
+    async (path) => {
+      const { registry, opened, last } = setup();
+      const input = { computerSessionId: 'cus_1' };
+      const off = registry.subscribe(path, input, () => {});
+      last().stream.push(items(3));
+      await vi.advanceTimersByTimeAsync(0);
+      registry.reopenAll();
+      expect(opened).toHaveLength(2);
+      expect(last().input).not.toHaveProperty('after');
+      off();
+      expect(registry.cursorOf(path, input)).toBeUndefined();
+      registry.reopenAll();
+      expect(opened).toHaveLength(2);
+    },
+  );
 });

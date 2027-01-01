@@ -1,4 +1,5 @@
-import type { NeedsYouReason } from '@koda/contracts/entities/inbox';
+import type { InboxVariant, NeedsYouReason } from '@koda/contracts/entities/inbox';
+import { decisionKey } from '../producers/keys';
 import type { ApprovalSnapshot, RunSnapshot } from '../producers/ports';
 
 /**
@@ -23,13 +24,27 @@ export interface RunReason {
   approval?: ApprovalSnapshot;
 }
 
+export function waitsForApproval(run: RunSnapshot) {
+  return (
+    run.status === 'waiting_approval' ||
+    (run.status === 'paused' && run.resumeTo === 'waiting_approval')
+  );
+}
+
+/** The variant of the item that tells about the state of the run now, if one does (L25 §5.2). */
+export function failureOf(run: RunSnapshot): InboxVariant | null {
+  if (run.status === 'interrupted') return 'interrupted';
+  if (run.status !== 'held') return null;
+  return run.holdReason === 'approval-expired' ? 'approval-expired' : 'held';
+}
+
 export function runReason(
   run: RunSnapshot,
   blocking: readonly ApprovalSnapshot[],
   options: { skipInterrupted?: boolean } = {},
 ): RunReason | undefined {
   const first = blocking[0];
-  if (run.status === 'waiting_approval' && first) return { reason: 'approval', approval: first };
+  if (waitsForApproval(run) && first) return { reason: 'approval', approval: first };
   if (run.status === 'waiting_input') return { reason: 'input' };
   if (run.hasUnknownStep && !ENDED.has(run.status)) return { reason: 'unknown' };
   if (run.status === 'interrupted') {
@@ -52,11 +67,11 @@ export function runTitle(
   switch (found.reason) {
     case 'approval':
       return {
-        key: `inbox.decision.${found.approval?.kind ?? 'tool'}`,
+        key: decisionKey(found.approval ?? { kind: 'tool' }),
         params: { agent, title: found.approval?.title ?? '' },
       };
     case 'input':
-      return { key: 'inbox.form', params: { agent } };
+      return { key: run.takeover?.reasonKey ?? 'inbox.form', params: { agent } };
     case 'expired':
       return { key: 'inbox.approval_expired', params: { agent } };
     case 'interrupted':

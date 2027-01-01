@@ -1,4 +1,15 @@
+import { automationMeta } from '../automation-meta';
+import { codeMeta } from '../code-meta';
+import { connectionMeta } from '../connection-meta';
+import { computerMeta } from '../computer-meta';
+import { hostMeta } from '../host-meta';
+import { releaseMeta } from '../release-meta';
+import { remoteMeta } from '../remote-meta';
+import { contextDataMeta } from '../context-data-meta';
 import type { ProcedureMeta } from '../procedure-meta';
+import { reportMeta } from '../report-meta';
+import { teamMeta } from '../team-meta';
+import { workMeta } from '../work-meta';
 import { agentsMeta, onboardingTeamMeta } from './agents';
 import { contextMeta } from './context';
 import { conversationsMeta } from './conversations';
@@ -94,7 +105,7 @@ export const l01Meta = {
  * Metadata of every procedure of `contract` (`rpc/index.ts`), keyed by path (L01 §3.2). The
  * contract test keeps the two equal; each module declares its entries next to its procedures.
  */
-export const meta = {
+const applicationMeta = {
   ...l01Meta,
   ...vaultMeta,
   ...agentsMeta,
@@ -109,20 +120,40 @@ export const meta = {
   ...toolsMeta,
   ...guardrailsMeta,
   ...liveMeta,
+  ...reportMeta,
+  ...computerMeta,
+  ...remoteMeta,
+  ...releaseMeta,
+  ...hostMeta,
   ...mediaMeta,
-  ...testHooksMeta,
+  ...connectionMeta,
+  ...codeMeta,
+  ...contextDataMeta,
+  ...workMeta,
+  ...automationMeta,
+  ...teamMeta,
 } as const satisfies Record<string, ProcedureMeta>;
+
+function fullMetadata() {
+  return { ...applicationMeta, ...testHooksMeta };
+}
+
+/** Static inventory used by the type checker and the contract suite. */
+export const meta = /* @__PURE__ */ fullMetadata();
+const active: Readonly<Record<string, ProcedureMeta>> = __KODA_TEST_HOOKS__
+  ? meta
+  : applicationMeta;
 
 export type ProcedurePath = keyof typeof meta;
 
 export function procedureMeta(path: string): ProcedureMeta | undefined {
-  return Object.hasOwn(meta, path) ? meta[path as ProcedurePath] : undefined;
+  return Object.hasOwn(active, path) ? active[path] : undefined;
 }
 
 /**
  * `<path>@<since>` for every procedure of the contract. A Core advertises only the ones it serves
- * (`core/api/routes/shared.ts`); the mock Core, which serves all of them, uses this list.
+ * (`core/api/routes/shared.ts`); the mock Core filters this list against its own handlers.
  */
 export function capabilities(): string[] {
-  return Object.entries(meta).map(([path, m]) => `${path}@${m.since}`);
+  return Object.entries(active).map(([path, m]) => `${path}@${m.since}`);
 }

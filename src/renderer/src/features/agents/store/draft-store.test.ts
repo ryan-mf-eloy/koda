@@ -61,10 +61,10 @@ describe('draft store, immediate changes and the Core', () => {
   it('applies immediate changes to both the saved state and the draft', () => {
     const store = createDraftStore(nova);
     store.getState().set('name', 'Nova 2');
-    store.getState().apply((agent) => ({ ...agent, artifacts: agent.artifacts.slice(1) }));
+    store.getState().apply((agent) => ({ ...agent, memoryEnabled: !agent.memoryEnabled }));
     const state = store.getState();
-    expect(state.original.artifacts).toHaveLength(nova.artifacts.length - 1);
-    expect(state.draft.artifacts).toHaveLength(nova.artifacts.length - 1);
+    expect(state.original.memoryEnabled).toBe(!nova.memoryEnabled);
+    expect(state.draft.memoryEnabled).toBe(!nova.memoryEnabled);
     expect(changedKeys(state)).toEqual(['name']);
   });
 

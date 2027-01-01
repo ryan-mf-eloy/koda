@@ -1,5 +1,8 @@
 import { runInContext, createContext } from 'node:vm';
-import TurndownService from 'turndown';
+import type TurndownService from 'turndown';
+import { onDemand } from '../../kernel';
+
+const turndown = onDemand<typeof TurndownService>('turndown');
 
 /**
  * HTML of a fetched page as Markdown or plain text for `web_fetch` (L08 §5.10). Page text is
@@ -143,7 +146,7 @@ const capped = (html: string) =>
   html.length > MAX_CONVERT_CHARS ? html.slice(0, MAX_CONVERT_CHARS) : html;
 
 function converter(): TurndownService {
-  const service = new TurndownService({
+  const service = new (turndown())({
     headingStyle: 'atx',
     codeBlockStyle: 'fenced',
     bulletListMarker: '-',

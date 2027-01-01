@@ -4,12 +4,12 @@ import type { AgentActivity } from '@koda/contracts/entities/agent';
 import type { ActivityInputSchema, ListInputSchema } from '@koda/contracts/rpc/agents';
 import { KodaError, toIso } from '../kernel';
 import { requireAgent, type AgentsContext } from './context';
-import { summaryOf } from './view';
+import { summariesOf } from './view';
 
 /** Read procedures: `agents.list`, `agents.activity`, `agents.instructionVersions` (L10 §3.1). */
 
 /** Cursor `<number>:<id>` of a keyset page. */
-function readCursor(cursor: string | undefined): { n: number; id: string } | null {
+export function readCursor(cursor: string | undefined): { n: number; id: string } | null {
   if (cursor === undefined) return null;
   const cut = cursor.indexOf(':');
   const n = Number(cursor.slice(0, cut));
@@ -26,7 +26,7 @@ export function list(ctx: AgentsContext, input: z.output<typeof ListInputSchema>
   const page = rows.slice(0, input.limit);
   const last = page[page.length - 1];
   return {
-    items: page.map((row) => summaryOf(row, ctx.views)),
+    items: summariesOf(page, ctx.views),
     nextCursor: rows.length > input.limit && last ? `${last.sort_key}:${last.id}` : null,
   };
 }
@@ -53,7 +53,7 @@ function activityOf(row: ActivityRow): AgentActivity {
 
 /** Newest first; `limit` rows after `cursor`. */
 export function activityPage(
-  ctx: AgentsContext,
+  ctx: Pick<AgentsContext, 'db'>,
   agentId: string,
   limit: number,
   cursor?: string,
@@ -61,9 +61,13 @@ export function activityPage(
   const after = readCursor(cursor) ?? { n: Number.MAX_SAFE_INTEGER, id: '￿' };
   const rows = ctx.db.conn
     .prepare(
-      `select id, at, kind, key, params, ref_type, ref_id from agent_activity
-       where agent_id = ? and (at < ? or (at = ? and id < ?))
-       order by at desc, id desc limit ?`,
+      `select a.id, a.at, a.kind, a.key, a.ref_type, a.ref_id,
+        case when a.kind='memory' then json_object('title',m.title) else a.params end params
+       from agent_activity a left join memories m
+         on a.ref_type='memory' and a.ref_id=m.id and a.agent_id=m.agent_id and m.status='active'
+       where a.agent_id = ? and (a.at < ? or (a.at = ? and a.id < ?))
+       and (a.kind <> 'memory' or m.id is not null)
+       order by a.at desc, a.id desc limit ?`,
     )
     .all(agentId, after.n, after.n, after.id, limit + 1) as ActivityRow[];
   const page = rows.slice(0, limit);

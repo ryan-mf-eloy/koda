@@ -53,16 +53,21 @@ export const list = oc.input(ListInputSchema).output(ConversationPageSchema);
 export const get = oc.input(z.strictObject(ById)).output(ConversationDetailSchema);
 
 /**
- * L06 §3.2 `conversations.create`. `worktreeId` (M6) and `hostId` (M10) join later. Only `dm` is
- * served in M1 — errors: `conversation.kind_unsupported` (kind `channel`/`session`),
- * `agent.not_found`.
+ * L06 §3.2. Only a session can bind to an L20 worktree or work on a host; with both, the worktree has
+ * to live on that host. Errors include `conversation.kind_unsupported`, `agent.not_found`,
+ * `code.worktree_not_found`, `host.not_found`.
  */
 export const CreateInputSchema = commandInput({
   kind: ConversationKindSchema,
   agentIds: z.array(AgentId).min(1).max(CONVERSATION_LIMITS.maxMembers),
   leadAgentId: AgentId.optional(),
   title: ConversationTitleSchema.optional(),
-});
+  worktreeId: idSchema('wtr').optional(),
+  hostId: idSchema('hst').optional(),
+}).refine(
+  ({ kind, worktreeId, hostId }) =>
+    kind === 'session' || (worktreeId === undefined && hostId === undefined),
+);
 
 export const create = oc.input(CreateInputSchema).output(commandResult(ConversationSchema));
 
@@ -82,7 +87,7 @@ const UPDATE_FIELDS = [
 /**
  * L06 §3.2 `conversations.update`; at least one field. Errors: `conversation.not_found`,
  * `model.unavailable` (L06 §3; thrown once L04 exists, M2), an `autoCompact` outside 0.50–0.95 fails
- * `rpc.invalid_input` here (L07's `context.invalid_threshold` is not in the M1 catalogue).
+ * `rpc.invalid_input`.
  */
 export const UpdateInputSchema = commandInput({
   ...ById,

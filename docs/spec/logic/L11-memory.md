@@ -53,6 +53,20 @@ that the duplicate lookup of §5.2 step 2 uses across every status (work#32).
 `changed_by` (`user`\|`agent`\|`consolidation`), `run_id` NULL, `at`. PK (`memory_id`,`rev`). Kept 30
 days, max 20 per entry.
 
+The positive `rev` identifies the old text shown to a particular window (R521,
+[ADR 0049](../../adr/0049-memory-revision-identities.md)). Retention removes text, never
+reassigns its number. Store the last number in `kernel_meta` under
+`memory.revision.<id>`. Create the counter at zero with a new or imported entry,
+advance it in the same transaction as each revision and delete it on hard removal.
+The simulator allocates from the latest recorded revision before applying the age filter.
+
+Keep existing numbers. On upgrade, respect both surviving revisions and the largest
+number removed by a sweep. If a legacy entry has neither a counter nor any history,
+use its last update time in milliseconds, at least one, as the starting floor.
+Already discarded numbers cannot be reconstructed from such a database. Restore
+only a retained revision of that entry. An expired selector returns
+`memory.not_found` without changing the current text.
+
 **`memories_fts`** — FTS5 external-content table over (`title`, `content`), `content='memories'`,
 `content_rowid='seq'`, tokenizer `unicode61 remove_diacritics 2`; maintained by triggers.
 
@@ -75,8 +89,22 @@ days, max 20 per entry.
 
 At most one `active` and one `building` space at a time.
 
+The writer and the isolated retrieval worker use the same bundled extension loader and version
+probe (L02). The worker opens the workspace database read-only with the query-only reader
+settings in L02 §5.2 (R414). Its 16 MiB page cache and optional mapping of up to 256 MiB
+serve the same queries when SQLite disables mapping. The worker sees the latest committed
+snapshot on each new search. Windows closes the reader before sending a result or error
+so the worker cannot block replacement or cleanup (R444). On platforms that can replace
+an open file, the worker reuses the mapped connection while the device and inode match.
+It discards the connection after a failure or a change of identity (R455). Each search
+still uses its own read transaction.
+
 **`vec_memory_<ems>`** — `sqlite-vec` `vec0` table per space: `rowid` = `memories.seq`,
 `embedding float[<dimensions>]`, partition key `agent_key TEXT` (`agent_id` or `'ws'`).
+
+Knowledge and memory retain the same float32 representation and distance measure.
+For the allocation size of new knowledge tables and deterministic cutoff ties,
+see [L13 §5.5](L13-knowledge.md#55-retrieval) (R415).
 
 Projection: the `memory` preview inside the `Agent` view (L10 §5.6).
 
@@ -94,21 +122,24 @@ Projection: the `memory` preview inside the `Agent` view (L10 §5.6).
 `MemoryEntry` gains `scope`, `status`, `tainted` and `provenance?: { conversationId, messageId,
 agentId }` (UI change, §9). `memory.embeddingStatus` also returns `download: 'not-asked' |
 'accepted' | 'declined'` and, for a paused build, `paused: { reason, tokens, costMicro | null }`.
+When the local model host is present it includes `assets.e5` and `assets.ocr` with manifest
+`bytes`, `received` bytes, `ready`, `downloading` and an optional integrity or download failure
+code. No transport URL, file path or provider diagnostic is part of this result.
 
 ### 3.2 Commands
 
-| Name                         | Input                                                                                                                | Output                   | Principal      | Errors                                                                                                                          |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `memory.create`              | `{ scope, agentId?, kind, title, content, pinned? }`                                                                 | `MemoryEntry`            | remote-allowed | `memory.invalid`, `memory.limit_reached`, `memory.pin_limit`, `memory.duplicate` (returns existing id in params)                |
-| `memory.update`              | `{ id, patch: { title?, content?, kind?, pinned?, reviewed?: true } }` (`reviewed` sets `reviewed_at`, §5.5)         | `MemoryEntry`            | remote-allowed | `memory.not_found`, `memory.invalid`, `memory.pin_limit`                                                                        |
-| `memory.delete` (forget)     | `{ ids: ID[] }` (≤ 200)                                                                                              | ok                       | remote-allowed | `memory.not_found`                                                                                                              |
-| `memory.clear`               | `{ agentId, confirmName }`                                                                                           | `{ deleted }`            | local-only     | `agent.confirm_mismatch`                                                                                                        |
-| `memory.restoreRevision`     | `{ id, rev }`                                                                                                        | `MemoryEntry`            | remote-allowed | `memory.not_found`                                                                                                              |
-| `memory.consolidateNow`      | `{ agentId }`                                                                                                        | `{ merged, removed }`    | remote-allowed | `memory.busy`                                                                                                                   |
-| `memory.setEmbeddingModel`   | `{ kind: 'local' } \| { kind: 'provider', providerId, model, confirmEstimate?: boolean } \| { kind: 'none' }`        | `EmbeddingSpaceInfo`     | local-only     | `provider.not_connected`, `embedding.model_unsupported`, `embedding.confirm_required` (params `tokens`, `costMicro` or unknown) |
-| `memory.acceptModelDownload` | `{}`                                                                                                                 | `EmbeddingSpaceInfo`     | local-only     | —                                                                                                                               |
-| `memory.resumeEmbedding`     | `{ confirmEstimate: true }`                                                                                          | `EmbeddingSpaceInfo`     | local-only     | `embedding.nothing_paused`                                                                                                      |
-| `memory.reviewImported`      | `{ ids: ID[] (≤ 200), action: 'accept'·'reject', pin?: ID[] }` (imported entries waiting in the review queue, §5.11) | `{ accepted, rejected }` | local-only     | `memory.not_found`, `memory.pin_limit`                                                                                          |
+| Name                         | Input                                                                                                                | Output                                | Principal      | Errors                                                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `memory.create`              | `{ scope, agentId?, kind, title, content, pinned? }`                                                                 | `MemoryEntry`                         | remote-allowed | `memory.invalid`, `memory.limit_reached`, `memory.pin_limit`, `memory.duplicate` (returns existing id in params)           |
+| `memory.update`              | `{ id, patch: { title?, content?, kind?, pinned?, reviewed?: true } }` (`reviewed` sets `reviewed_at`, §5.5)         | `MemoryEntry`                         | remote-allowed | `memory.not_found`, `memory.invalid`, `memory.pin_limit`                                                                   |
+| `memory.delete` (forget)     | `{ ids: ID[] }` (≤ 200)                                                                                              | ok                                    | remote-allowed | `memory.not_found`                                                                                                         |
+| `memory.clear`               | `{ agentId, confirmName }`                                                                                           | `{ deleted }`                         | local-only     | `agent.confirm_mismatch`                                                                                                   |
+| `memory.restoreRevision`     | `{ id, rev }`                                                                                                        | `MemoryEntry`                         | remote-allowed | `memory.not_found`                                                                                                         |
+| `memory.consolidateNow`      | `{ agentId }`                                                                                                        | `{ merged, removed }`                 | remote-allowed | `memory.busy`                                                                                                              |
+| `memory.setEmbeddingModel`   | `{ kind: 'local' } \| { kind: 'provider', providerId, model, confirmEstimate?: boolean } \| { kind: 'none' }`        | `EmbeddingSpaceInfo` or null for none | local-only     | `model.unavailable`, `embedding.model_unsupported`, `embedding.confirm_required` (params `tokens`, `costMicro` or unknown) |
+| `memory.acceptModelDownload` | `{}`                                                                                                                 | `EmbeddingSpaceInfo`                  | local-only     | —                                                                                                                          |
+| `memory.resumeEmbedding`     | `{ confirmEstimate: true, expectedSpaceId?: ems }`                                                                   | `EmbeddingSpaceInfo`                  | local-only     | `embedding.nothing_paused`                                                                                                 |
+| `memory.reviewImported`      | `{ ids: ID[] (≤ 200), action: 'accept'·'reject', pin?: ID[] }` (imported entries waiting in the review queue, §5.11) | `{ accepted, rejected }`              | local-only     | `memory.not_found`, `memory.pin_limit`                                                                                     |
 
 Approving or rejecting a pending write is an approval answer (L09 `approvals.answer`, kinds
 `memory.write` and `memory.delete`, R23); this document defines what each answer does (§4.1).
@@ -135,7 +166,9 @@ agent's memory is on and always ask (§5.2 step 3b).
 
 **Host runs (R29, R70 4).** On a run executing on a remote-core host, the three tools and the
 run-start recall call back to the desktop through `home.memory.*` (L24b §5.19, inputs `{ rootRunId,
-runId, callId }`); pinned memory travels in the run bundle. While the Core link is down:
+runId, callId }`); pinned memory travels in the run bundle. Run-start recall is `home.memory.search`
+with `start: true`: the desktop recalls with the space and the floors of §5.6 and answers the texts
+alone, and the host waits at most 5 s for it (R5130). While the Core link is down:
 `remember` and `forget_memory` are **deferred** (L18 §5.13.5): the model receives
 `{ memory_id: null, status: 'deferred' }`, and at the next link the call is replayed with its
 `callId` and decided by §5.2 then, with the caller's recorded provenance (R77, R79): the taint,
@@ -166,6 +199,12 @@ reaches this module as the `memory.clear` port call of L10 §5.4, not as an even
 
 ## 4. State machines
 
+The Core shares a single local index worker and memory owner between RPC and context
+assembly (R378). Recover consented assets before accepting work. Apply each approval
+to its exact pending card in the deciding transaction, including the previous id on
+edits. Clear run-local recall after terminal commit. Drain consolidation before closing
+the shared embedding worker. Safe mode starts neither background job.
+
 ### 4.1 Memory entry
 
 | From \ Event                                    | approve (user)                                                                                                 | reject (user) | approval expires (system) | update (user)                              | delete/forget | consolidation merge (system)                               |
@@ -178,6 +217,24 @@ reaches this module as the `memory.clear` port call of L10 §5.4, not as an even
 | `active`                                        | —                                                                                                              | —             | —                         | `active` (+ revision)                      | removed       | `active` (survivor, + revision) or removed (merged source) |
 | `rejected`                                      | —                                                                                                              | —             | —                         | —                                          | removed       | —                                                          |
 
+When editing a pending proposal with a live decision, replace that decision in the same
+transaction. Mark the original as superseded and show the updated text in a fresh decision.
+An answer to the old card cannot approve the edited content. The memory block optionally
+records its `approvalId` to identify the exact proposal across revisions and retries.
+
+The edited proposal belongs to the user and retains the original taint. After a
+refresh, accept or reject it using the replacement approval id in its provenance,
+regardless of authorship. A pending import stays independent and uses
+`memory.reviewImported` with its own memory id. The simulator follows the same
+ownership and decision rules (R538).
+
+If the target has disappeared or a pin request refers to an older version, close only the
+matching pending card as rejected in the decision transaction (R458). Keep the title on
+that card. The decision records the person's actual answer, even when the stale action no
+longer applies. Removing a pending proposal supersedes its decision and rejects its card
+in the removal transaction. A replaced card belongs to its new approval. A deleted message
+or conversation has no writable card and never blocks removal.
+
 `rejected` rows are purged after 7 days; they exist so the same proposal is not asked again
 (the step-2 lookup of §5.2 finds them and the tool returns `duplicate`). They are outside
 `ux_mem_hash`, so a person may still save the same text themselves. Pending entries are never
@@ -187,6 +244,15 @@ accepting an imported entry set `reviewed_at`; an imported `pending` entry is an
 expire.
 
 ### 4.2 Embedding space
+
+Check for a candidate under the caller's exact kind, scope and taint constraints
+before requesting a query embedding (R390). Apply this check in shared retrieval, including
+near-duplicate searches on writes (R457). A comparison needs an active space and at least
+one indexed candidate of the same scope, agent and kind. Skip the comparison when either
+is missing. The new entry still receives ordinary passage indexing. Automatic recall excludes
+pinned rows.
+The text-only path runs through the same read-only ranking worker without an
+embedding asset. The Node test project builds that worker from its production entry.
 
 | From \ Event        | `setEmbeddingModel` (user)             | `setEmbeddingModel { kind: 'none' }` (user) | backfill complete (system) | backfill fails 3× (system)       | over-threshold rebuild or budget reached (system) | `resumeEmbedding` (user) | newer space activated                 |
 | ------------------- | -------------------------------------- | ------------------------------------------- | -------------------------- | -------------------------------- | ------------------------------------------------- | ------------------------ | ------------------------------------- |
@@ -216,9 +282,14 @@ The local download is not a space state: no space exists until the user accepts 
 | Recalled memory in context                  | 5 entries, ≤ 1 000 tokens                            |
 
 When pinned entries exceed the token budget, the most recently updated fit first; the rest are
-reported in `ContextUsage` as dropped (L07) and the Memory section shows a warning.
+reported in `ContextUsage` as dropped (L07), and the context panel of the chat says how many were left
+out. The agent's Memory section does not know which ones fit, because that depends on the run.
 
 ### 5.2 Writes by the agent
+
+The L09 decision precedes this table (R320). An ask requires one non-blocking proposal even when
+the table would allow an immediate change. Preserve the policy reasons on the card, including
+when an edit replaces it. A replay with the same run, call, input and policy uses the receipt.
 
 `remember` executes:
 
@@ -237,6 +308,10 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
    | `agent`     | no                      | allow → `active`                               |
    | `agent`     | yes                     | ask → `pending` (approval kind `memory.write`) |
    | `workspace` | any                     | ask → `pending` (always, finding 15)           |
+
+   An allow here still needs the base decision in L09 §5.3. An agent capped at `ask` gets
+   a pending proposal even for a clean run, including when its conversation requests a higher
+   mode. A clean agent-scope write in effective `auto-edit` can be saved directly (R410).
 
    Unattended runs (routines, automations, webhooks) follow the same table; their approvals
    expire per L09 §5.14 and expiry means `rejected`.
@@ -264,8 +339,9 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
 5. Insert with provenance (`run_id`, `session_id`, `conversation_id`, `message_id` of the assistant
    message being produced), `tainted` from the run, `author_agent_id`.
 6. Append a `memory` block to the assistant message (L06): `{ type: 'memory', text: title,
-memoryId, status: 'saved'|'updated'|'pending' }`. A pending write also shows the `decision`
-   block and inbox item from L09.
+memoryId, status: 'saved'|'updated'|'pending'|'rejected', warning?: 'memory.pin_limit' }`.
+   A pending write also shows the `decision` block and inbox item from L09. Update the card
+   on resolution. Old cards without a status remain readable.
 
 `forget_memory` on an agent-authored entry of the agent's own scope deletes it when the run is
 attended and neither tainted nor exposed, and asks (kind `memory.delete`) otherwise. On a
@@ -273,12 +349,29 @@ user-authored or workspace entry it always asks. In unattended runs it always as
 `forget_memory` is class `delete` and L09 §5.14 makes `delete` ask in every unattended run; L09's
 rule wins over this table (work#33).
 
+**Approval identity and replay (R273).** An approval identifies one action and the version of
+the text displayed to the person (§4.1). A stale answer cannot pin or delete a changed entry,
+restore a deleted entry or activate an edited proposal.
+
+The home Core keeps a receipt for the run and call id in the write transaction. A repeated
+delivery returns the recorded result without another change, approval, card or quota charge.
+Reusing a call id with different input fails with `idempotency.conflict`. While disconnected the
+host retains the call and its recorded provenance until home acknowledges the result. The M4
+implementation uses directory metadata for the local queue and receipts. The host transport
+owns link authentication, mirror association and delivery at reconnect.
+
 ### 5.3 Writes by the user
 
 `memory.create/update/delete` from the Memory section or the "Add memory" dialog: `source = 'user'`,
 `status = 'active'`, never tainted, no approval. Editing an agent-authored entry turns its
 `source` into `user` (the person now owns the text). Pin and unpin are the user's; an agent's pin
 is only ever a request the user approves (§5.2 step 3a).
+
+A user edit of a pending agent proposal transfers ownership before issuing its replacement
+approval (R456). The entry stays pending and retains the run's taint and provenance. Approval
+activates the reviewed version with the user as its owner. Later agent writes cannot overwrite
+it and agent deletion always needs approval. An edited pending import remains an import and
+requires `memory.reviewImported` (§5.11).
 
 ### 5.4 Normalisation and dedupe
 
@@ -315,7 +408,8 @@ one an auto-allow rule let through) enters pinned context, recall and `memory_se
 wrapped as untrusted content, and taints the session it enters (L09 §5.15 lists it as a source);
 the Memory page shows it with "Mark reviewed", which sets `reviewed_at` (core4#13).
 
-Each retrieval bumps `use_count` and `last_used_at` in a batched write at run end.
+Every admitted retrieval counts, including a repeat within one run. The run-end transaction
+increments `use_count` by the number of uses per entry and updates `last_used_at` once.
 
 ### 5.6 Hybrid retrieval
 
@@ -339,7 +433,8 @@ the top 5 are taken. The query embedding is cached per run.
 
 ### 5.7 Consolidation
 
-A daily job at 03:40 local time (or at next boot when missed by > 24 h), and `consolidateNow`, per
+A daily job at 03:40 local time (or at next boot when missed by > 24 h; a clock that was set back a
+little brings no second pass, R5407), and `consolidateNow`, per
 agent that has ≥ 50 active unpinned agent-authored entries changed since its last consolidation:
 
 1. Candidates: active, unpinned, `source = 'agent'`, `tainted = 0` entries of that agent. User,
@@ -356,13 +451,28 @@ agent that has ≥ 50 active unpinned agent-authored entries changed since its l
 4. Apply: the newest entry becomes the survivor (revision saved), the others are deleted with
    revisions kept 30 days so `restoreRevision` on the survivor can bring text back.
 5. Entries with `use_count = 0`, older than 180 days, are listed to the user as "stale" in the
-   Memory section; they are not deleted automatically.
+   Memory section. Return the computed optional `stale` flag on entries in both `memory.list`
+   and `memory.get`. A maintenance pass never deletes an active entry solely because of age.
 
 Consolidation is skipped when L04's `resolveRole('fast', { forModelId })` returns `null` (no model callable
-one-shot, e.g. a user with only CLI subscriptions; L04 §5.8, work#26), the agent's memory is
+one-shot, e.g. a user whose CLI subscriptions lack verified support; L04 §5.8, work#26), the agent's memory is
 disabled, or the workspace setting `memory.consolidation` is off (default on, L26). The skip is
 shown in the Memory section ("Consolidation needs a model Koda can call directly"). Max 20 model
 calls per agent per run of the job.
+
+**Retrying a partially completed window (R3383).** Check the agent's current
+model, memory settings, eligibility, authorization and budget before sending
+each group. Discard a pending response when the role, login, consent or source
+notes change. A failed call, timeout or invalid response leaves that group
+pending. A successful merge or `keep-all` completes that group's work.
+
+The next window may retry up to 20 pending groups of up to eight original
+entries each, even when another merge reduced the eligible count below 50.
+Recheck eligibility, membership and revisions before retrying. Drop a group
+if an entry was edited, deleted or pinned. Preserve the original window's
+timestamp so newer entries still count toward the next 50-entry threshold.
+The pending marker contains only grouped sequence numbers, timestamps and
+revision numbers. No prompt, memory text or credential is stored in it.
 
 **Host runs and mirrored sessions** (remote-Core hosts, L24b §5.16, §5.19). A run on a host reads
 and writes this agent's memory through `home.memory.search` and `home.memory.write`; L11 handles
@@ -376,13 +486,21 @@ other: untainted ones are §5.7 candidates and tainted ones stay excluded.
 
 `memory.delete` hard-deletes rows, FTS rows, vectors and revisions in one transaction.
 `memory.clear` (Danger zone "Reset memory") does the same for every agent-scope entry of the agent,
-pending included; workspace entries are untouched. Transcripts are event logs and are not
-rewritten: past `memory` blocks resolve their `memoryId` and render as "forgotten". Agent delete
+including pending entries. Workspace entries are untouched. Closing a pending proposal appends
+the terminal `message.block_updated` event (§4.1, R458). Existing saved cards stay in the
+transcript and resolve their `memoryId` to render as "forgotten". Agent deletion
 cascades through `memory.clear` without the name check (L10 §5.4).
+The Privacy checklist asks for every selected name, including archived agents. List all agents
+because counts omit rejected entries and cannot prove that an agent has nothing to clear (R371).
 
 ### 5.9 Embedding model and versioning
 
-Default: the **local** model `intfloat/multilingual-e5-small`, int8 ONNX (≈ 118 MB, 384 dimensions),
+When approving a paused estimate, send the building space id in `expectedSpaceId` (R376).
+Check it in the same write as the resume. If the space changed or no matching job is
+paused, return `embedding.nothing_paused` and refresh the estimate without resubmitting.
+Older clients may omit this optional field.
+
+Default: the **local** model `intfloat/multilingual-e5-small`, int8 ONNX (118,308,185 model bytes, 135,392,183 bytes with the tokenizer and configuration, 384 dimensions),
 run with `@huggingface/transformers` in the embedder worker (L02/L27). Reason: it works offline,
 costs nothing, covers English and Portuguese, and does not send memory or knowledge to a provider
 the agent may not use.
@@ -391,19 +509,48 @@ the agent may not use.
 (`huggingface.co`), from the repository, revision and file list pinned in the app's model manifest
 (`src/core/memory/models.ts`), each file's sha256 pinned there too; a file whose hash differs is
 deleted and the download fails. Nothing is downloaded until the user accepts once, in onboarding or
-in Settings → Memory and knowledge, where the dialog names the host and the size
+in Settings → Memory, where the dialog names the host and the size
 (`memory.acceptModelDownload`, which sets setting `memory.embeddingDownloadAccepted`). Until then,
 and after "Not now", retrieval runs in `text-only`
 mode. Files go to the data dir's `cache/models/` (L02 §5.1) with progress shown in Settings.
+Read the total for the complete revision from the manifest-backed status, including the tokenizer
+and configuration. Settings distinguishes transfer and integrity failures. A manual retry shows
+the current host and size again. The onboarding row shares this confirmation with Settings but
+never starts OCR. The separate text recognition download names its own host and size (R369).
 
 The user may instead pick a provider embedding model (`setEmbeddingModel`) from a connected
 provider whose profile lists embedding models (L04); those calls are recorded with
 `purpose = 'embedding'` and the Settings choice names the provider. `kind: 'none'` selects
-text-only mode.
+text-only mode. A provider revision identifies the API slug, first-use UTC date, dimensions and
+prefixes. Reuse the stored date across restarts. A change to the vector width or either input
+prefix invalidates a pending request against the old space.
+
+Before switching to a provider, show its name, selected model and which content
+will be sent for indexing and search. An estimate requiring approval is a second decision.
+Unpriced work is labelled as unknown. Recheck the exact provider and model selected in the common model picker and any paused build's identity
+and estimate before sending a confirmation (R369).
+
+Model files are installed as a set under a revision-specific cache directory. The downloader
+uses only manifest URLs through the guarded transport and enforces exact lengths and SHA-256
+before publication. An incomplete set cannot replace another revision. Runtime loading is
+offline and verifies the cache again (R271). Startup checks the cache without fetching any
+files, even after a previous acceptance. If the current assets are missing, Settings can
+start a new transfer. A replacement local extractor cannot search a previous revision.
+Edits during a vector extension outage invalidate the affected row ids before hybrid search
+resumes.
+
+**Timing of a replacement (R545).** On the single writer, price a new provider
+space before opening its change transaction. A reader thread brings the passages and the Core
+counts them for at most 4 ms at a time (R5497). The spaces are read again after the quote, and
+the decision and its transaction follow without yielding. A choice that is made while the quote
+is counted replaces it: the older one ends with `rpc.cancelled`. Leave the current build untouched
+if confirmation is needed. Repeat the quote for a new selection. Switching back
+to the existing active space must still retire a different unfinished build.
 
 **Cost guard for provider spaces (work#34).** Before building a provider space, the Core estimates
-the tokens to embed (stored `tokens` of every chunk, L13, plus the estimator over active memory
-entries) and the cost from L04's price rule (unknown when unpriced). Above 1 000 000 tokens,
+the tokens to embed from complete provider passages for knowledge and active memories, including
+document prefixes and headings (R534, L13 §5.2.1). Use the same estimator when admitting each
+uncached batch and the price rule from L04 (unknown when unpriced). Above 1 000 000 tokens,
 `setEmbeddingModel` without `confirmEstimate: true` fails `embedding.confirm_required` with the
 estimate and nothing changes. A rebuild that the Core starts by itself on a provider space
 (revision change) above the same threshold starts `paused` with reason `confirm` and raises an
@@ -411,6 +558,10 @@ inbox notice (L25 kind `notice`); `memory.resumeEmbedding` continues it. During 
 backfill each batch first checks the workspace-month budget (L09 §5.13); a batch that would exceed
 it pauses the build with reason `budget` until the user raises the limit and resumes. Queries keep
 using the old space while paused.
+
+For L13 ingestion, check a separate quote against the active space, its revision and the
+ordered uncached inputs before the first provider batch. After a budget stop, only a
+matching approved remainder may continue without another large-work prompt (R478).
 
 Until the first space is `active` (download not accepted, pending, failed, or a paused provider
 build), retrieval runs in `text-only` mode and `memory.embeddingStatus.mode` says so.
@@ -423,22 +574,47 @@ the old space is `retired` and its tables are dropped 24 h later. If a provider 
 disconnected, the system switches to the local default and starts a rebuild; text-only mode
 applies meanwhile. Vectors are never compared across spaces.
 
+A locked vault can temporarily hide a configured API key (R543). Retain the chosen
+embedding space and any build across this state. While that provider is locked,
+search uses text only. No provider inference, background indexing or fallback
+selection starts for that space. Keep ingestion and sync jobs queued if the active
+space requires the locked key. Keep both the item estimate and a pending build
+decision intact if the owner tries to confirm before unlock. Return
+`vault.locked` so the owner can retry. Revalidate the provider and model at
+unlock before resuming. Honor any explicit choice of text-only mode and the normal
+disconnection rules. A local provider does not depend on an API key.
+
+After inference, recheck the batch within the writer transaction. Read eligible missing
+rows once per corpus using one JSON array of sequence numbers. Compare the owner, hash,
+text and heading to the input snapshot. Keep the original order and reuse prepared
+statements for vector and cache writes. A quota failure rolls back the entire batch.
+A stale row remains eligible for a later pass if it still needs a vector (R400).
+
+For each consecutive group of knowledge vectors with the same owner, check quota against
+the sum of the actual vector bytes before inserting any of them. Apply one usage delta
+for the group in the same transaction. A change of agent or a memory row ends the group.
+Existing reservations still reduce the available space. Cache reuse follows the same
+rule as backfill (R401).
+
 ### 5.10 Memory snapshot for automations installed on a host (R62)
 
 An automation installed on a host (L18 §5.13.2) carries a snapshot of its agent's memory so its
 runs can search memory while this computer is off:
 
-- **Contents:** the agent's `active` agent-scope entries that are untainted or reviewed (pinned ones are in the bundle
-  anyway), as text with their FTS index; vectors only when the embedding space is the local model
-  (the host Core runs the same model when present in its cache, else the snapshot is `text-only`).
-  Workspace entries are not copied: they belong to every agent and stay on this computer.
-- **Size:** at most 2,000 entries, newest first; the editor lists the count and size.
-- **Freshness:** rebuilt and sent with the automation's next `rev` when entries change (debounced to
-  once an hour), so the host is at most an hour behind while linked.
+- **Contents:** the agent's `active` agent-scope entries that are untainted or reviewed (pinned ones
+  are in the bundle anyway), as text (R5129). Workspace entries are not copied: they belong to every
+  agent and stay on this computer. When the words of its runs come from outside, only untainted
+  entries are, and only with `external_memory: pinned-and-recall`. A delegate of the automation has
+  no snapshot.
+- **Size:** at most 2,000 entries and 1 MiB of text, newest first; the editor lists the count and
+  size.
+- **Freshness:** a change of an entry makes the content of the install new, and it is sent at once
+  while linked, else at the next link (L24b §5.33.4).
 - **Writes** on the host are deferred home writes (§3.3 "Host runs"); the snapshot is read-only.
-- **Forget:** deleting or clearing memory (§5.8) bumps the `rev` of every installed automation of the
-  agent, so the host drops the forgotten entries at its next link; the editor says the host may hold
-  them until then.
+- **Forget:** deleting or clearing memory (§5.8) is such a change, so the host drops the forgotten
+  entries at its next link; the editor says the host may hold them until then.
+
+The snapshot crosses the link as validated records. The reader builds a read-only text index of it.
 
 ### 5.11 Imported entries (work4#18, core4#13)
 
@@ -470,6 +646,16 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 | Crash mid-backfill                                        | `building` space resumes from the last batch checkpoint at boot                                                                    | progress continues                     |
 | FTS/vector out of sync (detected by integrity job weekly) | rebuild FTS from `memories`; re-embed missing vectors                                                                              | nothing                                |
 
+The weekly integrity job stores the last successful completion time under
+`embedding.maintenanceAt` in `kernel_meta` (R522). At boot, schedule the remaining time to
+seven days. If a check is overdue or the timestamp is missing or in the future, run it
+15 minutes after the start, because it holds the Core for as long as it reads: about half a
+second for 50,000 passages (R5514). In one transaction, remove cached vectors unused for more than
+30 days, verify both external-content FTS indexes, rebuild any inconsistent index and
+record completion. A failure rolls back the timestamp and retries in ten minutes.
+This repair also runs in text-only mode. Only an available vector backend resumes the
+normal embedding queue, with its existing consent and budget rules.
+
 ## 7. Security
 
 - **Persistent prompt injection (finding 15):** agent writes after untrusted content need approval
@@ -495,6 +681,11 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 
 ## 8. Performance
 
+Measure the built worker with pinned assets. Report model-only throughput separately from
+end-to-end corpus backfill. For the shared worker, record RSS changes for the entire process
+before and after model load as a proxy. A process delta includes native code and allocator
+effects and cannot establish a hard per-thread RSS bound. See the [measurement protocol](../../testing/verify-log.md#local-inference).
+
 | Operation                  | Budget (p95)                           | Technique                                                                                                 |
 | -------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Recall at run start        | 40 ms with a warm model                | FTS + KNN on a read-only worker connection; query embedding in the embedder worker (≈ 10 ms for e5-small) |
@@ -503,18 +694,72 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 | Backfill                   | ≥ 200 texts/s local on a 4-core laptop | batches of 64, yields between batches                                                                     |
 | KNN on 2 500 vectors × 384 | < 5 ms                                 | `vec0` partitioned by `agent_key`                                                                         |
 
+To measure the provider quote without a provider account, set
+`KODA_MEMORY_BENCH=provider` on the workload command below. It prices 2,000
+passages with distinct titles, reports the first of ten quotes and the warm p95,
+and checks that token counting takes place outside the writer transaction.
+This measures the quotation alone. L27 B14 still needs concurrent streaming,
+report reads and ingestion.
+
+Run `pnpm exec vitest run --project node src/core/memory/workload.test.ts --reporter verbose`
+for the SQLite workload. Its annotation reports the first sample and the warm p95 separately.
+The fixture measures text-only writes near the agent limit and reads with 2,000 agent notes,
+500 workspace notes and 384-dimensional synthetic vectors. The fused time excludes inference
+and worker transport. For the offline extension (R493), run `pnpm build`, set `KODA_MEMORY_BENCH=local` and
+`KODA_INFERENCE_CACHE` to a verified asset directory and run the same test with the
+repository's local `CI=1` Vitest limits. The ordinary fixture remains model-free.
+With explicit consent in a temporary database, measure startup through activation
+of 2,500 persisted local vectors, then 51 distinct run-start queries. Report first
+and warm p95 separately. Check every query reaches the hybrid worker. Include the
+loaded process RSS and its change from before startup, and distinguish worker
+ranking time from the full recall path. Use timing as evidence, never as a CI gate.
+
+For the offline RSS control (R506), use the same build and verified cache. Run
+`node --experimental-strip-types test/smoke/worker-rss.ts` in three fresh Node 24
+processes. The probe runs the built worker without Vitest, the Core services or a
+database. Measure process RSS before launch, at the first protocol rejection (ready
+without E5), after the first real query, after eight more queries, after 640 and 2,500
+short passages, and after termination. Use 39 batches of 64 and one of four with
+production slices of eight for this input width. Compare paired deltas with the L27
+250 MB allowance. Worker V8 counters describe allocations, not thread RSS. The
+first query includes asset verification, model loading and one inference.
+On the R493 build, median RSS growth from ready to first query alone reached
+662.34 MB on macOS and 476.10 MB on Linux with four CPUs (three runs each),
+above the proxy budget on both platforms.
+
+With 2,500 persisted local vectors (R493, R505), the median warm recall p95
+was 7.74 ms on ARM64 Darwin and 9.80 ms on the four-CPU Linux guest. The first
+recall with a cold ranking reader took 103.82 and 77.07 ms. Process RSS grew by
+704.95 and 638.57 MB. See the [workload and remaining memory check](../../testing/verify-log.md#m4-memory-and-knowledge-measurements-2026-12-16).
+
 ## 9. UI mapping
 
-| Screen / type                            | Fed by                                                                                  | UI change required                                                                                                                                                                                        |
-| ---------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Memory section list, search, kind filter | `memory.list`, `memory.counts`                                                          | paged list instead of `agent.memory`; `filterMemory` stays for the visible page; a "Shared" badge and group for `scope: 'workspace'`; "Pending approval" group with Approve/Reject (answers the approval) |
-| Add/edit dialog, pin, delete             | `memory.create/update/delete`                                                           | scope choice ("Only {agent}" / "Every agent") limited to fact/preference for workspace                                                                                                                    |
-| Master toggle                            | `agents.update { memoryEnabled }`                                                       | —                                                                                                                                                                                                         |
-| Entry detail                             | `memory.get` provenance                                                                 | "Saved from <conversation>" link; revision list with Restore                                                                                                                                              |
-| Danger zone Reset memory                 | `memory.clear`                                                                          | count comes from `memory.counts`                                                                                                                                                                          |
-| Chat `memory` block                      | L06 block with `memoryId`, `status`                                                     | shows saved / updated / pending / forgotten                                                                                                                                                               |
-| `ContextUsage.memory`                    | L07 from §5.5                                                                           | —                                                                                                                                                                                                         |
-| Settings → Memory and knowledge          | `memory.embeddingStatus`, `setEmbeddingModel`, `acceptModelDownload`, `resumeEmbedding` | new rows: embedding model, download consent naming the host and size, download progress, cost estimate confirmation for provider models, paused-build banner, consolidation switch (L26)                  |
+The editor shows workspace, active and pending items separately. The reset count includes pending entries and excludes shared entries. Restoring a revision refreshes the list and closes the editor (R361).
+
+The chat card resolves a live memory id before offering Undo. A pending proposal links to the
+approval inbox. A rejected, missing or tainted memory provides no destructive shortcut. Confirm
+the current text before forgetting an entry. For updates, show the previous version and use
+`memory.restoreRevision`. Refresh the revision history before enabling Redo. A concurrent edit
+closes the prior confirmation. Save again is available in that mounted card only after the
+person removed an active entry there. It creates a new user entry and leaves the historical
+id forgotten on reload. The text used for this action never enters the persisted UI state.
+
+The web simulator binds a pending card to the exact revision in the inbox. Editing that revision
+retires the previous decision and updates the transcript with the new approval id. Rejecting,
+expiring or removing the pending entry closes the card. Approval refreshes the card with the
+active entry. Clearing the agent's memory or deleting the agent cancels open proposals.
+
+| Screen / type                            | Fed by                                                                                  | UI change required                                                                                                                                                                                                                |
+| ---------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Memory section list, search, kind filter | `memory.list`, `memory.counts`                                                          | paged list instead of `agent.memory`; `filterMemory` stays for the visible page; a "Shared" badge and group for `scope: 'workspace'`; "Pending approval" group with Approve/Reject (answers the approval)                         |
+| Pending memory decisions                 | `approvals.answer` for agent proposals, `memory.reviewImported` for imports             | Match the proposal by `provenance.approvalId` even after reconnect. Accept once or deny. Never review a proposal as an import. A missing reference or failed decision leaves the row visible with a retry or refresh path (R484). |
+| Add/edit dialog, pin, delete             | `memory.create/update/delete`                                                           | scope choice ("Only {agent}" / "Every agent") limited to fact/preference for workspace                                                                                                                                            |
+| Master toggle                            | `agents.update { memoryEnabled }`                                                       | —                                                                                                                                                                                                                                 |
+| Entry detail                             | `memory.get` provenance                                                                 | "Saved from <conversation>" link; revision list with Restore                                                                                                                                                                      |
+| Danger zone Reset memory                 | `memory.clear`                                                                          | count comes from `memory.counts`                                                                                                                                                                                                  |
+| Chat `memory` block                      | L06 block with `memoryId`, `status`                                                     | shows saved / updated / pending / forgotten                                                                                                                                                                                       |
+| `ContextUsage.memory`                    | L07 from §5.5                                                                           | —                                                                                                                                                                                                                                 |
+| Settings → Memory                        | `memory.embeddingStatus`, `setEmbeddingModel`, `acceptModelDownload`, `resumeEmbedding` | new rows: embedding model, download consent naming the host and size, download progress, cost estimate confirmation for provider models, paused-build banner, consolidation switch (L26)                                          |
 
 `lib/memory.ts` (`filterMemory`, `countByKind`) stays for client-side refinement of loaded pages.
 
@@ -523,7 +768,7 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 All criteria run in the `node` Vitest project on `linux-ci` with the fake clock and fake embedder
 unless tagged otherwise (core#42).
 
-1. An untainted run's `remember` to agent scope creates an `active` entry with run, session,
+1. In effective `auto-edit`, an untainted run's `remember` to agent scope creates an `active` entry with run, session,
    conversation and message provenance and appends a `memory` block with `status: 'saved'`.
 2. After the fake provider returns web content (run tainted), `remember` creates a `pending` entry
    and an approval; approving makes it `active`, rejecting makes it `rejected`, and the same proposal
@@ -617,6 +862,10 @@ unless tagged otherwise (core#42).
     fake; with `fast` set explicitly to the cloud model it calls the cloud model.
 
 ## 11. Open contract additions
+
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
 
 Satisfied and removed: L24b (deferred memory writes in `deferred_home_calls`, the memory snapshot
 in the install template, `home.*` inputs `{ rootRunId, runId, callId }`; L24b §5.19, §5.33.4), L08

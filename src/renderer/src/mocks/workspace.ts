@@ -1,4 +1,4 @@
-import type { Conversation, Host, Repo, SidebarSection, StatusSnapshot } from '@/domain';
+import type { Conversation, Repo, SidebarSection } from '@/domain';
 import { ago, HOUR, DAY } from './time';
 
 export const conversations: Conversation[] = [
@@ -163,12 +163,6 @@ export const conversations: Conversation[] = [
   },
 ];
 
-export const hosts: Host[] = [
-  { id: 'local', name: 'This Mac', kind: 'local', status: 'online' },
-  { id: 'mac-mini', name: 'mac-mini', kind: 'ssh', address: 'mac-mini.local', status: 'online' },
-  { id: 'cloud-1', name: 'koda-cloud-1', kind: 'cloud', address: 'eu-west', status: 'offline' },
-];
-
 export const repos: Repo[] = [
   {
     id: 'acme-web',
@@ -286,22 +280,3 @@ export const sidebarSections: SidebarSection[] = [
     ],
   },
 ];
-
-export const statusSnapshot: StatusSnapshot = {
-  runningAgents: 4,
-  needsYou: 2,
-  todayTokens: 1_799_000,
-  todayCostUsd: 14.62,
-  branch: 'feature/checkout-flow-v2',
-  ci: 'failing',
-  terminals: 4,
-  ports: [
-    { port: 3000, label: 'web' },
-    { port: 5432, label: 'postgres' },
-  ],
-  memoryBytes: 1.2 * 1024 ** 3,
-  hostsOnline: 2,
-  hostsTotal: 3,
-  sync: 'synced',
-  version: '0.1.0',
-};

@@ -8,6 +8,7 @@ import { connectLocal, connectWithKey, useCatalogue, type ConnectOutcome } from 
 import { errorText, reportError } from '../lib/actions';
 import { isLocalBrand } from '../lib/catalog';
 import { useKeyInput } from '../lib/key-input';
+import { KEY_PAGES } from '../lib/key-pages';
 import { ProviderGlyph } from './ProviderGlyph';
 
 export interface NotConnectedStateProps {
@@ -32,6 +33,7 @@ export function NotConnectedState({ provider }: NotConnectedStateProps) {
   const catalogue = useCatalogue(provider.brand);
   const local = isLocalBrand(provider.brand);
   const models = catalogue.data ?? [];
+  const keyPage = KEY_PAGES[provider.brand];
 
   const connect = async () => {
     setVerifying(true);
@@ -113,14 +115,17 @@ export function NotConnectedState({ provider }: NotConnectedStateProps) {
               {t('common:actions.connect')}
             </Button>
           </form>
-          <button
-            type="button"
-            onClick={() => toast({ title: t('toast.openedDocs', { name: provider.name }) })}
-            className="-mt-2 flex items-center gap-1 text-xs text-info hover:underline"
-          >
-            {t('notConnected.whereKey')}
-            <ExternalLink strokeWidth={1.75} className="size-3" />
-          </button>
+          {keyPage ? (
+            <a
+              href={keyPage}
+              target="_blank"
+              rel="noreferrer"
+              className="-mt-2 flex items-center gap-1 text-xs text-info hover:underline"
+            >
+              {t('notConnected.whereKey')}
+              <ExternalLink strokeWidth={1.75} className="size-3" />
+            </a>
+          ) : null}
         </>
       )}
       {models.length ? (

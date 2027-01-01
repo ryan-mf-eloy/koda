@@ -33,7 +33,11 @@ async function rulesFired(path: string, code: string): Promise<string[]> {
 
 /** The Zod-free contract modules the renderer may import as values (eslint.config.js). */
 const VALUE_IMPORTS = [
+  'ids',
   'meta',
+  'context-data-meta',
+  'connection-meta',
+  'code-meta',
   'errors',
   'topics',
   'version',
@@ -41,6 +45,18 @@ const VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  'lib/git-profiles',
+  'lib/attachment-input',
+  'lib/form-answer',
+  'lib/usage-cost',
+  'integration-summary',
+  'mcp-settings',
+  'security/credential-check',
+  'security/ip',
+  'security/media-host',
+  'security/deep-link',
+  'security/frame-csp',
+  'providers/brands',
 ];
 
 const FEATURE = 'src/renderer/src/features/agents/lint-fixture.ts';
@@ -80,7 +96,8 @@ describe('renderer import rules (L30 §5.12)', () => {
       '/entities/agent',
       '/schemas/common',
       '/procedure-meta',
-      '/ids',
+      '/schemas/ids',
+      '/schemas/id-schema',
     ]) {
       expect(
         await rulesFired(DATA, `import * as m from '@koda/contracts${name}';\nvoid m;`),
@@ -206,6 +223,53 @@ describe('process-side import rules (L30 §5.12)', () => {
         mod,
       ).toEqual([]);
     }
+  });
+
+  it('M9: a browser belongs to core/computer and the pointer to the driver process', async () => {
+    const browser = "import { chromium } from 'playwright-core';\nvoid chromium;";
+    expect(await rulesFired('src/core/tools/lint-fixture.ts', browser)).toContain(
+      'no-restricted-imports',
+    );
+    expect(await rulesFired('src/core/computer/browser/lint-fixture.ts', browser)).toEqual([]);
+    const robot = "import robot from 'robotjs';\nvoid robot;";
+    for (const path of ['src/core/computer/session/lint-fixture.ts', 'src/core/host/fixture.ts'])
+      expect(await rulesFired(path, robot), path).toContain('no-restricted-imports');
+    expect(await rulesFired('src/driver/lint-fixture.ts', robot)).toEqual([]);
+    const core =
+      "import type { InputDriver } from '../core/computer';\nexport type D = InputDriver;";
+    expect(await rulesFired('src/driver/lint-fixture.ts', core)).toContain(
+      'boundaries/dependencies',
+    );
+  });
+
+  it('M10: a workspace package stands alone and SSH belongs to core/hosts', async () => {
+    const path = 'packages/relay/src/lint-fixture.ts';
+    for (const from of ['../../../src/core/kernel', '../../noise/src', '@koda/contracts/link'])
+      expect(await rulesFired(path, `import { x } from '${from}';\nvoid x;`), from).toContain(
+        'no-restricted-imports',
+      );
+    expect(await rulesFired(path, "import { a } from './protocol';\nvoid a;")).toEqual([]);
+    expect(await rulesFired(path, 'void Date.now();')).toContain('no-restricted-syntax');
+    const ssh = "import { Client } from 'ssh2';\nvoid Client;";
+    expect(await rulesFired('src/core/workspace/lint-fixture.ts', ssh)).toContain(
+      'no-restricted-imports',
+    );
+    expect(await rulesFired('src/core/hosts/ssh/lint-fixture.ts', ssh)).toEqual([]);
+  });
+
+  it('M7: each area of core/work is a module of its own', async () => {
+    expect(
+      await rulesFired(
+        'src/core/api/compose/lint-fixture.ts',
+        "import { createTaskBoard } from '../../work/board';\nvoid createTaskBoard;",
+      ),
+    ).toEqual([]);
+    expect(
+      await rulesFired(
+        'src/core/work/automations/lint-fixture.ts',
+        "import { applyChange } from '../board/change';\nvoid applyChange;",
+      ),
+    ).not.toEqual([]);
   });
 
   it('M3 §4.1 rule 1: only core/processes imports child_process', async () => {

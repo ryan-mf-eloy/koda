@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync, truncateSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, rmSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import * as z from 'zod';
 import {
@@ -19,6 +19,7 @@ import type {
 } from './ports';
 import { writeMarker } from './replace';
 import type { ReplacementGuard } from './replace-guard';
+import type { RunTemp } from './run-temp';
 import { attempt, deleteDataDirEntries } from './wipe-paths';
 
 /**
@@ -47,16 +48,19 @@ export interface WipeDeps {
   logger: Logger;
   layout: StorageLayout;
   bridge: StorageBridge;
+  mcpRoot?: () => string;
   participants: WipeParticipants;
   vault: SecretsForStorage | undefined;
   workspaceFolder: () => Promise<string>;
   /** `<OS temp>/koda-<instance8>/` (L02 §5.1), deleted in step 7. */
-  runTempRoot: () => string;
+  runTemp: Pick<RunTemp, 'remove'>;
   /** Stops this module's own work (job runner) in step 1; resolves once a running job returned. */
   stopStorage: () => Promise<void>;
   /** One replacement at a time (`replace-guard.ts`). */
   guard: ReplacementGuard;
   restart: CoreRestart;
+  /** Names the Keychain item of the guardrail anchor. */
+  instanceId(): string | undefined;
   /** Crash injection (tests): `wipe.afterDeletions`. */
   fault?: FaultPoint;
 }
@@ -93,16 +97,36 @@ async function participant(
   }
 }
 
+export interface WipeOptions {
+  alsoWorkspaceFiles: boolean;
+  /** Steps 2 to 4 are done (`app.prepareRemoval`, L29 §5.11), and these are their rows. */
+  revoked?: WipeOutcome;
+}
+
+/** Steps 2 and 3: vendor hooks first, then OAuth grants (storage-secrets #21), then the devices. */
+export async function revokeAll(
+  deps: Pick<WipeDeps, 'clock' | 'participants'>,
+): Promise<WipeStepResult[]> {
+  const p = deps.participants;
+  return [
+    ...(await participant(deps, 'revoke', 'vendor-hooks', p.removeVendorHooks)),
+    ...(await participant(deps, 'revoke', 'mcp', p.mcpRevokeAll)),
+    ...(await participant(deps, 'revoke', 'integrations', p.integrationsRevokeAll)),
+    ...(await participant(deps, 'devices', 'remote-devices', p.devicesRevokeAll)),
+  ];
+}
+
+/** Step 4: what the hosts have of this computer (L24b §5.23). */
+export const wipeHosts = (deps: Pick<WipeDeps, 'clock' | 'participants'>) =>
+  participant(deps, 'hosts', 'remote-hosts', deps.participants.hostsWipeRemoteData);
+
 /**
  * `storage.wipe` (L02 §5.11) after the native confirm. Steps 2–6 are best effort, each outcome a
  * row of `results`. Step 7 deletes every data-dir path but the database, the lock and today's
  * log; the database itself is deleted and recreated at the restart, before it opens (the
  * committed marker carries `results` into the fresh database's `storage.wiped` event).
  */
-export async function runWipe(
-  deps: WipeDeps,
-  options: { alsoWorkspaceFiles: boolean },
-): Promise<WipeStepResult[]> {
+export async function runWipe(deps: WipeDeps, options: WipeOptions): Promise<WipeStepResult[]> {
   // A restore in flight is refused at once; an import runs as a job and is awaited below.
   if (deps.guard.running() === 'restore') deps.guard.check('wipe');
   // 1. Stop work: no new job, and the one in flight (an import, an export) returns first.
@@ -110,24 +134,38 @@ export async function runWipe(
   return deps.guard.run('wipe', () => wipeSteps(deps, options));
 }
 
-async function wipeSteps(
-  deps: WipeDeps,
-  options: { alsoWorkspaceFiles: boolean },
-): Promise<WipeStepResult[]> {
+/**
+ * A person can delete everything because the disk is full. Then what Koda makes again by itself goes
+ * first, and gives the block that the marker needs (R5752).
+ */
+function commitWipe(layout: StorageLayout): void {
+  const start = () => writeMarker(layout, { op: 'wipe', phase: 'started', results: [] });
+  try {
+    start();
+  } catch (error) {
+    if (asKodaError(error).code !== 'storage.disk_full') throw error;
+    for (const dir of [layout.tmp, layout.cache, layout.blobsTmp])
+      attempt('delete', dir, () => rmSync(dir, { recursive: true, force: true }));
+    start();
+  }
+}
+
+async function wipeSteps(deps: WipeDeps, options: WipeOptions): Promise<WipeStepResult[]> {
   const { participants: p, layout } = deps;
   const fault = async (point: string) => deps.fault?.(point);
   // The commit point comes first: from here a restart finishes the deletions and drops the
   // database whatever happens below (L02 §5.11 M1).
-  writeMarker(layout, { op: 'wipe', phase: 'started', results: [] });
+  commitWipe(layout);
   const results: WipeStepResult[] = [];
-  if (p.stopWork) results.push(attempt('stop', 'work', () => void p.stopWork?.()));
-  // 2. Vendor hooks first, then OAuth grants (storage-secrets #21).
-  results.push(...(await participant(deps, 'revoke', 'vendor-hooks', p.removeVendorHooks)));
-  results.push(...(await participant(deps, 'revoke', 'mcp', p.mcpRevokeAll)));
-  results.push(...(await participant(deps, 'revoke', 'integrations', p.integrationsRevokeAll)));
-  // 3. Paired devices. 4. Remote hosts.
-  results.push(...(await participant(deps, 'devices', 'remote-devices', p.devicesRevokeAll)));
-  results.push(...(await participant(deps, 'hosts', 'remote-hosts', p.hostsWipeRemoteData)));
+  if (p.stopWork)
+    results.push(
+      ...(await participant(deps, 'stop', 'work', async () => {
+        await p.stopWork?.();
+        return [{ step: 'stop', target: 'work', ok: true }];
+      })),
+    );
+  // 2. Hooks and grants. 3. Paired devices. 4. Remote hosts.
+  results.push(...(options.revoked ?? [...(await revokeAll(deps)), ...(await wipeHosts(deps))]));
   // 5. Login item and wake timers.
   for (const method of ['loginItem.remove', 'power.cancelAllWakes'] as const) {
     try {
@@ -153,22 +191,18 @@ async function wipeSteps(
       deps.logger.warn('vault forget failed', { code: asKodaError(error).code });
     }
   }
-  results.push(...deleteDataDirEntries(layout.root));
+  results.push(...(await deleteAnchor(deps)));
+  results.push(...deleteDataDirEntries(layout.root, deps.mcpRoot));
   const today = toIso(deps.clock.now()).slice(0, 10);
   results.push(
     attempt('delete', 'logs', () => {
-      if (!existsSync(layout.logs)) return;
-      for (const name of readdirSync(layout.logs)) {
-        const path = join(layout.logs, name);
-        if (name.includes(today)) truncateSync(path, 0);
-        else rmSync(path, { recursive: true, force: true });
-      }
+      clearLogs(layout.logs, today);
     }),
   );
   results.push(
-    attempt('delete', 'run-temp', () =>
-      rmSync(deps.runTempRoot(), { recursive: true, force: true }),
-    ),
+    attempt('delete', 'run-temp', () => {
+      deps.runTemp.remove();
+    }),
   );
   // 8. Fresh database at the restart (new instance.id and data.epoch), with `storage.wiped`.
   results.push({ step: 'database', target: 'koda.db', ok: true });
@@ -177,4 +211,30 @@ async function wipeSteps(
   writeMarker(layout, { op: 'wipe', phase: 'done', results: fitted });
   deps.restart.request('wipe');
   return fitted.length <= WIPE_RESULTS_MAX ? fitted : fitted.slice(0, WIPE_RESULTS_MAX);
+}
+
+/** Step 7: the guardrail anchor in the Keychain of macOS. Elsewhere it is in the database. */
+async function deleteAnchor(deps: WipeDeps): Promise<WipeStepResult[]> {
+  const row = { step: 'os', target: 'vault.anchorDelete' } as const;
+  try {
+    const instanceId = deps.instanceId();
+    if (instanceId === undefined) return [];
+    const answer = await deps.bridge.call('vault.anchorDelete', { instanceId });
+    return 'unsupported' in answer ? [] : [{ ...row, ok: true }];
+  } catch (error) {
+    const { code } = asKodaError(error);
+    return code === 'core.no_host' ? [] : [{ ...row, ok: false, errorKey: code }];
+  }
+}
+
+function clearLogs(logs: string, today: string) {
+  if (!existsSync(logs)) return;
+  if (!lstatSync(logs).isDirectory()) throw new KodaError('storage.dir_unavailable');
+  for (const name of readdirSync(logs)) {
+    const path = join(logs, name);
+    const stat = lstatSync(path);
+    // An alias must never truncate a file outside this profile.
+    if (name.includes(today) && stat.isFile() && stat.nlink === 1) truncateSync(path, 0);
+    else rmSync(path, { recursive: true, force: true });
+  }
 }

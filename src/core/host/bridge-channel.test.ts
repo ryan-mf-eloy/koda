@@ -55,6 +55,9 @@ function setup() {
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+/** The daily backup may run in a reader thread, and a drain waits in real time until it is gone. */
+const drained = (core: Core) =>
+  expect.poll(() => core.lifecycle.state, { timeout: 10_000 }).toBe('closing');
 const fakePort = {} as never;
 
 describe('host channel', () => {
@@ -99,6 +102,23 @@ describe('host channel', () => {
       ok: true,
       result: { state: 'ready', eventLoopLagMs: 4 },
     });
+  });
+
+  it('L01 AC 7: quit samples both transitions before the 250 ms activity broadcast', () => {
+    const { core, channel, server, sent } = setup();
+    let running = 0;
+    const activity = () => ({ ...core.activity(), runningRuns: running });
+    channel.ready({ ...core, activity }, server, 1);
+    for (const [id, count] of [
+      [101, 1],
+      [102, 0],
+    ] as const) {
+      running = count;
+      core.bus.emit('feed.appended', { head: id });
+      channel.handle({ type: 'call', id, method: 'activity.read', params: {} }, []);
+      expect(sent.at(-1)).toEqual({ type: 'reply', id, ok: true, result: activity() });
+    }
+    expect(sent.filter((m) => m.type === 'activity')).toHaveLength(1);
   });
 
   it('L03 §5.8: answers media.fetchImage from the Core media module (a host off the list is blocked)', async () => {
@@ -167,6 +187,18 @@ describe('host channel', () => {
     expect(core.lifecycle.state).toBe('suspended');
     channel.handle({ type: 'resume' }, []);
     channel.handle({ type: 'network.changed', online: false }, []);
+    // Accepted and ignored until the notifications package reads them (L25 §5.9, §5.10).
+    channel.handle({ type: 'notify.clicked', id: 'inb_1' }, []);
+    channel.handle(
+      {
+        type: 'presence',
+        windowId: 'main',
+        focused: true,
+        visibleRoute: null,
+        lastInputAt: '2026-12-29T09:00:00.000Z',
+      },
+      [],
+    );
     expect(core.lifecycle.state).toBe('ready');
     expect(seen).toEqual(['suspended', 'resumed', 'online:false']);
   });
@@ -201,6 +233,8 @@ describe('host channel', () => {
     clock.advance(PING_INTERVAL_MS * MISSED_PONGS_LIMIT);
     await flush();
     expect(drains).toEqual([PARENT_GONE_DEADLINE_MS]);
+    await drained(core);
+    await flush();
     clock.advance(EXIT_FLUSH_MS);
     await flush();
     expect(exits).toEqual([EXIT_CODES.clean]);
@@ -220,6 +254,7 @@ describe('host channel', () => {
     await flush();
     expect(exits).toEqual([]);
     clock.advance(1);
+    await drained(core);
     await flush();
     clock.advance(EXIT_FLUSH_MS);
     await flush();

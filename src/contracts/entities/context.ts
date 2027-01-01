@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { SkillSlugSchema } from './skills';
 import { idSchema } from '../schemas/ids';
 import { BlobIdSchema } from './storage';
 
@@ -71,7 +72,15 @@ export const TurnContextRefSchema = z.object({
 /** `chat.slashCommands` item (L07 §3; views/chat.ts `SlashCommand`). Text is a message key. */
 export const SlashCommandSchema = z.object({
   id: z.string().min(1).max(64),
-  name: z.string().regex(/^\/[a-z][a-z0-9-]{0,31}$/),
+  name: z.union([
+    z.string().regex(/^\/[a-z][a-z0-9-]{0,31}$/),
+    z
+      .string()
+      .max(49)
+      .refine(
+        (value) => value.startsWith('/') && SkillSlugSchema.safeParse(value.slice(1)).success,
+      ),
+  ]),
   description: z.string().min(1).max(200),
 });
 

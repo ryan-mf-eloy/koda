@@ -41,7 +41,20 @@ Settings → Git profile account picker (via L20), agent editor tool grants.
 
 `resources/catalogue/integrations.json`, validated by a Zod schema in `src/contracts` at build time
 and at boot. It changes only with app releases (signed updates, L29); there is no remote refresh,
-so no unsigned data can add endpoints. Schema (abridged):
+so no unsigned data can add endpoints. The build and Core use `IntegrationCatalogueSchema`. Keep release entries and
+runtime views distinct. The former use lowercase delivery names and may omit an unregistered
+public client id, making that method unavailable. URL templates must resolve to reviewed
+destinations. Client fields identify form slots and contain no values. Duplicate keys,
+unknown scope references and a non-loopback HTTP endpoint are invalid. The catalogue is the
+authority for connector policy. A completed reconnect reports `integrations.account_exists` as
+a notice. A token method can declare extra header names mapped to field names, with no
+credentials in the release file. The Telegram bridge alone takes the token through a
+fixed bot API path. This choice accepts no header, URL template, prefix or extra field
+and no other connector may opt in. Build the request inside Core and never record
+the credential-bearing URL (R732). A preview suppression policy may set companion arguments.
+Docker's system launch identifies the installed Docker executable. It still requires local
+resolution, hashing and consent under L15. The release does not claim a universal digest
+for an owner-installed binary (R730). Schema (abridged):
 
 ```ts
 { version: number;                         // monotonically increasing, e.g. 3
@@ -82,7 +95,8 @@ so no unsigned data can add endpoints. Schema (abridged):
     multiAccount: boolean;                  // false for "this computer" entries
     gate?: 'm5-verify';                     // see §5.2
     delivery: 'm5' | 'm6' | 'm7';           // milestone the entry ships in (§5.2); never 'cut'
-    verification?: 'failed';                // set by the release job when no path verified (§5.2)
+    verification?: 'verified' | 'failed' | 'unverified';
+    verifiedMethod?: number;               // zero-based index into the original auth array, §5.2
     evidence?: string;                      // path under docs/research/ of the verification record (§5.2)
   }[] }
 ```
@@ -112,6 +126,12 @@ e.g. Zoom Server-to-Server). `oauth-pkce` and `byo-oauth` accept `extraParams` (
 
 ### 2.2 Tables
 
+R2210. The mock follows the same grant projection as the signed store. An
+active edit retains the current account links or selects the default if one
+exists. Duplication keeps only the source links, including an empty selection,
+and skips bridges. Disabling a grant removes its links and resets its flags.
+Omitted integrations and unchanged grants produce no grant change.
+
 `integration_accounts`
 
 | Column                                         | Type    | Null           | Default       | Notes                                                                                                                                                                            |
@@ -131,7 +151,7 @@ e.g. Zoom Server-to-Server). `oauth-pkce` and `byo-oauth` accept `extraParams` (
 | `status_reason`                                | TEXT    | yes            |               | `token_rejected`, `refresh_failed`, `missing_scope`, `sso_required`, `suspended`, `cli_logged_out`, `token_expiring`, `vendor_auth_changed`, `secrets_unreadable`, `unreachable` |
 | `expires_at`                                   | INTEGER | yes            |               | for tokens with a known expiry (GitLab PAT, OAuth refresh limit)                                                                                                                 |
 | `allow_on_hosts`                               | INTEGER | no             | 0             | bool; lets a non-expiring credential of this account travel to remote-core host runs (§5.11); local-only                                                                         |
-| `api_secret_ref`                               | TEXT    | yes            |               | `secret://…` of the optional API credential beside an MCP sign-in, used only for event access and L17 sync (§5.13)                                                               |
+| `api_secret_ref`                               | TEXT    | yes            |               | `secret://…` of the optional API credential beside an MCP sign-in, used only for L13 reads, event access and L17 sync (§5.13)                                                    |
 | `api_scopes`                                   | TEXT    | no             | `''`          | permissions the API credential's probe reported (space-separated; empty when the vendor does not report them)                                                                    |
 | `region`                                       | TEXT    | yes            |               | `regions[].id` for vendors with regional endpoints (Intercom, Datadog)                                                                                                           |
 | `is_default`                                   | INTEGER | no             | 0             |                                                                                                                                                                                  |
@@ -139,6 +159,20 @@ e.g. Zoom Server-to-Server). `oauth-pkce` and `byo-oauth` accept `extraParams` (
 
 Indexes: `UNIQUE(integration_id, external_id, IFNULL(base_url,''))`,
 `UNIQUE(integration_id) WHERE is_default = 1` (partial), `(status)`.
+
+**Grant ownership (R574).** Insert the account, insert its grant, then link the
+account to that grant and client within one write transaction. The grant's
+account, id and client must match that same account's reciprocal link at commit.
+A registration may be shared. A token set has only one owner. A server belonging
+to an integration uses the account's grant. Standalone servers own their own.
+A host obligation can outlive its account only while revocation is owed.
+The host port checks identity until the hosts table exists in M10.
+
+`integration_connection_details(account_id TEXT PRIMARY KEY FK ON DELETE CASCADE,
+method_index INTEGER, fields_json TEXT)` stores the selected method position and a unique
+map of field names to vault references. Keep the mapping until disconnect, independent
+of form retention, and replace it on reconnect. Check method compatibility and ownership
+before resolving a reference (R737, ADR 0083).
 
 `integration_account_agents(account_id TEXT FK ON DELETE CASCADE, agent_id TEXT FK agents ON DELETE
 CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through one account. A
@@ -153,7 +187,7 @@ lets a call that satisfies L09 §5.6.4 (a reply in the delivering thread) skip t
 (L09 §5.2 step 12) and changes nothing else (core4#4); it is set only from `local-desktop`, in the
 dialog that sets `audience = anyone` and in the automation editor for event triggers, after the
 statement `guardrails.reply_in_place_risk`. `mac` is the row MAC of L03 §5.14 over the key
-`(integration_id, agent_id)` and the covered columns, with the row's version, written in the same
+`(integration_id, agent_id)` encoded by the generated `grant_key` as a compact JSON array of these two strings (ADR 0055) and the covered columns, with the row's version, written in the same
 transaction as every change (R74) by L03 §5.14's write protocol: the owner awaits
 `vault.prepareCovered(changes)` before its `db.write` and signs inside it with
 `vault.rowMac(…, tx, ticket)`. A system delete or revocation of a row (an agent deleted, the last
@@ -200,8 +234,9 @@ reported owed, and revoked at the vendor even when the host is gone.
 | `account_id`               | TEXT    | yes  | FK ON DELETE SET NULL; null only on a `revoke_owed` row that outlived its account's disconnect (§5.7)                                                                                                                    |
 | `integration_id`           | TEXT    | no   | catalogue id, denormalised at insert (the row may outlive the account)                                                                                                                                                   |
 | `account_label`            | TEXT    | no   | `name · handle` of the account, denormalised at insert, shown in `HostOwedView` after the account is gone                                                                                                                |
-| `host_id`                  | TEXT    | no   | FK `hosts.id` ON DELETE RESTRICT; `UNIQUE(account_id, host_id) WHERE status <> 'revoked' AND account_id IS NOT NULL`                                                                                                     |
+| `host_id`                  | TEXT    | no   | A host, without a foreign key (R4477): the owner checks it; `UNIQUE(account_id, host_id, credential) WHERE status <> 'revoked' AND account_id IS NOT NULL`                                                               |
 | `kind`                     | TEXT    | no   | `oauth-grant` \| `copy`                                                                                                                                                                                                  |
+| `credential`               | TEXT    | no   | `sign-in` \| `api`: what of the account it is about. The separate API credential (§5.13) has a `copy` of its own (R5132)                                                                                                 |
 | `vault_ref`                | TEXT    | no   | the host-vault ref (L24b `host_vault_index.ref`)                                                                                                                                                                         |
 | `revoke_secret_ref`        | TEXT    | yes  | `oauth-grant` only: `secret://…` holding the grant's **initial** refresh token (and the client registration it was issued to); used only for the owed first push and for revocation                                      |
 | `revocation`               | TEXT    | no   | `endpoint` (revoking the initial refresh token revokes the grant's whole token family, per the vendor's m5-verify record) \| `manual` (it does not: the vendor's revoke link is shown) \| `none` (`copy`: rotation link) |
@@ -213,9 +248,32 @@ keep `revoked` for audit until the account goes. The credential value itself is 
 from the vault; an `oauth-grant`'s live refresh token exists only in the host vault, and the desktop
 keeps only the initial one under `revoke_secret_ref`.
 
+**PostgreSQL transport.** `integration_postgres` stores the account primary key
+(`account_id`, cascading on account deletion), `secret_ref`, canonical `host`,
+`port`, `tls`, nullable `risk_accepted_at`, `timeout_seconds` (1–300, default 30),
+nullable `role_can_write` and `mac`. Treat these as one L03 signed grant.
+Match the exact account, destination and credential before connecting. Missing,
+revoked or invalid grants require reconnection. The privilege probe informs the
+user. Agent writes still require L09 and the signed integration grant (R2348).
+
 Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, deadline).
 
 ## 3. Contract
+
+Only `startConnect` with `id: 'postgres'` and `method: 'connection-string'` accepts
+`input.postgres`. The optional fields are `tls`, `timeoutSeconds` and
+`risk: { host, port, tls }`. An acknowledgement names the exact weaker TLS mode.
+Core compares the canonical destination from the secure form with the acknowledgement
+before connecting. The public account may show `postgres: { tls, timeoutSeconds,
+roleCanWrite }`. A null role probe means unknown (R2351).
+
+The 0.6.0 boundary uses the L01 command envelope and sequenced flow frames. Catalogue rows
+identify connector kind, delivery milestone, availability and verification independently.
+An optional needs-client step delegates client provision to the referenced MCP flow. A completed
+flow may include the reviewed tool previews. Inventory requires device scope `read`, mutations
+`manage` or a stricter tag listed below. A missing access row cannot prove a reduction. Recheck
+both membership and grant reductions inside the write transaction against current state.
+Host grants use the `ihg` id prefix. See R575–R576.
 
 ### 3.1 Queries
 
@@ -228,6 +286,10 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 
 ### 3.2 Commands
 
+Use a setup form for the same client with target kind `integration-connect`. The
+connect form names the integration, and a supplemental API credential names the
+selected account. Check the purpose and the owner before probing (R741).
+
 | Name                                   | Input                                                                                                                                                                                                                                                                                                                          | Output                                                                          | Principal                                                                                                                                                               | Errors                                                                             |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `integrations.startConnect`            | `{ id, mode: {kind:'new'}\|{kind:'add'}\|{kind:'reconnect', accountId}, method, input? }` — `input` carries non-secret values (client id, base URL) and secret values (token, client secret, secret URL, connection string) only as a `secretFormId` from an L03 Secure Form, claimed for the account with `secrets.claimForm` | `{ flowId }`                                                                    | local-only                                                                                                                                                              | `integrations.method_unavailable`, `integrations.not_found`                        |
@@ -239,7 +301,7 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 | `integrations.setScopeEnabled`         | `{ id, scopeId, enabled }`                                                                                                                                                                                                                                                                                                     | `Integration` (+ `reconsent: accountId[]` when enabling needs new OAuth scopes) | remote-allowed; `accessFor` (L01 §3.2): `local-only` when `enabled` is true                                                                                             |                                                                                    |
 | `integrations.disconnectAccount`       | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | `Integration`                                                                   | remote-with-approval (confirmed at the desktop, L24)                                                                                                                    |                                                                                    |
 | `integrations.disconnectAll`           | `{ id }`                                                                                                                                                                                                                                                                                                                       | `Integration`                                                                   | same                                                                                                                                                                    |                                                                                    |
-| `integrations.setAllowOnHosts`         | `{ id, accountId, allow: boolean }` (§5.11; turning it on shows the risk text first)                                                                                                                                                                                                                                           | `Integration`                                                                   | local-only                                                                                                                                                              | `integrations.not_found`                                                           |
+| `integrations.setAllowOnHosts`         | `{ id, accountId, allow: boolean, challenge? }` (§5.11; turning it on shows the risk text first)                                                                                                                                                                                                                               | `Integration \| { confirmationRequired: true, message, challenge }`             | local-only                                                                                                                                                              | `integrations.not_found`                                                           |
 | `integrations.setApiCredential`        | `{ id, accountId, secretFormId \| null }` (§5.13; null removes it)                                                                                                                                                                                                                                                             | `{ ok, apiScopes }`                                                             | local-only                                                                                                                                                              | `integrations.api_credential_invalid`, `integrations.api_credential_wrong_account` |
 | `integrations.authorizeHost`           | `{ id, accountId, hostId }` (§5.11; opens a connect flow whose grant is recorded in `integration_host_grants` and pushed to the host vault; also the re-authorisation of a `needs_reauthorize` row)                                                                                                                            | `{ flowId }`                                                                    | local-only                                                                                                                                                              | `integrations.host_grant_unsupported`, `host.autonomy_not_installed`               |
 | `integrations.revokeHostGrant`         | `{ id, accountId, grantId }` (§5.11 "Revocation" for one host grant; the drawer's "Hosts" row Revoke)                                                                                                                                                                                                                          | `Integration`                                                                   | local-only                                                                                                                                                              | `integrations.account_not_found`, `integrations.host_grant_not_found`              |
@@ -248,9 +310,9 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 
 ### 3.3 Streams
 
-| Name                       | Input        | Items                                                                                                                                                                                                                                                                                                              | Principal  |
-| -------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| `integrations.connectFlow` | `{ flowId }` | `{ state: 'opening-browser' }`, `{ state: 'awaiting-user', deviceCode?: { userCode, verificationUri, expiresAt } }`, `{ state: 'exchanging' }`, `{ state: 'probing-identity' }`, `{ state: 'needs-name' }`, `{ state: 'completed', accountId }`, `{ state: 'failed', error: KodaError }`, `{ state: 'cancelled' }` | local-only |
+| Name                       | Input        | Items                                                                                                                                                                                                                                                                                                                                                                | Principal  |
+| -------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `integrations.connectFlow` | `{ flowId }` | `{ state: 'needs-client', authFlowId }`, `{ state: 'opening-browser' }`, `{ state: 'awaiting-user', deviceCode?: { userCode, verificationUri, expiresAt } }`, `{ state: 'exchanging' }`, `{ state: 'probing-identity' }`, `{ state: 'needs-name' }`, `{ state: 'completed', accountId, notice? }`, `{ state: 'failed', error: KodaError }`, `{ state: 'cancelled' }` | local-only |
 
 `deviceCode.verificationUri` (the vendor's `verification_uri_complete` when present, else
 `verification_uri`) is sent only after it passed `isOpenableExternalUrl(url, 'server')` (L03 §5.12,
@@ -267,13 +329,14 @@ carries `actor` = the principal that caused it (L00 §4.2; `system` for refresh 
 can set `instruction_source` (L09).
 
 Persisted (catalogued in L18 §2.6): `integration.account_expired` (inbox "needs you", side panel,
-triggers) and `integration.account_error`, both `{ integrationId, accountId, reason }`.
+triggers) and `integration.account_error`, both `{ integrationId, accountId, reason }`;
+`integration.host_grant_changed` (`{ accountId, hostId, grantId, status, actor }`, §5.11; consumed
+by L24b's owed list and L25's inbox for `needs_reauthorize`, which has to survive a restart).
 
 Bus-only: `integration.account_connected`, `integration.account_reconnected`,
 `integration.account_removed`, `integration.default_changed`, `integration.grant_changed`
 (`{ integrationId, agentId, access, askFirst, replyInPlace, actor }`; consumed by L09 and L12),
-`integration.scopes_changed`, `integration.host_grant_changed` (`{ accountId, hostId, grantId,
-status }`, §5.11; consumed by L24b's owed list and L25's inbox for `needs_reauthorize`).
+`integration.scopes_changed`.
 
 Consumed: `mcp.auth_required` (→ account `expired`), `mcp.tools_changed` (integration servers;
 batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.finished` with an
@@ -281,17 +344,36 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 
 ### 3.5 Ports (Core-internal)
 
-| Port                                                | Used by         | Behaviour                                                                                                                                                                                                                      |
-| --------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getForgeClient(accountId)`                         | L20             | one octokit/gitbeaker instance per account (§5.4); throws `integrations.account_expired` when not `connected`                                                                                                                  |
-| `getForgeCredential({ accountId, protocol, host })` | L20, L13        | the token for a git HTTPS request, only when `host` equals the account's forge host (`github.com` or the GHES/GitLab `base_url` host); else `null` (L20 raises `git.credential_host_mismatch`); never cached outside the vault |
-| `grantsInTx(tx, agentId, grants[])`                 | L10             | writes `integration_grants` and `integration_account_agents` inside L10's transaction (create, update, duplicate, import, starter team) with the §5.4 consistency rules                                                        |
-| `hasConnectedAccount(integrationId)`                | L12             | true when any account is `connected`                                                                                                                                                                                           |
-| `revokeAccount(accountId)` / `revokeAll()`          | L02, L26 (wipe) | §5.7 revocation for one or every account, 5 s per account, returns the failures; does not delete rows (wipe does)                                                                                                              |
-| `accountsFor(integrationId)`                        | L18, L13        | account ids, labels and status for trigger and source pickers                                                                                                                                                                  |
-| `forgeLogins(host)`                                 | L17             | the logins of the `connected` GitHub/GitLab accounts whose forge host is `host` (L17 §5.5 rule 3: "PR by someone else")                                                                                                        |
-| `bridgeUpdates(accountId)`                          | L18             | the inbound loop of a `bridge` account (Telegram long polling, Discord Gateway, WhatsApp webhook) delivers each update to L18's bridge port (L18 §5.14) with the bound agent id; stops on disconnect                           |
-| `knowledgeReads(accountId)`                         | L13             | `{ changes(scope, cursor?), fetchFile(fileId) }` of the `google` Drive, `dropbox` and `microsoft` connectors (§5.12 "Knowledge reads"); throws `integrations.account_expired` when not `connected`                             |
+Catalogue reads return the validated entry for one stable id. Account transitions, agent
+policy and host grants use distinct subsets of the typed service. Both membership and
+permission loaders use the current stored row and the permission overlay (R576).
+
+| Port                                                | Used by         | Behaviour                                                                                                                                                                                                                                            |
+| --------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getForgeClient(accountId)`                         | L20             | one octokit/gitbeaker instance per account (§5.4); throws `integrations.account_expired` when not `connected`                                                                                                                                        |
+| `getForgeCredential({ accountId, protocol, host })` | L20, L13        | The selected native account's credential for the exact Git HTTPS origin and effective port. Use `github.com`, `gitlab.com`, their configured enterprise origins or `bitbucket.org`. A mismatch yields `null`. Never cache outside the vault (R2365). |
+| `grantsInTx(tx, agentId, grants[])`                 | L10             | writes `integration_grants` and `integration_account_agents` inside L10's transaction (create, update, duplicate, import, starter team) with the §5.4 consistency rules                                                                              |
+| `hasConnectedAccount(integrationId)`                | L12             | true when any account is `connected`                                                                                                                                                                                                                 |
+| `revokeAccount(accountId)` / `revokeAll()`          | L02, L26 (wipe) | §5.7 revocation for one or every account, 5 s per account, returns the failures; does not delete rows (wipe does)                                                                                                                                    |
+| `accountsFor(integrationId)`                        | L18, L13        | account ids, labels and status for trigger and source pickers                                                                                                                                                                                        |
+| `forgeLogins(host)`                                 | L17             | the logins of the `connected` GitHub/GitLab accounts whose forge host is `host` (L17 §5.5 rule 3: "PR by someone else")                                                                                                                              |
+| `bridgeUpdates(accountId)`                          | L18             | the inbound loop of a `bridge` account (Telegram long polling, Discord Gateway, WhatsApp webhook) delivers each update to L18's bridge port (L18 §5.14) with the bound agent id; stops on disconnect                                                 |
+| `knowledgeReads(accountId)`                         | L13             | `{ changes(scope, cursor?), fetchFile(fileId) }` of the `google` Drive, `dropbox` and `microsoft` connectors (§5.12 "Knowledge reads"); throws `integrations.account_expired` when not `connected`                                                   |
+
+For Git transfers, narrow access by the vendor scopes when disclosed.
+[GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
+uses `repo` or `public_repo` for Git repository operations. The server
+retains the repository visibility check.
+[GitLab](https://docs.gitlab.com/user/profile/personal_access_tokens/)
+accepts `read_repository` for reads and `write_repository` or `api` for
+both operations. For [Bitbucket](../research/integrations/bitbucket-code.md)
+use the repository read permission for fetch and both permissions for
+API token pushes. The Bitbucket token form binds both token and account email.
+The Git helper uses the fixed token username and never forwards the email.
+An incomplete binding cannot supply a password. OAuth `repository:write` includes read. An absent list
+on a native credential leaves repository permission enforcement to the
+forge. Retain policy checks for agent tools and knowledge sources. An agent needs a live grant, enabled scope
+and membership on the chosen account. An existing forge step cannot switch owners or accounts on Retry (R3035).
 
 ## 4. State machines
 
@@ -311,7 +393,15 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 | `expired` / `error`     | `checkAccount` succeeds (e.g. SSO authorised in browser)                 | `connected`                                        | any allowed principal                             |
 | any                     | disconnect                                                               | removed (revocation §5.7)                          | local-desktop / device after desktop confirmation |
 
+Count consecutive transport failures within one committed connection. A successful
+reconnect or duplicate adoption starts a fresh count even with the same account ID.
+A failed replacement leaves the existing count intact (R2282).
+
 ### 4.2 Connect flow
+
+A superseded flow loses publication rights immediately, including while its probe is pending. Keep the final stream state for late subscribers for ten minutes. Bind regional identities to their selected endpoint (R841).
+
+The web simulator keeps integration and account identities separate (R1070). Scripted identity probes may request a name. A replacement cancels the earlier pending probe. Confirmation challenges and submitted forms are client-bound and single-use. Host enrollment remains unavailable without a host.
 
 | State              | Event                                                                | Next                                                                                                                                                                                                                                                                                        |
 | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -326,21 +416,87 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 | `probing-identity` | identity `ask`                                                       | `needs-name` → `completed` after `nameAccount`                                                                                                                                                                                                                                              |
 | `probing-identity` | probe fails (401/403/network)                                        | `failed` with the mapped error                                                                                                                                                                                                                                                              |
 
+When MCP discovery requires a BYO client, `needs-client` supplies the nested
+`authFlowId` for L15's `mcp.provideAuthClient` before opening the browser. The parent
+owns that flow and cancels it on replacement, cancellation or timeout. A duplicate's
+`completed` carries the `integrations.account_exists` notice. A late callback cannot
+publish an account or overwrite the result of another flow (R558, R560).
+
 Only one flow per integration at a time; a second `startConnect` cancels the first (its stream ends
 `cancelled`). Nothing is revoked on a duplicate because some vendors revoke every grant of a client
 for a user when any one of its tokens is revoked (§11 Spikes). For
 `remote-mcp` and `local-mcp` entries, `probing-identity` also performs L15's tool preview (one start
 and `tools/list`); that first list, filtered by the enabled scopes, is approved as part of the
 connect and is shown on the success step (L15 §4.1 bootstrap).
+On reconnect or duplicate adoption the success view reflects the final
+review states of the surviving account. Validate both previews before
+publication. Refresh the signed tool index after account adoption, removal
+or default selection. A check opens a disposable peer with the stored
+method, destination and account context. A different verified identity
+cannot renew the connection (R770).
 
 ## 5. Rules and limits
+
+A staged MCP peer sees only the credential for the chosen catalogue
+method. A failed or cancelled candidate cannot replace the existing peer.
+Account removal invalidates the live peer and drops the package lock.
+A duplicate identity adopts the surviving account ID (R756).
+Once the transaction commits, report completion exactly once. Late cancellation, registration cleanup and reindex failures cannot change that outcome (R2171).
+
+An MCP OAuth draft accepts only a catalogue integration and an optional
+existing account of that integration. Resolve the method, region, scopes,
+owner and resource through the same preparation as the connect dialog.
+A draft authorizes a staged grant only. Account publication still requires
+a successful identity and tool check in the connect flow (R772).
+
+R759. Only a new server may bootstrap tool approvals. Keep a pending
+record for uncovered and disabled tools in its drawer. Reconnect and
+duplicate account adoption reuse the existing server's review history,
+even after an empty list. Recheck scope eligibility and risk at adoption
+and publish the final tool states with the account. Apply the catalogue's
+tool prefix filter to both preview and later refreshes.
 
 ### 5.1 Connect method selection
 
 `connectMethods` returns the entry's `auth` list in order, each marked `available`:
 `cli` is available only when the binary exists and `gh auth token --hostname <h>` /
-`glab config get token --host <h>` exits 0; `device` requires the catalogue client id; `byo-oauth`
-is always available and shows the guide. The dialog preselects the first available method.
+`glab config get token --host <h>` exits 0. The `device` method requires a registered
+client ID. When GitHub or GitLab has no project registration, offer the public
+application ID as a required field (R3247). A blank or missing ID cannot start
+the grant. A self-managed site always requires the user's own application.
+`byo-oauth`
+is always available and shows the guide. The dialog preselects the first available method with verified evidence where one
+exists. A missing project registration makes only the dependent option unavailable.
+Retain the rest of that entry's ordered methods and guides. If none verifies, keep the
+entry and show the §5.2 notice before an explicit attempt. A missing required parameter
+never becomes a placeholder on the wire (R553, R559).
+
+**Reviewed selection (R2240).** A reviewed release may set `verifiedMethod` only on a
+verified entry and within its own ordered list. Expose `preferred: true` on that method
+only when available. A different available method keeps the unverified notice. Select the
+preferred usable option first unless the user already chose one. Keep separate radio
+choices and clear private inputs on every variant change, including the two Datadog token
+variants and the two Trello key owners. Resolve each submitted variant against the exact
+secure field names before dispatch. A selection does not change an existing account.
+
+**Bundled policy (R690).** Validate the ordered methods, release targets, evidence references,
+native risk floors, grant coverage and region keys when constructing the catalogue. Use the
+same validated snapshot for method selection and for projecting all summaries. M5 exposes the
+MCP side of Bitbucket alongside the shared Atlassian service. Its native methods, like the
+Intercom and Vercel native alternatives, require M6. CLI detection reports only success and
+runs on an explicit local request. Keep project and user registrations distinct. PagerDuty's
+CIMD path requires the configured client. Preserve the manual token option.
+The setup records in [guides](../../research/integrations/guides/) describe unverified
+paths, with links to the observed evidence and the provider's instructions.
+
+**Local login tools (R1421).** Resolve the selected executable on absolute PATH
+entries. Use a supervised, shell-free invocation with the base environment and
+closed stdin. A new login probe targets the public forge. Reconnection looks
+up the selected account's exact host, including a non-default port. Reject
+noncanonical authorities and cross-forge public hosts. Discard stderr and
+accept only one nonempty printable ASCII credential, at most 16 KiB, within
+five seconds. Drop it after use. Cancellation and Core shutdown terminate
+outstanding helpers. Test boots disable discovery of user login tools.
 
 **URLs handed to the OS browser.** A device-flow `verification_uri` (and `verification_uri_complete`),
 an `oauth-pkce`/`byo-oauth`/`authorize-token` authorization URL, and every action link the drawer
@@ -357,6 +513,15 @@ sense, as a user-added server origin is for L15.
 
 ### 5.2 Catalogue: auth path per integration
 
+The sign-in probe and every fresh account lease derive the same endpoint,
+method, regional choice and launch arguments from the current catalogue.
+Validate a secret URL against its origin before it enters the transport.
+Only the approved header names or connection-string environment variable
+appear in the launch review. No value or secret URL is copied into the
+server record. Supabase's read-only query parameter reflects the active
+write scope at authorization and launch. A changed resource requires a
+new authorization before dispatch (R761).
+
 Legend — **Kind**: N native connector (§5.12), R remote MCP, L local MCP, B bridge, `link` a card
 without accounts; R/N: the vendor's MCP where it serves the account, else the native connector. **Gate** `m5-verify`: the vendor
 behaviour below is not yet verified. Verification has three parts:
@@ -366,7 +531,7 @@ behaviour below is not yet verified. Verification has three parts:
    `docs/research/integrations/<id>.md`: date, PRM and AS metadata dumps (or the probe response),
    the auth path actually observed, and for L13 sources the search and fetch tools L13 §5.1 relies
    on. The entry's `evidence` points at it. An entry whose observed path differs from this table is
-   corrected here before M5 starts: its path moves to the next one in the order of preference
+   corrected here before enabling the affected method: its path moves to the next one in the order of preference
    below that the spike did observe. Removing an entry is not an outcome of the spike (R64).
 2. **Scheduled job.** The catalogue verification test (§10 #14) runs weekly in CI (L29) and before
    every release; a failure opens an issue. At release time a still-failing entry ships with its
@@ -392,36 +557,64 @@ connector (§5.12) with the same order.
 Hugging Face (`token`) verified by the spike and the job. Every other row has a `delivery`
 milestone (M5 for the remote-MCP and token rows, M6 for the native connectors that need code,
 M7 for the chat bridges); a row whose milestone has not arrived is listed with the dialog's
-"Coming in a later update" state and the "Add MCP server" alternative, never absent.
+"Coming in a later update" state and the "Add MCP server" alternative, never absent. In M7 a set of
+ready entries stands beside the milestone. Each bridge and the Webhooks entry join it when their own
+code is connected, and the mock uses the same set (R4132). All four are in it (R5604), so no row says
+"Coming in a later update" any more; the state stays for a row that comes before its code.
+
+Apply delivery per path (R559). M5 owns local and remote MCP, including token-backed
+MCP, and the two native forge accounts above. Intercom's US MCP path and Vercel's
+MCP path belong to M5 subject to the vendor gates. Their native alternatives
+(Intercom EU/AU and Vercel token) require M6 code, as do the other native connectors
+in §5.12 apart from GitHub and GitLab. A token by itself cannot execute a native
+connector. M7 owns bridge delivery and the Webhooks destination.
+
+Build native tool definitions only for connected, delivered native
+integrations. Derive input schemas from the executable handlers and classes
+from the catalogue. Bind review to their canonical names and schemas.
+The M5 inventory consists of 13 GitHub and 11 GitLab API tools.
+The GitLab `push_branch` action uses Git execution in L20 at M6. The project, account
+and host policy are resolved from the running session. Readable native files go through
+its attachment owner. For Vercel `set_env`, allow the secure form its full 30 minutes,
+then the existing request budget. Neither the form nor a Git target can be transferred
+between calls. Capture approval and membership before resolving credentials and recheck
+both after the await (R3256).
+Remove credentials and account labels from this shared index. The agent
+selector is added at read time after eligibility checks (R776).
+M5 still lists those
+entries, validates their methods and collects their evidence. Verify the six required
+paths with public discovery or probes and the catalogue job. Record authenticated
+smoke separately when the account owner can run it. A mock or an unverified fallback
+does not meet the six-path gate.
 
 | Integration                      | Kind | Endpoint / API                                                                                                                                                                                                                                                                                           | Auth path (default first)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Client registration                                                                                                                                                                                                                                | Expiry and refresh                                                                                                                                                                                                                                                                  | Revocation on disconnect                                                                                                                                                                                                | Gate         |
 | -------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| GitHub                           | N    | `api.github.com` (GHES: `base_url/api/v3`) via octokit (L20)                                                                                                                                                                                                                                             | 1. reuse `gh` login (token read on demand, never copied); 2. **device flow** with Koda's OAuth App (scopes `repo read:org workflow user:email`); 3. fine-grained PAT. GHES: device flow with a BYO OAuth App client id, or PAT                                                                                                                                                                                                                                                                                                                                                             | Koda maintainers register one GitHub OAuth App "Koda" with device flow enabled; only its public client id ships                                                                                                                                    | OAuth App and PAT tokens do not expire on a clock; validity checked on 401; PAT expiry read from the `github-authentication-token-expiration` header                                                                                                                                | revoking an OAuth App token needs the client secret, which Koda does not have: Koda deletes it locally and opens `github.com/settings/connections/applications/<client_id>`; PAT: opens token settings; `gh`: untouched | —            |
-| GitLab                           | N    | `gitlab.com/api/v4` or `base_url` via `@gitbeaker/rest`                                                                                                                                                                                                                                                  | 1. reuse `glab` login; 2. **device authorization grant** with Koda's GitLab.com application (scopes `api read_user`); 3. PAT. Self-managed: device grant with a BYO application id, or PAT                                                                                                                                                                                                                                                                                                                                                                                                 | Koda maintainers register a non-confidential application on gitlab.com; client id ships                                                                                                                                                            | access token 2 h; refresh with the public client (no secret)                                                                                                                                                                                                                        | `POST /oauth/revoke` with `client_id` (works for public clients); PAT: opens token settings                                                                                                                             | —            |
-| Linear                           | R    | `https://mcp.linear.app/mcp`                                                                                                                                                                                                                                                                             | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | DCR (CIMD when advertised)                                                                                                                                                                                                                         | per AS; refresh via L15                                                                                                                                                                                                                                                             | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| Jira                             | R    | `https://mcp.atlassian.com/v1/mcp`, tools filtered to Jira                                                                                                                                                                                                                                               | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | DCR; one client shared with Confluence                                                                                                                                                                                                             | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| Confluence                       | R    | same server as Jira, tools filtered to Confluence                                                                                                                                                                                                                                                        | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | shared DCR client, separate grant                                                                                                                                                                                                                  | per AS                                                                                                                                                                                                                                                                              | RFC 7009                                                                                                                                                                                                                | m5-verify    |
+| GitHub                           | N    | `api.github.com` (GHES: `base_url/api/v3`) via Octokit for native tools and guarded REST/GraphQL for Code (L20, ADR 0146)                                                                                                                                                                                | 1. reuse `gh` login (token read on demand, never copied); 2. **device flow** with Koda's OAuth App (scopes `repo read:org workflow user:email`); 3. fine-grained PAT. GHES: device flow with a BYO OAuth App client id, or PAT                                                                                                                                                                                                                                                                                                                                                             | Use an explicitly supplied public client ID with device flow enabled, or the project registration when configured                                                                                                                                  | Respect the token expiration header when present. Organization policy or inactivity can invalidate access.                                                                                                                                                                          | revoking an OAuth App token needs the client secret, which Koda does not have: Koda deletes it locally and opens `github.com/settings/connections/applications/<client_id>`; PAT: opens token settings; `gh`: untouched | —            |
+| GitLab                           | N    | `gitlab.com/api/v4` or `base_url` via `@gitbeaker/rest`                                                                                                                                                                                                                                                  | 1. reuse `glab` login; 2. **device authorization grant** with Koda's GitLab.com application (scopes `api read_user`); 3. PAT. Self-managed: device grant with a BYO application id, or PAT                                                                                                                                                                                                                                                                                                                                                                                                 | Use a configured non-confidential application or a supplied application ID. Use scopes compatible with its grant type.                                                                                                                             | Use the returned expiry and refresh when supported.                                                                                                                                                                                                                                 | Attempt the advertised revocation endpoint. Offer manual revocation when public-client revocation fails. Leave CLI credentials untouched.                                                                               | —            |
+| Linear                           | R    | `https://mcp.linear.app/mcp`                                                                                                                                                                                                                                                                             | `oauth-mcp`, then personal API key where supported                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | CIMD when configured, then DCR                                                                                                                                                                                                                     | per AS; refresh via L15                                                                                                                                                                                                                                                             | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
+| Jira                             | R    | `https://mcp.atlassian.com/v2/mcp?tools=all`, paginated, filtered to Jira                                                                                                                                                                                                                                | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | CIMD or DCR shared with the other Atlassian products on this origin                                                                                                                                                                                | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
+| Confluence                       | R    | same server as Jira, tools filtered to Confluence                                                                                                                                                                                                                                                        | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Shared client, separate account grant and tool filter                                                                                                                                                                                              | per AS                                                                                                                                                                                                                                                                              | RFC 7009                                                                                                                                                                                                                | m5-verify    |
 | Slack                            | R    | `https://mcp.slack.com/mcp`                                                                                                                                                                                                                                                                              | **BYO Slack app**: Koda shows a ready app manifest (user scopes including the `channels:history`/`groups:history` read scopes events need, MCP enabled, token rotation off, and — when the user has a reachable address (L18 §5.7.2) — `event_subscriptions` with the subscription URL and the bot events of L18 §5.7.1); the user creates the app in their workspace, installs it and pastes the `xoxp-` user token into the Secure Form; sent as `Authorization: Bearer`                                                                                                                 | the user's own internal app (Slack admits MCP clients that are internal or Marketplace apps)                                                                                                                                                       | user tokens without rotation do not expire; 401 → `expired`                                                                                                                                                                                                                         | `auth.revoke` with the token                                                                                                                                                                                            | m5-verify    |
-| Notion                           | R    | `https://mcp.notion.com/mcp`                                                                                                                                                                                                                                                                             | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | DCR                                                                                                                                                                                                                                                | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
+| Notion                           | R    | `https://mcp.notion.com/mcp`                                                                                                                                                                                                                                                                             | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | CIMD or DCR                                                                                                                                                                                                                                        | Honor returned expiry. Rotate the refresh token atomically and stop on invalid_grant.                                                                                                                                                                                               | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
 | Figma                            | L    | `http://127.0.0.1:3845/mcp`, served by the Figma desktop app's Dev Mode MCP server                                                                                                                                                                                                                       | `none` (loopback, the user enables it in Figma); one account "This computer"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                                               | n/a; unreachable → row `error` "Open Figma desktop"                                                                                                                                                                                                                                 | none needed                                                                                                                                                                                                             | m5-verify    |
-| Sentry                           | R    | `https://mcp.sentry.dev/mcp`                                                                                                                                                                                                                                                                             | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | DCR                                                                                                                                                                                                                                                | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| Stripe                           | R    | `https://mcp.stripe.com`                                                                                                                                                                                                                                                                                 | `token`: a **restricted key** (`rk_…`) as Bearer; the key's permissions are the real scope boundary, so the guide lists the permissions per catalogue scope                                                                                                                                                                                                                                                                                                                                                                                                                                | none                                                                                                                                                                                                                                               | no expiry; 401 → `expired`                                                                                                                                                                                                                                                          | key cannot be revoked by API: opens Dashboard → API keys                                                                                                                                                                | m5-verify    |
+| Sentry                           | R    | `https://mcp.sentry.dev/mcp`                                                                                                                                                                                                                                                                             | `oauth-mcp` or Sentry API token via the documented Sentry-Bearer scheme                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | CIMD or DCR                                                                                                                                                                                                                                        | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
+| Stripe                           | R    | `https://mcp.stripe.com`                                                                                                                                                                                                                                                                                 | `oauth-mcp` or agent API key with minimal permissions as Bearer. Warn about ordinary restricted keys before 2027-01-11.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | DCR or key                                                                                                                                                                                                                                         | Use the issuer lifetime. A failed key needs replacement.                                                                                                                                                                                                                            | Revoke the grant when supported or open Dashboard → API keys                                                                                                                                                            | m5-verify    |
 | Telegram                         | B    | Bot API `api.telegram.org`, long polling `getUpdates` (no public webhook); the Bot API has no history read, so group context comes from the bridge's own short buffer (§5.12), and a bot sees other members' group messages only with its privacy mode off (BotFather `/setprivacy`; the drawer says so) | `token`: bot token from @BotFather; plus pairing: only Telegram user ids the user pairs with a one-time code may talk to agents (L18/L19)                                                                                                                                                                                                                                                                                                                                                                                                                                                  | none                                                                                                                                                                                                                                               | no expiry; 401 → `expired`                                                                                                                                                                                                                                                          | token deleted; guide says `/revoke` in BotFather                                                                                                                                                                        | — (ships M7) |
-| Supabase                         | R    | `https://mcp.supabase.com/mcp?read_only=true` (`read_only=false` only while the write scope is enabled)                                                                                                                                                                                                  | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | DCR                                                                                                                                                                                                                                                | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| Cloudflare                       | R    | `https://bindings.mcp.cloudflare.com/mcp`, `https://observability.mcp.cloudflare.com/mcp`, `https://dns-analytics.mcp.cloudflare.com/mcp`                                                                                                                                                                | `token`: a scoped Cloudflare API token as Bearer to these three Cloudflare-owned servers (one credential, three connections)                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                                               | token expiry if the user set one; 401 → `expired`                                                                                                                                                                                                                                   | opens dashboard token page                                                                                                                                                                                              | m5-verify    |
-| Datadog                          | R    | Datadog MCP server URL for the account's site (US1, US3, US5, EU1, AP1, AP2), stored in `base_url`                                                                                                                                                                                                       | `token`: API key + application key headers (`DD_API_KEY`, `DD_APPLICATION_KEY`); the guide asks for a scoped application key                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                                               | no expiry; 401/403 → `expired`                                                                                                                                                                                                                                                      | opens key pages                                                                                                                                                                                                         | m5-verify    |
-| Hugging Face                     | R    | `https://huggingface.co/mcp`                                                                                                                                                                                                                                                                             | `token`: fine-grained access token as Bearer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                                               | user-set expiry; 401 → `expired`                                                                                                                                                                                                                                                    | opens token settings                                                                                                                                                                                                    | m5-verify    |
+| Supabase                         | R    | `https://mcp.supabase.com/mcp?read_only=true` (`read_only=false` only while the write scope is enabled)                                                                                                                                                                                                  | `oauth-mcp`, then a scoped personal token                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | DCR is documented. Confirm public-client support before relying on it.                                                                                                                                                                             | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
+| Cloudflare                       | R    | `https://mcp.cloudflare.com/mcp` plus the existing specialist servers `https://bindings.mcp.cloudflare.com/mcp`, `https://observability.mcp.cloudflare.com/mcp`, `https://dns-analytics.mcp.cloudflare.com/mcp`                                                                                          | `oauth-mcp` or `token`: a scoped Cloudflare API token as Bearer to these three Cloudflare-owned servers (one credential, three connections). Never copy permissions to a broader execution tool.                                                                                                                                                                                                                                                                                                                                                                                           | Check each resource separately. Keep independent grants for distinct origins.                                                                                                                                                                      | token expiry if the user set one; 401 → `expired`                                                                                                                                                                                                                                   | opens dashboard token page                                                                                                                                                                                              | m5-verify    |
+| Datadog                          | R    | `https://mcp.<site>/v1/mcp` for US1, US3, US5, EU1, UK1, AP1 and AP2. Select an enumerated site.                                                                                                                                                                                                         | `oauth-mcp`, then scoped PAT or service-account token as Bearer. Retain existing `dd-api-key` and `dd-application-key` pairs.                                                                                                                                                                                                                                                                                                                                                                                                                                                              | DCR advertised at US1. Recheck per site.                                                                                                                                                                                                           | PATs expire. Track the lifetime of other methods as supplied.                                                                                                                                                                                                                       | opens key pages                                                                                                                                                                                                         | m5-verify    |
+| Hugging Face                     | R    | `https://huggingface.co/mcp`                                                                                                                                                                                                                                                                             | `token`: fine-grained access token as Bearer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | none                                                                                                                                                                                                                                               | Respect user expiry and inactivity revocation. A rejected credential needs replacement.                                                                                                                                                                                             | opens token settings                                                                                                                                                                                                    | m5-verify    |
 | Docker                           | L    | `docker mcp gateway run` (Docker Desktop MCP Toolkit), launch kind `binary` with the resolved `docker` path                                                                                                                                                                                              | `none`; one account "This computer"; Docker Desktop holds the per-tool secrets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | none                                                                                                                                                                                                                                               | n/a; gateway missing → `mcp.runtime_missing`                                                                                                                                                                                                                                        | none                                                                                                                                                                                                                    | m5-verify    |
 | Asana                            | R    | `https://mcp.asana.com/v2/mcp`                                                                                                                                                                                                                                                                           | `byo-oauth`: the user registers an app in the Asana developer console with the three loopback redirects `KODA_OAUTH_REDIRECTS` (L15 §5.8), pastes client id (and secret, kept in the vault); PKCE S256                                                                                                                                                                                                                                                                                                                                                                                     | the user's own app                                                                                                                                                                                                                                 | per AS; refresh                                                                                                                                                                                                                                                                     | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| ClickUp                          | R    | `https://mcp.clickup.com/mcp`                                                                                                                                                                                                                                                                            | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | DCR or CIMD                                                                                                                                                                                                                                        | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| Airtable                         | R    | `https://mcp.airtable.com/mcp`                                                                                                                                                                                                                                                                           | `token`: personal access token (scoped to chosen bases) as Bearer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | none                                                                                                                                                                                                                                               | no clock expiry; 401 → `expired`                                                                                                                                                                                                                                                    | opens token page                                                                                                                                                                                                        | m5-verify    |
+| ClickUp                          | R    | `https://mcp.clickup.com/mcp`                                                                                                                                                                                                                                                                            | `oauth-mcp`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | CIMD or DCR                                                                                                                                                                                                                                        | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
+| Airtable                         | R    | `https://mcp.airtable.com/mcp`                                                                                                                                                                                                                                                                           | `oauth-mcp`, then `token`: personal access token (scoped to chosen bases) as Bearer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | CIMD or DCR                                                                                                                                                                                                                                        | Use the issuer lifetime for OAuth, check the token on 401.                                                                                                                                                                                                                          | opens token page                                                                                                                                                                                                        | m5-verify    |
 | Intercom                         | R/N  | US workspaces: `https://mcp.intercom.com/mcp`; EU and AU workspaces: native connector `intercom-rest` on the regional REST API (`api.eu.intercom.io`, `api.au.intercom.io`), chosen by `region` at connect                                                                                               | US: `oauth-mcp`; EU/AU: `byo-oauth` (the user's Intercom app, redirect `KODA_OAUTH_REDIRECTS`) or the app's access token (`token`)                                                                                                                                                                                                                                                                                                                                                                                                                                                         | DCR                                                                                                                                                                                                                                                | per AS                                                                                                                                                                                                                                                                              | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| PagerDuty                        | R    | `https://mcp.pagerduty.com/mcp`                                                                                                                                                                                                                                                                          | `token`: user API token, header `Authorization: Token token=<key>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | none                                                                                                                                                                                                                                               | no expiry; 401 → `expired`                                                                                                                                                                                                                                                          | opens user settings                                                                                                                                                                                                     | m5-verify    |
+| PagerDuty                        | R    | `https://mcp.pagerduty.com/mcp` or `https://mcp.eu.pagerduty.com/mcp` according to site                                                                                                                                                                                                                  | `oauth-mcp` only for admitted clients, then `token`: user API token, header `Authorization: Token token=<key>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | CIMD with administrator approval where available                                                                                                                                                                                                   | no expiry; 401 → `expired`                                                                                                                                                                                                                                                          | opens user settings                                                                                                                                                                                                     | m5-verify    |
 | MongoDB                          | L    | npm `mongodb-mcp-server` (MongoDB, Inc.), exact version + integrity, `--readOnly` unless the write scope is on (consent hash includes it)                                                                                                                                                                | `connection-string` into the vault, passed as the server's documented env key                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | none                                                                                                                                                                                                                                               | n/a; auth errors in tool results → `error`                                                                                                                                                                                                                                          | none (string deleted)                                                                                                                                                                                                   | m5-verify    |
 | Redis                            | L    | PyPI `redis-mcp-server` (Redis, Inc.) via `uvx`, exact version                                                                                                                                                                                                                                           | `connection-string` (`redis://` / `rediss://` URL) as the server's documented env key                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | none                                                                                                                                                                                                                                               | n/a                                                                                                                                                                                                                                                                                 | none                                                                                                                                                                                                                    | m5-verify    |
 | HubSpot                          | R    | `https://mcp.hubspot.com`                                                                                                                                                                                                                                                                                | `byo-oauth`: the user creates the MCP auth app HubSpot requires in their developer account, loopback redirect, PKCE                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | the user's own app                                                                                                                                                                                                                                 | refresh via AS                                                                                                                                                                                                                                                                      | RFC 7009 if advertised                                                                                                                                                                                                  | m5-verify    |
-| Zapier                           | R    | the user's personal Zapier MCP server URL                                                                                                                                                                                                                                                                | `secret-url`: the URL embeds a credential, so it is stored in the vault and shown masked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | none                                                                                                                                                                                                                                               | n/a; 401 → `expired`                                                                                                                                                                                                                                                                | opens mcp.zapier.com to rotate                                                                                                                                                                                          | m5-verify    |
-| Vercel                           | R/N  | `https://mcp.vercel.com` while Vercel admits Koda's CIMD client; otherwise native connector `vercel` on `api.vercel.com`                                                                                                                                                                                 | 1. `oauth-mcp` (CIMD; the maintainers apply for Vercel's client review before M5); 2. **access token** (`token`, scoped to one team in the Vercel dashboard) for the native connector                                                                                                                                                                                                                                                                                                                                                                                                      | CIMD document (§5.3), or none                                                                                                                                                                                                                      | MCP: per AS; token: the expiry the user chose, read at probe                                                                                                                                                                                                                        | MCP: RFC 7009 if advertised; token: opens the dashboard tokens page                                                                                                                                                     | m5-verify    |
+| Zapier                           | R    | `https://mcp.zapier.com/api/v1/connect` or the user's personal Zapier MCP server URL                                                                                                                                                                                                                     | `oauth-mcp` or `secret-url`: the URL embeds a credential, so it is stored in the vault and shown masked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | DCR for the public endpoint                                                                                                                                                                                                                        | Per issuer for OAuth. Reject expired personal URLs.                                                                                                                                                                                                                                 | opens mcp.zapier.com to rotate                                                                                                                                                                                          | m5-verify    |
+| Vercel                           | R/N  | `https://mcp.vercel.com` or native connector `vercel` on `api.vercel.com`                                                                                                                                                                                                                                | `oauth-mcp`, then team-scoped access token for the native connector                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | CIMD (§5.3) without client prereview. DCR is advertised, admission requires a live registration.                                                                                                                                                   | MCP: per AS; token: the expiry the user chose, read at probe                                                                                                                                                                                                                        | MCP: RFC 7009 if advertised; token: opens the dashboard tokens page                                                                                                                                                     | m5-verify    |
 | Gmail                            | N    | native connector `google` on `gmail.googleapis.com`; a Google-hosted Workspace MCP server replaces it as path 1 if the spike finds one with DCR/CIMD                                                                                                                                                     | 1. `oauth-mcp` if found; 2. `oauth-pkce` with **Koda's Google client** (installed-app client, loopback redirect, `access_type=offline`) once Google has verified it for the scopes listed in the evidence record; 3. `byo-oauth`: the user's own Google Cloud project and "Desktop app" client, guided step by step (consent screen, scopes, publishing status); for Gmail push events the guide adds creating a Pub/Sub topic, granting `gmail-api-push@system.gserviceaccount.com` publish rights and a push subscription to the reachable address (L18 §5.7.2), else events use polling | Koda maintainers register one Google client and apply for verification; restricted Gmail scopes additionally need Google's yearly security assessment for a client Koda ships, which is Google's term — until it passes, Gmail's default is path 3 | access token 1 h, refreshed with the stored refresh token; a BYO client left in "Testing" status gets refresh tokens Google expires after 7 days: the guide states it and how to set the project to "In production" (the user's own app, used by the user), which removes the limit | `oauth2.googleapis.com/revoke` with the refresh token                                                                                                                                                                   | m5-verify    |
 | Google Calendar                  | N    | native connector `google` on `www.googleapis.com/calendar/v3`; same MCP rule as Gmail                                                                                                                                                                                                                    | same order as Gmail; Calendar scopes are "sensitive", not restricted, so path 2 needs Google's verification only                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | same Google client; one BYO client serves all Google entries                                                                                                                                                                                       | as Gmail                                                                                                                                                                                                                                                                            | as Gmail                                                                                                                                                                                                                | m5-verify    |
 | Google Drive                     | N    | native connector `google` on `www.googleapis.com/drive/v3`; same MCP rule as Gmail                                                                                                                                                                                                                       | same order; path 2 requests `drive.file` (files the user opens with Koda's picker) and, for full-Drive search, `drive.readonly`, which is restricted (same Google term as Gmail: BYO until assessed)                                                                                                                                                                                                                                                                                                                                                                                       | same Google client                                                                                                                                                                                                                                 | as Gmail                                                                                                                                                                                                                                                                            | as Gmail                                                                                                                                                                                                                | m5-verify    |
@@ -429,13 +622,43 @@ M7 for the chat bridges); a row whose milestone has not arrived is listed with t
 | Discord                          | B    | native connector `discord`: REST `discord.com/api/v10` and the Gateway WebSocket (no public endpoint needed)                                                                                                                                                                                             | **bot token** (`token`): the user creates an application and bot in the Discord developer portal; the guide lists the intents (Message Content is a privileged intent the user turns on for their own bot) and generates the install URL with the exact permissions                                                                                                                                                                                                                                                                                                                        | the user's own application                                                                                                                                                                                                                         | bot tokens do not expire; 401 → `expired`                                                                                                                                                                                                                                           | token deleted; guide says "Reset Token" in the portal                                                                                                                                                                   | m5-verify    |
 | WhatsApp                         | B    | native connector `whatsapp` on the WhatsApp Business Cloud API (`graph.facebook.com`)                                                                                                                                                                                                                    | **system-user access token** (`token`) of the user's own Meta app and WhatsApp Business account, plus the phone number id and the app secret (for webhook signatures), all in the Secure Form                                                                                                                                                                                                                                                                                                                                                                                              | the user's own Meta app                                                                                                                                                                                                                            | system-user tokens chosen "never expire" do not; others per their expiry, read at probe                                                                                                                                                                                             | token deleted; guide opens Business settings → System users                                                                                                                                                             | m5-verify    |
 | Postgres                         | N    | native connector `postgres` (wire protocol from the Core, TLS)                                                                                                                                                                                                                                           | `connection-string` into the vault; TLS `verify-full` by default, `require`/`disable` only as a per-account opt-in naming the risk (`integrations.postgres_tls_risk`); loopback hosts default to `disable`                                                                                                                                                                                                                                                                                                                                                                                 | none                                                                                                                                                                                                                                               | no expiry; auth failure → `expired`                                                                                                                                                                                                                                                 | secret deleted                                                                                                                                                                                                          | —            |
-| Bitbucket                        | N    | native forge connector `bitbucket` (L20 `GitProvider 'bitbucket'`) on `api.bitbucket.org/2.0`; Atlassian's remote MCP becomes path 1 if the spike finds it serves Bitbucket                                                                                                                              | 1. `oauth-mcp` (same Atlassian server as Jira) if found; 2. `byo-oauth`: the user's Bitbucket OAuth consumer with callback `KODA_OAUTH_REDIRECTS[0]`; 3. **API token** with the scopes the guide lists (`token`, sent as Basic with the account email)                                                                                                                                                                                                                                                                                                                                     | the user's own consumer                                                                                                                                                                                                                            | OAuth access token per AS, refreshed; API token: the expiry the user chose, read at probe                                                                                                                                                                                           | OAuth: token deleted, consumer page link; API token: opens Atlassian account security                                                                                                                                   | m5-verify    |
+| Bitbucket                        | R/N  | Atlassian v2 with a Bitbucket-only tool filter and native forge access at `api.bitbucket.org/2.0` (L20)                                                                                                                                                                                                  | `oauth-mcp` at the shared origin, then BYO Bitbucket OAuth with the first fixed callback, then API token using Basic with the account email                                                                                                                                                                                                                                                                                                                                                                                                                                                | the user's own consumer                                                                                                                                                                                                                            | OAuth access token per AS, refreshed; API token: the expiry the user chose, read at probe                                                                                                                                                                                           | OAuth: token deleted, consumer page link; API token: opens Atlassian account security                                                                                                                                   | m5-verify    |
 | Trello                           | N    | native connector `trello` on `api.trello.com/1`                                                                                                                                                                                                                                                          | 1. `authorize-token` with **Koda's API key** (a public identifier; the user authorises on trello.com, which shows the token, and pastes it into the Secure Form with the guide, as the `token` method; expiry "never" or "30days" as the user picks; a return to Koda's L15 loopback listener is used only if the m5-verify spike records one that carries a query parameter and a `state` equivalent); 2. the user's own key and token (`authorize-token` with `keyOwner: 'byo'`)                                                                                                         | Koda maintainers create one Trello Power-Up key with the loopback origins allowed                                                                                                                                                                  | as chosen at authorisation                                                                                                                                                                                                                                                          | `DELETE /1/tokens/<token>`                                                                                                                                                                                              | m5-verify    |
 | Dropbox                          | N    | native connector `dropbox` on `api.dropboxapi.com` / `content.dropboxapi.com`; a Dropbox-hosted MCP with DCR/CIMD becomes path 1 if found                                                                                                                                                                | 1. `oauth-mcp` if found; 2. `oauth-pkce` with **Koda's Dropbox app** (public client, no secret, `token_access_type=offline`); 3. `byo-oauth` with the user's own app                                                                                                                                                                                                                                                                                                                                                                                                                       | Koda maintainers register the app and apply for production status (a development-status app has a user cap set by Dropbox)                                                                                                                         | access token ~4 h, refreshed                                                                                                                                                                                                                                                        | `POST /2/auth/token/revoke`                                                                                                                                                                                             | m5-verify    |
 | Microsoft (OneDrive, SharePoint) | N    | native connector `microsoft` on Microsoft Graph (`graph.microsoft.com/v1.0`); a Microsoft-hosted MCP with DCR/CIMD becomes path 1 if the spike finds one                                                                                                                                                 | 1. `oauth-mcp` if found; 2. `oauth-pkce` with **Koda's multi-tenant Entra app** once registered and publisher-verified; 3. `byo-oauth`: the user's own Entra app registration (public client, loopback redirects `KODA_OAUTH_REDIRECTS`, delegated `Files.Read.All`, `Sites.Read.All`, `offline_access`), guided step by step; the guide states that a work tenant may require administrator consent and links the consent request page. Until path 2 exists, `knowledge.sources` reports `needs: 'byo-app'` (L13)                                                                         | Koda maintainers register the app; a tenant administrator can block user consent, which is the tenant's policy                                                                                                                                     | access token ~1 h, refreshed                                                                                                                                                                                                                                                        | token deleted; guide links the app's "My Apps" removal page                                                                                                                                                             | m5-verify    |
-| Zoom                             | N    | native connector `zoom` on `api.zoom.us/v2`; a Zoom-hosted MCP with DCR/CIMD becomes path 1 if found                                                                                                                                                                                                     | 1. `oauth-mcp` if found; 2. `byo-oauth`: the user's own unpublished general app (usable on the user's own account without Zoom's review), PKCE plus its secret in the vault; 3. `client-credentials`: an account's Server-to-Server app (admin)                                                                                                                                                                                                                                                                                                                                            | the user's own app                                                                                                                                                                                                                                 | access token 1 h; user app: refresh token; S2S: minted again from the stored credentials                                                                                                                                                                                            | user app: `POST /oauth/revoke`; S2S: credentials deleted, guide links the app page                                                                                                                                      | m5-verify    |
-| Shopify                          | N    | native connector `shopify` on the store's Admin GraphQL API (`<store>.myshopify.com/admin/api/<pinned version>/graphql.json`)                                                                                                                                                                            | **Admin API access token** of a custom app the store owner creates for their store (`token`, header `X-Shopify-Access-Token`), plus its API secret for webhook signatures; the guide lists the access scopes per catalogue scope                                                                                                                                                                                                                                                                                                                                                           | the store's own custom app                                                                                                                                                                                                                         | does not expire; 401 → `expired`                                                                                                                                                                                                                                                    | token deleted; guide links the app's uninstall page                                                                                                                                                                     | m5-verify    |
+| Zoom                             | N    | native connector `zoom` on `api.zoom.us/v2`; a Zoom-hosted MCP with DCR/CIMD becomes path 1 if found                                                                                                                                                                                                     | Public PKCE where configured. Keep the user's own general app with PKCE and the account-level Server-to-Server client-credentials option.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | the user's own app                                                                                                                                                                                                                                 | access token 1 h; user app: refresh token; S2S: minted again from the stored credentials                                                                                                                                                                                            | user app: `POST /oauth/revoke`; S2S: credentials deleted, guide links the app page                                                                                                                                      | m5-verify    |
+| Shopify                          | N    | native connector `shopify` on the store's Admin GraphQL API (`<store>.myshopify.com/admin/api/<pinned version>/graphql.json`)                                                                                                                                                                            | Support same-organization client credentials where eligible. Retain **Admin API access token** of a custom app the store owner creates for their store (`token`, header `X-Shopify-Access-Token`), plus its API secret for webhook signatures; the guide lists the access scopes per catalogue scope                                                                                                                                                                                                                                                                                       | the store's own custom app                                                                                                                                                                                                                         | Exchange eligible credentials for a new token after the returned lifetime (normally 24 hours). A rejected static token needs replacement.                                                                                                                                           | token deleted; guide links the app's uninstall page                                                                                                                                                                     | m5-verify    |
 | Webhooks                         | link | none; the card opens Automations › New trigger › Webhook (L18 §5.6) and lists the webhook triggers that exist                                                                                                                                                                                            | none (not an account)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | —                                                                                                                                                                                                                                                  | —                                                                                                                                                                                                                                                                                   | —                                                                                                                                                                                                                       | —            |
+
+**Public drift checks (R691).** Run `pnpm check:integrations` to replay the dated public
+record offline. Use `--weekly --live` or `--release --live` for an explicit network run.
+Use fixed HTTPS GET targets, no redirects, no authentication and no response text in the
+report. Validate every address in one DNS answer before a connection. If a route is
+unreachable, try the other approved address family once under the original deadline.
+Do not repeat certificate errors, HTTP responses or invalid metadata (R2241).
+A change in a required public capability fails the check. Report release choices
+by original method index, preserving R64 order. Missing evidence and a network outage
+cannot count as a verified fallback. The report includes a proposed issue for the
+release operator. With `--release --live --candidate=<new-file.json>`, create a separate
+catalogue for review (R2242). Preserve all original methods, links and endpoints. Set
+`verifiedMethod` only for a supported public path, clear stale selections and mark failed
+entries. Never overwrite a file. Retain the failing exit code on drift. Publishing,
+scheduling, inclusion in a signed build and authenticated smoke are separate steps.
+On discovery for an existing grant, compare the actual registration method against
+the expected issuer and capabilities. A failed registration binding requires the
+account error and add-server recovery of §6.
+
+**Discovery evidence (R570–R572).** See the [public checks](../../research/integrations/discovery.md)
+and the per-entry reports there. An advertised method is a candidate. Check the
+exact resource, trust binding, public-client support and configured registration
+before selecting it. Do not infer that a DCR endpoint accepts an anonymous
+desktop client, or that a second resource accepts the first grant. Never send
+a stored secret on a new path without its own consent. Keep existing alternatives.
+Google's three Workspace resources did not establish a registration-free
+path for Koda. Use the registered or BYO client. Warn before revoking a Google
+grant because sibling grants in the same project may be lost. Never use the
+Asana MCP token as an event API credential. Event access needs its own app.
+No public response establishes safe automatic revocation of just one host family.
 
 The six `recommended` entries are Notion, Linear, Sentry, Supabase, Vercel and Datadog.
 
@@ -449,20 +672,35 @@ the UI says which:
 | WhatsApp messages to a person outside the 24-hour customer-service window must use an approved template                | WhatsApp Business messaging policy; the tool returns `integrations.whatsapp_template_required` with the template picker instead of failing silently            |
 | WhatsApp inbound messages need a reachable address                                                                     | the Cloud API delivers inbound messages only by webhook; Koda offers the tunnel or the relay opt-in (L18 §5.7.2); outbound works without it                    |
 | YouTube transcripts only for videos the user's channel owns (captions API)                                             | YouTube API Services Terms; Koda does not scrape watch pages                                                                                                   |
-| Vercel's MCP until Vercel admits Koda's client                                                                         | Vercel's client review (vendor decision); the access-token connector works meanwhile                                                                           |
 | Microsoft 365 through Koda's own Entra app waits for its registration; a work tenant may require administrator consent | Microsoft publisher verification (vendor) and the tenant's consent policy (the tenant administrator's choice); the user's own app registration works meanwhile |
 
-GitHub device-flow and PAT tokens do not expire on a clock and Koda cannot revoke an OAuth App
+A GitHub personal access token may expire. Koda cannot revoke an OAuth App
 token (no client secret). The connect dialog states this before the user starts the device flow,
 and the disconnect confirmation repeats it with the link to revoke on github.com (keys
 `integrations.github.revocation_notice`, `integrations.github.revoke_manually`).
 
 ### 5.3 CIMD document and pre-registered clients
 
+**Activation (R553, supersedes the M5 timing in R49 and L29 §11).** The project
+domain, application registrations and review settings are external. Until provisioned,
+leave the public configuration unset, skip that client during selection and do not
+publish metadata. Keep the document template, generation and validation testable using
+an isolated fixture. Validate the generated document again before publication. A fixture
+does not establish that an issuer accepts Koda. The following requirements apply to
+the configured deployment.
+
+After reviewing the constant, run `node --experimental-strip-types scripts/oauth-client.ts`
+at the repository root (R2259). Linked checkouts resolve to the same project root.
+It uses only the configured URL, creates a new
+`site/oauth/client.json` and never replaces an existing document. An absent or
+invalid URL stops generation before creating the directory. Review the resulting
+file and run `pnpm check` before enabling publication. Generating a local file does
+not register a client, deploy the site or establish issuer acceptance.
+
 - `KODA_CIMD_URL` = `https://<project domain>/oauth/client.json`, a constant in `src/contracts`.
   The project domain is a custom domain owned by the project (not a personal account path), set as
   the GitHub Pages domain of a repository under a GitHub **organisation**; the domain name and the
-  organisation are chosen by the maintainers before M5 (§11). The file is published from
+  organisation are chosen by the maintainers before enabling that client (§11). Until that decision the URL is unset and no deployable document is present. The test build validates the pair and all three exact callbacks. The file is published from
   `site/oauth/client.json` by a Pages workflow (L29).
 - Change control: branch protection on the default branch with required review, and a CODEOWNERS
   entry for `site/oauth/` naming at least two maintainers. A CI test (L29) parses the file and fails
@@ -486,20 +724,39 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
 
 ### 5.4 Multi-account model
 
+A saved account may outlive its catalogue entry. Exclude that integration from
+native discovery, retain its record and continue resolving valid integrations.
+Still reject conflicting live definitions (R785).
+
+Keep the selected account even when a new default becomes available. Recheck the grant,
+effective classes, selected tool, configuration and arguments after waits. A removed
+account aborts managed MCP and native calls immediately, including while revocation is
+pending. A prompt for reconnection belongs to the run so replacement of the old credential
+cannot cancel it. Keep at most one prompt per failed operation, including a 401 delivered
+by the active peer. Never resend the operation after sign-in (R783).
+
+For external instructions, parse the saved account, chat and sender with the same field
+constraints as the bridge delivery. Require a unique receipt matching the run, session
+and conversation. Reply eligibility also requires the original message and an unambiguous
+target and sender (R784).
+
 - Each account has its own credential (grant or secret ref) and its own client instance: one
   octokit/gitbeaker instance or one MCP client connection per account. OAuth client registrations
   (L15 `mcp_oauth_clients`) are shared as L15 §5.8 binds them (catalogue clients per bound
   resource, DCR clients per server origin); tokens never are.
 - Exactly one default per integration while any account exists (partial unique index). The first
   account is the default; removing the default promotes the first `connected` account by
-  `connected_at`, else the oldest. Order: default first, then oldest (same as `lib/accounts.ts`).
+  `connected_at`, else the oldest. Order: default first, then oldest (R730). Core and renderer use the same summary:
+  keep an explicit default, otherwise choose the oldest healthy account even when
+  rows arrived out of order. Include every account in the attention state, the set
+  of agent ids and the earliest connection date.
 - An account is reachable by an agent only if the agent is in `integration_account_agents` for it
   **and** the agent's `integration_grants.access` is not `off`. `integration_account_agents` is not
   covered by the row MAC (the grant row is); a same-user process could add an agent to an account,
   which still needs a grant other than `off` — the residual L03 §7 T15 and L09 §5.19 name (core5#8).
 - Consistency (Core-enforced, same as the store's `grantAgent`/`revokeAgent`/`syncAccess`):
   setting access from `off` to `read`/`write` adds the agent to the default account when it is on
-  none; setting `off` removes it from every account; an agent added to an account with access `off`
+  none; selecting `off` removes it from every account; an agent added to an account with access `off`
   gets `read`.
 - Tool routing: an agent with one usable account calls tools unchanged. With two or more, Koda adds
   an optional `koda_account` argument to that integration's tool schemas. Its enum values are the
@@ -511,14 +768,55 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
   before the call reaches the server.
 - Search matches account `name` and `handle` (served in `Integration.accounts`).
 
+When the agent itself is deleted, retire the signed version of every affected grant key
+with the agent, budgets and guardrail rules. Include the grant keys in the revocation
+overlay when the vault is locked and reconcile on unlock (R589).
+
+R790. Removing an agent from its last account resets access to off. Subsequent
+membership starts at read with approval required and without a reply exception.
+An import or foreign restore clears host grants and connection credentials.
+Accounts retain their identities for reconnect and start expired with reason
+`secrets_unreadable` (R1313). A check returns that expired identity without probing until reconnect restores its connection details (R2191). An explicit off resets both switches. A device cannot restore a missing link.
+Recheck membership, the grant and its version in the transaction that commits
+a change. Only the effective signed grant may authorize a call. While locked,
+a stored value can bound an overlay reduction but cannot authorize a call.
+A missing grant represents off. Retire its version on account removal through
+the covered deletion protocol. See [ADR 0067](../../adr/0067-integration-permissions.md).
+
+R1270. Agent deletion and its recovery publish affected integration views
+and refresh tools in the transaction that removes grants and memberships.
+Skill requirements consult the effective grant and the same per-agent
+account query as tool routing. This avoids building the entire integration
+catalogue for every skill and excludes expired or unrelated accounts.
+Tool dispatch still checks the chosen account, scopes and definition.
+
+R793. Scope patterns match the whole original tool name. Intersect matching
+permissions and union risk classes. For an MCP tool, every eligible account
+must have an enabled and approved definition of the expected hash. The model
+can select only an account eligible for this exact definition. Repeat the
+lookup before dispatch and withhold the tool if none qualify. A name collision
+keeps the vendor property intact on the default account only.
+
+The run's projected schema reaches context assembly together with its classes.
+Reading the unscoped settings detail again would discard account selection or
+expose options from another agent (R1230).
+
 ### 5.5 Scopes and grants
+
+Approval and dispatch derive MCP hints, immutable raises and transport
+defaults with the same class function as discovery. A catalogue read-only
+declaration removes only the inferred write. Explicit user or catalogue classes
+still apply (R749).
 
 - `Integration.scopes` = catalogue scopes; `granted` = the scope policy (catalogue
   `defaultEnabled` overridden by `integration_scope_policy`). A disabled scope removes its tools
   (glob match on tool names) for every agent at once.
-- Enabling a scope whose `oauthScopes` some account lacks (per `granted_scopes`) marks those
-  accounts `expired` with reason `missing_scope`; the dialog opens in reconnect mode for the default
-  one; the new authorization requests the union of enabled scopes.
+- If an OAuth account lacks a required scope, enabling it marks the account
+  `expired` with reason `missing_scope`. A detached account still belongs in
+  the reconnect list but keeps `secrets_unreadable` until reconnect (R2272).
+  Changing permissions cannot restore the missing connection details or
+  trigger another expiry event for that account. The dialog opens for the
+  default affected account. Authorization requests the union of enabled scopes.
 - Access mapping: `read` exposes tools of enabled scopes with `access: 'read'`; `write` exposes all
   enabled scopes' tools. A vendor tool matched by no catalogue scope's `tools` patterns is exposed to
   no agent (deny by default, L00 principle 7) and is listed in the drawer as "not covered by a
@@ -536,21 +834,71 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
   class-raising changes wait for review, with at most one batched inbox item per integration per
   day covering all its accounts; until reviewed those tools are hidden.
 
+R791. Compare the complete space-delimited scope tokens. Enabling a permission
+requires every listed OAuth scope on each OAuth account. Mark only the affected
+accounts for reconsent. For API credentials, claim the probed secure form in a
+transaction bound to the account identity and site. Accept only an unclaimed
+UI form for `integrations.apiCredential` with one `token` field. Recheck the
+purpose and ownership before committing. Use the separate account
+owner suffix `:api` for replacement, removal and disconnect so neither credential
+can delete the other.
+
 ### 5.6 Refresh, expiry and health
 
+On first use of a native OAuth grant generation, including after restart, require a matching identity before returning credentials. A transient failure allows retry without exposing the unchecked credential (R844).
+
+Discard probe results if the connection or credential changed during the request. Coalesce concurrent checks and publish a notice only on a reason transition (R842).
+
+A returned MCP `isError` breaks the transport failure streak but cannot clear
+`unreachable` or move the successful-use deadline (R2281).
+
+Start background checks only outside safe mode and while the vault is unlocked (R1900).
+Use the most recent connection, check or successful use as the idle baseline. Dispatch
+simultaneous idle probes in account ID order at least one second apart. A due GitLab
+rotation takes priority over the next idle probe. Recheck the account at dispatch,
+cancel pending work on shutdown and resume overdue work on unlock.
+
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
+  Schedule refreshable OAuth accounts five minutes before expiry, or halfway through a
+  lifetime of five minutes or less. Resume overdue deadlines on startup and unlock.
+  Use the same single-flight operation as interactive requests (R2173).
 - Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
   identity is `ask`) at most every 6 h while idle and on any 401/403.
-- `gh`/`glab` accounts read the token on each client creation (cached in memory 10 min); a non-zero
+- `gh`/`glab` accounts read the token on each client creation without caching it (R890); a non-zero
   exit marks the account `expired` with `cli_logged_out`.
-- GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with the URL from the header shown as
-  the action; `checkAccount` clears it.
+- GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with a reviewed static sign-in
+  action. Never display the header URL (R896). A successful automatic identity probe cannot disprove a repository-specific denial. A later successful `checkAccount` clears the state (R2192).
 - A run that calls a tool through an account that is `expired` (needs a sign-in) enters
   `waiting_input` with a sign-in request linked to the reconnect flow (R5); an account whose
   secrets cannot be read because the vault is locked holds the run with reason `credentials`
   (L00 §5.1) until `vault.unlocked`.
+- **Run-time expiry (R1840, R3038).** Release the running slot on expiry and link sign-in to
+  the selected account in Integrations. Native Forge also checks the active checkout, step and
+  account identity before requesting sign-in or vault unlock. Verify a forge 401 or
+  permission denial against the selected account. A successful identity check
+  leaves the account usable. Start a sign-in wait for that step only after
+  confirming expiry (R4020). Only a local desktop reconnect committed for that
+  account, external identity, region and site answers the request. Recheck
+  the signed grant, membership and live run. A health probe alone cannot answer. Expire on
+  cancellation, pause, removal, loss of access or the earlier of the tool deadline and ten
+  minutes. Preserve the original failure after reconnect. Never replay the operation automatically.
 
 ### 5.7 Disconnect
+
+Finish the account revocation attempt before host calls. After a failed remote attempt, detach only the original grant in the local removal transaction (R845).
+
+Slack user credentials from the secure form and the non-rotating BYO flow
+authorize the fixed Slack Web API origin at adoption as well as the MCP resource.
+Call GET `https://slack.com/api/auth.revoke` once with only the access bearer,
+through the guarded integration sender. Require HTTP success and both `ok` and
+`revoked` true. Never rebind older secrets on removal (R2200).
+
+An unavailable endpoint or unsuccessful account revocation leaves a failed
+inbox item scoped to the integration when removal commits. Its public guidance
+survives the account activity cascade without an account name, identifier or
+credential. Wipe failures carry the same vendor and link. Select GitHub token
+or OAuth application settings by method, or a bundled public vendor guide.
+Never use the configured host or the grant endpoint as guidance (R2201). A disconnect that races an outstanding refresh must include the successor in the vendor result. If its status remains unknown, keep the same manual guidance at disconnect even when the original pair was revoked (R2213).
 
 Per account, in order:
 
@@ -566,7 +914,9 @@ Per account, in order:
    `integrations.confirmHostGrantRevoked`). The host's own vault delete is owed separately (`hostlink.vault.delete`, L24b) and never delays this.
 4. Before the account row is deleted, in the same transaction, call the task-sync port of L17
    (`taskSync.onAccountRemoving(accountId)`, L17 §5.10.7) so linked tasks are unlinked and their
-   unsent outbox rows are recorded as `dropped` before the cascade.
+   unsent outbox rows are recorded as `dropped` before the cascade. Call L18's port of the same
+   name too (`EventsPort.onAccountRemoving`, L18 §3.4), which pauses the automations that use the
+   account. The events of step 6 are bus only, so nothing durable may depend on them (R4110).
 5. Delete its secrets (`secrets.deleteOwned`, L03), its `integration_host_grants` rows in
    `revoked`, its agent links and activity, then the account row (`revoke_owed` host-grant rows
    survive through `ON DELETE SET NULL`).
@@ -578,9 +928,27 @@ Per account, in order:
 "Delete all data" (L02, L26) calls `revokeAll()` first: the revocation step above for every
 account, best effort, failures returned to the wipe's result list (with the manual-revocation link
 for GitHub OAuth App tokens, PATs and keys Koda cannot revoke); rows and secrets are then deleted by
-the wipe itself.
+the wipe itself. Keep the optional `integrationId` and public `revokeUrl`
+through the L02 restart marker and audit event (R2187). For an OAuth account, visit each member of its token pair once, refresh
+token first. Leave local account, client, and grant rows in place. Exclude these grants from
+the standalone server pass. A failed revocation must be visible to the wipe. Switching a
+duplicate to another method detaches its old grant in the account transaction without
+vendor revocation. Keep shared registrations until the last reference disappears (R738).
 
 ### 5.8 Identity
+
+R763. On the reviewed hosted Notion endpoint the optional
+`notion-get-self` call takes no parameters. Use the workspace ID as
+the external ID so the independent REST bot credential can match it.
+Normalize UUID punctuation and case on both paths. If a session lacks the
+tool, retain the naming flow but never infer a REST identity from a label.
+Malformed or ambiguous self responses cannot prove account identity.
+
+Read the optional GitHub or GitLab `avatar_url` as untrusted metadata. Ignore malformed values (R2194). Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
+
+Both Dropbox OAuth client methods request `account_info.read` to verify the connected
+account before committing a grant. File read and write scopes do not imply access to
+that identity endpoint (R740).
 
 `native`: GitHub `GET /user` (+ `/user/emails` primary when `email` is null), GitLab `GET /user`.
 `tool`: the catalogue names an MCP tool (e.g. a "whoami" tool) and a field map; the call uses the new
@@ -588,6 +956,20 @@ grant only. `ask`: the success step asks for a name and handle (prefilled with t
 and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as a blob.
 
 ### 5.9 Activity log
+
+After the approval and input checks, start activity before acquiring the MCP
+session. A failed acquisition ends that same row. Count transport failures during
+acquisition toward the three consecutive failures in §4.1 (R2280).
+
+A peer's `isError` result is a failed activity even if it arrived on a valid
+transport. The result still reaches the caller for review (R755).
+
+A call records routing identifiers only. The cursor continues below the last timestamp and activity id even if newer activity arrives (R840).
+
+Use `integration.activity.*` with the tool identifier as `title` for tool
+events. Account events carry no title. A revocation attempt says nothing
+about completion. Translate status reasons, form purposes and the host risk
+message in the renderer (R743).
 
 Every tool call routed through an account writes one row at start (`pending`) and updates it at the
 end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with params `{ title }`
@@ -617,9 +999,39 @@ reports it as an event, so an automation never retriggers itself through the ven
 
 ### 5.11 Host runs (remote-core mode, R29, R50, R62)
 
+A local desktop `integrations.get` can return `owedHostGrants` after an
+account is disconnected. Include only unresolved revocations for the requested
+integration that no longer appear under a live account. A row retains the account
+label and integration id along with the public host grant. Do not include a vault
+reference, token or revocation endpoint credential. The field is absent for paired
+readers. Successful confirmation removes that row from the next projection (R751).
+
+**Confirmation (R565).** Enabling host access without confirmation returns the
+`integrations.host_token_risk` message and a single-use challenge bound to the local
+client, account and current credential. Only a second local request with that challenge
+can commit the change. Cancellation, disconnect or credential replacement invalidates
+it. Disabling needs no challenge. No copy is queued during review.
+
+**M5 boundary (R1030, ADR 0088).** The local desktop must confirm within five
+minutes. A newer review supersedes its predecessor for the same client and account.
+Bind approval to the current credential revision. Recheck account identity, client,
+grant generation and the installation before adopting a second grant. Only a reviewed
+family-specific policy may use automatic revocation. A manual or copy obligation
+survives disconnect, with a link supplied by reviewed policy. A failed endpoint call
+retains the sealed material for retry. A manual confirmation cannot clear it.
+The public account projection excludes revoked rows and all secret references.
+
 A run on a remote-core host (L24b §5.12) may use every integration; this section decides which
 credential may leave the desktop and how the rest is reached. L24b owns the transport (§5.20) and
 the host vault (§5.33.3).
+
+**What a host Core does with it (R4974, R4975).** An integration works on the host when every
+account that the agent may use there may travel. One account that stays keeps all tools of this
+integration at the desktop, because a model picks the account with each call and one tool has one
+place. `postgres` and `vercel` `set_env` stay because they need a page or a form of the desktop. The
+values come from the same place as those of a local call, so an account that signed in through a
+vendor's MCP server and has a native API works as well. Until AC 30 is built, remote-MCP
+integrations also stay at the desktop, whatever their token.
 
 - **Which integrations.** All kinds. Native connectors (N, B) and remote-MCP integrations (R) run
   on the host when their credential may travel (below): the host Core calls the vendor API, or
@@ -651,7 +1063,12 @@ the host vault (§5.33.3).
 
 **Autonomous hosts (L24b §5.33, R62).** An automation installed on a host runs while the desktop
 is off, so `home.mcp.call` and desktop refresh are unavailable. For each account an installed
-automation needs, the automation's install dialog shows one of these, per account:
+automation needs, the automation's install dialog shows one of these, per account. Koda has one
+answer to what an account does on a host that works alone, and both the check of an install (L18
+§5.13.1) and that dialog read it (R5135): `grant` (the host has a sign-in of its own), `copy` (a copy
+of its key is there), `allow` (a copy could be, after "Allow on hosts"), `sign-in` (the host needs
+its own), `here` (its tools wait for this computer) or `never` (it cannot work there). The first two
+and `here` do not keep an automation on this computer:
 
 | Credential of the account                                                 | How the host gets it                                                                                                                                                                                                                                                                                                                                                                                                        | Row in `integration_host_grants` |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
@@ -660,6 +1077,8 @@ automation needs, the automation's install dialog shows one of these, per accoun
 | OAuth grant whose vendor does not rotate refresh tokens                   | the same separate grant (simpler to revoke independently); no copy of the desktop's refresh token is ever made                                                                                                                                                                                                                                                                                                              | `oauth-grant`                    |
 | `gh`/`glab` CLI login                                                     | not copied (it belongs to the CLI); the dialog offers a separate device-flow grant for the host (`oauth-grant`) or a PAT copy                                                                                                                                                                                                                                                                                               | either                           |
 | Local MCP integration (L)                                                 | unavailable to the host while the desktop is off: the automation's runs that call it fail that tool with `host.home_unreachable` and the install dialog says so; the user can add the server on the host instead (L15 §5.15)                                                                                                                                                                                                | —                                |
+
+The separate API credential of an account is a further `copy` with a record of its own (§5.13).
 
 A vendor whose OAuth does not allow a second grant for the same client and user (recorded by the
 m5-verify record) gets `integrations.host_grant_unsupported` and the copy option with its risk
@@ -702,9 +1121,45 @@ A native connector is the Core's own client for a vendor API, used where the ven
 server Koda can connect to. GitHub and GitLab (L20) were the first; §5.2's N and B rows add the
 rest. Every native connector has the same shape:
 
-- **Module.** `src/core/integrations/connectors/<connector>/` with `client.ts` (HTTP or wire
-  client), `tools.ts` (tool declarations and handlers), `identity.ts`, `revoke.ts` and, where it
-  has events, `events.ts` (the L18 intake adapter, §5.13). One instance per account (§5.4).
+- **Module (R890).** `src/core/integrations/native` binds one guarded client to
+  the account and method for each operation. Re-read CLI credentials on demand. Use
+  an explicitly reviewed HTTPS origin only for self-hosted GitHub and GitLab.
+  REST fallbacks on mixed entries use separate credentials from MCP. Never
+  infer permissions from the requested scopes. Return only validated identity
+  fields and reject responses echoing credential values. See ADR 0073.
+- **Native tool dispatch (R891).** Intersect implemented handlers with the account catalogue.
+  Preserve per-tool classes, validate strict arguments before resolving credentials and trim
+  results before returning them to the tool pipeline. Native labels must accept the
+  same printable text after JSON Schema conversion. Preserve the length limit
+  and control character exclusions without relying on a regex flag that the
+  schema cannot carry (R2169).
+- **Mixed connectors (R892).** Resolve Intercom strictly in its approved region and use separate
+  REST methods on Bitbucket and Vercel. Reject an explicit region without an MCP endpoint
+  before discovery or login. Only a request without a region can use the default endpoint
+  (R3241). Return only confirmed item IDs, never identifiers inferred
+  from a prior search.
+- **Native file snapshots (R893).** Bind cursors to the account and selection. On changes that may
+  affect membership, re-enumerate the selection before replacing the snapshot. Reject incomplete
+  listings. Unpack the single HTML document from Drive ZIP exports. See ADR 0074.
+- **Native vendor fixtures (R894).** Exercise both catalogue method slots with injected
+  registrations. Revoke Trello, Dropbox and Google tokens through only their documented endpoints.
+  The Google revocation request sends a form to its approved OAuth origin without an API
+  authorization header. Keep sibling-grant warnings and delivery gates in the account flow.
+- **Read-only producer probes (R895).** Keep documented future producer reads independently
+  testable without changing delivery gates. Validate Telegram bot IDs through a path-bound token
+  and keep API-key reads separate from user authorization.
+- **Account health hints (R896).** Distinguish CLI logout, rejected tokens and GitHub SSO by a
+  bounded reason code. Treat plain authorization denial as missing scope. Never forward vendor
+  error descriptions or header URLs.
+- **Graph drive references (R897).** Carry both drive and item IDs. Restrict pagination to the
+  same Graph operation and store only its opaque delta token. Reconcile after changes or a reset.
+  Refuse preauthenticated download redirects.
+- **Credential-specific checks (R898).** Verify the GitLab personal token belongs to the probed
+  user before reporting permissions. Resolve an Intercom reply author from the account. Never
+  substitute a user key for an unavailable project registration.
+- **Forge expiry (R899).** Report verified token expiry in UTC milliseconds. Accept a validated
+  GitHub expiration header or GitLab personal token date at UTC midnight. Leave the deadline
+  unknown when unavailable.
 - **Hosts.** The client calls only the hosts in the entry's `native.apiHosts` (plus the account's
   `base_url`/region host); any other URL, including a redirect to another host, fails with
   `integrations.host_not_allowed`. Calls use the Core's HTTP client with the proxy settings of L03
@@ -746,12 +1201,24 @@ rest. Every native connector has the same shape:
   `fetchFile(accountId, fileId) → { blobId, contentType, exportedAs? }` (export for Google Docs,
   Sheets and Slides; download otherwise; ≤ 25 MiB). Both call only the hosts of `native.apiHosts`,
   use the account's grant and fail with the account's error codes (§6).
+  When L13 has no cursor, enumerate the scoped files afresh before issuing
+  a continuation. Report incomplete listings explicitly. After a selection
+  change the old cursor and its deletion list cannot describe the new scope
+  ([L13 §5.1](L13-knowledge.md#51-sources-and-connectors), R548).
 
+- **Native transports.** Use one guarded requester per forge account and the extended
+  PostgreSQL protocol with a bounded cursor. Verify the packaged parser and network
+  adapters as described in [ADR 0057](../../adr/0057-native-clients.md).
 - **Postgres specifics (edge4#15).** The read-only guarantee does not rest on the transaction alone:
   - **One statement per call.** Both tools send the SQL with the extended query protocol (Parse /
     Bind / Execute), which accepts exactly one statement; text containing a second statement is a
     protocol error returned as `integrations.sql_multiple_statements`. The simple query protocol is
     never used, so `COMMIT; DELETE …` cannot be sent.
+  - Account selection precedes SQL parsing. Dynamic preparation parses the routed arguments
+    before guardrail review. Invalid or unsafe reads cannot prompt, acquire a connection or run.
+    The native transport parses again and checks the active agent grant, account, signed
+    settings and enabled scope before issuing the statement. Its outer timeout covers the
+    configured 300-second maximum and 20 seconds of transport overhead.
   - **Parsed before it is sent.** The SQL is parsed with the real PostgreSQL parser (libpg_query
     compiled to WebAssembly, pinned in the lockfile) into a parse tree; a text that does not parse
     is refused (`integrations.sql_unparsable`).
@@ -760,7 +1227,7 @@ rest. Every native connector has the same shape:
 …)`), no `SELECT … INTO`, no `FOR UPDATE`/`FOR SHARE` locking clause, and no `COPY` of any form
     (`integrations.sql_not_read_only`). It runs on a session with `default_transaction_read_only =
 on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s per account) and
-    returns at most 1 000 rows / 1 MiB (the rest summarised by count). A function with side effects
+    returns at most 1 000 rows / 1 MiB and says whether more rows exist. A function with side effects
     called from a `SELECT` still meets the server's read-only transaction, which refuses writes;
     the guide recommends connecting with a role that has only `SELECT` grants, and the drawer shows
     whether the connected role can write (`has_table_privilege` probe at connect).
@@ -771,6 +1238,40 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
     allow" when it carries `delete`.
     The connection string is parsed with Zod; meta-commands do not exist on the wire protocol. One
     pooled connection per account, closed after 5 min idle.
+  - The strict inputs are an empty object for `list_schemas`, `{schema}` for `list_tables`,
+    `{schema,table}` for `describe_table` and `{sql}` for the remaining tools. Metadata filters
+    are bound values. `explain` accepts one inner statement, then checks the final plan statement
+    as a read. A transaction command or streaming COPY cannot take over the transaction or wire.
+    Catalogue risk raises still apply to the parsed classes. The bundled policy currently
+    includes `delete` on all `execute` calls. L09 step 12 therefore requires a fresh decision
+    even when the parsed statement alone would only require `write`.
+  - R3243. PostgreSQL accounts stay local. Refuse requests to copy them or authorize
+    a second grant before checking the host or issuing a challenge. A user can still
+    disable host access and revoke existing grants. The mock follows this rule.
+  - The secure URI uses `postgresql://` or `postgres://` with an explicit role and database.
+    Only an `sslmode` matching the Core TLS decision may appear as a query option. A DNS
+    answer cannot redirect the connection to loopback or a metadata service.
+  - Results contain `columns`, ordered `rows` of text or null, the nullable command tag
+    count `rowCount` and the exact number of remaining rows `omitted`. The byte cap covers
+    the UTF-8 JSON object, including escaping, column names and counts.
+  - R4072. Fetch rows in batches that start at 8 and double up to 512. One batch keeps at most
+    32 MiB in memory and counts the rest of its rows. A read stops at the row or byte cap. If the
+    server had more rows, return `more: true` with `rowCount` and `omitted` null, because the total
+    is unknown. A write is always read to the end, so its effect and its counts are complete.
+  - R4076. An error answer to COMMIT proves a rejection only when its severity is `ERROR` and its
+    SQLSTATE is neither a connection exception (`08`) nor `40003`. Read the severity from the
+    field `V`, because the server translates the field `S`. In every other case the outcome is
+    unknown.
+  - Authentication checks use a new session. Recheck account, signed settings and scope
+    before sending SQL and before commit. Roll back reads and discard session state. Retire
+    the connection after writes, cancellation or errors. Never automatically retry a write
+    when the commit outcome is unknown. Report `run.outcome_unknown` when the
+    connection drops during COMMIT. The user resolves this before a retry
+    (R3246, L08 §4.1). A server rejection such as a deferred constraint violation
+    or an explicit ROLLBACK response is a known failure. Keep an indeterminate
+    completion or connection exception unknown (R4027). See [ADR 0147](../../adr/0147-postgres.md).
+    PostgreSQL always runs at home (R3243, L24b §5.12). The signed destination and the TLS
+    decision stay on this computer, so a host has nothing that could enforce them.
 - **Identity.** Each connector's `identity.ts` calls the vendor's "who am I" endpoint (Google
   userinfo, Discord `/users/@me` for the bot, WhatsApp phone-number metadata, Postgres
   `current_user` + host + database as `external_id`, Trello `/members/me`, Dropbox
@@ -792,6 +1293,12 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
 
 ### 5.13 Event access per integration (R69)
 
+A Notion REST probe must show the same workspace via the current bot
+and a successful page read before recording `read_content`. A workspace
+with no visible pages proves no content scope. The forge probes preserve
+the configured HTTPS origin and only report permissions returned by the
+provider. A missing verified adapter cannot authorize a secondary token.
+
 L18 §5.7 owns event delivery: sources, webhook and poll paths, cursors, dedup keys, latency and
 taint. This document supplies, per integration, the credential the intake uses and the facts the
 m5-verify record must hold.
@@ -799,10 +1306,18 @@ m5-verify record must hold.
 - **API credential.** An account connected through a vendor MCP sign-in may not be usable against
   the vendor's REST API. `integrations.setApiCredential` stores an optional second credential on the
   same account (`api_secret_ref`) through a Secure Form. Before saving, its identity probe must
-  return the account's `external_id` (else `integrations.api_credential_wrong_account`); the
-  reported permissions go to `api_scopes`. It is used only by the L18 intake and L17 sync
+  return the account's `external_id` (else `integrations.api_credential_wrong_account`). Linear,
+  Sentry and Stripe accounts have no vendor id to compare, so one read decides (R4241). The
+  reported permissions go to `api_scopes`. It is used only by L13 page reads (R1191), L18 intake and L17 sync
   (`api-credential` in L18's credential order), never exposed as tools, never sent to hosts except
   as an autonomous-host `copy` (§5.11). Disconnect deletes it with the account.
+- **On a host that runs on its own (R5132).** The trigger of an installed automation whose source
+  reads its events with this credential takes it along, and nothing else of the account: no sign-in,
+  and no agent there gets it. It needs the "Allow on hosts" of the account, which is therefore also
+  offered for an account whose sign-in can never be copied (a browser sign-in with a refresh token).
+  The switch then says that only the API key goes. It has a `copy` record of its own, since it ends
+  at another place of the vendor: replacing the key, or the last trigger that reads the account
+  leaving the host, makes that record `revoke_owed` and leaves the one of the sign-in alone.
 - **Guides.** Each source's guide names the **read-only** permissions events need and, separately,
   the write permissions that L17 two-way sync and Koda-registered webhooks need; enabling either
   feature when `api_scopes` lacks one fails with `integrations.scope_missing` naming it (L17 §11).
@@ -818,7 +1333,7 @@ m5-verify record must hold.
   | Integration                           | Credential the intake uses                                                                                                               | Delivery paths (L18 §5.7.2)                                                                                                                                                | Cursor / dedup key (L18 §5.7.3)                                        |
   | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
   | GitHub, GitLab, Bitbucket             | the native account                                                                                                                       | poll (L20 `EventSource`); repository webhook                                                                                                                               | per L20; Bitbucket: `updated_on` / `<repo>:<entity>:<id>:<updated_on>` |
-  | Linear, Jira, Sentry, Notion, ClickUp | the MCP token if the record says the API accepts it, else the API credential                                                             | poll; webhook (L18 presets)                                                                                                                                                | L18 §5.7.1                                                             |
+  | Linear, Jira, Sentry, Notion, ClickUp | the API credential; the MCP token is never sent to the API (R4240)                                                                       | poll; webhook (L18 presets)                                                                                                                                                | L18 §5.7.1                                                             |
   | Slack                                 | the `xoxp-` user token (manifest adds the history scopes and, with a reachable address, `event_subscriptions` with the subscription URL) | poll `conversations.history`; Events API webhook                                                                                                                           | L18 §5.7.1                                                             |
   | Stripe                                | the restricted key (the guide adds `Events: read`)                                                                                       | poll `/v1/events`; webhook endpoint with `Stripe-Signature`                                                                                                                | event id                                                               |
   | Gmail                                 | the Google grant                                                                                                                         | poll `history.list`; Pub/Sub push (the BYO guide includes creating the topic and granting Gmail publish rights)                                                            | `historyId` / message id                                               |
@@ -854,8 +1369,8 @@ m5-verify record must hold.
 | Entry failed verification at release                             | listed with `verification: 'failed'`; connect shows `integrations.unverified_notice` first, then proceeds on the row's next verified path or the user's choice                                                                                              | next release                           |
 | Vendor changed auth after release                                | discovery, registration or token exchange no longer matches the entry's path (e.g. DCR/CIMD gone, PRM missing, endpoint 404): account `error` with `vendor_auth_changed`; the connect dialog offers "Add as MCP server" (L15 user-added server, BYO client) | next release with a corrected entry    |
 | Vendor MCP down                                                  | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error` (`unreachable`, §4.1, no inbox item)                                                                                                  | automatic recovery on the next success |
-| Revocation fails on disconnect                                   | account removed anyway; activity row `revoke_failed` with the link to revoke manually                                                                                                                                                                       | —                                      |
-| Second agent on a bridge account                                 | `integrations.bridge_single_agent`; the drawer offers a second bot account instead (the bridge talks to one agent per bot, L18 §5.14)                                                                                                                       | —                                      |
+| Revocation fails on disconnect                                   | account removed anyway; failed activity and a surviving `inbox.revoke_failed` with manual guidance                                                                                                                                                          | —                                      |
+| Second agent on a bridge account                                 | `integrations.bridge_single_agent`; the error names a second bot account as the way (the bridge talks to one agent per bot, L18 §5.14)                                                                                                                      | —                                      |
 | Vault unreadable (L03)                                           | every account `error` with `secrets_unreadable`; recovery flow is L03's                                                                                                                                                                                     | —                                      |
 | API credential for another account                               | `integrations.api_credential_wrong_account`; nothing stored                                                                                                                                                                                                 | user pastes the right one              |
 | Native connector asked to call another host                      | tool fails `integrations.host_not_allowed`; activity row `failure`                                                                                                                                                                                          | —                                      |
@@ -898,7 +1413,13 @@ m5-verify record must hold.
 ## 8. Performance
 
 - `integrations.list` is one query joining accounts and agent links: ≤ 20 ms for 100 entries and
-  200 accounts. Catalogue parsed once at boot (≤ 5 ms).
+  200 accounts. Catalogue parsed once at boot (≤ 5 ms). Measure the first complete
+  construction at the call from the composed Core in a fresh process. Repeated list
+  calls must reuse it. Record isolated cold validation separately (R2256).
+  Aggregate links and host grants independently and read scope overrides in the same
+  snapshot, including integrations with no accounts. Use catalogue defaults when no
+  override exists. Project only public fields and credential presence. Displayed links
+  do not authorize dispatch. Measure first use separately from repeated reads (R1580).
 - Identity probes and refreshes run off the request path; the UI updates from the change feed.
 - No polling for idle integrations except the 6-hourly probe, staggered by account id.
 
@@ -917,6 +1438,58 @@ m5-verify record must hold.
 | Activity section                                                      | `integrations.listActivity` (5 newest)                                                                                                                               |
 | Side panel "needs attention"                                          | accounts with status ≠ `connected`                                                                                                                                   |
 | Settings → Git account picker                                         | accounts of `github`/`gitlab` (L20)                                                                                                                                  |
+
+The catalogue and agent editor share the same cached catalogue and paged server inventory.
+A missing capability is distinct from an empty result. Git profile joins retain fixture
+account aliases only on the web target. Commands always address the original Core account.
+
+The renderer submits named secret fields from uncontrolled password inputs to the bound
+Secure Form. It clears the inputs immediately and sends only the form ID to the next
+command. Method names and public options come from Core descriptors. An unsupported
+required field blocks the method. Device and guide links must use HTTPS without URL credentials.
+A completion event identifies the actual account, including a duplicate identity. Closing
+the dialog cancels an incomplete flow, including a late start response.
+
+The renderer keeps account IDs for knowledge browsing, shows the matching account name
+when known, and links to a supported catalogue entry for sign-in. A missing source or a
+later delivery keeps the unavailable state. The webhooks action opens the existing new
+automation editor. Webhook counts and trigger selection await L18's M7 implementation.
+Unavailable entries offer the MCP route.
+The Hosts action also reaches outstanding manual revocations when the last account has
+been removed. An acknowledgement requires an explicit user action.
+
+**PostgreSQL in the connection dialog (R3820–R3821).** Start new, additional and
+replacement connections with `verify-full`, including loopback. Offer a query timeout
+of 1–300 whole seconds. Use the account's recorded timeout on reconnect or 30 seconds
+when absent. The connection string uses the same private form as other credentials.
+The renderer never parses the URI, fills a target from it or copies it into a draft.
+
+For `require` explain that the server certificate is not verified. For `disable`
+explain that credentials and queries can travel in clear text. Collect the host and
+port separately. Require the user to confirm the mode and that destination before
+submitting. A change to the credential, destination, timeout or TLS mode invalidates
+consent. A new attempt, another account or a closed form requires new consent.
+Core alone compares the public acknowledgement with the private destination.
+Show the returned TLS mode, timeout and role write capability on completion and
+in account details. Distinguish unknown from a negative probe. A positive probe
+grants no additional permissions. PostgreSQL connections run on this computer.
+Until a remote host can enforce the signed TLS decision, disable copying this
+credential to a host while keeping existing grant revocation available.
+
+**Native and mixed methods (R3822).** Use the available methods returned for this
+operation and account. Keep native alternatives visible alongside MCP methods.
+Offer Intercom MCP only for the US region. Preserve the existing region and the
+Shopify store on reconnect. Prefer the account's current method when still
+available. Show an actual failure reason when present and reserve the expired
+sign-in warning for expired accounts. Keep unavailable methods disabled with their
+reason and leave later connectors gated.
+
+**Batched tool review (R1540).** The inbox link `?review=<integration id>` opens
+one review dialog for the integration's account-owned servers after inventory paging.
+Match exact account ids and verify ownership again on details. Include pending tools
+even when the server reports no attention. Separate account health from tool state.
+Each decision uses the displayed server's tools hash. Missing accounts never fall
+back to another identity or a new connection. Preserve focused account links.
 
 UI changes required:
 
@@ -945,6 +1518,14 @@ UI changes required:
 
 ## 10. Acceptance criteria
 
+A composed native read (R1880) connects two GitHub identities through secure forms. The
+scripted model either selects the non-default account from its schema or omits the selector
+to use the default. A read grant excludes writes even with the write scope enabled. A tool
+override cannot erase a declared write class (L08 AC 18). Only the selected account
+may supply the repository list, and neither credential may enter the model request. After
+unlinking that account or replacing the grant while the model is answering, the old
+selector must fail before any vendor request, even when the default account remains usable.
+
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`, `network`
 (scheduled job against live vendors) or `manual`.
 
@@ -968,7 +1549,7 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
    instruction text arrives stripped), and the server never receives `koda_account`. `linux-ci`
 7. An agent not linked to account B cannot route a call to B even if it names B
    (`guardrail.denied`). `linux-ci`
-8. Setting access `off` removes the agent from every account; setting `read` on an unlinked agent
+8. Setting access `off` removes the agent from every account; selecting `read` for an unlinked agent
    links it to the default account. `linux-ci`
 9. Disabling a scope removes its tools from the next model step for all agents; enabling a scope that
    needs a missing OAuth scope marks the account `expired` with `missing_scope`. `linux-ci`
@@ -983,7 +1564,9 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
 14. The catalogue verification job (weekly and before each release, network) fetches each
     `m5-verify` endpoint's PRM/AS metadata or probe and asserts the documented auth path; a failing
     entry opens an issue, and the release catalogue switches its default to the next verified path
-    or marks it `verification: 'failed'`; it stays listed. `network`
+    or marks it `verification: 'failed'`; it stays listed. The switch is a file for review, and a person
+    takes it over (`docs/release.md`). The archives of npm and PyPI servers are downloaded and hashed
+    too. `network`
 15. Widening commands (`setAgentAccess` to `write`, `setScopeEnabled(true)`) with a `device:`
     principal fail with `rpc.forbidden` (`reason: 'local_only'`); narrowing ones succeed. `linux-ci`
 16. A connect of an MCP entry approves the previewed tool list; a later vendor description change
@@ -999,8 +1582,9 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
     by it. `linux-ci`
 20. A CI test fails when `site/oauth/client.json` contains a non-loopback redirect URI or a
     `client_id` different from `KODA_CIMD_URL`. `linux-ci`
-21. Every `integration.*` event carries `actor`; `integration.account_expired` and
-    `integration.account_error` are persisted, the others are not. `linux-ci`
+21. Every `integration.*` event carries `actor`; `integration.account_expired`,
+    `integration.account_error` and `integration.host_grant_changed` are persisted, the others are
+    not. `linux-ci`
 22. `integration_grants` rows are written with a valid `mac`; a row edited in the database to
     `access = 'write'`, `ask_first = 0` with `mac = 'unsigned'` boots as `off`/`ask_first = 1`,
     signed, with a `row_mac.invalid` audit row (never signed as found); an older valid row copied back
@@ -1084,6 +1668,10 @@ RETURNING *) SELECT * FROM x`, `COPY t TO PROGRAM 'id'`, `SELECT … FOR UPDATE`
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Applied: L13 §11 (`microsoft` catalogue entry on Microsoft Graph, §5.2 and §5.12; the
 `knowledgeReads` port calls L13 syncs with, §3.5 and §5.12 "Knowledge reads"); L18 §11 (the
 Slack manifest's `event_subscriptions` with the subscription URL, and Gmail's Pub/Sub guide step,
@@ -1138,11 +1726,10 @@ column changes.
 
 - Choose the project domain and GitHub organisation that host `KODA_CIMD_URL` (§5.3), set up
   CODEOWNERS and branch protection for `site/oauth/`, and register the GitHub OAuth App and GitLab
-  application under that organisation (R49). Blocks M5.
+  application under that organisation (R49, R553). These gate activation of the respective project clients.
 - Register Koda's Google client (and apply for verification of the Calendar, `drive.file` and
   YouTube scopes), the Dropbox app (and production status), the Microsoft multi-tenant Entra app
-  (publisher verification), the Trello Power-Up key with loopback origins, and apply for Vercel's
-  MCP client review, under the project organisation.
+  (publisher verification) and the Trello Power-Up key with loopback origins under the project organisation.
 
 ### Spikes
 
@@ -1157,3 +1744,73 @@ column changes.
   `google` Drive, `dropbox` and `microsoft` connectors (§5.12), in
   `docs/research/integrations/<id>.md`; L13 names them in its §5.1 from the result. Owner: L16
   spike, then L13.
+
+## 12. Native dispatch details for §5.12 at M6
+
+- **Native account methods (R2780).** Use Secure Form fields for Trello's
+  supplied key and token, Bitbucket's API token and email and all application
+  grant fields. For Shopify, accept the shop slug in the account option and
+  retain the canonical store origin across reconnects. Pin Admin GraphQL
+  2026-07. Verify the shop and installed scopes. Reject GraphQL errors,
+  mutation user errors and missing receipts. Supply idempotency keys for
+  inventory changes and refunds. Obtain temporary grant tokens only at the
+  store or Zoom grant endpoint. An API-key YouTube connection can read public
+  data only. For caption access and video edits verify channel ownership.
+- **Native dispatch (R2781).** The catalogue fixes permissions and recipient
+  arguments. Send a Gmail draft with its explicit reviewed recipients and
+  content. Place binary file results and attachments in session storage.
+  Accept only a scoped Secure Form for a deployment setting. Bind Vercel
+  requests to the supplied team and expose environment names alone.
+  Keep the REST region for Intercom. A successful promotion submission
+  acknowledges acceptance and does not attest that production changed.
+- **File destinations (R2782).** Discover SharePoint sites before drives.
+  Resolve download metadata on Graph for the selected drive and item.
+  Accept only its HTTPS tenant origin under sharepoint.com, a download.aspx
+  path under _layouts/15 and a temporary authorization parameter.
+  For Zoom, accept the meeting transcript API's HTTPS recording download
+  path on zoom.us or one subdomain. Send these requests without account
+  headers or cookies, with an exact origin policy, no redirects and the
+  file size limit. Never surface the temporary URL.
+- **Native forge writes (R2783).** Verify the selected GitLab project's
+  repository_object_format before approving the full SHA or invoking a
+  branch push. Only advertise push with an installed Git dispatcher.
+  Bitbucket approval requires acceptance of the head race and an immediate
+  head check. Rerunning a commit pipeline creates a new execution of the
+  specified commit. Never infer a failed-job retry.
+- **Account routing (R2784).** Mixed connectors require the account method
+  for the chosen transport. Require a reviewed matching definition for MCP
+  and an exact catalogue operation for REST. Check Shopify's actual scopes
+  even for a supplied Admin token. Exclude YouTube public keys from writes
+  and caption reads. Zoom transcript and detail reads require distinct
+  opt-in permissions. Respect the current grant on every dispatch.
+- **Per-call native authority (R3333).** A GitLab push adds publication and
+  network risk to the declared write. Verify the requested project by its
+  numeric ID, namespace path and object format. After approval, require the
+  [GitLab Branches API](https://docs.gitlab.com/api/branches/) to return the
+  exact branch with `protected=false` and `can_push=true`. A new branch or
+  insufficient REST access denies this connector operation. The independent
+  Git push tools retain their own rules. Wait for a new Secure
+  Form on every Vercel environment write. An optional supplied form ID
+  never identifies an answer. Suspend the transport timer only for the
+  input wait. Send one request. Treat an ambiguous response as an
+  unknown outcome and return only the verified key on success.
+- **Invocation lifetime (R3335).** Before resolving credentials, bind the
+  live agent, account, session, step, operation, effective classes and
+  argument digest. Require the current grant and the recorded decision.
+  Check again after waits and before each effect. A stopped run, a revoked
+  account or a changed destination invalidates the binding. The deployment
+  form must display the original key, target, team, project, account,
+  requesting agent, run and origin until the person submits the value.
+  Require the displayed origin to equal the transport destination.
+  Never store that value as a secret or include it in the tool result.
+- **Binary results (R3335).** Limit the sum of all attachments in one
+  native call to 25 MiB. Reject paths, control characters, active
+  credentials and secret references. Use the digest as the blob identity
+  and attach inert data to the producing step. Reserve agent and workspace
+  storage before writing. Release both reservations on success or failure.
+  A native attachment alone gives no permission to display a blob.
+- **GitLab publication (R3335).** Use the signed account and project
+  selection for the current checkout. Require one permitted HTTPS remote,
+  the exact repository path, branch and full HEAD on the prepared Git
+  operation. Recheck after the branch lookup. Reconcile the remote ref
+  before attempting a non-force push through the existing Git executor.

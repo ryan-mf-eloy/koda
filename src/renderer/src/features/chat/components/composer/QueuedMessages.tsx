@@ -5,6 +5,7 @@ import { Presence, fadeUp, useVariants } from '@/design-system/motion';
 import { IconButton } from '@/design-system/primitives';
 import { promoteRun, removeQueuedRun, useChatStore } from '../model';
 import { useChat } from '../chat-context';
+import { NeedsHost } from '../NeedsHost';
 import { MentionText } from '../mention/MentionText';
 
 /** Messages typed while the agent was busy, waiting their turn above the composer. */
@@ -36,13 +37,15 @@ export function QueuedMessages() {
                 t('composer.attachmentsOnly', { count: item.attachmentCount })
               )}
             </span>
-            <IconButton
-              label={t('composer.sendNow')}
-              size="sm"
-              onClick={() => void promoteRun(item.id)}
-            >
-              <Send strokeWidth={1.75} />
-            </IconButton>
+            <NeedsHost>
+              <IconButton
+                label={t('composer.sendNow')}
+                size="sm"
+                onClick={() => void promoteRun(item.id)}
+              >
+                <Send strokeWidth={1.75} />
+              </IconButton>
+            </NeedsHost>
             <IconButton
               label={t('common:actions.remove')}
               size="sm"

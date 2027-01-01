@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { lastValue, usePipeline } from '@/services/code';
+import { CodeQueryState } from '../shared/CodeQueryState';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useRepo } from '../hooks/use-repo';
-import { applyJobStatuses } from '../lib/pipeline';
-import { useReviewStore } from '../store/review-store';
 import { ListSkeleton } from '../shared/ListSkeleton';
 import { CodeFrame } from '../shared/CodeFrame';
 import { RepoPanel } from '../shared/RepoPanel';
@@ -18,27 +17,24 @@ export function PipelineDetailPage() {
   const { repoId = '', pipelineId = '' } = useParams();
   const { t } = useTranslation('code');
   const { repo } = useRepo(repoId);
-  const pipeline = useResource(
-    () => services.code.pipeline(repoId, pipelineId),
-    [repoId, pipelineId],
-  );
-  const statuses = useReviewStore((s) => s.statuses);
+  const pipeline = usePipeline(repoId, pipelineId);
+  const run = lastValue(pipeline);
   usePageTab({
-    title: pipeline.data
-      ? `${pipeline.data.name} · ${pipeline.data.commitSha}`
-      : t('tabs.pipelines'),
+    title: run ? `${run.name} · ${run.commitSha.slice(0, 7)}` : t('tabs.pipelines'),
     icon: <CirclePlay strokeWidth={1.75} />,
   });
 
   return (
     <CodeFrame repoId={repoId} tab="pipelines">
-      {pipeline.status !== 'ready' ? (
+      {pipeline.status === 'loading' ? (
         <ListSkeleton />
-      ) : pipeline.data ? (
-        <PipelineDetail
-          key={pipeline.data.id}
-          pipeline={applyJobStatuses(pipeline.data, statuses)}
-        />
+      ) : run && repo ? (
+        <>
+          <CodeQueryState query={pipeline} />
+          <PipelineDetail key={repo.id + run.id} repo={repo} pipeline={run} />
+        </>
+      ) : pipeline.status !== 'ready' ? (
+        <CodeQueryState query={pipeline} />
       ) : (
         <EmptyState
           className="h-full"

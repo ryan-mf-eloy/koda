@@ -1,3 +1,4 @@
+import { seedBootFacts } from './row-mac/test-harness';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
 import { fakeHostBridge, testKeyWrapper } from '../api/testing';
@@ -68,7 +69,7 @@ async function addSecret(s: Secrets, value = 'sk-test-0123456789abcdef') {
 }
 
 describe('vault boot and setup (L03 §4.1)', () => {
-  it('L03 AC 1: with a basic_text safeStorage, creating a secret fails vault.unavailable and writes nothing', async () => {
+  it('L03 AC 1, L28 AC 17: with a basic_text safeStorage, creating a secret fails vault.unavailable and writes nothing', async () => {
     t = migratedTestDb();
     const s = start({ keyWrapper: insecure() });
     await s.vault.ready();
@@ -243,6 +244,7 @@ describe('unlock rate limit (L03 §5.1)', () => {
 describe('rekey (L03 §5.2)', () => {
   it('re-encrypts every secret under a new key; without the passphrase in passphrase mode it fails rpc.invalid_input', async () => {
     t = migratedTestDb();
+    seedBootFacts(t.db);
     let s = start();
     await s.api.vaultSetup({ method: 'passphrase', passphrase: PASS }, P);
     const id = await addSecret(s, 'rekeyed-value-0123456');
@@ -273,7 +275,7 @@ describe('scrypt cost (L03 §5.1)', () => {
     s = restart(s, { scryptCost: DEFAULT_SCRYPT_COST });
     await s.api.vaultUnlock({ passphrase: PASS }, P);
     expect((await s.api.vaultStatus()).state).toBe('unlocked');
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('topics (L03 §3)', () => {

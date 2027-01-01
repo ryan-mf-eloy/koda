@@ -1,4 +1,15 @@
-import { BookmarkPlus, Copy, MessageSquare, Ellipsis, Pause, Play, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Copy,
+  MessageSquare,
+  Ellipsis,
+  Pause,
+  Play,
+  Share,
+  Trash2,
+} from 'lucide-react';
+import { ExportAgent } from '../imports/AgentTransfer';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -10,6 +21,7 @@ import {
   MenuSeparator,
   StatusDot,
   toast,
+  Tooltip,
 } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import { useAgentLive } from '@/shared/agents';
@@ -40,6 +52,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
   const paused = original.state === 'paused';
   // What the agent is doing now (by its saved id), with the draft's record as the fallback.
   const live = useAgentLive({ ...draft, id: original.id });
+  const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const library = useSkillLibrary();
@@ -81,7 +94,16 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
   };
 
   return (
-    <header className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4">
+    <header className="flex shrink-0 items-center gap-4 border-b border-line px-6 py-4 max-sm:gap-3">
+      <Tooltip content={t('editor.backToAgents')} side="bottom">
+        <IconButton
+          label={t('editor.backToAgents')}
+          onClick={() => void navigate('/agents')}
+          className="-mr-2 -ml-2"
+        >
+          <ArrowLeft strokeWidth={1.75} />
+        </IconButton>
+      </Tooltip>
       <button
         type="button"
         onClick={() => onSelectSection('identity')}
@@ -112,8 +134,10 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           variant="secondary"
           icon={<MessageSquare strokeWidth={1.75} />}
           onClick={() => void openChat()}
+          aria-label={t('actions.chat')}
         >
-          {t('actions.chat')}
+          {/* On a phone the state of the agent needs the room more than the word. */}
+          <span className="max-sm:hidden">{t('actions.chat')}</span>
         </Button>
         <Button
           size="sm"
@@ -145,6 +169,9 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           >
             {paused ? t('common:actions.resume') : t('common:actions.pause')}
           </MenuItem>
+          <MenuItem icon={<Share strokeWidth={1.75} />} onSelect={() => setExporting(true)}>
+            {t('transfer.export')}
+          </MenuItem>
           <MenuSeparator />
           <MenuItem
             tone="danger"
@@ -155,6 +182,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           </MenuItem>
         </Menu>
       </div>
+      {exporting && <ExportAgent id={original.coreId} close={() => setExporting(false)} />}
       <DeleteAgentDialog open={deleting} onOpenChange={setDeleting} />
       <TemplateNameDialog
         open={savingTemplate}

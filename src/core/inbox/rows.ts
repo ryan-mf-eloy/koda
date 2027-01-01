@@ -1,7 +1,16 @@
-import { InboxItemSchema, type InboxFilter, type InboxItem } from '@koda/contracts/entities/inbox';
+import { ApprovalAnswerSchema, type Approval } from '@koda/contracts/entities/approval';
+import {
+  InboxItemSchema,
+  type InboxDecision,
+  type InboxFilter,
+  type InboxItem,
+} from '@koda/contracts/entities/inbox';
+import type { Principal } from '@koda/contracts/principal';
 import { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import { keyText, rawText, type Text } from '@koda/contracts/text';
 import { KodaError, toIso } from '../kernel';
+import { actionsOf } from './actions';
+import { callOfKey } from './producers/keys';
 
 /** `inbox_items` rows (L25 §2.2) and the SQL shared by the queries and commands. */
 
@@ -22,10 +31,59 @@ export interface InboxRow {
   at: number;
   read_at: number | null;
   snoozed_until: number | null;
+  coalesce_key: string | null;
+  /** The reason of its needs-you row, while that is there. */
+  reason: string | null;
+  /** 1 while its run gave the last answer of the conversation, so a retry takes nothing away. */
+  last_answer: number;
+  /** `runs.runtime` of the item's run. */
+  runtime: string | null;
+  message_id: string | null;
+  run_id: string | null;
+  approval_id: InboxDecision['approvalId'] | null;
+  task_id: string | null;
+  resolved_option_id: string | null;
 }
 
+/** The approval of an item, when it is still kept. */
+export type ApprovalLookup = (
+  id: string,
+  viewer?: Principal,
+) => Pick<Approval, 'state' | 'options'> | undefined;
+
+/** The call that a deferred item is about, while it waits and the viewer may decide it. */
+export type DeferredLookup = (
+  callId: string,
+  viewer?: Principal,
+) => NonNullable<InboxItem['deferred']> | undefined;
+
+/** What an item shows of the rows of others. */
+export interface Lookups {
+  approval: ApprovalLookup;
+  deferred: DeferredLookup;
+}
+
+const DEFERRED: ReadonlySet<string | null> = new Set(['deferred-write', 'deferred-worker']);
+
+/**
+ * As `runs.retry` reads it (L06 §5.7): on any other answer, and in a session that is no longer the
+ * active one, it takes the later turns away.
+ */
+const LAST_ANSWER = `exists (
+  select 1 from messages m where m.run_id = inbox_items.run_id and m.author_kind = 'agent'
+    and m.branch = 'current' and m.status <> 'superseded'
+    and exists (select 1 from sessions s where s.id = m.session_id and s.status = 'active')
+    and not exists (
+      select 1 from messages later where later.conversation_id = m.conversation_id
+        and later.ord > m.ord and later.author_kind = 'agent' and later.branch = 'current'
+        and later.status <> 'superseded'))`;
+
 export const INBOX_COLUMNS = `id, kind, variant, title_key, title_params, body_key, body_params,
-  body_text, detail, agent_id, href, source, count, at, read_at, snoozed_until`;
+  body_text, detail, agent_id, coalesce_key, href, source, count, at, read_at, snoozed_until, message_id,
+  run_id, approval_id, task_id, resolved_option_id,
+  (select reason from needs_you n where n.key = inbox_items.needs_you_key) as reason,
+  case when variant = 'run-failed' then ${LAST_ANSWER} else 0 end as last_answer,
+  (select runtime from runs where runs.id = inbox_items.run_id) as runtime`;
 
 /** Visible in lists and counts: not snoozed now (a woken item keeps its past `snoozed_until`). */
 export const AWAKE = '(snoozed_until is null or snoozed_until <= @now)';
@@ -78,7 +136,31 @@ function bodyOf(row: InboxRow): Text | null {
   return null;
 }
 
-export function toInboxItem(row: InboxRow, now: number): InboxItem {
+function decisionOf(
+  row: InboxRow,
+  approvals: ApprovalLookup,
+  viewer?: Principal,
+): InboxDecision | undefined {
+  if (row.kind !== 'decision' || row.approval_id === null) return undefined;
+  const approval = approvals(row.approval_id, viewer);
+  const answer = ApprovalAnswerSchema.safeParse(row.resolved_option_id);
+  if (!approval || (approval.state !== 'pending' && !answer.success)) return undefined;
+  return {
+    approvalId: row.approval_id,
+    options: approval.options,
+    ...(answer.success ? { resolvedOptionId: answer.data } : {}),
+  };
+}
+
+export function toInboxItem(
+  row: InboxRow,
+  now: number,
+  lookups: Lookups,
+  viewer?: Principal,
+): InboxItem {
+  const decision = decisionOf(row, lookups.approval, viewer);
+  const callId = DEFERRED.has(row.variant) ? callOfKey(row.coalesce_key ?? '') : undefined;
+  const deferred = callId === undefined ? undefined : lookups.deferred(callId, viewer);
   const parsed = InboxItemSchema.safeParse({
     id: row.id,
     kind: row.kind,
@@ -95,6 +177,13 @@ export function toInboxItem(row: InboxRow, now: number): InboxItem {
     ...(row.snoozed_until !== null && row.snoozed_until > now
       ? { snoozedUntil: toIso(row.snoozed_until) }
       : {}),
+    ...(decision ? { decision } : {}),
+    ...(row.run_id === null ? {} : { runId: row.run_id }),
+    ...(row.message_id === null ? {} : { messageId: row.message_id }),
+    ...(row.approval_id === null ? {} : { approvalId: row.approval_id }),
+    ...(row.task_id === null ? {} : { taskId: row.task_id }),
+    ...(deferred ? { deferred } : {}),
+    actions: actionsOf(callId === undefined || deferred ? row : { ...row, reason: null }),
   });
   if (!parsed.success) {
     throw new KodaError('core.internal', { detail: `inbox row ${row.id} is invalid` });

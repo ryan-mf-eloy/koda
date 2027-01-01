@@ -26,10 +26,7 @@ const STATES: RunState[] = [
   'cancelled',
 ];
 const EVENTS = [...new Set(TRANSITIONS.map((r) => r.event))] as RunEventName[];
-/**
- * The exhaustive cases below create one run per (state, event) pair, each with a few database
- * writes: about 1 s on a Linux runner, over 5 s on a loaded Windows runner (slower file sync).
- */
+// The allowed matrix creates independent runs because each case can mutate its source.
 const EXHAUSTIVE = { timeout: 30_000 };
 
 /** A run of the harness put directly into `state` (the row under test's source). */
@@ -118,27 +115,26 @@ describe('the run state machine (L06 §4.1)', () => {
     expect(exercised).toBeGreaterThan(TRANSITIONS.length);
   });
 
-  it(
-    'L06 AC 5: commands for pairs not in the table fail run.invalid_transition; system events change nothing',
-    EXHAUSTIVE,
-    () => {
-      for (const state of STATES) {
-        for (const event of EVENTS) {
-          if (covered(state, event)) continue;
-          const runId = runIn(state);
-          if (COMMAND_EVENTS.has(event)) {
-            expect(
-              () => h.core.transitions.apply(runId, event, 'local-desktop'),
-              `${state}/${event}`,
-            ).toThrow(expect.objectContaining({ code: 'run.invalid_transition' }));
-          } else {
-            expect(h.core.transitions.apply(runId, event, 'system').row).toBeNull();
-          }
-          expect(h.status(runId)).toBe(state);
+  it('L06 AC 5: commands for pairs not in the table fail run.invalid_transition; system events change nothing', () => {
+    const changes = h.db.conn.prepare('select total_changes()').pluck();
+    for (const state of STATES) {
+      const runId = runIn(state);
+      const before = changes.get();
+      for (const event of EVENTS) {
+        if (covered(state, event)) continue;
+        if (COMMAND_EVENTS.has(event)) {
+          expect(
+            () => h.core.transitions.apply(runId, event, 'local-desktop'),
+            `${state}/${event}`,
+          ).toThrow(expect.objectContaining({ code: 'run.invalid_transition' }));
+        } else {
+          expect(h.core.transitions.apply(runId, event, 'system').row).toBeNull();
         }
+        expect(h.status(runId), `${state}/${event}`).toBe(state);
+        expect(changes.get(), `${state}/${event} wrote to SQLite`).toBe(before);
       }
-    },
-  );
+    }
+  });
 
   it('L06 AC 5: row 2 waits while the session copy is running (copy_state = copying)', () => {
     const { runId } = h.send(conversationId, 'first');
@@ -221,5 +217,43 @@ describe('holds (L06 §4.2)', () => {
     expect(h.run(expired)).toMatchObject({ status: 'held', hold_reason: 'approval-expired' });
     h.core.transitions.apply(expired, 'retry', 'local-desktop', { approvalKind: 'tool' });
     expect(h.status(expired)).toBe('queued');
+  });
+});
+
+describe('waitSeq of run.waiting and run.resumed (L17 §4.1)', () => {
+  const stored = (runId: string) =>
+    (
+      h.db.conn
+        .prepare(
+          `select name, payload from events where entity_id = ?
+              and name in ('run.waiting', 'run.resumed') order by seq`,
+        )
+        .all(runId) as { name: string; payload: string }[]
+    ).map((row) => [row.name, (JSON.parse(row.payload) as { waitSeq?: number }).waitSeq]);
+
+  it('numbers the waits of one run, also across a restart, and starts again for the next run', () => {
+    const wait = (runId: string) => {
+      h.core.transitions.apply(runId, 'approval_requested', 'system');
+      h.core.transitions.apply(runId, 'answered', 'local-desktop', { slotFree: true });
+    };
+    const first = runIn('running');
+    wait(first);
+    // A second core over the same database remembers nothing the first one counted.
+    const { agents } = h;
+    h = engineHarness(h);
+    for (const [id, agent] of agents) h.agents.set(id, agent);
+    wait(first);
+    expect(stored(first)).toEqual([
+      ['run.waiting', 1],
+      ['run.resumed', 1],
+      ['run.waiting', 2],
+      ['run.resumed', 2],
+    ]);
+    const next = runIn('running');
+    wait(next);
+    expect(stored(next)).toEqual([
+      ['run.waiting', 1],
+      ['run.resumed', 1],
+    ]);
   });
 });

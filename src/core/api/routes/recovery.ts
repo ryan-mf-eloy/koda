@@ -1,7 +1,7 @@
 import type * as z from 'zod';
 import type { Principal } from '@koda/contracts/principal';
 import type { V1RunsSchema } from '@koda/contracts/rpc/system';
-import { notImplemented, type Implementer } from './shared';
+import { notImplemented, type createTestImplementer, type Implementer } from './shared';
 
 /**
  * Package N: `test.fakeModel.*` (L28 §5.6) over the host's fake-model hooks. A Core only gets the
@@ -28,7 +28,7 @@ export interface RecoveryFacade {
   crash?(target: 'core' | 'renderer' | 'driver'): { value: { ok: true }; changeSeq: number };
 }
 
-function v1Routes(os: Implementer, recovery: RecoveryFacade | undefined) {
+export function v1Routes(os: Implementer, recovery: RecoveryFacade | undefined) {
   return {
     listRuns: os.system.v1.listRuns.handler(
       recovery
@@ -43,29 +43,13 @@ function v1Routes(os: Implementer, recovery: RecoveryFacade | undefined) {
   };
 }
 
-function crashRoute(os: Implementer, recovery: RecoveryFacade | undefined) {
-  const crash = __KODA_TEST_HOOKS__ ? recovery?.crash : undefined;
-  return os.test.crash.handler(
-    crash ? ({ input }) => crash(input.process) : notImplemented('test.crash'),
-  );
-}
-
-// --- end package V ----------------------------------------------------------------------------
-
-/**
- * Packages V and N (M3): the frozen `system.v1.listRuns` / `stopRuns` (V, merged into
- * `system.v1`) and the test hooks `test.*` (N: `fakeModel`; V: `crash`). The test hooks are served
- * only by a Core built with `__KODA_TEST_HOOKS__`; in every other build they stay these stubs, so
- * they answer `rpc.not_found` and are absent from capabilities (L28 §5.6).
- */
-export function recoveryRoutes(
-  os: Implementer,
-  fakeModel?: FakeModelFacade,
+export function testRoutes(
+  os: ReturnType<typeof createTestImplementer>,
+  fm?: FakeModelFacade,
   recovery?: RecoveryFacade,
 ) {
-  const fm = __KODA_TEST_HOOKS__ ? fakeModel : undefined;
+  const crash = recovery?.crash;
   return {
-    v1: v1Routes(os, recovery),
     test: {
       fakeModel: {
         load: os.test.fakeModel.load.handler(
@@ -77,7 +61,9 @@ export function recoveryRoutes(
           fm ? ({ input }) => fm.calls(input.connectionId) : notImplemented('test.fakeModel.calls'),
         ),
       },
-      crash: crashRoute(os, recovery),
+      crash: os.test.crash.handler(
+        crash ? ({ input }) => crash(input.process) : notImplemented('test.crash'),
+      ),
     },
   };
 }

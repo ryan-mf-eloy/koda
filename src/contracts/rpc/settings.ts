@@ -1,5 +1,6 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
+import { idSchema } from '../schemas/ids';
 import { LandingSchema, OnboardingStatusSchema, UserSchema } from '../entities/profile';
 import {
   LegacyImportResultSchema,
@@ -65,6 +66,8 @@ export const ShortcutSchema = z.object({
   context: z.enum(['any', 'chat', 'code', 'composer']),
   scope: z.enum(['app', 'global']),
   keys: z.array(z.string()).nullable(),
+  /** A `global` shortcut that this computer refused: another app holds the keys. */
+  problem: z.enum(['taken']).optional(),
 });
 export type Shortcut = z.infer<typeof ShortcutSchema>;
 
@@ -179,10 +182,15 @@ export const onboardingComplete = oc
 /** §3, §5.10. Devices get `AppAboutDeviceSchema` only. Errors: none. */
 export const appAbout = oc.input(NoInput).output(AppAboutSchema);
 
-/** §3. Main opens the OS file manager. Errors: none. */
-export const RevealPathInputSchema = commandInput({
-  which: z.enum(['data', 'logs', 'crashes', 'workspace']),
-});
+/**
+ * §3. Main opens the OS file manager, or for `notices` the third-party notices of the package
+ * themselves. Agent outputs require local authority.
+ * Errors include `agent.not_found`, `storage.invalid_dir` and `core.no_host`.
+ */
+export const RevealPathInputSchema = z.discriminatedUnion('which', [
+  commandInput({ which: z.enum(['data', 'logs', 'crashes', 'workspace', 'notices']) }),
+  commandInput({ which: z.literal('agentOutput'), agentId: idSchema('agt') }),
+]);
 export const appRevealPath = oc.input(RevealPathInputSchema).output(commandResult(OkSchema));
 
 /** §3. Main shows the OS folder dialog. Errors: none. */

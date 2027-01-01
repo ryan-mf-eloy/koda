@@ -5,10 +5,15 @@
 
 export type ShellTarget = 'posix' | 'win32';
 
+/** Both shells treat controls and separators inconsistently even inside quoted words. */
+export const CONTROL = /\p{Cc}/u;
+export const UNSAFE_QUOTED = /[\p{Z}\p{C}]/u;
+export const isAscii = (c: string) => c.charCodeAt(0) < 0x80;
+
 /** One word after quote removal. */
 export interface Word {
   text: string;
-  /** False when it holds a `$`, a backtick, a leading `~`, `{`, `}` or an unquoted glob. */
+  /** False when it holds a `$`, a backtick, an unquoted leading `~`, `{`, `}` or a glob. */
   literal: boolean;
   /** An unquoted `*`, `?` or `[`. */
   glob: boolean;
@@ -77,6 +82,15 @@ export function expandedCommands(line: CommandLine): SimpleCommand[] {
   };
   for (const command of line.commands) visit(command);
   return out;
+}
+
+/**
+ * The word reaches the program as its text. PowerShell hands `~` and a wildcard on as written and
+ * the command expands them, so a rule may compare the text there. It still compares it with the same
+ * characters only: `*` in a rule names a `*` in the line, never what it matches.
+ */
+export function handedOnAsWritten(word: Word, target: ShellTarget): boolean {
+  return word.literal || (target === 'win32' && !word.opaque);
 }
 
 export function literalWord(text: string): Word {

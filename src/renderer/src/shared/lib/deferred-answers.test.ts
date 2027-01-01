@@ -7,6 +7,7 @@ import {
   flushHeldAnswers,
   forgetSentAnswer,
   holdAnswer,
+  isUnloading,
   resetAnswers,
   setAnswerDropSink,
   undoHeldAnswer,
@@ -166,6 +167,100 @@ describe('the window never outlives the approval (adv-m3 #3)', () => {
     await vi.advanceTimersByTimeAsync(4_500);
     holdAnswer('apr_1', { optionId: 'b' }, send, { expiresAt: at(7_000) });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a send that does not go through tells the person (adv-m3 round 2 N10)', () => {
+  it('shows the drop notice when the Core refuses the sent answer', async () => {
+    const sink = vi.fn();
+    setAnswerDropSink(sink);
+    holdAnswer('apr_1', { optionId: 'deny' }, vi.fn().mockResolvedValue(false));
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+    expect(sink).toHaveBeenCalledWith('apr_1');
+    expect(answerEntry('apr_1')).toBeUndefined();
+  });
+
+  it('shows it when the send throws, and the request is back as it was', async () => {
+    const sink = vi.fn();
+    setAnswerDropSink(sink);
+    holdAnswer('frm_1', { values: {} }, vi.fn().mockRejectedValue(new Error('link down')));
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+    expect(sink).toHaveBeenCalledTimes(1);
+    expect(answerEntry('frm_1')).toBeUndefined();
+  });
+
+  it('shows it for a refused answer sent on unload too', async () => {
+    const sink = vi.fn();
+    setAnswerDropSink(sink);
+    holdAnswer('apr_1', { optionId: 'a' }, vi.fn().mockResolvedValue(false));
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sink).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not tell anything for an accepted answer', async () => {
+    const sink = vi.fn();
+    setAnswerDropSink(sink);
+    holdAnswer('apr_1', { optionId: 'a' }, vi.fn().mockResolvedValue(true));
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+    expect(sink).not.toHaveBeenCalled();
+  });
+
+  it('a second answer on a key that is sending is not overwritten by the first result', async () => {
+    let finish: (accepted: boolean) => void = () => undefined;
+    const first = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    holdAnswer('apr_1', { optionId: 'deny' }, first);
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+    expect(answerEntry('apr_1')?.phase).toBe('sending');
+    const second = vi.fn().mockResolvedValue(true);
+    holdAnswer('apr_1', { optionId: 'allow-once' }, second);
+    finish(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answerEntry('apr_1')).toMatchObject({
+      phase: 'held',
+      value: { optionId: 'allow-once' },
+    });
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(answerEntry('apr_1')?.phase).toBe('sent');
+  });
+});
+
+describe('the window unloading (adv-m3 round 2 N10)', () => {
+  it('posts the held answer within the same task: no await between the event and the send', () => {
+    const send = vi.fn().mockResolvedValue(true);
+    holdAnswer('apr_1', { optionId: 'a' }, send);
+    holdAnswer('frm_1', { values: {} }, send);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('does the same on beforeunload', () => {
+    const send = vi.fn().mockResolvedValue(true);
+    holdAnswer('dec_1', { optionId: 'a' }, send);
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the sender it is leaving, only while it sends', () => {
+    const seen: boolean[] = [];
+    holdAnswer('apr_1', { optionId: 'a' }, () => {
+      seen.push(isUnloading());
+      return Promise.resolve(true);
+    });
+    window.dispatchEvent(new Event('pagehide'));
+    expect(seen).toEqual([true]);
+    expect(isUnloading()).toBe(false);
+  });
+
+  it('a flush by navigation is not an unload', async () => {
+    const seen: boolean[] = [];
+    holdAnswer('apr_1', { optionId: 'a' }, () => {
+      seen.push(isUnloading());
+      return Promise.resolve(true);
+    });
+    await flushHeldAnswers();
+    expect(seen).toEqual([false]);
   });
 });
 

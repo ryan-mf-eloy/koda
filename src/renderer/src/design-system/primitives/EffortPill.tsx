@@ -14,15 +14,9 @@ const tone: Record<ReasoningEffort, string> = {
   minimal: 'bg-active text-fg-muted',
   low: 'bg-active text-fg-muted',
   medium: 'bg-selected text-fg-secondary',
-  high: 'bg-success-soft text-success ring-1 ring-success-line ring-inset',
-  xhigh: 'bg-success-soft text-success ring-1 ring-success-line ring-inset',
-  // Gradient stays within the solid range so white text keeps 4.5:1; the sheen is a soft top light.
-  max: [
-    'relative overflow-hidden bg-success-solid text-on-solid shadow-sm',
-    'bg-[linear-gradient(100deg,var(--success-solid),color-mix(in_oklab,var(--success-solid)_78%,var(--success)))]',
-    'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-1/2',
-    'before:bg-[linear-gradient(to_bottom,color-mix(in_oklab,var(--on-solid)_22%,transparent),transparent)]',
-  ].join(' '),
+  high: 'bg-selected text-fg',
+  xhigh: 'bg-selected text-fg',
+  max: 'bg-accent text-accent-fg',
 };
 
 /** Uppercase effort label whose weight grows with the level. */

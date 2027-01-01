@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@koda/contracts/host-bridge';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
 import { FakeMainClock } from './fake-core.test-support';
@@ -15,6 +15,8 @@ function fakeHost() {
       return Promise.resolve();
     },
     showItemInFolder: () => undefined,
+    openPath: () => Promise.resolve(''),
+    trashItem: () => Promise.resolve(),
     vault: {
       backend: () => 'gnome_libsecret',
       asyncAvailable: () => Promise.resolve(true),
@@ -42,10 +44,11 @@ function fakeHost() {
     removeLoginItem: () => ({ ok: true, method: 'login-item' }),
     setThemeSource: () => undefined,
     environment: () => ({ systemLanguages: ['pt-BR', 'en'], reducedMotion: true }),
+    appMetrics: () => ({ processes: [], online: false }),
   };
   const clock = new FakeMainClock();
   const call = createBridgeHandlers({ host, clock, strings: mainStrings('en') });
-  return { call, opened, clipboard, clock };
+  return { host, call, opened, clipboard, clock };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -86,6 +89,46 @@ describe('main bridge handlers', () => {
     expect(opened).toEqual(allowed.map(([url]) => url));
   });
 
+  it('L14 AC 16: delegates approved files to native open and trash and reports failures without paths', async () => {
+    const { call, host } = fakeHost();
+    const path = '/private/temporary/report.html';
+    const open = vi.spyOn(host, 'openPath');
+    const trash = vi.spyOn(host, 'trashItem');
+    await expect(call('os.openPath', { path })).resolves.toEqual({ ok: true });
+    await expect(call('os.trashItem', { path })).resolves.toEqual({ ok: true });
+    expect(open).toHaveBeenCalledExactlyOnceWith(path);
+    expect(trash).toHaveBeenCalledExactlyOnceWith(path);
+    open.mockResolvedValue('Unable to open ' + path);
+    trash.mockRejectedValue(new Error(path));
+    for (const method of ['os.openPath', 'os.trashItem'] as const) {
+      const error = await call(method, { path }).catch((err: unknown) => err);
+      expect(error).toMatchObject({ code: 'artifact.path_forbidden' });
+      expect(JSON.stringify(error)).not.toContain(path);
+    }
+  });
+
+  it('asks before a page can use the network and offers the localized save dialog', async () => {
+    const { call, host } = fakeHost();
+    const confirm = vi.spyOn(host, 'confirm').mockResolvedValue(false);
+    const save = vi.spyOn(host, 'pickSave');
+    const input = {
+      titleKey: 'artifact.confirm.page.title',
+      detailKey: 'artifact.confirm.page.detail',
+      params: { path: 'demo.html' },
+    };
+    await expect(call('os.confirm', input)).resolves.toEqual({ confirmed: false });
+    expect(confirm).toHaveBeenCalledWith({
+      title: expect.stringContaining('demo.html'),
+      detail: expect.stringContaining('network access'),
+      yes: 'Continue',
+      no: 'Cancel',
+    });
+    expect(mainStrings('pt-BR').t('shell.confirm.yes')).toBe('Continuar');
+    expect(mainStrings('pt-BR').t(input.detailKey)).toContain('acesso à rede');
+    await call('os.pickSave', { titleKey: 'artifact.save.title', defaultName: 'demo.html' });
+    expect(save).toHaveBeenCalledWith({ title: 'Save a copy', defaultName: 'demo.html' });
+  });
+
   it('wraps and unwraps the vault key through safeStorage; a foreign wrap is vault.unreadable', async () => {
     const { call } = fakeHost();
     expect(await call('vault.backend', {})).toEqual({
@@ -114,7 +157,22 @@ describe('main bridge handlers', () => {
     expect(clipboard.value).toBe('something the user copied');
   });
 
-  it('answers os.environment, legacy.readUiSettings (none yet) and power.cancelAllWakes', async () => {
+  it('passes the isolated legacy reader result to the Core', async () => {
+    const { host, call } = fakeHost();
+    const data = { preferences: '{"state":{"theme":"light"}}', origin: 'file://' };
+    Object.assign(host, { readLegacySettings: async () => data });
+    expect(await call('legacy.readUiSettings', {})).toEqual(data);
+  });
+
+  it('takes each answer of the updater and the crash reports that somebody has', async () => {
+    const { host, clock } = fakeHost();
+    const release = { 'crash.uploadStatus': () => Promise.resolve({ queued: 3 }) };
+    const call = createBridgeHandlers({ host, clock, strings: mainStrings('en'), release });
+    expect(await call('crash.uploadStatus', {})).toEqual({ queued: 3 });
+    await expect(call('update.goBack', {})).rejects.toMatchObject({ code: 'core.internal' });
+  });
+
+  it('answers os.environment, legacy.readUiSettings (absent) and power.cancelAllWakes', async () => {
     const { call } = fakeHost();
     expect(await call('os.environment', {})).toEqual({
       systemLanguages: ['pt-BR', 'en'],
@@ -177,6 +235,26 @@ describe('quit gate (L01 §5.5)', () => {
     expect(
       decideQuit({ ...base, platform: 'darwin', trigger: 'last-window-closed', activity: idle }),
     ).toEqual({ kind: 'stay-in-dock' });
+  });
+});
+
+describe('messages declared before their package (M7 and M9 freezes)', () => {
+  it('refuses each one instead of inventing an answer', async () => {
+    const { call } = fakeHost();
+    const calls: Parameters<typeof call>[] = [
+      ['os.idleTime', {}],
+      ['tray.setState', { activity: idle, killSwitchEngaged: false }],
+      ['os.setBadge', { count: 1 }],
+      ['notify.show', { id: 'inb_1', titleKey: 'k', href: '/inbox', silent: true }],
+      ['notify.withdraw', { id: 'inb_1' }],
+      ['power.scheduleWake', { at: '2026-12-29T09:00:00.000Z' }],
+      ['power.cancelWake', {}],
+      ['computer.displays', {}],
+      ['computer.startDriver', {}],
+      ['computer.wasInjected', { at: 0 }],
+    ];
+    for (const [method, params] of calls)
+      await expect(call(method, params), method).rejects.toMatchObject({ code: 'core.internal' });
   });
 });
 

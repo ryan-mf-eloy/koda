@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Task } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { subtaskProgress } from '../lib/meta';
+import { waitingText } from '../lib/waiting';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { DueDate } from './DueDate';
 import { LabelTags } from './LabelTags';
@@ -89,7 +90,7 @@ export function TaskCard({
 
       {task.status === 'needs-you' && task.waitingReason ? (
         <p className="rounded-md bg-inset px-2 py-1.5 text-xs leading-4.5 text-fg-secondary">
-          <span className="line-clamp-3">{task.waitingReason}</span>
+          <span className="line-clamp-3">{waitingText(task, t)}</span>
         </p>
       ) : null}
 

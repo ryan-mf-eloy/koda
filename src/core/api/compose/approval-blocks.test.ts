@@ -11,6 +11,7 @@ const row = (over: Partial<Parameters<typeof resolvedOf>[0]> = {}) => ({
   details: '[]',
   options: '["allow-once","deny"]',
   state: 'cancelled',
+  expires_at: null,
   answer: null,
   resolution_reason: null,
   ...over,

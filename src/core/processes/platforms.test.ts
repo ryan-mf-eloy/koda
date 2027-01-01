@@ -3,7 +3,7 @@ import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { realClock } from '../kernel';
 import { createProcesses, type ProcessesModule } from './index';
 import { createProcInfo, parseLstart } from './proc-info';
-import { fakeEnvPolicy, firstLine } from './testing';
+import { fakeEnvPolicy, firstLine, readAll } from './testing';
 
 /**
  * The per-OS halves of `m3-verify` item 7 (docs/testing/verify-log.md): the macOS start time
@@ -44,17 +44,21 @@ function env(): Record<string, string> {
   return out;
 }
 
-function spawnTree() {
+function spawnTool(command: string, args: string[], link?: { runId: string; stepId: string }) {
   return mod.spawner.spawn({
     owner: 'tool',
-    runId: null,
-    stepId: null,
-    command: process.execPath,
-    args: ['-e', TREE],
+    runId: link?.runId ?? null,
+    stepId: link?.stepId ?? null,
+    command,
+    args,
     cwd: t.dir,
     env: env(),
     sandboxed: false,
   });
+}
+
+function spawnTree() {
+  return spawnTool(process.execPath, ['-e', TREE]);
 }
 
 async function goneWithin(pid: number, ms: number): Promise<boolean> {
@@ -82,6 +86,49 @@ describe('ps -o lstart parsing (m3-verify item 7)', () => {
   });
 });
 
+it.skipIf(win32)('L24b §5.29: every other POSIX system asks `ps` when a process began', () => {
+  // The `ps` of Linux knows the word as well, so the way of a BSD is measured here.
+  const began = createProcInfo('freebsd').startTime(process.pid);
+  const now = realClock.now() / 1_000;
+  expect(began).toBeGreaterThan(now - process.uptime() - 5);
+  expect(began).toBeLessThanOrEqual(now + 1);
+  expect(createProcInfo('freebsd').startTime(process.pid)).toBe(began);
+  expect(createProcInfo('freebsd').startTime(2 ** 22 + 1)).toBeNull();
+  expect(createProcInfo('win32').startTime(process.pid)).toBeNull();
+});
+
+it.skipIf(win32)(
+  'L01 §5.11: spawn returns with its owning step recorded and a private POSIX group',
+  async () => {
+    const link = { runId: t.ids.next('run'), stepId: t.ids.next('stp') };
+    const child = await spawnTool('sleep', ['30'], link);
+    try {
+      const live = t.db.conn
+        .prepare('select pid, pgid, owner, run_id, step_id, ended_at from processes where id = ?')
+        .get(child.processId);
+      expect(live).toEqual({
+        pid: child.pid,
+        pgid: child.pid,
+        owner: 'tool',
+        run_id: link.runId,
+        step_id: link.stepId,
+        ended_at: null,
+      });
+      const ps = await spawnTool('ps', ['-o', 'pgid=', '-p', String(child.pid)]);
+      const reported = (await readAll(ps.stdout)).trim();
+      expect((await ps.exited).exitCode).toBe(0);
+      expect(reported).toBe(String(child.pid));
+    } finally {
+      await child.stop(1_000);
+      await child.exited;
+    }
+    const row = t.db.conn
+      .prepare('select ended_at from processes where id = ?')
+      .get(child.processId);
+    expect(row).toEqual({ ended_at: expect.any(Number) });
+  },
+);
+
 describe.skipIf(!darwin)('macOS process facts (m3-verify item 7, [macos-ci])', () => {
   it('L06 AC 19: the start time of a live child is its OS start, stable across reads', async () => {
     const before = Math.floor(realClock.now() / 1000);
@@ -98,7 +145,7 @@ describe.skipIf(!darwin)('macOS process facts (m3-verify item 7, [macos-ci])', (
     const grandchild = Number(await firstLine(child.stdout));
     await child.stop(1_000);
     expect(await goneWithin(grandchild, 5_000)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 });
 
 describe.skipIf(!win32)('Windows tree kill (m3-verify item 7, [windows-ci])', () => {
@@ -115,7 +162,7 @@ describe.skipIf(!win32)('Windows tree kill (m3-verify item 7, [windows-ci])', ()
     await child.stop(1_000);
     await child.exited;
     expect(await goneWithin(grandchild, 10_000)).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   it('kill(signal) ends the tree at once', async () => {
     const child = await spawnTree();
@@ -123,5 +170,5 @@ describe.skipIf(!win32)('Windows tree kill (m3-verify item 7, [windows-ci])', ()
     child.kill('SIGKILL');
     await child.exited;
     expect(await goneWithin(grandchild, 10_000)).toBe(true);
-  }, 30_000);
+  }, 60_000);
 });

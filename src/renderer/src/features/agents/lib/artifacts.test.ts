@@ -1,25 +1,17 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Agent } from '@/domain';
-import { loadAgentViews } from '@/services';
+import { sampleAgents as agents } from '@/services/views/agent-test-fixtures';
 import {
   columnName,
-  formatArtifactDate,
   neighbour,
   originPath,
   presentTypes,
   queryArtifacts,
-  removeArtifacts,
-  restoreRemoved,
   totalSize,
 } from './artifacts';
 import { storageStatus, totalOf } from './storage';
 
-let agents: Agent[] = [];
-let nova: Agent;
-beforeAll(async () => {
-  agents = await loadAgentViews();
-  nova = agents.find((agent) => agent.id === 'nova')!;
-});
+const nova: Agent = agents.find((agent) => agent.id === 'nova')!;
 
 describe('artifact queries', () => {
   it('filters by type without mutating the list', () => {
@@ -56,39 +48,6 @@ describe('artifact queries', () => {
   });
 });
 
-describe('deleting artifacts', () => {
-  it('removes them and lowers storage usage by their size', () => {
-    const ids = nova.artifacts.slice(0, 2).map((item) => item.id);
-    const freed = totalSize(nova.artifacts.slice(0, 2));
-    const { agent, removed } = removeArtifacts(nova, ids);
-    expect(agent.artifacts.map((item) => item.id)).not.toContain(ids[0]);
-    expect(agent.artifacts).toHaveLength(nova.artifacts.length - 2);
-    expect(agent.storage.usedBytes).toBe(nova.storage.usedBytes - freed);
-    expect(removed.items).toHaveLength(2);
-  });
-
-  it('undo puts them back in place and restores usage', () => {
-    const id = nova.artifacts[2]!.id;
-    const { agent, removed } = removeArtifacts(nova, [id]);
-    const restored = restoreRemoved(agent, removed);
-    expect(restored.artifacts.map((item) => item.id)).toEqual(
-      nova.artifacts.map((item) => item.id),
-    );
-    expect(restored.storage.usedBytes).toBe(nova.storage.usedBytes);
-    expect(restoreRemoved(restored, removed).storage.usedBytes).toBe(nova.storage.usedBytes);
-  });
-
-  it('can bring a full agent back under its limit', () => {
-    const pixel = agents.find((agent) => agent.id === 'pixel')!;
-    expect(storageStatus(pixel.storage)).toBe('full');
-    const { agent } = removeArtifacts(
-      pixel,
-      pixel.artifacts.map((item) => item.id),
-    );
-    expect(agent.storage.usedBytes).toBeLessThan(pixel.storage.usedBytes);
-  });
-});
-
 describe('viewer helpers', () => {
   it('steps through a list and wraps around', () => {
     const list = nova.artifacts;
@@ -112,13 +71,6 @@ describe('viewer helpers', () => {
       '/tasks/task-1',
     );
     expect(originPath({})).toBeUndefined();
-  });
-
-  it('shows time today, a short date this year and the year before', () => {
-    const now = new Date(2026, 11, 10, 15, 0);
-    expect(formatArtifactDate(new Date(2026, 11, 10, 9, 5).toISOString(), now)).toMatch(/\b9:05/);
-    expect(formatArtifactDate(new Date(2026, 11, 8).toISOString(), now)).toBe('Dec 8');
-    expect(formatArtifactDate(new Date(2025, 11, 8).toISOString(), now)).toBe('Dec 8, 2025');
   });
 });
 

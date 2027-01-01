@@ -107,7 +107,8 @@ function invalidDir(reason: DirReason, field: string): KodaError {
  * real path of the nearest existing ancestor). `others` are the folders of the other agents.
  * Refused (`dirForbidden`): a root, the home directory, a denied folder, anything inside or an
  * ancestor of one, of another agent's folder, or of `<workspace>/agents` (so the workspace folder
- * itself). Fails `storage.invalid_dir` (`params.reason`) or `folder.untrusted`.
+ * itself). Fails `storage.invalid_dir` (`params.reason`) or
+ * `folder.untrusted` (`params.path`, `params.files`).
  */
 export async function checkDir(
   deps: FolderDeps,
@@ -133,7 +134,11 @@ export async function checkDir(
   if (within(fs, join(workspace, 'agents'), real)) throw invalidDir('dirForbidden', input.field);
   if (!fs.accessible(real, input.access)) throw invalidDir('dirNotWritable', input.field);
   if (!within(fs, real, workspace) && !(await deps.trust.isTrusted(real))) {
-    throw new KodaError('folder.untrusted', { params: { field: input.field } });
+    const files = await deps.trust.configFiles(real);
+    throw new KodaError('folder.untrusted', {
+      // What the question about it shows (L03 §5.13): the folder as it is on disk, and its files.
+      params: { field: input.field, path: real, files: files.join(', ') },
+    });
   }
   return real;
 }

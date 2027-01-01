@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Artifact } from '@/domain';
 import { IconButton, Menu, MenuItem, MenuSeparator } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import type { ArtifactActions } from './artifact-actions';
+import { actionsFor, type ArtifactActions } from './artifact-actions';
 
 export interface ArtifactMenuProps extends ArtifactActions {
   artifact: Artifact;
@@ -11,15 +11,9 @@ export interface ArtifactMenuProps extends ArtifactActions {
 }
 
 /** The ⋯ menu on a tile or row: open, download, reveal, delete. */
-export function ArtifactMenu({
-  artifact,
-  onOpen,
-  onDownload,
-  onReveal,
-  onDelete,
-  className,
-}: ArtifactMenuProps) {
+export function ArtifactMenu({ artifact, className, ...given }: ArtifactMenuProps) {
   const { t } = useTranslation('agents');
+  const { onOpen, onDownload, onReveal, onDelete } = actionsFor(artifact, given);
   return (
     <Menu
       align="end"

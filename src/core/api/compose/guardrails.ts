@@ -1,11 +1,14 @@
+import type { ProjectAccess } from '../../code';
+import { KodaError } from '../../kernel';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import {
   builtInDenylist,
   createGuardrailsPolicy,
+  createRunRules,
   expandDenyEntries,
   realpathAll,
+  scopeOf,
   type CoveredRows,
   type DenyEnv,
   type DenyPlatform,
@@ -16,8 +19,13 @@ import {
   type ToolClassesSource,
 } from '../../guardrails';
 import type { Secrets } from '../../secrets';
+import { extractUrls } from '../../tools';
 import type { GuardrailsPolicyFacade } from '../routes/guardrails';
+import { agentStorage } from './agent-scope';
+import { runtimeParticipant } from './m6-runtime-member';
 import type { CoveredSigning } from './covered';
+import type { HostGroundService } from './m10-host-ground';
+import { nextRunRow } from './m10-next-run';
 import type { Kernel } from './types';
 
 /**
@@ -46,6 +54,7 @@ export function coveredRowsOf(vault: Secrets['vault'], signing: CoveredSigning):
     verify: (table, key) => holds(signing, table, key),
     apply: (tx, ticket) => vault.applyCovered(tx, ticket),
     revoke: (tx, table, key, by) => vault.revokeCovered(tx, table, key, by),
+    missing: (table) => signing.missing(table),
   };
 }
 
@@ -66,7 +75,11 @@ function holds(signing: CoveredSigning, table: string, key: string): boolean {
   }
 }
 
-interface FactsRow {
+export interface FactsRow {
+  automation_id?: string | null;
+  instruction?: string | null;
+  conversation_id: string;
+  worktree_id: string | null;
   run_id: string | null;
   root_run_id: string | null;
   session_id: string;
@@ -75,6 +88,8 @@ interface FactsRow {
   initiating_principal: string | null;
   instruction_source: string | null;
   run_mode: string | null;
+  mode_cap: string | null;
+  mode_cap_from: string | null;
   conversation_mode: string | null;
   perm_mode: string;
   perm_send: number;
@@ -87,25 +102,18 @@ interface FactsRow {
   host_id: string | null;
 }
 
-/** `agents.extra_dirs` as M reads it (`[{ path, access }]`); anything malformed grants nothing. */
-function coveredDirs(
-  covered: Record<string, string | number | null> | null,
-): { path: string; access: 'read' | 'write' }[] {
-  const raw = covered?.extra_dirs;
-  if (typeof raw !== 'string') return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((d: unknown) => {
-      const { path, access } = (d ?? {}) as { path?: unknown; access?: unknown };
-      return typeof path === 'string' && (access === 'read' || access === 'write')
-        ? [{ path, access }]
-        : [];
-    });
-  } catch {
-    return [];
-  }
-}
+/** Everything a trigger, a precheck or an earlier run brought is inside such an envelope. */
+const FROM_ELSEWHERE =
+  /<untrusted_content id="([0-9a-f]+)"[\s\S]*?(?:<\/untrusted_content id="\1">|$)/g;
+
+/**
+ * The URLs that the person wrote in the instruction, as this run got it: a later edit of the
+ * automation changes nothing for a run that has started (L09 §5.14).
+ */
+const ownUrls = (row: FactsRow): string[] =>
+  row.instruction_source === 'owner'
+    ? extractUrls((row.instruction ?? '').replace(FROM_ELSEWHERE, ' '))
+    : [];
 
 const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend, a.perm_delete, a.perm_publish,
   a.output_dir, a.restrict_to_output_dir`;
@@ -123,7 +131,9 @@ export function runFactsOverDb(
    * #2, #11): a narrowing made while locked (a lower mode, a flag off) applies at once.
    */
   agentCovered?: (agentId: string) => Record<string, string | number | null> | null | undefined,
-): RunFactsSource {
+  sessionTarget?: ProjectAccess['sessionTarget'],
+  hosts?: () => Pick<HostGroundService, 'folders'>,
+) {
   const extraDirs = (agentId: string) =>
     k.db.conn
       .prepare('SELECT path, access FROM agent_extra_dirs WHERE agent_id = ?')
@@ -131,16 +141,37 @@ export function runFactsOverDb(
       path: string;
       access: 'read' | 'write';
     }[];
+  /** A folder of this computer means nothing on a host, so its own take their place (R4683). */
+  function onHost(row: FactsRow, outputDir: string) {
+    if (row.host_id === null) return {};
+    if (!hosts) throw new KodaError('host.not_found');
+    const agent = { id: row.agent_id, outputDir };
+    return { ...hosts().folders(row.host_id, agent, row.run_id), extraDirs: [] };
+  }
   const toFacts = (row: FactsRow): RunPolicyFacts => {
     // An agent row that does not verify now (adv-m3 tools #2) grants no flag: the narrower of
     // found and the L10 defaults (every flag 0); its mode is capped at `ask` by `agent_verified`.
     const valid = agentMacValid(row.agent_id);
+    const checkout = row.worktree_id ? sessionTarget?.(row.worktree_id) : undefined;
+    if (
+      row.worktree_id !== null &&
+      (!checkout || checkout.worktreeId !== row.worktree_id || checkout.hostId !== row.host_id)
+    )
+      throw new KodaError('code.worktree_not_found');
     const covered = agentCovered?.(row.agent_id);
     const value = (column: keyof FactsRow) =>
-      covered === undefined ? row[column] : (covered?.[column] ?? null);
+      !agentCovered ? row[column] : (covered?.[column] ?? null);
     const flag = (column: keyof FactsRow) => valid && value(column) === 1;
     const agentMode = asMode(value('perm_mode'), 'ask');
+    const storage = agentCovered
+      ? agentStorage(k, row.agent_id, covered)
+      : {
+          restrictToOutputDir: row.restrict_to_output_dir !== 0,
+          outputDir: row.output_dir,
+          extraDirs: extraDirs(row.agent_id),
+        };
     return {
+      conversationId: row.conversation_id,
       runId: row.run_id,
       rootRunId: row.root_run_id,
       sessionId: row.session_id,
@@ -161,8 +192,8 @@ export function runFactsOverDb(
       ),
       agentMode,
       agentMacValid: valid,
-      delegationCap: null,
-      originModeCap: null,
+      delegationCap: row.mode_cap_from === 'delegation' ? asMode(row.mode_cap, 'ask') : null,
+      originModeCap: row.mode_cap_from === 'origin' ? asMode(row.mode_cap, 'ask') : null,
       runtime: row.runtime ?? 'native',
       hostId: row.host_id,
       flags: {
@@ -171,41 +202,52 @@ export function runFactsOverDb(
         delete: flag('perm_delete'),
         publish: flag('perm_publish'),
       },
-      // The file scope is covered too (`restrict_to_output_dir`, `extra_dirs`; adv-m3 tools #13).
-      restrictToOutputDir: value('restrict_to_output_dir') === 1,
-      outputDir: row.output_dir,
-      extraDirs: covered === undefined ? extraDirs(row.agent_id) : coveredDirs(covered),
-      // No worktrees at M3 (L20); the run temp dir is the one the run scope creates and the
-      // sandbox profile writes (`runner-tools.ts`), so G's roots equal the scope's (guardrails #15).
-      worktree: null,
-      repoRoot: null,
-      tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
+      ...storage,
+      worktree: checkout?.root ?? null,
+      repoRoot: checkout?.mainRoot ?? null,
+      ...(checkout ? { worktreeId: checkout.worktreeId } : {}),
+      ...(row.automation_id ? { automation: { id: row.automation_id, urls: ownUrls(row) } } : {}),
+      tempDir: row.run_id === null ? null : k.runTemp.of(row.run_id),
+      ...onHost(row, storage.outputDir),
     };
   };
+  const nextRow = nextRunRow(k.db, AGENT_COLUMNS);
   return {
     forRun(runId) {
-      const row = k.db.conn
-        .prepare(
-          `SELECT r.id AS run_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
-             r.instruction_source, r.permission_mode AS run_mode, r.runtime, r.host_id,
-             c.permission_mode AS conversation_mode, ${AGENT_COLUMNS}
+      const row =
+        (k.db.conn
+          .prepare(
+            `SELECT r.id AS run_id, r.conversation_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
+             r.instruction_source, r.permission_mode AS run_mode, r.mode_cap, r.mode_cap_from,
+             r.runtime, r.host_id, t.id AS automation_id,
+             m.text AS instruction,
+             c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM runs r JOIN agents a ON a.id = r.agent_id JOIN conversations c ON c.id = r.conversation_id
+             LEFT JOIN automation_runs o ON o.id = r.automation_run_id
+             LEFT JOIN automations t ON t.id = o.automation_id
+             LEFT JOIN messages m ON m.id = r.input_message_id
            WHERE r.id = ?`,
-        )
-        .get(runId) as FactsRow | undefined;
+          )
+          .get(runId) as FactsRow | undefined) ?? nextRow(runId);
       return row ? toFacts(row) : null;
     },
-    forSession(sessionId) {
+    forSession(sessionId, agentId?: string) {
+      // Session-only policy calls still describe the lead, including historical sessions.
+      const member = agentId ?? null;
       const row = k.db.conn
         .prepare(
-          `SELECT NULL AS run_id, NULL AS root_run_id, s.id AS session_id, 0 AS unattended,
+          `SELECT NULL AS run_id, s.conversation_id, NULL AS root_run_id, s.id AS session_id, 0 AS unattended,
              'local-desktop' AS initiating_principal, 'owner' AS instruction_source, NULL AS run_mode,
-             (SELECT runtime FROM runs WHERE session_id = s.id ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode, ${AGENT_COLUMNS}
+             NULL AS mode_cap, NULL AS mode_cap_from,
+             (SELECT runtime FROM runs WHERE session_id = s.id AND agent_id = a.id
+               ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM sessions s JOIN conversations c ON c.id = s.conversation_id
-             JOIN agents a ON a.id = c.lead_agent_id
-           WHERE s.id = ?`,
+             JOIN agents a ON a.id = coalesce(?,c.lead_agent_id)
+           WHERE s.id = ? AND (? IS NULL OR
+             (c.active_session_id=s.id AND s.status='active' AND c.deleted_at IS NULL
+               AND c.status='active' AND a.state='active' AND ${runtimeParticipant}))`,
         )
-        .get(sessionId) as FactsRow | undefined;
+        .get(member, sessionId, member) as FactsRow | undefined;
       return row ? toFacts(row) : null;
     },
     agentRuntime(agentId) {
@@ -218,7 +260,7 @@ export function runFactsOverDb(
         .get(agentId) as { runtime: string | null } | undefined;
       return row ? (row.runtime ?? 'native') : undefined;
     },
-  };
+  } satisfies RunFactsSource;
 }
 
 const stringList = (value: unknown): string[] =>
@@ -227,25 +269,46 @@ const stringList = (value: unknown): string[] =>
 const platformOf = (): DenyPlatform =>
   process.platform === 'darwin' || process.platform === 'win32' ? process.platform : 'linux';
 
+interface DenylistInput {
+  home: string;
+  platform: DenyPlatform;
+  dataDir: string;
+  extra: () => string[];
+  env?: DenyEnv;
+}
+
 /**
  * G's built-in denylist plus `guardrails.denylistExtra` (L09 §5.9): the file tools' checks and
  * P's sandbox profile read the same list (security rule 1, "the denylist applies … inside the
  * sandbox profile").
  */
-export function machineDenylist(k: Kernel): () => string[] {
-  return denylistOf({
-    home: homedir(),
-    platform: platformOf(),
-    dataDir: k.config.dataDir,
-    extra: () => stringList(k.settings.get('guardrails.denylistExtra')),
-    // Redirected configuration roots (adv-m3 guardrails #25).
-    env: {
-      XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
-      XDG_DATA_HOME: process.env['XDG_DATA_HOME'],
-      APPDATA: process.env['APPDATA'],
-      LOCALAPPDATA: process.env['LOCALAPPDATA'],
-    },
-  });
+/** The entries that a person added, as they wrote them. */
+export const addedDenyEntries = (k: Pick<Kernel, 'settings'>) => (): string[] =>
+  stringList(k.settings.get('guardrails.denylistExtra'));
+
+const homeOf = (k: Kernel) => k.ports.osUser.homeDir ?? homedir();
+const thisMachine = (k: Kernel, home: string): DenylistInput => ({
+  home,
+  platform: platformOf(),
+  dataDir: k.config.dataDir,
+  extra: addedDenyEntries(k),
+  // Redirected configuration roots (adv-m3 guardrails #25).
+  env: {
+    XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
+    XDG_DATA_HOME: process.env['XDG_DATA_HOME'],
+    APPDATA: process.env['APPDATA'],
+    LOCALAPPDATA: process.env['LOCALAPPDATA'],
+  },
+});
+
+export const machineDenylist = (k: Kernel): (() => string[]) =>
+  denylistOf(thisMachine(k, homeOf(k)));
+
+/** The same entries before a link was followed: the sandbox holds the links in them (R5346). */
+export function writtenDenylist(k: Kernel, home = homeOf(k)): () => string[] {
+  const { platform, dataDir, env, extra } = thisMachine(k, home);
+  const builtIn = builtInDenylist(home, platform, dataDir, env);
+  return () => [...builtIn, ...expandDenyEntries(extra(), home)];
 }
 
 /**
@@ -254,13 +317,7 @@ export function machineDenylist(k: Kernel): () => string[] {
  * at its new target at once. Resolving the ~50 built-in entries costs about 0.6 ms (measured at
  * M3 closing), far below a tool decision; a cache would reopen the window it closes (R127).
  */
-export function denylistOf(input: {
-  home: string;
-  platform: DenyPlatform;
-  dataDir: string;
-  extra: () => string[];
-  env?: DenyEnv;
-}): () => string[] {
+export function denylistOf(input: DenylistInput): () => string[] {
   const builtIn = builtInDenylist(input.home, input.platform, input.dataDir, input.env ?? {});
   // User entries are realpathed like the built-in ones (§5.9 step 3 compares realpaths): an
   // entry under a symlinked or short-named ancestor would otherwise never match.
@@ -271,6 +328,9 @@ export function denylistOf(input: {
 }
 
 export interface GuardrailsDeps {
+  /** What is known of the hosts. They are built later. */
+  hosts?: () => Pick<HostGroundService, 'folders' | 'machine'>;
+  sessionTarget?: ProjectAccess['sessionTarget'];
   secrets: Secrets;
   signing: CoveredSigning;
   denylist: () => string[];
@@ -281,28 +341,40 @@ export interface GuardrailsDeps {
 }
 
 export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
-  const home = homedir();
+  const home = k.ports.osUser.homeDir ?? homedir();
   const platform = platformOf();
+  const machine = {
+    home,
+    caseInsensitive: platform !== 'linux',
+    denylist: deps.denylist,
+    vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
+  };
+  function hostMachine(id: string) {
+    if (!deps.hosts) throw new KodaError('host.not_found');
+    return deps.hosts().machine(id);
+  }
+  const readAgent = (id: string) => deps.signing.effective('agents', id);
+  const runs = runFactsOverDb(
+    k,
+    (id) => deps.signing.verifyStored('agents', id),
+    readAgent,
+    deps.sessionTarget,
+    deps.hosts,
+  );
   const policy: GuardrailsPolicy = createGuardrailsPolicy({
+    redactor: deps.secrets.redactor,
     db: k.db,
     feed: k.feed,
     events: k.events,
     clock: k.clock,
     ids: k.ids,
     covered: coveredRowsOf(deps.secrets.vault, deps.signing),
-    machine: {
-      home,
-      caseInsensitive: platform !== 'linux',
-      denylist: deps.denylist,
-      vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
-    },
+    machine,
+    hostMachine,
     env: deps.env,
-    runs: runFactsOverDb(
-      k,
-      (agentId) => deps.signing.verifyStored('agents', agentId),
-      (agentId) => deps.signing.effective('agents', agentId),
-    ),
+    runs,
     tools: deps.tools,
+    ...(k.config.hostNamespace === undefined ? {} : { runRules: createRunRules(k.db) }),
     shellTarget: platform === 'win32' ? 'win32' : 'posix',
     auditRetentionDays: () => {
       const days = k.settings.get('guardrails.auditRetentionDays');
@@ -311,14 +383,36 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
   });
   // The daily audit prune (§5.17) is background work: not in safe mode (L01 §5.3).
   if (!k.config.safeMode) policy.start();
-  return { policy, facade: guardrailsFacade(policy) };
+  return {
+    runs,
+    policy,
+    facade: guardrailsFacade(policy),
+    leavesOut: (runId: string) => policy.guardrails.leavesOut(runId),
+    outputDir: (id: string) => agentStorage(k, id, readAgent(id)).outputDir,
+    scope(runId: string, sessionId: string, agentId: string) {
+      const facts = runs.forRun(runId);
+      if (!facts || facts.agentId !== agentId || facts.sessionId !== sessionId) return null;
+      const { hostId } = facts;
+      const scope = scopeOf(facts, hostId === null ? machine : hostMachine(hostId));
+      return {
+        ...scope,
+        hostId,
+        outputDir: facts.outputDir,
+        tempDir: facts.tempDir,
+        ...(facts.instructionSource !== 'external' && facts.worktreeId
+          ? { worktreeId: facts.worktreeId }
+          : {}),
+      };
+    },
+  };
 }
 
 export function guardrailsFacade(p: GuardrailsPolicy): GuardrailsPolicyFacade {
   return {
     rules: (input) => p.rules.list(input),
     egress: (input) => p.egress.list(input),
-    enforcement: (agentId, hostId) => p.guardrails.enforcement(agentId, hostId),
+    enforcement: (agentId, hostId, sessionId) =>
+      p.guardrails.enforcement(agentId, hostId, sessionId),
     explain: (sessionId, toolName, args) => p.guardrails.explain(sessionId, toolName, args),
     audit: (input) => p.audit.list(input),
     createRule: (rule, by) => p.rules.create(rule, by),

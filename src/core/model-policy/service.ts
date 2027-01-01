@@ -40,6 +40,15 @@ export function isAvailable(
 
 const AGENTS_MAX = 1_000;
 
+export function crossingFor(previous: ModelDefaults['fallback'], input: SetFallbackInput): boolean {
+  const connectionOf = (id: string | null) =>
+    id === null ? null : (splitModelId(id)?.connectionId ?? id);
+  return (
+    input.allowCrossing ??
+    (previous.allowCrossing && connectionOf(previous.modelId) === connectionOf(input.modelId))
+  );
+}
+
 export function createService(deps: ServiceDeps): ModelPolicyService {
   const { db, feed, store, dir, agents } = deps;
 
@@ -106,18 +115,12 @@ export function createService(deps: ServiceDeps): ModelPolicyService {
       if (input.modelId !== null) requireAvailable(input.modelId);
       // §5.9: the consent names one provider. Kept for another model of the same connection
       // when absent; a fallback on another connection (or none) starts without it.
-      const connectionOf = (id: string | null) =>
-        id === null ? null : (splitModelId(id)?.connectionId ?? id);
-      const sameProvider =
-        connectionOf(store.read().fallback.modelId) === connectionOf(input.modelId);
-      const allowCrossing = input.allowCrossing ?? (sameProvider ? undefined : false);
+      const allowCrossing = crossingFor(store.read().fallback, input);
       return commit(
         {
           fallback_model_id: input.modelId,
           fallback_enabled: input.enabled ? 1 : 0,
-          ...(allowCrossing === undefined
-            ? {}
-            : { fallback_allow_crossing: allowCrossing ? 1 : 0 }),
+          fallback_allow_crossing: allowCrossing ? 1 : 0,
         },
         principal,
       );

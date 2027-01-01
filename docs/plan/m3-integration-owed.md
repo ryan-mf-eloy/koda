@@ -1,5 +1,8 @@
 # M3 owed (from package reports)
 
+This is the original integration inventory. For current status and remaining ownership
+see [the exit gate](m3-work-breakdown.md#52-exit-gate) and [the handoff](handoff.md).
+
 ## X (merged)
 
 - contracts: TurnContextRefSchema.blobId (entities/context.ts) and turn.context.blobId (session-events.ts) use idSchema('blb') -> must be BlobIdSchema (blb_<64hex>); X bypasses in assembly/refs.ts

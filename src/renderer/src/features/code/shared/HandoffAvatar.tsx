@@ -1,7 +1,8 @@
+import { Bot } from 'lucide-react';
 import { AgentAvatar, type AvatarAgent } from '@/design-system/mascots';
 
 export interface HandoffAvatarProps {
-  /** The agent the work is handed to; a blank slot of the same size while it loads. */
+  /** The agent the work is handed to; the plain agent icon while nobody is named. */
   agent?: AvatarAgent;
   size?: number;
 }
@@ -12,6 +13,13 @@ export interface HandoffAvatarProps {
  */
 export function HandoffAvatar({ agent, size = 16 }: HandoffAvatarProps) {
   if (!agent)
-    return <span aria-hidden className="shrink-0" style={{ width: size, height: size }} />;
+    return (
+      <Bot
+        aria-hidden
+        strokeWidth={1.75}
+        className="shrink-0"
+        style={{ width: size, height: size }}
+      />
+    );
   return <AgentAvatar agent={agent} size={size} label={null} showStatus={false} animated={false} />;
 }

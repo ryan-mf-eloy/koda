@@ -12,6 +12,21 @@ test.describe('data layer', () => {
     ).toBeVisible();
   });
 
+  test('L20 AC 15: retrying a GitHub workflow clears its saved explanation', async ({ page }) => {
+    await page.goto('/#/code/acme-web/pipelines/pipe-1');
+    const main = page.getByRole('main').first();
+    const saved = main.getByRole('button', { name: 'View saved explanation' });
+    await saved.click();
+    const explanation = main.getByText('explains the failure', { exact: true });
+    await expect(explanation).toBeVisible();
+    const retry = main.getByRole('button', { name: 'Re-run failed', exact: true });
+    await retry.click();
+    await expect(main.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+    await expect(retry).toBeDisabled();
+    await expect(explanation).toHaveCount(0);
+    await expect(saved).toHaveCount(0);
+  });
+
   test('without ?fail=core no banner shows', async ({ page }) => {
     await page.goto('/#/home');
     await expect(page.getByRole('main').first()).toBeVisible();

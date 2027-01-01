@@ -1,22 +1,30 @@
 import { RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { PullRequest } from '@/domain';
+import type { PullRequestView as PullRequest } from '@/services/code';
 import { Button } from '@/design-system/primitives';
 import { sortChecks, summarizeChecks } from '../lib/merge-state';
-import { prKey, useReviewStore } from '../store/review-store';
+import { useCommand } from '@/services';
+import { canRerun } from '../lib/pipeline';
+import { projectInput } from '@/services/code';
+import { CommandError } from '../shared/CommandError';
 import { CheckRow } from './CheckRow';
 
 export interface ChecksTabProps {
   pr: PullRequest;
+  host: string;
 }
 
 /** Every check, failing first, each expandable to its log. */
-export function ChecksTab({ pr }: ChecksTabProps) {
+export function ChecksTab({ pr, host }: ChecksTabProps) {
   const { t } = useTranslation('code');
-  const rerun = useReviewStore((s) => s.rerun);
-  const key = prKey(pr.repoId, pr.number);
+  const rerun = useCommand('code.rerunChecks');
+  const blocked = rerun.state === 'pending' || !canRerun(host);
+  const retry = (ids: string[]) =>
+    void rerun.run({ ...projectInput(pr.repoId), ids, failedOnly: false });
   const summary = summarizeChecks(pr.checks);
-  const failing = pr.checks.filter((c) => c.status === 'failure' || c.status === 'cancelled');
+  const failing = pr.checks.filter(
+    (c) => !c.id.startsWith('status:') && (c.status === 'failure' || c.status === 'cancelled'),
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 px-6 py-5">
@@ -32,15 +40,22 @@ export function ChecksTab({ pr }: ChecksTabProps) {
           size="sm"
           variant="secondary"
           icon={<RotateCw strokeWidth={1.75} />}
-          disabled={failing.length === 0}
-          onClick={() => rerun(failing.map((c) => `${key}:${c.id}`))}
+          disabled={blocked || failing.length === 0}
+          onClick={() => retry(failing.map((c) => c.id))}
         >
           {t('checks.rerunFailed')}
         </Button>
       </div>
+      <CommandError error={rerun.error} />
       <div className="overflow-hidden rounded-lg border border-line bg-surface">
         {sortChecks(pr.checks).map((check) => (
-          <CheckRow key={check.id} check={check} onRerun={() => rerun([`${key}:${check.id}`])} />
+          <CheckRow
+            key={check.id}
+            check={check}
+            pr={pr}
+            disabled={blocked || check.id.startsWith('status:')}
+            onRerun={() => retry([check.id])}
+          />
         ))}
       </div>
     </div>

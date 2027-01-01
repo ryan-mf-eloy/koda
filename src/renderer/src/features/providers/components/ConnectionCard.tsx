@@ -20,11 +20,13 @@ import {
   revealCredentialKey,
   uniqueLabel,
 } from '@/services';
+import { useDates } from '@/shared/preferences';
 import { errorText, reportError, setBaseUrl } from '../lib/actions';
 import { defaultBaseUrl } from '../lib/catalog';
 import { ApiKeyField } from './ApiKeyField';
 import { CredentialList } from './CredentialList';
 import { AuthMethodControl, SubscriptionAccount, useAuthView } from './SubscriptionAccount';
+import { TestCliConnection } from '../runtimes/ProbeLogin';
 import { TestConnectionButton } from './TestConnectionButton';
 
 export interface ConnectionCardProps {
@@ -33,11 +35,11 @@ export interface ConnectionCardProps {
 
 /**
  * The connection's sign-in method, its key (masked hint, reveal, replace), its credentials, base
- * URL and "Test connection" (L04 §9 item 5). Subscription (`cli`) credentials arrive in M6: on a
- * real Core "Subscription" and "Switch account" show as coming soon (`SubscriptionAccount.tsx`).
+ * URL and "Test connection" (L04 §9 item 5).
  */
 export function ConnectionCard({ provider }: ConnectionCardProps) {
   const { t } = useTranslation('providers');
+  const dates = useDates();
   const [editing, setEditing] = useState(false);
   const auth = useAuthView(provider);
   const error = provider.status === 'error';
@@ -76,7 +78,7 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
         <AuthMethodControl provider={provider} />
       </CardHeader>
       <CardBody className="flex flex-col gap-4">
-        {error ? (
+        {error && current?.kind !== 'cli' && auth !== 'subscription' ? (
           <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft p-3">
             <TriangleAlert strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-danger" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -120,7 +122,13 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
           </>
         )}
         <CredentialList provider={provider} />
-        {current ? (
+        {current?.kind === 'cli' ? (
+          <TestCliConnection
+            key={current.id + '-' + current.status}
+            provider={provider}
+            id={current.id}
+          />
+        ) : current ? (
           <TestConnectionButton
             resetKey={`${provider.maskedKey}-${current.id}`}
             run={() =>
@@ -130,6 +138,11 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
               })
             }
           />
+        ) : null}
+        {current?.lastTestedAt ? (
+          <p className="text-xs text-fg-muted">
+            {t('connection.lastTested', { date: dates.dateTime(current.lastTestedAt) })}
+          </p>
         ) : null}
       </CardBody>
     </Card>

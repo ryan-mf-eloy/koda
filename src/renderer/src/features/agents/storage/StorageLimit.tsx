@@ -31,10 +31,10 @@ export function StorageLimit({ storage, onLimitChange }: StorageLimitProps) {
   };
 
   return (
-    <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+    <div className="rounded-lg border border-line bg-surface">
       <SettingRow
         title={t('storage.limit')}
-        description={t('storage.limitHint')}
+        info={t('storage.limitHint')}
         control={
           <Switch
             checked={limit !== null}
@@ -44,7 +44,7 @@ export function StorageLimit({ storage, onLimitChange }: StorageLimitProps) {
         }
       />
       {limit !== null ? (
-        <div className="flex flex-col gap-3 px-4 py-3.5">
+        <div className="flex flex-wrap items-center gap-3 px-4 pb-3.5">
           <SegmentedControl<string>
             size="sm"
             aria-label={t('storage.limitSize')}

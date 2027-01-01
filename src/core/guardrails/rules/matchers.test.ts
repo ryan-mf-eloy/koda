@@ -46,6 +46,27 @@ describe('rule validation (L09 §5.7.1)', () => {
     expect(code(() => validateRule(exact, env, tools))).toBeNull();
   });
 
+  it('N11: allow script arguments only after an explicit entry point', () => {
+    const check = (program: string, args: string[]) =>
+      code(() => validateRule(shape({ kind: 'command', program, args, rest: 'any' }), env, tools));
+    expect(check('python3', ['manage.py'])).toBeNull();
+    expect(check('/usr/bin/node', ['src/check.js'])).toBeNull();
+    expect(check('npm', ['test'])).toBeNull();
+    for (const [program, args] of [
+      ['python3', []],
+      ['python3', ['-c']],
+      ['python3', ['--version']],
+      ['node', ['--eval']],
+      ['go', ['run']],
+      ['cargo', ['run']],
+      ['pip', ['install']],
+      ['npm', ['exec']],
+      ['yarn', ['run']],
+      ['npm', ['--prefix', '/tmp/demo']],
+    ] as const)
+      expect(check(program, [...args]), program).toBe('rule.too_broad');
+  });
+
   it('accepts narrow rules and refuses malformed ones', () => {
     expect(
       code(() =>

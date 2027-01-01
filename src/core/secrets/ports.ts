@@ -4,12 +4,18 @@ import type {
   SecretOwnerKind,
   SecretRef,
   SecureFormField,
+  SecureFormTarget,
   TrustedFolder,
   VaultState,
   VaultStatus,
 } from '@koda/contracts/entities/vault';
 import type { Id } from '@koda/contracts/ids';
-import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
+import type {
+  BridgeParams,
+  BridgeResult,
+  CoreToMainMethod,
+  DropIdentity,
+} from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import type { CoveredValue } from '@koda/contracts/security/covered-rows';
@@ -19,8 +25,8 @@ import type { WriteTx } from '../db';
  * Ports of `core/secrets` (L03 §3.1). The module needs the HostBridge (main's `safeStorage`,
  * `os.confirm`, the clipboard, `os.openExternal`) and a key wrapper; it offers the vault, the
  * secret store, the Secure Form, the redactor, folder trust, path grants, the audit list and the
- * child-environment builder. Nothing here ever returns a secret value except `SecretStore.resolve`
- * (in-Core use) and the `secrets.reveal` path.
+ * child-environment builder. Only an in-Core resolution, an invocation-bound answer and the
+ * `secrets.reveal` path can return a secret value.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -45,8 +51,16 @@ export interface VaultKeyWrapper {
 type In<N extends keyof KodaInputs, P extends keyof KodaInputs[N]> = KodaInputs[N][P];
 type Out<N extends keyof KodaOutputs, P extends keyof KodaOutputs[N]> = KodaOutputs[N][P];
 
+export interface FormAccess {
+  authorizeForm(
+    formId: string,
+    clientId: string,
+    target: SecureFormTarget & { probe?: boolean },
+  ): string | undefined;
+}
+
 /** What `core/api/routes/secrets.ts` calls. Every member awaits the vault's boot step first. */
-export interface SecretsApi {
+export interface SecretsApi extends FormAccess {
   vaultStatus(): Promise<Out<'vault', 'status'>>;
   vaultSetup(input: In<'vault', 'setup'>, p: Principal): Promise<Out<'vault', 'setup'>>;
   vaultUnlock(input: In<'vault', 'unlock'>, p: Principal): Promise<Out<'vault', 'unlock'>>;
@@ -59,19 +73,26 @@ export interface SecretsApi {
   listSecrets(input: In<'secrets', 'list'>): Promise<Out<'secrets', 'list'>>;
   setSecret(input: In<'secrets', 'set'>, p: Principal): Promise<Out<'secrets', 'set'>>;
   deleteSecret(input: In<'secrets', 'delete'>, p: Principal): Promise<Out<'secrets', 'delete'>>;
+  setAllowOnHosts(
+    input: In<'secrets', 'setAllowOnHosts'>,
+    p: Principal,
+  ): Promise<Out<'secrets', 'setAllowOnHosts'>>;
   revealSecret(input: In<'secrets', 'reveal'>, p: Principal): Promise<Out<'secrets', 'reveal'>>;
   copySecret(input: In<'secrets', 'copy'>, p: Principal): Promise<Out<'secrets', 'copy'>>;
   createForm(
     input: In<'secrets', 'createForm'>,
     p: Principal,
+    clientId?: string,
   ): Promise<Out<'secrets', 'createForm'>>;
   submitForm(
     input: In<'secrets', 'submitRequested'>,
     p: Principal,
+    clientId?: string,
   ): Promise<Out<'secrets', 'submitRequested'>>;
   cancelForm(
     input: In<'secrets', 'cancelRequested'>,
     p: Principal,
+    clientId?: string,
   ): Promise<Out<'secrets', 'cancelRequested'>>;
   trustFolder(input: In<'folders', 'trust'>, p: Principal): Promise<Out<'folders', 'trust'>>;
   untrustFolder(input: In<'folders', 'untrust'>, p: Principal): Promise<Out<'folders', 'untrust'>>;
@@ -122,6 +143,11 @@ export interface VaultInfo {
     table: string,
     row: Readonly<Record<string, CoveredValue>>,
   ): Record<string, CoveredValue> | null;
+  /**
+   * Rows of `table` this process verified or signed that are gone now (adv-m3 round 2 tools N9),
+   * at their last verified values; finding any caps at `ask` and re-runs the load.
+   */
+  missingCovered(table: string): Record<string, CoveredValue>[];
   /** For a change set with no signed row (deletes only, `guardrail_state` only). */
   applyCovered(tx: WriteTx, ticket: unknown): void;
   /** §5.14 item 1: a narrowing of a covered column in the overlay, in the caller's transaction. */
@@ -161,7 +187,7 @@ export interface ResolveOptions {
 }
 
 /** Secret use by other modules (L03 §3.1). Values are decrypted at the point of use only. */
-export interface SecretStore {
+export interface SecretStore extends FormAccess {
   /** Decrypts `ref` for use now; enforces the §5.4 binding; primes the redactor with the value. */
   resolve(ref: SecretRef, options?: ResolveOptions): string;
   /** As `resolve`, keyed by env name; the values are also primed into the child's scope. */
@@ -169,12 +195,23 @@ export interface SecretStore {
     refs: Record<string, SecretRef>,
     options: { childId: string },
   ): Record<string, string>;
+  /** The `token` that Koda keeps for a service of this computer (L03 §5.3). */
+  computerToken(ownerId: string): SecretRef | undefined;
+  /** Stores it. The one before is replaced in the same step. Throws while the vault is locked. */
+  setComputerToken(ownerId: string, value: string): SecretRef;
+  /**
+   * Stores the token that the Core of a host shares with this desktop (L24b §5.13). `token` is the
+   * id that the row of the host has now, and its value is replaced.
+   */
+  setLinkToken(host: { id: string; name: string; token: string | null }, value: string): SecretRef;
   /** Deletes every secret of an owner in the owner's transaction (L03 §5.3). Returns the count. */
   deleteOwned(
     tx: WriteTx,
     ownerKind: SecretOwnerKind,
     ownerId: string,
     principal: Principal,
+    /** References that the owner still uses. */
+    keep?: readonly string[],
   ): number;
   /**
    * Binds the refs of a submitted `ui` form to their owner (L03 §5.4) and, with
@@ -214,6 +251,22 @@ export interface SecretInfo {
   onUnlocked(fn: () => void): () => void;
 }
 
+/** What a desktop lent to the runs of this host Core (L24b §5.10). Only in memory. */
+export interface HeldSecrets {
+  /** Adds the values to the share of a run. A value of the same reference is replaced. */
+  lend(
+    runId: string,
+    values: readonly { ref: string; value: string; expiresAt?: number | undefined }[],
+  ): void;
+  /** Whether the run has a value that still works. */
+  has(runId: string, ref: string): boolean;
+  /** The run has ended. Its values are wiped ten minutes later. */
+  drop(runId: string): void;
+  /** Wipes everything now. */
+  close(): void;
+  onLent(listener: (runId: string) => void): () => void;
+}
+
 export interface RedactResult {
   text: string;
   /** Number of replacements made. */
@@ -247,6 +300,8 @@ export interface SecretRedactor {
 /** L03 §5.13, consumed by L10 (agent dirs), L20 (projects) and sessions. */
 export interface FolderTrust {
   isTrusted(path: string): boolean;
+  /** The project config files of a folder that is not trusted yet: its question names them. */
+  configFiles(path: string): Promise<string[]>;
   list(): TrustedFolder[];
 }
 
@@ -254,10 +309,12 @@ export interface PathGrantTarget {
   /** Realpath of the picked or dropped file or directory. */
   path: string;
   kind: 'file' | 'directory';
+  identity?: DropIdentity;
 }
 
 /** L03 §5.8 path grants: 128-bit tokens, bound to the client, single use, valid 10 min. */
 export interface PathGrants {
+  revokeClient?(clientId: string): void;
   grant(targets: readonly PathGrantTarget[], clientId: string): string[];
   /** Consumes the token; fails `path.grant_invalid`. */
   redeem(token: string, clientId: string): PathGrantTarget;
@@ -298,7 +355,53 @@ export type AgentFormOutcome =
  * `secure_forms`.
  */
 export interface AgentForms {
+  /** The answer is available only to the original caller. No reusable secret or reference is created. */
+  openOnce(
+    tx: WriteTx,
+    request: AgentFormRequest,
+    check: () => void,
+  ): {
+    id: Id<'sfm'>;
+    field: SecureFormField;
+    expiresAt: number;
+    wait(
+      signal: AbortSignal,
+    ): Promise<{ state: 'submitted'; value: string } | { state: 'expired' | 'cancelled' }>;
+  };
   open(tx: WriteTx, request: AgentFormRequest): { id: Id<'sfm'>; field: SecureFormField };
   /** Resolves once the person submits, the form expires, or `signal` stops the run. */
   wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome>;
+  /** L06 rows 16, 17 and 35, in the same transaction as other pending requests. */
+  cancelForRun(runId: string, tx: WriteTx): number;
+}
+
+/**
+ * A question that a program outside asks the person at one window: a code of a second factor, a
+ * passphrase that is not stored (L24b §5.2). The answer goes to the asker and is never written.
+ */
+export interface QuestionForms {
+  ask(question: {
+    /** Only this window may answer. */
+    clientId: string;
+    target: SecureFormTarget;
+    purposeKey: string;
+    /** `required` is left to the asker: an empty answer is an answer. */
+    fields: { name: string; label: string; echo: boolean }[];
+  }): {
+    id: Id<'sfm'>;
+    expiresAt: number;
+    /** By the names of the fields. Undefined when the form was closed or its time passed. */
+    answer: Promise<Record<string, string> | undefined>;
+    /** The asker waits no more. */
+    withdraw(): void;
+  };
+}
+
+/** Something that a backup allows and the current database does not (L03 §5.14, AC 39). */
+export interface RestoredGrant {
+  group: 'rules' | 'folders' | 'other';
+  /** A name to show: a tool, a folder, the key of a setting. */
+  label: string;
+  /** Names the row and its values, so that what was confirmed is what comes back. */
+  id: string;
 }

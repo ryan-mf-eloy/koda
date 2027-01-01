@@ -4,17 +4,20 @@ import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { TaskLabel } from '@/domain';
 import { Button, EmptyState, SearchInput, toast } from '@/design-system/primitives';
-import { groupLabels, usage } from '../../lib/workflow';
-import { useTasksStore } from '../../store/tasks-store';
-import { useWorkflowStore } from '../../store/workflow-store';
+import { useTaskCounts, type InputOf } from '@/services';
+import { groupLabels } from '../../lib/workflow';
+import { useLabels } from '../../store/use-team-workflow';
+import { changeWorkflow } from '../../store/workflow-commands';
 import { RowCard } from '../components/RowCard';
 import { SectionHeading } from '../components/SectionHeading';
-import { checkLabelName, optionalText } from '../lib/validate';
+import { useLatest } from '../lib/use-latest';
+import { checkLabelName } from '../lib/validate';
 import { DeleteLabelDialog } from './DeleteLabelDialog';
 import { LabelEditor, type LabelDraft } from './LabelEditor';
 import { LabelRow } from './LabelRow';
 
 const NEW = '__new';
+type LabelId = InputOf<'workflow.updateLabel'>['id'];
 
 function matches(label: TaskLabel, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -27,21 +30,22 @@ function matches(label: TaskLabel, query: string): boolean {
 /** The Labels tab: search, "New label", and the labels grouped like the label menus. */
 export function LabelsTab() {
   const { t } = useTranslation('tasks');
-  const labels = useWorkflowStore((store) => store.labels);
-  const states = useWorkflowStore((store) => store.states);
-  const { addLabel, updateLabel } = useWorkflowStore.getState();
-  const tasks = useTasksStore((store) => store.tasks);
-  const counts = useMemo(() => usage(tasks, { states }).byLabel, [tasks, states]);
+  const labels = useLabels();
+  const counts: Partial<Record<string, number>> | undefined = useTaskCounts().data?.byLabel;
   const groups = useMemo(
     () => [...new Set(labels.flatMap((label) => (label.group ? [label.group] : [])))].sort(),
     [labels],
   );
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
+  const editingNow = useLatest(editing);
   const [deleting, setDeleting] = useState<TaskLabel | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
-  const sections = groupLabels(labels.filter((label) => matches(label, query)));
+  // The label that is being edited stays: its text would be lost with it.
+  const sections = groupLabels(
+    labels.filter((label) => label.id === editing || matches(label, query)),
+  );
 
   // Focus goes back to where editing started once the editor closes.
   const close = (focusId: string) => {
@@ -55,23 +59,39 @@ export function LabelsTab() {
     target?.focus();
   };
 
-  const save = (label: TaskLabel | null, draft: LabelDraft & { name: string }) => {
-    const values = {
-      name: draft.name,
-      hue: draft.hue,
-      group: optionalText(draft.group),
-      description: optionalText(draft.description),
-    };
+  // Refused: the editor stays open with what was typed; the reason is in a toast.
+  const save = async (
+    label: TaskLabel | null,
+    draft: LabelDraft & { name: string },
+    opened: LabelDraft,
+  ) => {
+    const group = draft.group.trim();
+    const description = draft.description.trim();
     if (!label) {
-      const created = addLabel(values);
-      toast({ title: t('workflow.labels.added', { name: created.name }), tone: 'success' });
+      const next = await changeWorkflow('workflow.addLabel', {
+        name: draft.name,
+        hue: draft.hue,
+        group,
+        description,
+      });
+      if (!next) return;
+      const created = next.labels.find((item) => !labels.some((known) => known.id === item.id));
+      toast({ title: t('workflow.labels.added', { name: draft.name }), tone: 'success' });
       // The new label may be hidden by the search; clear it so the user sees what they made.
-      if (!matches(created, query)) setQuery('');
-      close(created.id);
+      if (created && !matches(created, query)) setQuery('');
+      if (editingNow.current === NEW) close(created?.id ?? NEW);
       return;
     }
-    updateLabel(label.id, values);
-    close(label.id);
+    const next = await changeWorkflow('workflow.updateLabel', {
+      id: label.id as LabelId,
+      // Only what was changed here; the rest is as it is now, maybe from another window.
+      name: draft.name === opened.name ? label.name : draft.name,
+      hue: draft.hue === opened.hue ? label.hue : draft.hue,
+      ...(group === opened.group ? {} : { group }),
+      ...(description === opened.description ? {} : { description }),
+    });
+    // Another editor can be open by now.
+    if (next && editingNow.current === label.id) close(label.id);
   };
 
   const editor = (label: TaskLabel | null) => (
@@ -84,7 +104,7 @@ export function LabelsTab() {
       }}
       groups={groups}
       check={(name) => checkLabelName(labels, name, label?.id)}
-      onSave={(draft) => save(label, draft)}
+      onSave={(draft, opened) => save(label, draft, opened)}
       onCancel={() => close(label?.id ?? NEW)}
     />
   );
@@ -125,7 +145,7 @@ export function LabelsTab() {
                     ) : (
                       <LabelRow
                         label={label}
-                        count={counts[label.name] ?? 0}
+                        count={counts?.[label.name] ?? 0}
                         onEdit={() => setEditing(label.id)}
                         onDelete={() => setDeleting(label)}
                       />
@@ -160,7 +180,7 @@ export function LabelsTab() {
       ) : null}
       <DeleteLabelDialog
         label={deleting}
-        count={deleting ? (counts[deleting.name] ?? 0) : 0}
+        count={deleting && counts ? (counts[deleting.name] ?? 0) : undefined}
         onClose={() => setDeleting(null)}
       />
     </div>

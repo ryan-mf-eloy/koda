@@ -62,4 +62,34 @@ describe('localizeDecision (a decision block the Core projected carries message 
       );
     }
   });
+
+  it('L23 §5.5, §5.11: a fill and the start of a session of the screen have a title of their own', () => {
+    const fill = { label: 'computer.fill.site', value: 'https://example.com' };
+    const start = { label: 'computer.desktop.start_warning_host', value: 'true' };
+    const of = (row: typeof fill) =>
+      localizeDecision({ ...projected, details: [row] }, t, translate);
+    expect(of(fill)).toMatchObject({
+      title: 'T(pending.approval.fill)',
+      details: [{ label: 'M(computer.fill.site)', value: 'https://example.com' }],
+    });
+    expect(of(start)).toMatchObject({
+      title: 'T(pending.approval.screen)',
+      details: [{ label: 'M(computer.desktop.start_warning_host)', value: '' }],
+    });
+  });
+});
+
+it('L15 AC 38: translates a URL decision without touching its origin', () => {
+  const block = {
+    ...projected,
+    id: 'eli_1',
+    description: 'https://site.test',
+    title: 'mcp.elicitation.title',
+    options: [{ id: 'accept', label: 'mcp.elicitation.open' }],
+  };
+  expect(localizeDecision(block, t, translate)).toMatchObject({
+    title: 'M(mcp.elicitation.title)',
+    description: block.description,
+    options: [{ label: 'M(mcp.elicitation.open)' }],
+  });
 });

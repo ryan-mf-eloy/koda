@@ -1,14 +1,15 @@
 import { GitPullRequest } from 'lucide-react';
 import { useState } from 'react';
+import { pageCount } from '../lib/page-count';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import type { PullRequest } from '@/domain';
+import { hasRows, type PullRequestView as PullRequest } from '@/services/code';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, PageBody, PageToolbar, SearchInput, Tabs } from '@/design-system/primitives';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { usePullRequests } from '../hooks/use-pull-requests';
 import { useRepo } from '../hooks/use-repo';
-import { prKey, useReviewStore } from '../store/review-store';
+import { CodeQueryState, MoreRows } from '../shared/CodeQueryState';
 import { CodeFrame } from '../shared/CodeFrame';
 import { ListSkeleton } from '../shared/ListSkeleton';
 import { RepoPanel } from '../shared/RepoPanel';
@@ -24,16 +25,15 @@ export function PullsPage() {
   usePageTab({ title: t('tabs.pulls'), icon: <GitPullRequest strokeWidth={1.75} /> });
   const { repo } = useRepo(repoId);
   const pulls = usePullRequests(repoId);
-  const merged = useReviewStore((s) => s.merged);
+
   const [filter, setFilter] = useState<Filter>('open');
   const [query, setQuery] = useState('');
 
-  const stateOf = (pr: PullRequest): Filter =>
-    merged[prKey(pr.repoId, pr.number)] ? 'merged' : pr.state;
-  const all = pulls.data ?? [];
+  const page = pulls[filter];
+  const all = page.items;
   const needle = query.trim().toLowerCase();
   const shown = all
-    .filter((pr) => stateOf(pr) === filter)
+    .filter((pr) => pr.state === filter)
     .filter(
       (pr) =>
         !needle || `${pr.title} #${pr.number} ${pr.sourceBranch}`.toLowerCase().includes(needle),
@@ -43,18 +43,19 @@ export function PullsPage() {
   return (
     <CodeFrame repoId={repoId} tab="pulls">
       <PageToolbar>
-        <Tabs
-          variant="pill"
-          size="sm"
-          label={t('pulls.filter')}
-          value={filter}
-          onValueChange={(value) => setFilter(value as Filter)}
-          items={FILTERS.map((value) => ({
-            value,
-            label: t(`pullState.${value}`),
-            count: all.filter((pr) => stateOf(pr) === value).length,
-          }))}
-        />
+        <div className="shrink-0">
+          <Tabs
+            variant="pill"
+            size="sm"
+            label={t('pulls.filter')}
+            value={filter}
+            onValueChange={(value) => setFilter(value as Filter)}
+            items={FILTERS.map((value) => ({
+              value,
+              ...pageCount(t(`pullState.${value}`), pulls[value].items.length, pulls[value]),
+            }))}
+          />
+        </div>
         <span className="flex-1" />
         <SearchInput
           size="sm"
@@ -62,12 +63,16 @@ export function PullsPage() {
           onValueChange={setQuery}
           placeholder={t('pulls.search')}
           aria-label={t('pulls.search')}
-          containerClassName="w-60"
+          containerClassName="w-60 shrink-0 max-md:w-40"
         />
       </PageToolbar>
       <PageBody padded={false}>
-        {pulls.status !== 'ready' ? (
-          <ListSkeleton />
+        {!hasRows(page) ? (
+          page.status === 'loading' ? (
+            <ListSkeleton />
+          ) : (
+            <CodeQueryState query={page} />
+          )
         ) : shown.length === 0 ? (
           <EmptyState
             icon={
@@ -87,6 +92,7 @@ export function PullsPage() {
             ))}
           </div>
         )}
+        {hasRows(page) && <MoreRows query={page} />}
       </PageBody>
       {repo ? (
         <RightPanelContent>

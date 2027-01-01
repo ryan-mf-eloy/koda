@@ -1,6 +1,5 @@
 import type {
   Agent,
-  AgentActivity,
   AgentStorage,
   Artifact,
   ArtifactOrigin,
@@ -149,14 +148,6 @@ const storage = (
       : [],
   lastCleanedAt: cleanedMinutesAgo === undefined ? undefined : ago(cleanedMinutesAgo),
 });
-
-const activity = (
-  id: string,
-  n: number,
-  kind: AgentActivity['kind'],
-  summary: string,
-  minutesAgo: number,
-): AgentActivity => ({ id: `${id}-e${n}`, kind, summary, at: ago(minutesAgo) });
 
 const knowledge = (
   id: string,
@@ -461,20 +452,9 @@ const nova = agent({
     canPublish: false,
     audience: 'workspace',
   },
-  recentActivity: [
-    activity('nova', 1, 'task', 'Assigned KODA-44 “EU promo banner” to Rune', 3),
-    activity('nova', 2, 'message', 'Posted the launch plan in #launch', 18),
-    activity('nova', 3, 'memory', 'Saved “EU promo owners” to memory', 26),
-    activity('nova', 4, 'tool', 'Created 4 Linear issues from the launch plan', 48),
-    activity('nova', 5, 'routine', 'Morning digest finished', 5 * HOUR),
-    activity('nova', 6, 'error', 'Q4 roadmap could not be indexed (unsupported macro)', 1 * DAY),
-  ],
   stats: {
     messages: 412,
     tasksDone: 38,
-    tokensThisWeek: 2_840_000,
-    costThisWeekUsd: 31.4,
-    tokensByDay: [310_000, 420_000, 380_000, 460_000, 390_000, 510_000, 370_000],
   },
 });
 
@@ -678,19 +658,9 @@ const rune = agent({
     { artifacts: 2_900_000_000, memory: 18_000_000, knowledge: 1_240_000_000, cache: 640_000_000 },
     1 * DAY,
   ),
-  recentActivity: [
-    activity('rune', 1, 'tool', 'Ran 38 tests in tests/checkout', 4),
-    activity('rune', 2, 'message', 'Asked Juno to review PR #412', 31),
-    activity('rune', 3, 'task', 'Moved KODA-41 to In progress', 55),
-    activity('rune', 4, 'memory', 'Saved “Safari tap bug” to memory', 62),
-    activity('rune', 5, 'error', 'GitHub token expired while opening a pull request', 1 * DAY),
-  ],
   stats: {
     messages: 268,
     tasksDone: 54,
-    tokensThisWeek: 5_120_000,
-    costThisWeekUsd: 58.9,
-    tokensByDay: [620_000, 810_000, 740_000, 690_000, 920_000, 760_000, 580_000],
   },
 });
 
@@ -811,17 +781,9 @@ const echo = agent({
     { artifacts: 3_800_000_000, memory: 26_000_000, knowledge: 2_600_000_000, cache: 410_000_000 },
     9 * DAY,
   ),
-  recentActivity: [
-    activity('echo', 1, 'message', 'Answered “Do we need VAT on the promo banner?”', 2 * HOUR),
-    activity('echo', 2, 'routine', 'Competitor watch found no changes', 2 * DAY),
-    activity('echo', 3, 'memory', 'Saved “EU VAT display rule” to memory', 2 * DAY + 30),
-  ],
   stats: {
     messages: 133,
     tasksDone: 17,
-    tokensThisWeek: 1_310_000,
-    costThisWeekUsd: 6.2,
-    tokensByDay: [140_000, 220_000, 90_000, 310_000, 260_000, 180_000, 110_000],
   },
 });
 
@@ -951,17 +913,9 @@ const juno = agent({
     { artifacts: 420_000_000, memory: 12_000_000, knowledge: 310_000_000, cache: 148_000_000 },
     14 * DAY,
   ),
-  recentActivity: [
-    activity('juno', 1, 'message', 'Asked you to decide on pricing config reload', 34),
-    activity('juno', 2, 'tool', 'Requested changes on PR #412', 35),
-    activity('juno', 3, 'task', 'Approved PR #409 “Cart totals rounding”', 5 * HOUR),
-  ],
   stats: {
     messages: 189,
     tasksDone: 46,
-    tokensThisWeek: 1_960_000,
-    costThisWeekUsd: 18.7,
-    tokensByDay: [240_000, 300_000, 280_000, 260_000, 330_000, 310_000, 240_000],
   },
 });
 
@@ -1103,17 +1057,9 @@ const pixel = agent({
     knowledge: 600_000_000,
     cache: 560_000_000,
   }),
-  recentActivity: [
-    activity('pixel', 1, 'task', 'Finished KODA-47 “Promo banner variants”', 25),
-    activity('pixel', 2, 'tool', 'Exported 3 frames from Figma', 28),
-    activity('pixel', 3, 'message', 'Shared banner options in #launch', 30),
-  ],
   stats: {
     messages: 97,
     tasksDone: 21,
-    tokensThisWeek: 860_000,
-    costThisWeekUsd: 5.1,
-    tokensByDay: [60_000, 110_000, 140_000, 90_000, 200_000, 160_000, 100_000],
   },
 });
 
@@ -1180,13 +1126,9 @@ const sage = agent({
     { artifacts: 64_000_000, memory: 6_000_000, knowledge: 90_000_000, cache: 21_000_000 },
     2 * DAY,
   ),
-  recentActivity: [activity('sage', 1, 'routine', 'Docs lint found 3 broken links', 3 * DAY)],
   stats: {
     messages: 24,
     tasksDone: 6,
-    tokensThisWeek: 140_000,
-    costThisWeekUsd: 0,
-    tokensByDay: [0, 30_000, 0, 50_000, 0, 60_000, 0],
   },
 });
 
@@ -1321,18 +1263,9 @@ const bolt = agent({
     { artifacts: 180_000_000, memory: 4_000_000, knowledge: 12_000_000, cache: 930_000_000 },
     20 * DAY,
   ),
-  recentActivity: [
-    activity('bolt', 1, 'error', 'e2e/cart.spec failed twice on main', 14),
-    activity('bolt', 2, 'tool', 'Retried job “e2e” on pipeline 1182', 20),
-    activity('bolt', 3, 'routine', 'Hourly health check: main red', 22),
-    activity('bolt', 4, 'message', 'Pinged Rune about the cart.spec race', 24),
-  ],
   stats: {
     messages: 76,
     tasksDone: 12,
-    tokensThisWeek: 620_000,
-    costThisWeekUsd: 1.3,
-    tokensByDay: [70_000, 90_000, 80_000, 110_000, 85_000, 95_000, 90_000],
   },
 });
 

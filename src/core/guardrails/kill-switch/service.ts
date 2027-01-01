@@ -52,7 +52,15 @@ export interface KillSwitchDeps {
 export interface KillSwitchService {
   isEngaged(): boolean;
   engage(p: Principal): Promise<{ value: GuardrailsState; changeSeq: number }>;
-  release(p: Principal): Promise<{ value: GuardrailsState; changeSeq: number }>;
+  /**
+   * An engage that was asked while the release is being signed wins, and the answer says so
+   * (R5754). `may` is asked in the transaction of the release. Without its yes the switch stays
+   * engaged.
+   */
+  release(
+    p: Principal,
+    may?: (tx: WriteTx) => boolean,
+  ): Promise<{ value: GuardrailsState; changeSeq: number }>;
   /** `guardrails.state` (§3.1). */
   state(): GuardrailsState;
   /**
@@ -63,6 +71,15 @@ export interface KillSwitchService {
   onVaultUnlocked(): Promise<void>;
   /** Called after every engage and release (status stream, tray); returns the unsubscribe. */
   subscribe(listener: (engaged: boolean) => void): () => void;
+  /** Told of everybody who engages it, also while it is engaged, and before anything else. */
+  onAsked(listener: (by: Principal) => void): void;
+  /** A release here also ends the switches that hosts have of their own (L24b §5.26). */
+  reach(hosts: SwitchesElsewhere): void;
+}
+export interface SwitchesElsewhere {
+  /** One of them says that its own is on. */
+  engaged(): boolean;
+  release(): void;
 }
 
 interface StateRow {
@@ -78,13 +95,28 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   const rowStmt = deps.db.conn.prepare(
     'select kill_engaged, engaged_at, engaged_by, epoch, review_pending from guardrail_state where id = 1',
   );
-  const row = () => rowStmt.get() as StateRow;
+  // A deleted singleton remains readable until the integrity service recreates it. On cold
+  // start no in-memory switch state survives, so missing state starts engaged.
+  const row = (): StateRow =>
+    (rowStmt.get() as StateRow | undefined) ?? {
+      kill_engaged: 1,
+      engaged_at: 0,
+      engaged_by: 'system',
+      epoch: 0,
+      review_pending: 1,
+    };
   const overlay = () =>
     narrowings.of(STATE_TABLE, STATE_KEY).find((n) => n.col === COL && n.value === 1);
   let engaged = row().kill_engaged === 1 || overlay() !== undefined;
   /** The engagement is in the database (signed row or overlay); retried until it is. */
   let persisted = engaged;
+  /** How often somebody asked for it. A release goes only as far as the last ask that it saw. */
+  let asks = 0;
+  /** Releases that are being signed. None of them says yet whether it will count. */
+  let releasing = 0;
   const listeners = new Set<(engaged: boolean) => void>();
+  const askers = new Set<(by: Principal) => void>();
+  let elsewhere: SwitchesElsewhere | undefined;
 
   const notify = () => {
     for (const listener of [...listeners]) {
@@ -154,6 +186,8 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
         { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
       ]);
       deps.db.write((tx) => {
+        // A release that was asked later is through already.
+        if (!overlay() && row().kill_engaged === 0) return;
         tx.conn
           .prepare(
             'update guardrail_state set kill_engaged = 1, engaged_at = ?, engaged_by = ?, mac = ? where id = 1',
@@ -168,10 +202,47 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
     }
   };
 
+  async function releaseSigned(
+    p: Principal,
+    may: (tx: WriteTx) => boolean,
+  ): Promise<number | undefined> {
+    if (!deps.vault.unlocked()) throw new KodaError('vault.locked');
+    const seen = asks;
+    const values = { kill_engaged: 0, engaged_at: null, engaged_by: null };
+    const ticket = await deps.covered.prepare([
+      { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
+    ]);
+    const changeSeq = deps.db.write((tx) => {
+      if (asks !== seen || !may(tx)) return undefined;
+      tx.conn
+        .prepare(
+          'update guardrail_state set kill_engaged = 0, engaged_at = null, engaged_by = null, mac = ? where id = 1',
+        )
+        .run(ticket.sign(STATE_TABLE, STATE_KEY, values, tx));
+      narrowings.clear(tx, STATE_TABLE, STATE_KEY, COL);
+      return record(tx, 'guardrails.kill_released', p);
+    });
+    // In the same turn as the commit: an engage that comes next must not take it for engaged.
+    if (changeSeq !== undefined) engaged = persisted = false;
+    return changeSeq;
+  }
+
   return {
     isEngaged: () => engaged,
     async engage(p) {
-      if (engaged && persisted) return { value: state(), changeSeq: deps.feed.head() };
+      asks += 1;
+      for (const asked of askers) {
+        try {
+          asked(p);
+        } catch (error) {
+          deps.logger.error('who engages the kill switch was not noted', { error });
+        }
+      }
+      // While a release is being signed this one takes its place, with everything that belongs to it.
+      if (engaged && persisted && releasing === 0) {
+        notify();
+        return { value: state(), changeSeq: deps.feed.head() };
+      }
       // The in-memory flag denies every new call at once; the write and the aborts follow. A
       // failed write never leaves work running or the next engage a no-op (adv-m3 #12).
       engaged = true;
@@ -202,27 +273,19 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
         }
         notify();
       }
-      if (persisted) await sign(at, p);
+      if (persisted) {
+        const signed = sign(at, p);
+        // The ticket of a release that lost is given back late, and the narrowing counts until then.
+        if (releasing === 0) await signed;
+      }
       return { value: state(), changeSeq };
     },
-    async release(p) {
-      if (!engaged) return { value: state(), changeSeq: deps.feed.head() };
-      if (!deps.vault.unlocked()) throw new KodaError('vault.locked');
-      const values = { kill_engaged: 0, engaged_at: null, engaged_by: null };
-      const ticket = await deps.covered.prepare([
-        { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
-      ]);
-      const changeSeq = deps.db.write((tx) => {
-        tx.conn
-          .prepare(
-            'update guardrail_state set kill_engaged = 0, engaged_at = null, engaged_by = null, mac = ? where id = 1',
-          )
-          .run(ticket.sign(STATE_TABLE, STATE_KEY, values, tx));
-        narrowings.clear(tx, STATE_TABLE, STATE_KEY, COL);
-        return record(tx, 'guardrails.kill_released', p);
-      });
-      engaged = false;
-      persisted = false;
+    async release(p, may = () => true) {
+      if (!engaged && !elsewhere?.engaged()) return { value: state(), changeSeq: deps.feed.head() };
+      releasing += 1;
+      const changeSeq = await releaseSigned(p, may).finally(() => (releasing -= 1));
+      if (changeSeq === undefined) return { value: state(), changeSeq: deps.feed.head() };
+      elsewhere?.release();
       notify();
       return { value: state(), changeSeq };
     },
@@ -237,5 +300,7 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    onAsked: (listener) => void askers.add(listener),
+    reach: (hosts) => void (elsewhere = hosts),
   };
 }

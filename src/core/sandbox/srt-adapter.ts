@@ -1,6 +1,8 @@
+import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type * as Srt from '@anthropic-ai/sandbox-runtime';
+import { unpackedPath } from '../kernel';
 import type { SandboxBackend, SandboxFsConfig } from './ports';
 
 /**
@@ -28,7 +30,7 @@ export function libraryDirs(): string[] {
       '@anthropic-ai/sandbox-runtime/package.json',
     );
     const dir = dirname(pkg);
-    const unpacked = dir.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+    const unpacked = unpackedPath(dir);
     return unpacked === dir ? [dir] : [dir, unpacked];
   } catch {
     return [];
@@ -46,7 +48,12 @@ const manager = (): Promise<Manager> => {
 /** The subset of `SandboxManager` the adapter calls (a fake in tests). */
 export type SrtManager = Pick<
   Manager,
-  'initialize' | 'reset' | 'wrapWithSandbox' | 'cleanupAfterCommand'
+  | 'initialize'
+  | 'reset'
+  | 'wrapWithSandbox'
+  | 'cleanupAfterCommand'
+  | 'getLinuxHttpSocketPath'
+  | 'getLinuxSocksSocketPath'
 >;
 
 /**
@@ -58,6 +65,7 @@ export type SrtManager = Pick<
 interface LibraryState {
   port: number | null;
   ripgrep: string | null;
+  bwrap: string | null;
   owner: object | null;
   starting: Promise<void> | null;
 }
@@ -65,7 +73,7 @@ const libraries = new WeakMap<SrtManager, LibraryState>();
 const stateOf = (lib: SrtManager): LibraryState => {
   let state = libraries.get(lib);
   if (!state) {
-    state = { port: null, ripgrep: null, owner: null, starting: null };
+    state = { port: null, ripgrep: null, bwrap: null, owner: null, starting: null };
     libraries.set(lib, state);
   }
   return state;
@@ -83,16 +91,34 @@ const findHelper = (): Promise<string | null> =>
         .then((m) => m.getApplySeccompBinaryPathAsync())
         .catch(() => null);
 
+/** The jar that points a Java program in the sandbox at the proxy. The library names it to each one. */
+const findJavaAgent = (): Promise<string | null> =>
+  import('@anthropic-ai/sandbox-runtime/dist/sandbox/java-proxy-agent.js')
+    .then((m) => m.getJavaProxyAgentJarPathAsync())
+    .catch(() => null);
+
 export function createSrtBackend(
   load: () => Promise<SrtManager> = manager,
   helper: () => Promise<string | null> = findHelper,
+  javaAgent: () => Promise<string | null> = findJavaAgent,
 ): SandboxBackend {
   const self = {};
   let myPort: number | null = null;
   let helperPath: Promise<string | null> | null = null;
-  const seccompHelper = () => (helperPath ??= helper().catch(() => null));
+  const seccompHelper = () =>
+    (helperPath ??= helper().then(
+      // `bwrap` starts it, and no program can be started from inside `app.asar`.
+      (path) => path && unpackedPath(path),
+      () => null,
+    ));
 
-  const baseConfig = (port: number, ripgrepCommand: string | null): SandboxRuntimeConfig => ({
+  const baseConfig = (
+    port: number,
+    ripgrepCommand: string | null,
+    bwrap: string | null,
+    applyPath: string | null,
+    javaAgentJarPath: string | null,
+  ): SandboxRuntimeConfig => ({
     network: {
       allowedDomains: [],
       deniedDomains: [],
@@ -102,6 +128,11 @@ export function createSrtBackend(
     filesystem: { denyRead: [], allowRead: [], allowWrite: [], denyWrite: [] },
     // Linux deny-path scan: the library defaults to `rg` on PATH, which users do not have.
     ...(ripgrepCommand ? { ripgrep: { command: ripgrepCommand } } : {}),
+    ...(bwrap ? { bwrapPath: bwrap } : {}),
+    // Named, because the library would look for it again and find the one inside the archive.
+    ...(applyPath ? { seccomp: { applyPath } } : {}),
+    // Java does not start at all with an agent that it cannot open.
+    ...(javaAgentJarPath ? { javaAgentJarPath } : {}),
   });
 
   const owns = (lib: SrtManager) => {
@@ -111,11 +142,11 @@ export function createSrtBackend(
 
   return {
     seccompHelper,
-    async initialize(port, ripgrepCommand = null) {
+    async initialize(port, ripgrepCommand = null, bwrap = null) {
       const lib = await load();
       const state = stateOf(lib);
       while (state.starting) await state.starting.catch(() => undefined);
-      if (state.port === port && state.ripgrep === ripgrepCommand) {
+      if (state.port === port && state.ripgrep === ripgrepCommand && state.bwrap === bwrap) {
         state.owner = self;
         myPort = port;
         return;
@@ -124,11 +155,16 @@ export function createSrtBackend(
         if (state.port !== null) {
           state.port = null;
           state.ripgrep = null;
+          state.bwrap = null;
           await lib.reset();
         }
-        await lib.initialize(baseConfig(port, ripgrepCommand));
+        const jar = await javaAgent().catch(() => null);
+        await lib.initialize(
+          baseConfig(port, ripgrepCommand, bwrap, await seccompHelper(), jar && unpackedPath(jar)),
+        );
         state.port = port;
         state.ripgrep = ripgrepCommand;
+        state.bwrap = bwrap;
         state.owner = self;
         myPort = port;
       })();
@@ -146,9 +182,12 @@ export function createSrtBackend(
       // the home directory (denied as a whole, §5.10) would hide it and fail every command. Its
       // directory holds only the helper, read-only.
       const seccomp = await seccompHelper();
-      const filesystem = toFilesystem(
-        seccomp ? { ...config, allowRead: [...config.allowRead, dirname(seccomp)] } : config,
-      );
+      const allowRead = new Set(config.allowRead);
+      if (seccomp) allowRead.add(dirname(seccomp));
+      for (const path of [lib.getLinuxHttpSocketPath(), lib.getLinuxSocksSocketPath()]) {
+        if (path) allowRead.add(path);
+      }
+      const filesystem = toFilesystem({ ...config, allowRead: [...allowRead] });
       const custom: Partial<SandboxRuntimeConfig> = { filesystem };
       // The library resolves relative entries against `process.cwd()`; every entry here is
       // absolute, the child is spawned in its `cwd` and the command line changes into it first.
@@ -177,10 +216,17 @@ export function createSrtBackend(
 }
 
 function toFilesystem(config: SandboxFsConfig): SandboxRuntimeConfig['filesystem'] {
+  const literal = (path: string) => ({ path, literal: true as const });
+  // xcode-select must read the /var symlink itself. A literal rule would resolve it
+  // to /private/var and reopen that entire tree. Match just the OS alias by spelling.
+  const allowVarLink =
+    process.platform === 'darwin' &&
+    config.denyRead.includes('/') &&
+    realpathSync.native('/var') === '/private/var';
   return {
-    denyRead: [...config.denyRead],
-    allowRead: [...config.allowRead],
-    allowWrite: [...config.allowWrite],
-    denyWrite: [...config.denyWrite],
+    denyRead: config.denyRead.map(literal),
+    allowRead: [...config.allowRead.map(literal), ...(allowVarLink ? ['/va[r]'] : [])],
+    allowWrite: config.allowWrite.map(literal),
+    denyWrite: config.denyWrite.map(literal),
   };
 }

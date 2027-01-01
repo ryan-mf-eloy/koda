@@ -1,9 +1,13 @@
-import type { CancelTimer } from '../kernel';
-import { addItem, markAllRead, markRead, snooze, unsnooze } from './commands';
-import { resolveItems } from './resolve';
+import { inBackground, type CancelTimer } from '../kernel';
+import { addItem } from './add';
+import { markAllRead, markRead, snooze, unsnooze } from './commands';
 import { createInboxContext, type InboxDeps } from './context';
-import type { InboxService } from './ports';
+import { createNoticeReader } from './notices';
+import type { InboxNotices, InboxService } from './ports';
 import { countItems, latestItems, listItems } from './queries';
+import { resolveItems } from './resolve';
+import { pruneInbox } from './retention';
+import type { Lookups } from './rows';
 
 /**
  * The inbox shell (L25 M1). Snoozed items wake by time alone; so that clients refetch, a timer at
@@ -15,6 +19,9 @@ export function createInbox(deps: InboxDeps): InboxService {
   let cancel: CancelTimer | undefined;
   let started = false;
   let projection = false;
+  let lookups: Lookups = { approval: () => undefined, deferred: () => undefined };
+  let notices: InboxNotices | undefined;
+  const reader = createNoticeReader(deps.db, () => deps.clock.now());
 
   const nextWake = deps.db.conn
     .prepare('select min(snoozed_until) from inbox_items where snoozed_until > ?')
@@ -29,25 +36,63 @@ export function createInbox(deps: InboxDeps): InboxService {
     if (at === null) return;
     cancel = deps.clock.setTimer(at - now, () => {
       cancel = undefined;
-      deps.db.write((tx) => ctx.changed(tx, []));
+      // A list filters by the time alone, so only the news of the item is late.
+      inBackground(deps.logger, 'items that come back', () =>
+        deps.db.write((tx) => ctx.changed(tx, [])),
+      );
       rearm();
     });
   };
-  const ctx = createInboxContext(deps, rearm, () => projection);
+  const ctx = createInboxContext(
+    deps,
+    rearm,
+    () => projection,
+    () => notices,
+    reader.notice,
+  );
 
   return {
-    list: (input) => listItems(deps.db, deps.clock.now(), input, projection),
+    list: (input, viewer) =>
+      listItems(deps.db, deps.clock.now(), input, lookups, projection, viewer),
     counts: () => countItems(deps.db, deps.clock.now(), projection),
-    latest: (count) => latestItems(deps.db, deps.clock.now(), count),
+    latest: (count, viewer) => latestItems(deps.db, deps.clock.now(), lookups, count, viewer),
     markRead: (ids, read) => markRead(ctx, ids, read),
     markAllRead: (filter) => markAllRead(ctx, filter),
     snooze: (id, until) => snooze(ctx, id, until),
     unsnooze: (id) => unsnooze(ctx, id),
     add: (item, tx) => addItem(ctx, item, tx),
     resolve: (match, resolution, tx) => resolveItems(ctx, match, resolution, tx),
-    attachNeedsYou() {
-      projection = true;
+    seen: (coalesceKey, since, tx) =>
+      tx.conn
+        .prepare('select 1 from inbox_items where coalesce_key = ? and at >= ? limit 1')
+        .get(coalesceKey, since) !== undefined,
+    ...reader,
+    attachNotices(next) {
+      notices = next;
     },
+    attachNeedsYou(approval, deferred) {
+      projection = true;
+      lookups = {
+        // One row that cannot be read costs its item the buttons, and not the person the list.
+        approval: approval
+          ? (id, viewer) => {
+              try {
+                return approval(id, viewer);
+              } catch (error) {
+                deps.logger.warn('an approval cannot be read', { approvalId: id, error });
+                return undefined;
+              }
+            }
+          : lookups.approval,
+        deferred: deferred ?? lookups.deferred,
+      };
+    },
+    prune: () =>
+      deps.db.write((tx) => {
+        const gone = pruneInbox(tx, deps.clock.now());
+        if (gone > 0) ctx.changed(tx, []);
+        return gone;
+      }),
     start() {
       started = true;
       rearm();

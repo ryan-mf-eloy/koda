@@ -1,8 +1,17 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Id } from '@koda/contracts/ids';
+import { toKodaError } from '@koda/contracts/errors';
 import { migratedTestDb } from '../../db/testing';
 import { tempDir } from '../../kernel/testing';
 import { createSessionsService } from '../runs/service';
@@ -24,6 +33,7 @@ let conversationId: Id<'cnv'>;
 let service: ReturnType<typeof createSessionsService>;
 const blobs = new Map<string, Uint8Array>();
 let token = 0;
+let beforeBlobRead: (() => void) | undefined;
 
 const sha = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex');
 
@@ -49,6 +59,7 @@ beforeEach(() => {
   work = join(dir.path, 'work');
   mkdirSync(work);
   blobs.clear();
+  beforeBlobRead = undefined;
   ({ agentId, conversationId } = h.addAgent('Ada', { taskLimit: 8 }));
   service = createSessionsService(h.core, (id) => h.conversations.get(id));
   h.ctx.rewindFiles = localRewindFiles({
@@ -57,7 +68,10 @@ beforeEach(() => {
     trashDir: join(dir.path, 'trash'),
     denylist: () => [join(dir.path, 'secret')],
     caseInsensitive: false,
-    readBlob: (id) => Promise.resolve(blobs.get(id) ?? null),
+    readBlob: (id) => {
+      beforeBlobRead?.();
+      return Promise.resolve(blobs.get(id) ?? null);
+    },
   });
 });
 afterEach(() => {
@@ -129,6 +143,75 @@ describe('rewind with restore over the workspace (L06 §5.13 preimage case)', ()
     await service.rewind({ ...input, force: true }, 'local-desktop');
     expect(read('b.txt')).toBe('b original');
     expect(existsSync(join(work, 'd.txt'))).toBe(false);
+  });
+
+  it('L06 AC 22: a confirmation covers one checkpoint even if all conflicts have disappeared', async () => {
+    const target = runWriting('first', { 'a.txt': 'a by run 1' });
+    const input = { conversationId, toMessageId: target.messageId, files: 'restore' as const };
+    await expect(
+      service.rewind(
+        {
+          ...input,
+          force: true,
+          expectedConflictDigest: 'f'.repeat(64),
+        },
+        'local-desktop',
+      ),
+    ).rejects.toMatchObject({
+      code: 'rewind.conflict',
+      messageRef: { params: { count: 0, paths: '' } },
+    });
+    expect(read('a.txt')).toBe('a by run 1');
+  });
+
+  it('L06 AC 22: a different preimage or mode invalidates a reviewed restore', async () => {
+    const path = join(work, 'a.txt');
+    writeFileSync(path, 'before');
+    const target = runWriting('first', { 'a.txt': 'by the agent' });
+    writeFileSync(path, 'my change');
+    const input = { conversationId, toMessageId: target.messageId, files: 'restore' as const };
+    const old = await service.rewind(input, 'local-desktop').then(() => undefined, toKodaError);
+    const digest = old?.messageRef.params?.digest;
+    if (typeof digest !== 'string') throw new Error('Missing review digest');
+    h.db.write((tx) =>
+      tx.conn.prepare('update file_preimages set mode = 0 where path = ?').run(path),
+    );
+    await expect(
+      service.rewind(
+        {
+          ...input,
+          force: true,
+          expectedConflictDigest: digest,
+        },
+        'local-desktop',
+      ),
+    ).rejects.toMatchObject({ code: 'rewind.conflict' });
+    expect(read('a.txt')).toBe('my change');
+  });
+
+  it('L06 AC 22: edits during the blob read cannot be overwritten', async () => {
+    const path = join(work, 'a.txt');
+    writeFileSync(path, 'before');
+    const target = runWriting('first', { 'a.txt': 'agent edit' });
+    beforeBlobRead = () => writeFileSync(path, 'simultaneous change');
+    const input = { conversationId, toMessageId: target.messageId, files: 'restore' as const };
+    await expect(service.rewind(input, 'local-desktop')).rejects.toMatchObject({
+      code: 'rewind.conflict',
+    });
+    expect(read('a.txt')).toBe('simultaneous change');
+  });
+
+  it('L06 AC 22: force cannot move a new directory and unrelated files into the trash', async () => {
+    const target = runWriting('first', { 'a.txt': 'temporary' });
+    const path = join(work, 'a.txt');
+    renameSync(path, join(work, 'renamed.txt'));
+    mkdirSync(path);
+    writeFileSync(join(path, 'private.txt'), 'belongs to the user');
+    const input = { conversationId, toMessageId: target.messageId, files: 'restore' as const };
+    await expect(service.rewind({ ...input, force: true }, 'local-desktop')).rejects.toMatchObject({
+      code: 'rewind.conflict',
+    });
+    expect(read('a.txt/private.txt')).toBe('belongs to the user');
   });
 
   it('L06 AC 22: a run whose checkpoint was skipped for budget makes restore to it return rewind.no_checkpoint', async () => {

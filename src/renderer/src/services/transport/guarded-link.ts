@@ -1,6 +1,6 @@
 import type { ClientLink, ClientOptions } from '@orpc/client';
 import { KodaError } from '@koda/contracts/errors';
-import { PROCEDURES, isProcedurePath } from '../procedures';
+import { rendererMeta, isProcedurePath } from '../procedures';
 import { realTimers, type Timers } from './types';
 
 type Context = Record<never, never>;
@@ -75,7 +75,7 @@ export class GuardedLink implements Link {
   ): Promise<unknown> {
     const slot = this.slot ?? (await this.nextSlot(options.signal));
     const full = path.join('.');
-    const kind = isProcedurePath(full) ? PROCEDURES[full].kind : 'query';
+    const kind = isProcedurePath(full) ? rendererMeta(full).kind : 'query';
     const controller = new AbortController();
     const outer = options.signal;
     const onAbort = () => controller.abort(outer?.reason);

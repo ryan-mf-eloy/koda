@@ -5,6 +5,7 @@ import {
   type MessageEntity,
 } from '@koda/contracts/entities/message';
 import { KodaError, toIso } from '../../kernel';
+import type { EngineCtx } from '../runs/context';
 import type { Db } from '../../db';
 
 /** A `messages` row (L06 §2.5). */
@@ -74,21 +75,27 @@ export function reactionsOf(db: Pick<Db, 'conn'>, ids: readonly string[]) {
 }
 
 /** The contract `Message` of rows, with reactions; a row the schema refuses is `core.internal`. */
-export function toMessages(db: Pick<Db, 'conn'>, rows: readonly MessageRow[]): MessageEntity[] {
+export function toMessages(
+  { db, attachments: store }: Pick<EngineCtx, 'db' | 'attachments'>,
+  rows: readonly MessageRow[],
+): MessageEntity[] {
   const reactions = reactionsOf(
     db,
     rows.map((r) => r.id),
   );
   return rows.map((row) => {
     const own = reactions.get(row.id);
+    const attachments = row.status === 'deleted' ? undefined : store?.list?.(row.id);
     const parsed = MessageSchema.safeParse({
       id: row.id,
       conversationId: row.conversation_id,
+      sessionId: row.session_id,
       author: authorOf(row),
       createdAt: toIso(row.created_at),
       blocks: JSON.parse(row.blocks),
       ...(row.status === 'streaming' ? { streaming: true } : {}),
       ...(own ? { reactions: own } : {}),
+      ...(attachments?.length ? { attachments } : {}),
       ...(row.reply_to_id ? { replyToId: row.reply_to_id } : {}),
       ...(row.notice ? { notice: JSON.parse(row.notice) } : {}),
       status: row.status,

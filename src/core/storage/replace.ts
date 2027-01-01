@@ -52,12 +52,18 @@ function fsyncFile(path: string): void {
   }
 }
 
-/** Writes `marker` atomically (temp + fsync + rename + directory fsync). */
+/** Writes `marker` atomically (temp + fsync + rename + directory fsync). `storage.disk_full`. */
 export function writeMarker(layout: StorageLayout, marker: ReplaceMarker): void {
   const tmp = `${layout.replaceMarker}.tmp`;
-  writeFileSync(tmp, JSON.stringify(marker), { mode: 0o600 });
-  fsyncFile(tmp);
-  renameSync(tmp, layout.replaceMarker);
+  try {
+    writeFileSync(tmp, JSON.stringify(marker), { mode: 0o600 });
+    fsyncFile(tmp);
+    renameSync(tmp, layout.replaceMarker);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    if ((error as { code?: unknown }).code === 'ENOSPC') throw new KodaError('storage.disk_full');
+    throw error;
+  }
   fsyncDir(layout.root);
 }
 
@@ -95,7 +101,10 @@ function removeDbFiles(layout: StorageLayout): void {
  * or a wipe, deletes an uncommitted `koda.db.next`. Returns the wipe's results so the fresh
  * database can record `storage.wiped`, or `undefined`.
  */
-export function applyPendingReplacement(layout: StorageLayout): WipeStepResult[] | undefined {
+export function applyPendingReplacement(
+  layout: StorageLayout,
+  mcpRoot?: () => string,
+): WipeStepResult[] | undefined {
   rmSync(`${layout.replaceMarker}.tmp`, { force: true });
   const marker = readMarker(layout);
   let wiped: WipeStepResult[] | undefined;
@@ -110,7 +119,7 @@ export function applyPendingReplacement(layout: StorageLayout): WipeStepResult[]
       wiped = [
         ...wiped,
         { step: 'wipe', target: 'interrupted', ok: false, errorKey: 'storage.wipe.interrupted' },
-        ...deleteDataDirEntries(layout.root).filter((r) => !r.ok),
+        ...deleteDataDirEntries(layout.root, mcpRoot).filter((r) => !r.ok),
       ];
     }
     removeDbFiles(layout);
@@ -129,15 +138,21 @@ export function stageNext(layout: StorageLayout, source: string): void {
   rmSync(layout.next, { force: true });
   copyFileSync(source, layout.next);
   fsyncFile(layout.next);
-  const conn = new Database(layout.next, { fileMustExist: true });
+  const problem = problemOf(layout.next);
+  if (problem === undefined) return;
+  // Only now: Windows does not delete a file that is open.
+  rmSync(layout.next, { force: true });
+  throw new KodaError('db.corrupt', { detail: problem });
+}
+
+function problemOf(path: string): string | undefined {
+  const conn = new Database(path, { fileMustExist: true });
   try {
     conn.pragma('trusted_schema = OFF');
-    const result = conn.pragma('integrity_check', { simple: true });
-    if (result !== 'ok') throw new KodaError('db.corrupt', { detail: 'staged database' });
-  } catch (error) {
-    rmSync(layout.next, { force: true });
-    if (error instanceof KodaError) throw error;
-    throw new KodaError('db.corrupt', { detail: 'staged database unreadable' });
+    const whole = conn.pragma('integrity_check', { simple: true }) === 'ok';
+    return whole ? undefined : 'staged database';
+  } catch {
+    return 'staged database unreadable';
   } finally {
     conn.close();
   }

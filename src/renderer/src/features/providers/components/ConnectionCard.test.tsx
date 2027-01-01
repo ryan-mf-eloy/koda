@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,21 +6,24 @@ import type { Provider } from '@/domain';
 import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider, REVEAL_MS, readQuery, toProviderView } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, type Harness } from '@/services/data/test-harness';
+import { createHarness, withoutCapabilities, type Harness } from '@/services/data/test-harness';
 import { useProviders } from '../store';
 import { ConnectionCard } from './ConnectionCard';
 
 /**
  * The connection card on the web mock (L04 §9 item 5, L03 §5.3): Reveal asks the Core and shows
- * the mock's fixture key in place for 30 s; the sign-in method and "Switch account" keep the UI
- * demo. The desktop half is `ConnectionCard.desktop.test.tsx`.
+ * the mock's fixture key in place for 30 s; a Core without runtime support cannot confirm a CLI login. The desktop half is `ConnectionCard.desktop.test.tsx`.
  */
 
 let harness: Harness;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  harness = createHarness({ target: 'web', params: 'live=off' });
+  harness = createHarness({
+    target: 'web',
+    params: 'live=off',
+    client: withoutCapabilities('runtimes.list'),
+  });
   setDataLayerForTests(harness.layer);
   useProviders.setState({ authView: {} });
 });
@@ -81,16 +84,11 @@ describe('ConnectionCard on the web mock', () => {
     expect(screen.getByLabelText('connection.apiKey').textContent).not.toMatch(/\w{32}/);
   });
 
-  it('L04 §9 item 5: the demo switches the sign-in method and offers Switch account', async () => {
+  it('L04 §9 item 5: no subscription can be selected without runtime support', async () => {
     show(await row('openai'));
     await flush();
-    const subscription = screen.getByRole('radio', { name: /connection\.subscription/ });
-    expect(subscription).toBeEnabled();
-    await user().click(subscription);
-    expect(screen.getByText('connection.signedIn')).toBeInTheDocument();
-    const switchAccount = screen.getByRole('button', { name: 'connection.switchAccount' });
-    expect(switchAccount).toBeEnabled();
-    await user().click(screen.getByRole('radio', { name: /connection\.apiKey/ }));
+    expect(screen.getByRole('radio', { name: /connection\.subscription/ })).toBeDisabled();
+    expect(screen.queryByText('connection.signedIn')).toBeNull();
     expect(screen.getByRole('button', { name: 'connection.revealKey' })).toBeInTheDocument();
   });
 
@@ -101,7 +99,8 @@ describe('ConnectionCard on the web mock', () => {
       'aria-checked',
       'true',
     );
-    expect(screen.getByRole('button', { name: 'connection.switchAccount' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'connection.switchAccount' })).toBeDisabled();
+    expect(harness.callsTo('profile.get')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'connection.revealKey' })).toBeNull();
   });
 
@@ -118,5 +117,23 @@ describe('ConnectionCard on the web mock', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('provider.key_origin_changed');
     // The Core kept the old address: the stored key never follows the edit.
     expect((await row('openai')).baseUrl).not.toBe('https://elsewhere.example.com/v1');
+  });
+
+  it('L04 §9.1: says when the key was tested, and nothing for one never tested', async () => {
+    const provider = await row('openai');
+    const tested = (lastTestedAt?: string): Provider => ({
+      ...provider,
+      credentials: provider.credentials.map(({ lastTestedAt: _old, ...rest }) => ({
+        ...rest,
+        ...(lastTestedAt ? { lastTestedAt } : {}),
+      })),
+    });
+    show(tested('2026-07-20T10:00:00.000Z'));
+    await flush();
+    expect(screen.getByText('connection.lastTested')).toBeInTheDocument();
+    cleanup();
+    show(tested());
+    await flush();
+    expect(screen.queryByText('connection.lastTested')).toBeNull();
   });
 });

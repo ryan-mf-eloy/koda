@@ -8,8 +8,9 @@ import { homedir } from 'node:os';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { openCore, runVaultCli } from '../api';
 import { CORE_VERSION, EXIT_CODES, asKodaError, exitCodeFor, loadHostArgs } from '../kernel';
+import { runDetached, tellStarter } from './detach';
 import { passphrasePrompt } from './passphrase-prompt';
-import { productionPorts } from './runtime';
+import { productionPorts, testCodeFixture } from './runtime';
 import { startServe } from './serve';
 
 function write(value: unknown): void {
@@ -31,14 +32,20 @@ async function main(argv: string[]): Promise<number | 'serving'> {
     });
     return EXIT_CODES.clean;
   }
+  if (args.command === 'serve' && args.serve.link?.detach) return runDetached(argv);
+  const fixture = __KODA_TEST_HOOKS__ ? testCodeFixture(args, process.env, homedir()) : {};
   const { config, ports } = productionPorts(argv, args.config);
   if (args.command === 'serve') {
-    const serving = await startServe(config, args.serve, ports);
+    const serving = await startServe(config, args.serve, { ...ports, ...fixture });
     const stop = (): void => {
       void serving.stop().then((code) => process.exit(code));
     };
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
+    // A host may end the session of the user. The Core of the host outlives it when it can.
+    if (args.serve.link) process.on('SIGHUP', () => undefined);
+    void serving.ended.then((code) => process.exit(code));
+    tellStarter(EXIT_CODES.clean);
     return 'serving';
   }
   const core = openCore(config, ports);
@@ -73,6 +80,8 @@ main(process.argv.slice(2)).then(
     process.stderr.write(
       `koda-core: ${koda.code} ${koda.detail ?? ''} ${JSON.stringify(koda.messageRef.params ?? {})}\n`,
     );
-    process.exit(exitCodeFor(koda));
+    const code = exitCodeFor(koda);
+    tellStarter(code);
+    process.exit(code);
   },
 );

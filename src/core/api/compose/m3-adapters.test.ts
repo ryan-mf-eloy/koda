@@ -1,7 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import type { ProcessSpawner, SpawnRequest, SpawnedProcess } from '../../processes';
-import { killSwitchKeys } from './guardrails-safety';
 import { streamingSpawnerOf } from './streaming-spawner';
 
 /** A `ProcessSpawner` whose child writes `out` and `err`, then exits 0; records the request. */
@@ -89,18 +88,5 @@ describe('streamingSpawnerOf (P → T, M3 integration)', () => {
     const { spawner } = fakeSpawner([], []);
     const proc = await streamingSpawnerOf(spawner, 'win32').spawn({ ...base, stdin: 'null' });
     expect(proc.pgid).toBeNull();
-  });
-});
-
-describe('kill switch shortcut keys (L09 §5.16, L26 §5.4)', () => {
-  it("uses the user's override, else the catalogue's keys", () => {
-    const fallback = ['ctrl', 'alt', 'shift', 'K'];
-    expect(killSwitchKeys({}, fallback)).toEqual(fallback);
-    expect(killSwitchKeys({ 'kill-switch': ['mod', 'shift', 'X'] }, fallback)).toEqual([
-      'mod',
-      'shift',
-      'X',
-    ]);
-    expect(killSwitchKeys({ 'kill-switch': 'bad' }, fallback)).toEqual(fallback);
   });
 });

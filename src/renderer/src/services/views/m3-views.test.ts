@@ -10,9 +10,10 @@ import {
   chatPhase,
   emptyTranscript,
   queuedRuns,
+  toMessageView,
   toSlashCommandView,
 } from './chat';
-import { applyStatusItem, toAgentLiveView, toLegacyStatus } from './status';
+import { applyStatusItem, toAgentLiveView } from './status';
 import { activityLine, toolCallView } from './tools';
 
 const ses = 'ses_01JM0CK0000000000000000001' as const;
@@ -55,6 +56,37 @@ describe('chat view mapper (L06 §5.2, §9)', () => {
     event('step.started', { stepIndex: 0 }),
   ];
 
+  it('L08 AC 17: folds the rows of a work block, and shows no reasoning as text', () => {
+    const row = { id: 'stp_1', kind: 'read', label: 'read_file', labelKey: 'tool.label.read' };
+    const block = { type: 'work', status: 'running', durationSeconds: 0, calls: [] };
+    const change = { messageId: msg, index: 0, durationSeconds: 3 };
+    const state = [
+      ...started,
+      event('message.block_closed', { messageId: msg, index: 0, block }),
+      { ...delta(0, 'a thought'), blockIndex: 1, channel: 'reasoning' } as SessionStreamItem,
+      event('message.work_updated', {
+        ...change,
+        status: 'running',
+        call: { ...row, status: 'running' },
+      }),
+      event('message.work_updated', {
+        ...change,
+        status: 'done',
+        call: { ...row, status: 'done' },
+      }),
+    ].reduce(applySessionItem, emptyTranscript(cnv));
+    expect(state.streaming).toEqual([]);
+    const [message] = state.messages;
+    expect(message && toMessageView(message, translate).blocks).toEqual([
+      {
+        type: 'work',
+        status: 'done',
+        durationSeconds: 3,
+        calls: [{ ...row, status: 'done', label: 'tool.label.read{"tool":"read_file"}' }],
+      },
+    ]);
+  });
+
   it('derives the chat phase: thinking, streaming, working, idle', () => {
     let state = started.reduce(applySessionItem, emptyTranscript(cnv));
     expect(chatPhase(state)).toBe('thinking');
@@ -86,6 +118,49 @@ describe('chat view mapper (L06 §5.2, §9)', () => {
     state = applySessionItem(state, delta(20, 'gap'));
     const block = state.messages[0]?.blocks[0];
     expect(block).toEqual({ type: 'text', markdown: 'Hello' });
+  });
+
+  it('L04 AC 42: a queued retry drops live and closed blocks after the earlier steps and restarts at offset zero', () => {
+    const original = event('message.block_closed', {
+      messageId: msg,
+      index: 0,
+      block: { type: 'text', markdown: 'earlier step' },
+    });
+    const closed = event('message.block_closed', {
+      messageId: msg,
+      index: 1,
+      block: { type: 'text', markdown: 'failed' },
+    });
+    const failed: SessionStreamItem = {
+      kind: 'delta',
+      messageId: msg,
+      blockIndex: 2,
+      channel: 'text',
+      offset: 0,
+      text: 'partial',
+      afterSeq: seq,
+    };
+    const discard = event('message.blocks_discarded', {
+      messageId: msg,
+      fromIndex: 1,
+      reason: 'retry',
+    });
+    const state = [...started, original, closed, failed, discard, discard].reduce(
+      applySessionItem,
+      emptyTranscript(cnv),
+    );
+    expect(state.streaming).toEqual([]);
+    expect(state.messages[0]?.blocks).toEqual([{ type: 'text', markdown: 'earlier step' }]);
+    const retry = applySessionItem(state, {
+      ...failed,
+      blockIndex: 1,
+      text: 'answer',
+      afterSeq: seq,
+    });
+    expect(retry.messages[0]?.blocks).toEqual(
+      ['earlier step', 'answer'].map((markdown) => ({ type: 'text', markdown })),
+    );
+    expect(retry.streaming).toEqual([msg + ':1']);
   });
 
   it('starts from a live snapshot and follows a session switch', () => {
@@ -193,10 +268,6 @@ describe('status view mapper (L22 §3; AGENTS.md rule 12)', () => {
     expect(applyStatusItem(undefined, { seq: 3, patch: { needsYou: 1 } })).toBeUndefined();
   });
 
-  it('has no older view when money, memory or sync is unknown (never an invented number)', () => {
-    expect(toLegacyStatus(full)).toBeUndefined();
-  });
-
   it('maps an agents.live item to the live store entry', () => {
     const view = toAgentLiveView(
       {
@@ -225,6 +296,38 @@ describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
     expect(toolCallView(row, translate).label).toBe('shell');
   });
 
+  it('L08 AC 17: a failed row shows the text of its code, and other output stays', () => {
+    const row = { id: 'c1', kind: 'run', label: 'shell', labelKey: 'tool.label.ran' } as const;
+    const shown = (status: 'done' | 'failed', output: string) =>
+      toolCallView({ ...row, status, output }, (ref) => `text of ${ref.key}`).output;
+    expect(shown('failed', 'guardrail.denied')).toBe('text of guardrail.denied');
+    expect(shown('failed', 'No such file')).toBe('No such file');
+    expect(shown('done', 'guardrail.denied')).toBe('guardrail.denied');
+  });
+
+  it('L23 §5.5, §5.11: a fill and the start of a session of the screen say what they are', () => {
+    const of = (toolName: string, labelKey: string, value: string) =>
+      toApprovalCard(
+        {
+          ...{ id: 'apr_01JM0CK0000000000000000001', kind: 'tool', toolName, target: null },
+          ...{ reasonCodes: [], options: ['allow-once', 'deny'], state: 'pending' },
+          details: { rows: [{ labelKey, value }] },
+        } as unknown as Approval,
+        translate,
+      );
+    expect(of('browser_fill_secret', 'guardrails.detail.host', 'mac-mini')).toMatchObject({
+      about: 'fill',
+      details: [{ label: 'guardrails.detail.host', value: 'mac-mini' }],
+    });
+    const start = 'computer.desktop.start_warning_host';
+    expect(of('computer', start, 'true')).toMatchObject({
+      about: 'screen',
+      details: [{ label: start, value: '' }],
+    });
+    // A click on a page is a tool like any other.
+    expect(of('computer', 'computer.approval.action', 'click')).not.toHaveProperty('about');
+  });
+
   it('hides always-allow unless offered and translates reasons', () => {
     const approval = {
       id: 'apr_01JM0CK0000000000000000001',
@@ -244,5 +347,44 @@ describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
     expect(card.reasons).toEqual(['guardrails.reason.mode_ask']);
     expect(card.details[0]?.value).toBe('notes.md');
     expect(card.pending).toBe(true);
+    const proposed = {
+      ...approval,
+      kind: 'skill.write' as const,
+      skillId: 'skl_01JM0CK0000000000000000001',
+    };
+    expect(toApprovalCard(proposed, translate)).toMatchObject({ skillId: proposed.skillId });
+    expect(toApprovalCard({ ...proposed, state: 'cancelled' }, translate)).not.toHaveProperty(
+      'skillId',
+    );
+    const resolved = toApprovalCard(
+      {
+        ...approval,
+        kind: 'memory.write',
+        state: 'answered',
+        details: { ...approval.details, warning: 'memory.pin_limit' },
+      },
+      translate,
+    );
+    expect(resolved.details.at(-1)).toEqual({
+      label: 'approval.memory.result',
+      value: 'approval.memory.pinLimit',
+    });
   });
+});
+
+it('L14 §9: a deletion removes every attachment and its blob reference from the row', () => {
+  const created = applySessionItem(
+    emptyTranscript(cnv),
+    event('message.created', { messageId: msg, author: { kind: 'user' } }),
+  );
+  const before = {
+    ...created,
+    messages: created.messages.map((row) => ({
+      ...row,
+      attachments: [{ name: 'gone.txt', mime: 'text/plain', sizeBytes: 2 }],
+    })),
+  };
+  const after = applySessionItem(before, event('message.deleted', { messageId: msg }));
+  expect(after.messages[0]?.status).toBe('deleted');
+  expect(after.messages[0]?.attachments).toBeUndefined();
 });

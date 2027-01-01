@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/renderer/src/assets/koda.svg" alt="" width="96" />
+</p>
+
 <h1 align="center">Koda</h1>
 
 <p align="center">
@@ -8,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml"><img src="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
-  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows-4493F8?style=flat" alt="Platforms: macOS and Windows" />
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4493F8?style=flat" alt="Platforms: macOS, Windows and Linux" />
   <img src="https://img.shields.io/badge/Electron-45-2B2E3A?style=flat&logo=electron&logoColor=9FEAF9" alt="Electron 45" />
   <img src="https://img.shields.io/badge/React-19-20232A?style=flat&logo=react&logoColor=61DAFB" alt="React 19" />
   <img src="https://img.shields.io/badge/languages-English%20%7C%20Portugu%C3%AAs-555?style=flat" alt="Languages: English and Portuguese" />
@@ -26,19 +30,34 @@
   <img src="docs/screenshots/home-dark.png" alt="Koda home: the team on the left with what each agent is doing, tasks, pull requests and pipelines on the right" />
 </p>
 
-> **Status: early.** The whole interface is built and runs on realistic mock data, so you can click
-> through every screen today. Running real agents, providers and integrations is the next phase —
-> see the [roadmap](#roadmap).
+> **No release yet.** The desktop app works from a build of your own: everything below runs on
+> real data and stays on your computer. What is missing is what only real accounts and machines can
+> show, so read [what was not tested](#what-was-not-tested) first. The screenshots and the browser
+> preview use sample data.
 
 ## What is Koda
 
-Koda is an open source desktop app (macOS and Windows) where AI agents are teammates, not a chat
+Koda is an open source desktop app for macOS, Windows and Linux where AI agents are teammates, not a chat
 box. Each agent has a name, a face, a role, a model, tools and memory. You talk to them in direct
 messages and channels, give them tasks on a board, let them run on a schedule, and review what
 they did — code, pull requests, pipelines and spend — without leaving the window.
 
 It is designed to stay calm when a lot is happening: one neutral palette, colour only for state,
 and agents whose mascots show at a glance who is thinking, working, waiting on you or done.
+
+## The first two minutes
+
+1. Pick the language and the theme.
+2. Connect a model. Paste a key and Koda tests it at once, or pick Ollama and it looks for it on this computer.
+3. Choose the first teammates, and say hello.
+
+Everything else can wait: other providers, integrations, phones and hosts are in the settings, in four
+groups, and what few people change is folded away.
+
+<p align="center">
+  <img src="docs/screenshots/welcome-dark.png" alt="The first screen: the team, the language and the theme" width="49%" />
+  <img src="docs/screenshots/settings-appearance-dark.png" alt="Settings in four groups" width="49%" />
+</p>
 
 ## Features
 
@@ -56,7 +75,7 @@ are red — in two columns, no cards. Today's cost and the tightest provider lim
 
 Direct messages, channels with several agents and code sessions. Mention an agent with `@` and it
 appears with its mascot. Thinking and tool calls collapse into one line you can open; approvals and
-questions wait above the composer. Pick the model and the reasoning effort per conversation.
+questions wait in a raised card above the composer. Pick the model and the reasoning effort per conversation.
 
 <p align="center">
   <img src="docs/media/chat.gif" alt="Sending a message that mentions another agent and watching the reply" />
@@ -81,11 +100,11 @@ decision boxes, forms, task and pull request cards, sources and plans.
 
 A short guided flow: identity (colour, shape, accessory), brain (model, reasoning effort,
 instructions), abilities (tools, skills, knowledge) and review. The preview reacts as you go.
-Knowledge can be files, links, or sources such as Google Drive, Dropbox, Notion, Confluence,
+Knowledge can be files, a page or a repository (one field knows which), or sources such as Google Drive, Dropbox, Notion, Confluence,
 GitHub, OneDrive and SharePoint.
 
 <p align="center">
-  <img src="docs/media/agent.gif" alt="Creating an agent: name, model, maximum effort and a Notion knowledge source" />
+  <img src="docs/media/agent.gif" alt="Creating an agent: name, model, maximum effort, knowledge and review" />
 </p>
 
 <p align="center">
@@ -128,10 +147,17 @@ can mention other agents, load skills and use variables such as `{{last_run}}`.
 
 ### Code, pull requests and pipelines
 
-Review what agents changed: staged and unstaged files, unified or split diffs, commit and open a
-pull request. Read pull requests with their checks and comments, follow pipelines, and hand a
-failing check back to an agent. Each project commits with its own Git profile (work, personal,
-client), so the right account signs the work.
+Review staged and unstaged files in a unified or split diff. When you add a local Git project,
+check its folder and configuration before granting trust. Setup and archive scripts need
+separate approval. A terminal runs commands with your own permissions.
+
+Choose the Git profile for each project to set the commit author. If you want signed commits,
+configure SSH or GPG signing in that profile. Connect a matching account to work with pull
+requests, reviews and pipelines. The available actions depend on the service and account.
+
+Open a failed pipeline to ask the configured agent for an explanation. When Koda detects
+a new attempt or an account change, it clears the previous explanation from the view.
+You can request a new one if the pipeline fails again.
 
 <p align="center">
   <img src="docs/screenshots/code-changes-dark.png" alt="Changes with a diff" width="49%" />
@@ -144,14 +170,27 @@ client), so the right account signs the work.
 
 ### Integrations and providers
 
-A catalog of tools agents can use, with several accounts per integration and MCP servers. Bring
-your own models: Anthropic, OpenAI, Google, xAI, OpenRouter, Mistral, DeepSeek, or local models
-through Ollama. Set defaults per role.
+Connect accounts and choose which agents can use each integration. For an MCP server, review
+the launch command or URL, approve the configuration and preview its tools before
+enabling it. Imported servers start disabled. The card of a service lists the ways to connect it,
+and some sign-ins need an app that you register at the service.
+
+In a chat, open **Add files and more → From MCP** to choose a prompt or a resource
+from a running server. You can edit the inserted text or remove the attachment before
+you send. If access to an interactive result ends, the conversation keeps its text.
+
+Choose a model from Anthropic, OpenAI, Google, xAI, OpenRouter, Mistral, DeepSeek
+or a local Ollama instance. Set defaults per role.
 
 <p align="center">
   <img src="docs/screenshots/integrations-dark.png" alt="Integrations catalog" width="49%" />
   <img src="docs/screenshots/providers-defaults-dark.png" alt="Default model and effort per role" width="49%" />
 </p>
+
+You can also run an agent through a supported local CLI. Open **Settings → Labs → Agent CLIs**,
+review the notice, then choose the installation and account. Check the listed permissions
+before you start a session. The actions Koda can approve or restrict depend on the runtime.
+The browser preview simulates sign-in and terminal output.
 
 ### Know what it costs
 
@@ -162,6 +201,24 @@ keeps provider usage and today's spend in view.
   <img src="docs/screenshots/reports-dark.png" alt="Reports" width="49%" />
   <img src="docs/screenshots/reports-light.png" alt="Reports in the light theme" width="49%" />
 </p>
+
+### On your phone
+
+Open Koda on your phone over the local network, Tailscale, a tunnel or a [relay](packages/relay) that
+you run yourself. Pair the phone with a code, choose what it may do, and answer approvals from there.
+The connection has its own encryption, which a relay cannot read.
+
+### On other computers
+
+Add a computer that you reach over SSH and let an agent work there, with nothing installed on it. Or
+install Koda's own service on it: the agent then goes on when your desktop is off, within limits of
+money and time that you set. Linux, macOS and Windows can be hosts.
+
+### A browser and a screen for agents (experimental)
+
+An agent can use a browser with a profile of its own, and your screen after you allow it. Fill a password
+yourself or let Koda do it: the agent never reads it. A shortcut and a button on the screen stop
+everything at once.
 
 ### Fast to move around
 
@@ -184,7 +241,17 @@ More screens in [`docs/screenshots/`](docs/screenshots).
 
 ## Run it
 
-Requires Node 22+ and pnpm 10+.
+| To use Koda | You need                                                          |
+| ----------- | ----------------------------------------------------------------- |
+| macOS       | macOS 13 or newer, on Apple silicon or Intel                      |
+| Windows     | Windows 10 22H2 or newer, x64 or ARM64                            |
+| Linux       | The libraries of Ubuntu 22.04 or newer (glibc 2.35), x64 or ARM64 |
+| To build it | Node 22 or newer and pnpm 10 or newer                             |
+
+Commands of agents run in a sandbox on macOS and Linux. On Linux it needs `bubblewrap` and `socat`, which
+`apt` installs with the `deb`. Without them Koda refuses such commands until you decide otherwise in the settings. Ubuntu 23.10 and later
+also want a profile, which the `deb` brings ([more](docs/linux-sandbox.md)). Windows has no sandbox for
+them: an approved command there has your own rights, and the card says so.
 
 ```bash
 pnpm install
@@ -198,7 +265,15 @@ pnpm dev:web   # in the browser, fastest way to look around
 pnpm dev       # as a desktop app (Electron)
 ```
 
-Useful URL switches in the browser build: `?theme=light`, `?lang=pt-BR` and `?live=off` (freezes
+```bash
+pnpm package   # an installer for this computer, without a signature, in release/
+```
+
+Desktop setup offers a local vault and model connections. Enter credentials only through
+the application's secure input. Calls to a configured cloud provider can incur charges.
+For a tour without a provider account, use the browser preview.
+
+The browser preview accepts `?theme=light`, `?lang=pt-BR` and `?live=off` (freezes
 the activity simulator and clocks), for example `http://localhost:5173/?theme=light&lang=pt-BR#/home`.
 
 | Route                   | What you see                                 |
@@ -217,15 +292,18 @@ the activity simulator and clocks), for example `http://localhost:5173/?theme=li
 
 ## How it is built
 
-| Layer         | Choice                                                                     |
-| ------------- | -------------------------------------------------------------------------- |
-| Shell         | Electron 45 with electron-vite; the renderer also runs alone in a browser  |
-| UI            | React 19, TypeScript (strict), Vite 8                                      |
-| Styling       | Tailwind CSS v4 on top of CSS-variable design tokens                       |
-| Primitives    | Radix UI, cmdk, Motion, lucide icons                                       |
-| State         | Zustand for interface state; data comes through a `services` layer         |
-| Languages     | i18next, English and Brazilian Portuguese with key parity checked by tests |
-| Quality gates | ESLint with module boundaries, Prettier, Vitest, Playwright and axe        |
+| Layer         | Choice                                                                             |
+| ------------- | ---------------------------------------------------------------------------------- |
+| Shell         | Electron 45 with electron-vite; the renderer also runs alone in a browser          |
+| UI            | React 19, TypeScript (strict), Vite 8                                              |
+| Core          | Node ESM in an Electron utility process, with a headless entry for testing         |
+| Storage       | SQLite, WAL, FTS5 and versioned SQL migrations                                     |
+| API           | Contract-first oRPC over a MessagePort on desktop, Zod validation at each boundary |
+| Styling       | Tailwind CSS v4 on top of CSS-variable design tokens                               |
+| Primitives    | Radix UI, cmdk, Motion, lucide icons                                               |
+| State         | Zustand for interface state; data comes through a `services` layer                 |
+| Languages     | i18next, English and Brazilian Portuguese with key parity checked by tests         |
+| Quality gates | ESLint with module boundaries, Prettier, Vitest, Playwright and axe                |
 
 The code is split so that many people (and agents) can work in parallel without stepping on each
 other. Imports only go downwards, and the linter enforces it:
@@ -236,6 +314,8 @@ app  →  features  →  design-system  →  shared  →  domain
 
 ```text
 src/
+  contracts/       RPC schemas, event types and error catalogue
+  core/            domain logic, persistence, provider connections and agent runs
   main/            Electron main process
   preload/         typed bridge
   renderer/src/
@@ -243,15 +323,34 @@ src/
     features/      chat, agents, tasks, automations, code, reports, settings…
     design-system/ tokens, primitives, mascots, charts, brands, motion
     shared/        i18n, hooks, stores used by more than one feature
-    services/      data interfaces + the mock implementation
+    services/      queries, commands, streams and transport adapters
     mocks/         typed, realistic fixtures
     domain/        plain types
 e2e/               Playwright: smoke, accessibility, flows
 docs/              product spec, design system, architecture, decisions
 ```
 
-Everything a screen shows comes from `services/`. Today that is a mock; it is the single place
-where real providers, Git and integrations plug in.
+The renderer uses typed queries, commands and streams. On desktop the Core owns data and
+provider calls. The browser preview supplies fixtures through the mock transport.
+
+The Core indexes local knowledge and agent memories. Text search works without
+the optional embedding model. A provider model sends the selected text to that
+provider for indexing and retrieval. Review the estimate and workspace budget
+before enabling it. Keep document reading and embedding permissions separate.
+See the [local inference measurements](docs/testing/verify-log.md#m4)
+and [frame isolation checks](docs/testing/frame-isolation.md).
+
+The [integration evidence](docs/research/integrations/verification.md) records what
+the public endpoints advertise. `pnpm check:integrations` compares the offline snapshot.
+Use `pnpm check:integrations --live` for a network check without signing in.
+Neither command connects a personal account. The project's OAuth client metadata
+URL remains unset until the maintainers select its domain. After reviewing
+that URL, maintainers can [generate and check the public document](docs/spec/logic/L16-integrations-accounts.md#53-cimd-document-and-pre-registered-clients)
+locally. Generating a file leaves publication and issuer registration separate.
+
+Contract and Electron tests build the app in test mode and use disposable profiles.
+Their startup, crash and scripted-model controls are absent from production RPCs.
+Run `pnpm build` again after these suites before inspecting a release bundle.
 
 Read more:
 
@@ -262,11 +361,14 @@ Read more:
 ## Develop
 
 ```bash
-pnpm check        # typecheck, lint (with module boundaries) and unit tests
+pnpm check        # types, module boundaries, coverage regression check and unit tests
+pnpm spec:coverage --report  # acceptance criteria, including remaining work
+pnpm test:contract:real     # mock and headless Core against the same RPC contract
 ```
 
 ```bash
-pnpm e2e          # every route renders, axe in dark, light and pt-BR, user flows
+pnpm e2e          # browser flows including accessibility checks
+pnpm e2e:electron # desktop with a disposable profile (use xvfb-run -a on headless Linux)
 ```
 
 ```bash
@@ -274,20 +376,36 @@ pnpm screenshots  # capture every screen for visual review
 ```
 
 ```bash
-pnpm build        # main, preload and renderer
+pnpm build        # main, Core, preload and renderer
 ```
 
 ## Roadmap
 
-- [x] Complete interface on mock data: shell, chat, agents, tasks, automations, code, reports,
-      settings
-- [x] Design system with a living gallery, dark and light themes, English and Portuguese
-- [x] Accessibility checks on every route in CI
-- [ ] Real model providers behind `services/` (bring your own keys, local models)
-- [ ] Agent runtime: tools, memory, skills and permissions enforced
-- [ ] Real Git, pull requests and pipelines
-- [ ] Integrations with OAuth and MCP servers
-- [ ] Persistence, sync and signed installers for macOS and Windows
+- [x] The interface: shell, chat, agents, tasks, automations, code, reports and settings, in two
+      themes and two languages, with accessibility checks in CI
+- [x] Local database, vault, provider connections, model catalogue and model selection
+- [x] Chat, tools, approvals, sandbox, recovery and usage records
+- [x] Memory, skills, knowledge, uploads and context compaction
+- [x] MCP servers, OAuth, several accounts for each service and access per agent
+- [x] Git projects, worktrees, pull requests, issues, pipelines, terminals and agent CLIs
+- [x] Tasks, channels, automations, webhooks and chat bridges, reports and budgets
+- [x] Browser and screen for agents (experimental), phones and computers over SSH
+- [x] Packages for six targets, updates, diagnostics and the workflows of a release
+- [ ] The checks on real machines and accounts below
+- [ ] The first signed release
+
+### What was not tested
+
+Automated tests cover the acceptance criteria of the [logic documents](docs/spec/logic/L00-overview.md) on hosted
+Linux, macOS and Windows machines, with local stand-ins for every vendor. These wait for people:
+
+- a real account at a model provider or a service,
+- a phone, a public relay, and a Mac or a Windows 11 computer as a host,
+- the permissions for screen and input on macOS and Windows, and Wayland,
+- signed installers, an update of an installed app, and the warnings of the systems for unsigned ones,
+- VoiceOver and NVDA.
+
+The [manual checklist](docs/testing/manual-checklist.md) has the steps for each.
 
 ## Contributing
 

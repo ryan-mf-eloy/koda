@@ -4,7 +4,7 @@ import type { KodaClient } from '@koda/contracts/rpc';
 import { createMockCore } from '../mock-core';
 import { createLoopbackTransport } from './loopback';
 import { selectTransport } from './select';
-import { WS_BACKOFF_MS, backoffDelay } from './ws-client';
+import { WS_BACKOFF_MS, backoffDelay } from './retrying-transport';
 
 const params = (search: string) => new URLSearchParams(search);
 

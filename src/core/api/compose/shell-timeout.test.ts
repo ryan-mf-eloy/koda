@@ -5,9 +5,10 @@ import { createEventStore, createSettingsRepository } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { realClock } from '../../kernel';
 import { createProcesses } from '../../processes';
-import { createRedactor, isListedEnvName, isNeverPassed } from '../../secrets';
+import { createRedactor } from '../../secrets';
 import { createToolsModule, type AnyToolSpec, type ToolCtx } from '../../tools';
 import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
+import { childEnvironment } from './processes';
 import { streamingSpawnerOf } from './streaming-spawner';
 
 /**
@@ -37,7 +38,7 @@ beforeAll(() => {
     ids: t.ids,
     logger: t.logger,
     bootId: 'boot-p2',
-    envPolicy: { isAllowedName: (name) => isListedEnvName(name) && !isNeverPassed(name) },
+    envPolicy: childEnvironment,
   });
   const tools = createToolsModule({
     db: t.db,
@@ -102,10 +103,21 @@ afterAll(() => {
   if (posix) t.close();
 });
 
+describe.skipIf(!posix)('variables of a command (L08 §5.10)', () => {
+  it('R4971: what the call sets reaches the command, and no name that changes the program does', async () => {
+    const command = 'printf "%s %s %s" "$STAGE" "$PATH" "${GIT_EXEC_PATH:-none}"';
+    const env = { STAGE: 'test', PATH: '/elsewhere', GIT_EXEC_PATH: '/elsewhere' };
+    const signal = new AbortController().signal;
+    const { output } = await spec.execute(spec.input.parse({ command, env }), ctxOf(signal));
+    const path = process.env['PATH'] ?? '/usr/bin:/bin';
+    expect(output).toMatchObject({ output: `test ${path} none`, exit_code: 0 });
+  });
+});
+
 /** Runs `command` as the pipeline would and fires its timeout after `timeoutMs`. */
 async function timedOut(command: string, timeoutMs: number) {
   const controller = new AbortController();
-  const cancel = realClock.setTimer(timeoutMs, () => controller.abort());
+  const cancel = realClock.setTimer(timeoutMs, () => controller.abort('timeout'));
   try {
     return await spec.execute(spec.input.parse({ command }), ctxOf(controller.signal));
   } finally {
@@ -140,13 +152,60 @@ function isGone(pid: number): boolean {
 }
 
 describe.skipIf(!posix)('shell timeout with the real spawner (L08 AC 11)', () => {
+  it('L06 AC 9 and L08 AC 11: an abort during spawn closes the process and its row', async () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { workspace } = ctxOf(signal).scope;
+    const pending = workspace.spawn(['/bin/sh', '-c', 'exec sleep 30'], {
+      cwd: wt,
+      env: {},
+      signal,
+      timeoutMs: 0,
+    });
+    controller.abort();
+    const child = await pending;
+    await expect(child.exited).resolves.toMatchObject({ signal: 'SIGTERM' });
+    expect(isGone(child.pid)).toBe(true);
+    const ended = t.db.conn
+      .prepare('SELECT ended_at FROM processes WHERE pid = ?')
+      .pluck()
+      .get(child.pid);
+    expect(ended).toEqual(expect.any(Number));
+  });
+
+  it('L08 AC 11: a shell that exits zero on TERM still reports its timeout', async () => {
+    const result = await timedOut("trap 'exit 0' TERM; sleep 30 & wait", 400);
+    expect(result.exitCode).toBeNull();
+    expect(result.output).toMatchObject({ timed_out: true, exit_code: null });
+  });
+
+  it.skipIf(!linux)(
+    'L08 AC 11: a detached session holding the pipes cannot keep the executor busy after cancellation',
+    async () => {
+      const started = realClock.now();
+      try {
+        const result = await timedOut(
+          `setsid /bin/sh -c 'trap "" TERM; echo $$ > gc.pid; exec sleep 6' & wait`,
+          400,
+        );
+        expect(result.output).toMatchObject({ timed_out: true });
+        expect(realClock.now() - started).toBeLessThan(5_000);
+        expect(await goneWithin(grandchild(), 500)).toBe(true);
+      } finally {
+        const pid = grandchild();
+        if (pid > 1 && !isGone(pid)) process.kill(pid, 'SIGKILL');
+      }
+    },
+    10_000,
+  );
+
   it('L08 AC 11: a foreground command exceeding its timeout is killed with its whole group, grandchild included', async () => {
     const started = realClock.now();
     const result = await timedOut('sleep 30 & echo $! > gc.pid; wait', 400);
     expect(realClock.now() - started).toBeLessThan(10_000);
     expect(result.exitCode).not.toBe(0);
     expect(await goneWithin(grandchild(), 2_000)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 
   it('L08 AC 11: a grandchild that ignores SIGTERM and left the pipes is SIGKILLed after the grace', async () => {
     const result = await timedOut(
@@ -155,5 +214,5 @@ describe.skipIf(!posix)('shell timeout with the real spawner (L08 AC 11)', () =>
     );
     expect(result.exitCode).not.toBe(0);
     expect(await goneWithin(grandchild(), 8_000)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 });

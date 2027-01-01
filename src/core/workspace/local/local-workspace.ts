@@ -1,15 +1,20 @@
+import { desktopListeners } from './terminal-listeners';
+import type { FileReview } from './review';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Clock } from '../../kernel';
 import type { ScopeGuard, SearchMatch, SearchOpts, StreamingSpawner, Workspace } from '../ports';
 import { mkdirVerified, readFileVerified, readOrNull, sha256Hex, writeAtomic } from './fs-ops';
-import { listDirVerified } from './list';
-import { allListeningPorts, listeningSockets } from './listening';
+import { listDirVerified, reviewedSearchFilter } from './list';
+import { allListeningPorts, listeningSockets, terminalListeners } from './listening';
 import { spawnLocal } from './process';
 import { fallbackSearch, rgSearch } from './search';
 import {
   copyVerified,
   moveToTrashVerified,
+  measureTreeVerified,
   moveVerified,
+  readLinkVerified,
+  readNamesVerified,
   symlinkVerified,
   type TrashEnv,
 } from './tree-ops';
@@ -23,6 +28,7 @@ import { watchLocal } from './watch';
  */
 
 export interface LocalWorkspaceDeps {
+  review?: FileReview;
   guard: ScopeGuard;
   clock: Clock;
   /** Fresh hex suffix for temp files and trash entries (injected randomness). */
@@ -37,6 +43,7 @@ export interface LocalWorkspaceDeps {
   helperEnv?: Readonly<Record<string, string>>;
   platform?: NodeJS.Platform;
   procRoot?: string;
+  terminalHelperDirectory?: string;
   /** Tests: force the polling watcher. */
   forcePollingWatch?: boolean;
 }
@@ -49,6 +56,7 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
   const platform = deps.platform ?? process.platform;
   const env: TrashEnv = {
     guard: deps.guard,
+    ...(deps.review ? { review: deps.review } : {}),
     platform,
     procRoot: deps.procRoot ?? '/proc',
     token: deps.token,
@@ -61,15 +69,31 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     return spawner;
   };
   const linux = platform === 'linux';
+  const desktop =
+    (platform === 'darwin' || platform === 'win32') && spawner && deps.terminalHelperDirectory
+      ? desktopListeners(
+          platform,
+          spawner,
+          deps.clock,
+          deps.helperEnv ?? {},
+          deps.terminalHelperDirectory,
+        )
+      : undefined;
 
   async function* search(opts: SearchOpts): AsyncIterable<SearchMatch> {
     const root = await openVerified(env, opts.root, 'read');
     try {
-      if (spawner && deps.rgPath) {
-        yield* rgSearch(spawner, deps.rgPath, deps.helperEnv ?? {}, { ...opts, root: root.real });
-      } else {
-        yield* fallbackSearch(root.ref, opts);
-      }
+      const answered =
+        spawner && deps.rgPath
+          ? yield* rgSearch(
+              spawner,
+              deps.rgPath,
+              deps.helperEnv ?? {},
+              { ...opts, root: root.real },
+              env.review ? reviewedSearchFilter(env, root.real) : undefined,
+            )
+          : false;
+      if (!answered) yield* fallbackSearch(env, root.ref, opts);
     } finally {
       await root.fh.close();
     }
@@ -92,7 +116,16 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     async trash(path) {
       await moveToTrashVerified(env, path, 'rewind');
     },
-    listListeningPorts: async (pids) => {
+    closePortSampler: () => desktop?.close() ?? Promise.resolve(),
+    listListeningPorts: async (pids, observe) => {
+      if (observe && pids) {
+        if (!desktop && !linux) throw new KodaError('tool.unavailable');
+        const samples = desktop
+          ? await desktop.sample(pids)
+          : await terminalListeners(env.procRoot, pids);
+        for (const listener of samples) observe(listener);
+        return [...new Set(samples.map((l) => l.port))];
+      }
       if (!linux) return [];
       if (pids === undefined) return allListeningPorts(env.procRoot);
       return [...new Set((await listeningSockets(env.procRoot, pids)).map((s) => s.port))];
@@ -106,12 +139,15 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     },
     readFile: async (path, range) => (await readFileVerified(env, path, range)).bytes,
     listDir: (path, opts) => listDirVerified(env, path, opts),
+    readNames: (path) => readNamesVerified(env, path),
+    readLink: (path) => readLinkVerified(env, path),
     search,
     writeFileAtomic: (path, data, opts) => writeAtomic(env, path, data, opts),
     mkdir: (path) => mkdirVerified(env, path),
     move: (from, to, opts) => moveVerified(env, from, to, opts?.overwrite ?? false),
     copy: (from, to, opts) => copyVerified(env, from, to, opts),
     symlink: (target, linkPath) => symlinkVerified(env, target, linkPath),
+    measureTree: (path, signal) => measureTreeVerified(env, path, signal),
     moveToTrash: (path, runId) => moveToTrashVerified(env, path, runId),
     exec: (file, args, opts) => spawnLocal(requireSpawner(), deps.clock, [file, ...args], opts),
     spawn: (argv, opts) => spawnLocal(requireSpawner(), deps.clock, argv, opts),

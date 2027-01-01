@@ -1,4 +1,5 @@
 import type { TaintStore } from '../../guardrails';
+import { extractUrls } from '../../tools';
 import type { Kernel } from './types';
 
 /**
@@ -8,18 +9,10 @@ import type { Kernel } from './types';
  * with source `user`; `recordUrl` normalises and ignores repeats.
  */
 
-const URL_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi;
-/** Sentence punctuation that ends a URL in prose rather than belonging to it. */
-const TRAILING = /[.,;:!?)\]}]+$/;
 const MAX_URLS = 200;
 
 export function urlsOf(text: string): string[] {
-  const out = new Set<string>();
-  for (const match of text.matchAll(URL_PATTERN)) {
-    out.add(match[0].replace(TRAILING, ''));
-    if (out.size >= MAX_URLS) break;
-  }
-  return [...out];
+  return extractUrls(text, MAX_URLS);
 }
 
 export function userUrlsOf(k: Kernel, taint: Pick<TaintStore, 'recordUrl'>) {

@@ -52,6 +52,8 @@ export interface SearchOpts {
   caseSensitive: boolean;
   contextLines: number;
   maxResults: number;
+  /** Files whose lines are not given (`content`), by their path relative to `root`. */
+  skip?: (path: string) => boolean;
   signal?: AbortSignal;
 }
 
@@ -67,26 +69,49 @@ export interface ExecOpts {
   /** Built per L03 §5.5; never contains secret values. */
   env: Readonly<Record<string, string>>;
   timeoutMs: number;
-  /** Abort kills the process group (SIGTERM, then SIGKILL after the 5 s grace). */
+  /** Abort kills the process group (SIGTERM, then SIGKILL after 5 s for a runtime or 3 s otherwise). */
   signal: AbortSignal;
   stdin?: Uint8Array | 'pipe';
+  /** Binary protocols such as git cat-file require stdout without diagnostic bytes. */
+  stdoutOnly?: boolean;
+  /** With `stdoutOnly`: receives stderr, which is otherwise discarded. Never log or forward it. */
+  onStderr?(chunk: Uint8Array): void;
   /** Runs confined (L09 §5.10); the spawner refuses when the sandbox is unavailable. */
   sandboxed?: boolean;
   owner?: SpawnRequest['owner'];
   runId?: string | null;
   stepId?: string | null;
+  /**
+   * Work that goes on without its caller, such as a background job. On a host it survives a lost
+   * link and is followed again (L24b §4.2). Without it a command that a cut left alone is ended.
+   */
+  background?: boolean;
+  /** Names in `env` that are on no list, only for the shell (R4971). */
+  shellEnvKeys?: readonly string[];
+  /** Only Koda's own Git on a host whose agent forwarding is on (L24b §5.2). */
+  forwardAgent?: boolean;
+}
+
+export interface PtyControl {
+  resize(size: { cols: number; rows: number }): void;
+  pause(): void;
+  resume(): void;
+  snapshot(lines?: number): Promise<{ seq: number; data: string }>;
+  dispose?(): void;
 }
 
 export interface SpawnOpts extends ExecOpts {
-  pty?: { cols: number; rows: number; term: string };
+  runtimeEnvKeys?: readonly string[];
+  pty?: { cols: number; rows: number; term: string; scrollback?: number };
   /** Long-lived bidirectional process; `LocalWorkspace` ignores it (L08 AC 32). */
   streaming?: boolean;
 }
 
 export interface ProcessHandle {
   readonly pid: number;
+  readonly pty?: PtyControl;
   readonly pgid: number | null;
-  /** Merged stdout and stderr, raw bytes (callers redact before anything leaves the executor). */
+  /** Raw stdout, merged with stderr unless stdoutOnly. Redact before leaving the executor. */
   readonly output: AsyncIterable<Uint8Array>;
   write(data: Uint8Array): void;
   endInput(): void;
@@ -122,7 +147,15 @@ export interface WatchHandle extends Disposable {
   readonly pollIntervalMs: number | null;
 }
 
+export interface OwnedListener {
+  /** A host must attest to the bind and process group before a login can use this observation. */
+  binding?: { hostId: string; rootPid: number; pgid: number; address: string };
+  pid: number;
+  label: string;
+  port: number;
+}
 export interface ListeningSocket {
+  inode: string;
   pid: number;
   port: number;
   address: string;
@@ -147,7 +180,11 @@ export interface Workspace {
    * Loopback ports with a listener (U's `web-fetch` loopback exception). With `pids`, only ports
    * held by those processes or their descendants.
    */
-  listListeningPorts(pids?: readonly number[]): Promise<readonly number[]>;
+  listListeningPorts(
+    pids?: readonly number[],
+    observe?: (listener: OwnedListener) => void,
+  ): Promise<readonly number[]>;
+  closePortSampler?(): Promise<void>;
 
   // L08 §5.7 members (T, M3).
   readonly target: { kind: 'local' } | { kind: 'host'; hostId: string };
@@ -156,11 +193,17 @@ export interface Workspace {
   /** Realpath of the deepest existing ancestor plus the remaining components. */
   realpath(path: string): Promise<string>;
   lstat(path: string): Promise<WorkspaceStat | null>;
+  /** Aggregate all regular bytes, including hidden and ignored descendants, without following links. */
+  measureTree(path: string, signal: AbortSignal): Promise<number>;
   readFile(path: string, range?: { offset: number; length: number }): Promise<Uint8Array>;
   listDir(
     path: string,
     opts: { depth: number; hidden: boolean; limit: number; cursor?: string },
   ): Promise<DirPage>;
+  /** Every name directly in a directory, with none left out by ignore rules or a pending review. */
+  readNames(path: string): Promise<string[]>;
+  /** The target text of a link, without following it. */
+  readLink(path: string): Promise<string>;
   search(opts: SearchOpts): AsyncIterable<SearchMatch>;
   writeFileAtomic(
     path: string,
@@ -201,6 +244,7 @@ export type ScopeGuard = (realPath: string, access: 'read' | 'write') => ScopeVe
  * T's report: `SpawnedProcess` gains `output`, `pgid`, `write` and `endInput`).
  */
 export interface StreamingProcess extends SpawnedProcess {
+  readonly pty?: PtyControl;
   readonly pgid: number | null;
   /** P2's sandboxed spawner reports the command's egress (`ProcessHandle.egress`). */
   readonly egress?: ProcessEgress | null;
@@ -213,7 +257,7 @@ export interface StreamingSpawner {
   spawn(
     request: Omit<SpawnRequest, 'stdin'> & {
       stdin: 'pipe' | 'null';
-      pty?: { cols: number; rows: number; term: string };
+      pty?: { cols: number; rows: number; term: string; scrollback?: number; signal?: AbortSignal };
     },
   ): Promise<StreamingProcess>;
 }

@@ -1,132 +1,149 @@
-import { Check, Download, FolderOpen } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, ConfirmDialog, toast } from '@/design-system/primitives';
+import { Button, Checkbox, IconButton } from '@/design-system/primitives';
+import { useCommand, useDataLayer, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
-import { usePreferences } from '@/shared/preferences';
+import { OnComputer } from '../components/OnComputer';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
-import { SettingSwitch } from '../components/SettingSwitch';
-import { useSettingsStore } from '../lib/settings-store';
-import { useSave } from '../lib/use-save';
-import { useTimeouts } from '@/shared/hooks/use-timeouts';
+import { SecurityLogGroup } from '../security-log/SecurityLog';
+import { VaultGroup } from '../vault/VaultGroup';
+import { AgentMemoryClear } from './AgentMemoryClear';
+import { DeleteAllData } from './DeleteAllData';
+import { StorageMaintenance } from './StorageMaintenance';
+import { StorageRepair } from './StorageRepair';
+import { BackupSettings, useStorageJob } from './BackupSettings';
+import { Diagnostics } from './privacy/Diagnostics';
+import { RemoveKoda } from './privacy/RemoveKoda';
 
-const COLLECTED = ['crashes', 'performance', 'features'] as const;
-const STORAGE_BYTES = 486 * 1024 * 1024;
+function ImageHosts() {
+  const { t } = useTranslation('settings');
+  const hosts = useQuery('media.listHosts', {});
+  const remove = useCommand('media.removeHost');
+  const local = useDataLayer().target !== 'pwa';
+  const rows = hosts.data?.items ?? [];
+  return (
+    <SettingGroup id="imageHosts">
+      <SettingRow
+        bare
+        id="remoteImages"
+        below={
+          rows.length === 0 ? (
+            <span className="text-xs text-fg-muted">
+              {hosts.status === 'ready' ? t('privacyData.empty') : t('privacyData.unknown')}
+            </span>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {rows.map(({ host, pathPrefix, source }) => (
+                <li key={host} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 font-mono text-xs break-all text-fg-secondary">
+                    {host}
+                    {pathPrefix}
+                  </span>
+                  <span className="text-xs text-fg-muted">
+                    {source === 'default'
+                      ? t('privacyData.defaultHost')
+                      : t('privacyData.hostWide')}
+                  </span>
+                  {local ? (
+                    <IconButton
+                      size="sm"
+                      label={t('actions.removeHost', { host })}
+                      disabled={remove.state === 'pending'}
+                      onClick={() => void remove.run({ host })}
+                    >
+                      <X strokeWidth={1.75} />
+                    </IconButton>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      />
+    </SettingGroup>
+  );
+}
 
 export function PrivacySection() {
   const { t } = useTranslation('settings');
-  const save = useSave();
-  const telemetry = usePreferences((s) => s.telemetry);
-  const storeLocally = useSettingsStore((s) => s.storeLocally);
-  const [confirm, setConfirm] = useState<'memory' | 'delete'>('memory');
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const ask = (kind: 'memory' | 'delete') => {
-    setConfirm(kind);
-    setConfirmOpen(true);
+  const stats = useQuery('app.storageStats', {});
+  const [includeWorkspaceFiles, setFiles] = useState(false);
+  const exportData = useCommand('storage.export');
+  const job = useStorageJob(t('toasts.exported'));
+  const local = useDataLayer().target !== 'pwa';
+  const startExport = async () => {
+    const result = await exportData.run({ destination: { pick: true }, includeWorkspaceFiles });
+    if (result) await job.follow(result.jobId);
   };
-  const [exporting, setExporting] = useState(false);
-
-  const { later } = useTimeouts();
-  const exportData = () => {
-    setExporting(true);
-    later(() => {
-      setExporting(false);
-      toast({
-        title: t('toasts.exported'),
-        description: '~/Downloads/koda-export.zip',
-        tone: 'success',
-      });
-    }, 1200);
-  };
-
   return (
     <>
-      <SettingGroup id="telemetry">
-        <SettingRow
-          id="telemetry"
-          below={
-            <ul className="flex flex-col gap-1 rounded-md bg-inset px-3 py-2.5 text-xs text-fg-muted">
-              {COLLECTED.map((item) => (
-                <li key={item} className="flex items-center gap-2">
-                  <Check strokeWidth={2} className="size-3 text-fg-faint" />
-                  {t(`options.collected.${item}`)}
-                </li>
-              ))}
-              <li className="mt-1 text-fg-secondary">{t('options.collected.never')}</li>
-            </ul>
-          }
-        >
-          <SettingSwitch
-            rowId="telemetry"
-            checked={telemetry}
-            onCheckedChange={(value) => save.preferences('telemetry', { telemetry: value })}
-          />
-        </SettingRow>
-      </SettingGroup>
-
+      <Diagnostics />
       <SettingGroup id="storage">
         <SettingRow
-          id="storeLocally"
-          below={
-            <div className="flex h-control-md items-center gap-2 rounded-md border border-line bg-inset px-2.5 text-xs">
-              <FolderOpen strokeWidth={1.75} className="size-3.5 text-fg-muted" />
-              <span className="min-w-0 flex-1 truncate font-mono text-fg-secondary">
-                ~/Library/Application Support/Koda/conversations
-              </span>
-              <span className="text-fg-muted tabular">{formatBytes(STORAGE_BYTES)}</span>
-            </div>
+          id="dataFolder"
+          detail={
+            <span className="font-mono wrap-anywhere text-fg-secondary">
+              {stats.data?.dataDir ?? t('privacyData.unknown')}
+            </span>
           }
         >
-          <SettingSwitch
-            rowId="storeLocally"
-            checked={storeLocally}
-            onCheckedChange={(value) => save.settings('storeLocally', { storeLocally: value })}
-          />
+          {stats.data ? (
+            <span className="text-sm text-fg-secondary tabular">
+              {formatBytes(stats.data.totalBytes)}
+            </span>
+          ) : null}
         </SettingRow>
-        <SettingRow id="exportData">
-          <Button
-            size="md"
-            variant="secondary"
-            loading={exporting}
-            icon={<Download strokeWidth={1.75} className="size-4" />}
-            onClick={exportData}
-          >
-            {t('common:actions.export')}
-          </Button>
+        <SettingRow
+          id="exportData"
+          below={
+            <>
+              <p className="text-xs text-warning">{t('privacy.export_warning')}</p>
+              {local ? (
+                <Checkbox
+                  checked={includeWorkspaceFiles}
+                  onCheckedChange={(v) => setFiles(v === true)}
+                  label={t('privacyData.includingFiles')}
+                />
+              ) : null}
+            </>
+          }
+        >
+          <OnComputer>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={exportData.state === 'pending' || job.busy}
+              icon={<Download strokeWidth={1.75} className="size-4" />}
+              onClick={() => void startExport()}
+            >
+              {t('common:actions.export')}
+            </Button>
+          </OnComputer>
         </SettingRow>
       </SettingGroup>
-
+      <VaultGroup />
+      <ImageHosts />
+      <SecurityLogGroup />
+      <BackupSettings onChange={stats.refetch} />
+      <SettingGroup advanced id="maintenance">
+        <StorageMaintenance refresh={stats.refetch} />
+        <StorageRepair />
+      </SettingGroup>
       <SettingGroup id="danger" tone="danger">
         <SettingRow id="clearMemory">
-          <Button size="md" variant="danger" onClick={() => ask('memory')}>
-            {t('actions.clearMemory')}
-          </Button>
+          <OnComputer>
+            <AgentMemoryClear />
+          </OnComputer>
         </SettingRow>
         <SettingRow id="deleteAll">
-          <Button size="md" variant="danger" onClick={() => ask('delete')}>
-            {t('actions.deleteAll')}
-          </Button>
+          <OnComputer>
+            <DeleteAllData />
+          </OnComputer>
         </SettingRow>
+        <RemoveKoda />
       </SettingGroup>
-
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={confirm === 'delete' ? t('confirm.deleteTitle') : t('confirm.memoryTitle')}
-        description={
-          confirm === 'delete' ? t('confirm.deleteDescription') : t('confirm.memoryDescription')
-        }
-        confirmLabel={confirm === 'delete' ? t('actions.deleteAll') : t('actions.clearMemory')}
-        cancelLabel={t('common:actions.cancel')}
-        tone="danger"
-        onConfirm={() => {
-          toast({
-            title: confirm === 'delete' ? t('toasts.deleted') : t('toasts.memoryCleared'),
-            tone: 'success',
-          });
-        }}
-      />
     </>
   );
 }

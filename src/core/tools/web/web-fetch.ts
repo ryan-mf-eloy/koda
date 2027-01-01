@@ -3,15 +3,16 @@ import type { Clock } from '../../kernel';
 import { KodaError } from '../../kernel';
 import { contentClass, type GuardedFetch, type GuardedResponse } from '../../provider-net';
 import type { NativeToolSpec } from '../ui/spec';
-import { htmlToMarkdown, htmlToText, titleOf } from './html';
+import type { MediaWorker } from '../../uploads';
+import { htmlToMarkdown, htmlToText, MAX_CONVERT_CHARS, stripDropped, titleOf } from './html';
 import { normaliseUrl } from './run-urls';
 
 /**
  * `web_fetch` (L08 §5.10 web group): one GET through `net.guardedFetch` (`web-fetch` row of L03
  * §5.11: address rules, redirects, size cap, no cookies), HTML as Markdown or text, text types as
  * they are. The result is untrusted and taints, except a loopback fetch of the session's own dev
- * server (L08 §5.10). A per-session cache answers the same URL for 15 minutes. PDF text extraction
- * (unpdf) is not in M3: a PDF is `tool.unsupported_content` like any other binary.
+ * server (L08 §5.10). A per-session cache answers the same URL for 15 minutes. The media worker
+ * processes only the body released by the network guard, without fetching linked resources.
  */
 
 export const WebFetchInputSchema = z.strictObject({
@@ -53,15 +54,41 @@ function decode(response: GuardedResponse): string {
   }
 }
 
-function render(response: GuardedResponse, format: WebFetchInput['format']): WebFetchOutput {
+type Converters = Pick<MediaWorker, 'pdf' | 'markdown'>;
+function check(signal: AbortSignal) {
+  if (signal.aborted) throw new KodaError('rpc.cancelled');
+}
+
+async function convert(media: Converters, input: string | Uint8Array, signal: AbortSignal) {
+  try {
+    if (typeof input === 'string') {
+      const bytes = new TextEncoder().encode(stripDropped(input.slice(0, MAX_CONVERT_CHARS)));
+      return await media.markdown(bytes, 'article', signal);
+    }
+    return await media.pdf(input, undefined, signal);
+  } catch {
+    check(signal);
+    throw new KodaError('tool.unsupported_content');
+  }
+}
+
+async function render(
+  response: GuardedResponse,
+  format: WebFetchInput['format'],
+  signal: AbortSignal,
+  media?: Converters,
+): Promise<WebFetchOutput> {
   const type = response.contentType ?? '';
   const base = { url: response.url, status: response.status, content_type: type };
   if (HTML.has(type)) {
-    const html = decode(response);
-    const title = titleOf(html);
+    const body = decode(response);
+    const title = titleOf(body);
+    const html = media ? await convert(media, body, signal) : body;
     const content = format === 'markdown' ? htmlToMarkdown(html) : htmlToText(html);
     return { ...base, ...(title !== undefined ? { title } : {}), content };
   }
+  if (type === 'application/pdf' && media)
+    return { ...base, content: await convert(media, response.body, signal) };
   if (TEXTUAL.test(type) || (type === '' && response.body.byteLength === 0)) {
     return { ...base, content: decode(response) };
   }
@@ -79,6 +106,7 @@ interface Cached {
 export function webFetchTool(deps: {
   guarded: GuardedFetch;
   clock: Clock;
+  media?: Converters;
 }): NativeToolSpec<WebFetchInput, WebFetchOutput> {
   const cache = new Map<string, Cached>();
 
@@ -112,6 +140,7 @@ export function webFetchTool(deps: {
     },
     available: () => true,
     async execute(input, ctx) {
+      check(ctx.signal);
       const normalised = normaliseUrl(input.url);
       if (normalised === null) throw new KodaError('net.blocked_scheme');
       const key = [ctx.sessionId, normalised, input.format, input.max_bytes ?? ''].join('\n');
@@ -127,7 +156,10 @@ export function webFetchTool(deps: {
           maxBytes: input.max_bytes,
           signal: ctx.signal,
         });
-        entry = { at: now, output: render(response, input.format), loopback: response.loopback };
+        check(ctx.signal);
+        const output = await render(response, input.format, ctx.signal, deps.media);
+        check(ctx.signal);
+        entry = { at: now, output, loopback: response.loopback };
         remember(key, entry);
       }
       // L08 §5.10: a fetch of the session's own loopback dev server does not taint.

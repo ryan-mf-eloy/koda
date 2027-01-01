@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -36,6 +36,11 @@ function backupThenChange(): void {
   kernel.clock.advance(60_000);
   const b = boot();
   b.core.settings.set('theme', 'light', 'system');
+  b.core.db.conn
+    .prepare(
+      "INSERT INTO mcp_runtimes VALUES('node','22','/private/mcp-runtime',printf('%064x',0),22,0,0,null)",
+    )
+    .run();
   b.close();
 }
 
@@ -66,6 +71,11 @@ describe('"Restore backup" from the failed-start dialog (L01 §4.1, §6; L02 §4
       /^pre-restore-.*\.db$/.test(name),
     );
     expect(kept).toHaveLength(1);
+    for (const file of readdirSync(storageLayout(data.path).manual)) {
+      expect(
+        readFileSync(join(storageLayout(data.path).manual, file)).includes('/private/mcp-runtime'),
+      ).toBe(false);
+    }
     // The next boot without a request keeps the restored data; a second request picks the same
     // backup again, never the pre-restore copy of the data it replaced.
     const d = boot();

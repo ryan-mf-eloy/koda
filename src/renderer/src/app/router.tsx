@@ -1,16 +1,35 @@
-import { createHashRouter, Navigate } from 'react-router';
+import { createHashRouter, Navigate, type RouteObject } from 'react-router';
 import { fullscreenRoutes, shellRoutes } from './registry';
+import { ShownRoute } from './data/ShownRoute';
 import { AppShell } from './shell/AppShell';
+import { PageFailed } from './shell/PageFailed';
 
-/** Hash routing keeps deep links working under Electron's file:// origin. */
-export const router = createHashRouter([
+/**
+ * A page that throws is replaced inside the frame; a frame that throws, as a whole. Without them the
+ * router shows its own page, in English and with the stack.
+ */
+export const routes: RouteObject[] = [
   {
-    element: <AppShell />,
+    element: <ShownRoute />,
+    errorElement: <PageFailed />,
     children: [
-      { index: true, element: <Navigate to="/home" replace /> },
-      ...shellRoutes,
-      { path: '*', element: <Navigate to="/home" replace /> },
+      {
+        element: <AppShell />,
+        children: [
+          {
+            errorElement: <PageFailed />,
+            children: [
+              { index: true, element: <Navigate to="/home" replace /> },
+              ...shellRoutes,
+              { path: '*', element: <Navigate to="/home" replace /> },
+            ],
+          },
+        ],
+      },
+      ...fullscreenRoutes,
     ],
   },
-  ...fullscreenRoutes,
-]);
+];
+
+/** Hash routing keeps deep links working under Electron's file:// origin. */
+export const router = createHashRouter(routes);

@@ -17,12 +17,24 @@ export function realTempDir(prefix: string): string {
   return realpathSync.native(mkdtempSync(join(tmpdir(), prefix)));
 }
 
+const HELD = ['EBUSY', 'EPERM', 'ENOTEMPTY', 'EMFILE', 'ENFILE'];
 /**
  * Removes a test directory. Close every database and file in it first: Windows refuses to delete
- * an open file (`EBUSY`). The retries only absorb a scanner holding a file for a moment.
+ * an open file (`EBUSY`), and the folder of a process that was stopped until the system has ended
+ * it. The retries only absorb that and a scanner, about 10 s in all. The ones of `rmSync` count for
+ * each file, so a program that lived on with many of them would hold a test for minutes.
  */
 export function removeDir(path: string): void {
-  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (let left = 50; ; left -= 1) {
+    try {
+      return rmSync(path, { recursive: true, force: true });
+    } catch (error) {
+      const { code = '' } = error as NodeJS.ErrnoException;
+      if (left === 0 || !HELD.includes(code)) throw error;
+      Atomics.wait(pause, 0, 0, 200);
+    }
+  }
 }
 
 export function tempDir(prefix = 'koda-test-'): { path: string; cleanup(): void } {
@@ -132,4 +144,21 @@ export function fakeAnchor(
       return { ok: true };
     },
   };
+}
+
+/**
+ * Where the real-sandbox suites must run (L09 §10 `[linux-ci]`, `[macos-ci]`; adv-m3 guardrails
+ * #18): with `KODA_REQUIRE_SANDBOX=1` (set by the Linux and macOS CI jobs) a sandbox that does not
+ * start fails the test instead of skipping it, so the criteria cannot pass vacuously.
+ */
+export function sandboxOrSkip(
+  active: boolean,
+  ctx: { skip(note?: string): void },
+  why = 'sandbox not active',
+) {
+  if (active) return;
+  if (process.env['KODA_REQUIRE_SANDBOX'] === '1') {
+    throw new Error(`KODA_REQUIRE_SANDBOX=1 but the real sandbox cannot run here: ${why}`);
+  }
+  ctx.skip(why);
 }

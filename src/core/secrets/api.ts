@@ -1,4 +1,5 @@
 import type { ChangeFeed } from '../db';
+import type { SetAllowOnHosts } from './allow-on-hosts';
 import type { AuditLog, SecretsApi } from './ports';
 import type { FolderTrustImpl } from './folder-trust';
 import type { SecretReveal } from './secret-reveal';
@@ -20,6 +21,7 @@ export function createSecretsApi(m: {
   folders: FolderTrustImpl;
   audit: AuditLog;
   feed: ChangeFeed;
+  setAllowOnHosts: SetAllowOnHosts;
 }): SecretsApi {
   const { vault } = m;
   const ok = () => ({ value: { ok: true as const }, changeSeq: m.feed.head() });
@@ -60,6 +62,10 @@ export function createSecretsApi(m: {
       await ready();
       return m.store.deleteSecret(input.id, principal);
     },
+    async setAllowOnHosts(input, principal) {
+      await ready();
+      return m.setAllowOnHosts(input, principal);
+    },
     async revealSecret(input, principal) {
       await ready();
       return m.reveal.reveal(input.id, principal);
@@ -69,17 +75,18 @@ export function createSecretsApi(m: {
       return m.reveal.copy(input.id, principal);
     },
 
-    async createForm(input, principal) {
+    authorizeForm: m.forms.authorizeForm,
+    async createForm(input, principal, clientId) {
       await ready();
-      return m.forms.create(input, principal);
+      return m.forms.create(input, principal, clientId);
     },
-    async submitForm(input, principal) {
+    async submitForm(input, principal, clientId) {
       await ready();
-      return m.forms.submit(input, principal);
+      return m.forms.submit(input, principal, clientId);
     },
-    async cancelForm(input, principal) {
+    async cancelForm(input, principal, clientId) {
       await ready();
-      return m.forms.cancel(input, principal);
+      return m.forms.cancel(input, principal, clientId);
     },
 
     async trustFolder(input, principal) {

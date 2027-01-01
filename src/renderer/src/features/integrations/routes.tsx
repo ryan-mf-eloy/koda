@@ -1,4 +1,9 @@
 import type { RouteObject } from 'react-router';
-import { IntegrationsPage } from './components/IntegrationsPage';
+import { lazyPage } from '@/shared/feature';
 
-export const routes: RouteObject[] = [{ path: 'integrations', element: <IntegrationsPage /> }];
+export const routes: RouteObject[] = [
+  {
+    path: 'integrations',
+    element: lazyPage(() => import('./components/IntegrationsPage'), 'IntegrationsPage'),
+  },
+];

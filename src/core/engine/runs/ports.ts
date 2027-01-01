@@ -70,6 +70,7 @@ export type RunEventName =
   | 'input_expired'
   | 'unknown_expired'
   | 'retry'
+  | 'retry_lost'
   | 'continue_without'
   | 'steer'
   | 'pause'
@@ -89,7 +90,9 @@ export type RunEventName =
   | 'home_deferred'
   | 'quit'
   | 'boot_found'
-  | 'cli_exit';
+  | 'cli_exit'
+  /** Stop on a worker's card: the run stays resumable (L19 §4.1). */
+  | 'worker_stop';
 
 /** What a transition takes beyond the run row: facts the guards of §4.1 read. */
 export interface TransitionFacts {
@@ -164,9 +167,11 @@ export interface MessageWriter {
   /**
    * The end of a model step (L07 §5.1 section 12, adv-m3 renderer #5): closes the open text block
    * in `tx`, so the next step's text starts a block of its own, and returns how many blocks the
-   * message has (`steps.blocks_end`); null when the message is not streaming.
+   * message has (`steps.blocks_end`), including after a stop. Only a missing message returns null.
    */
   endStep(tx: WriteTx, messageId: string): number | null;
+  /** Restart just the current attempt at its original block and offset zero (L04 AC 42). */
+  discardAttempt(tx: WriteTx, messageId: string, fromIndex: number): void;
   /** Closes the open block, deletes the message's snapshots and appends `message.completed`. */
   complete(messageId: string, status: 'complete' | 'stopped' | 'failed' | 'steered'): void;
 }
@@ -174,12 +179,14 @@ export interface MessageWriter {
 /** L06 §5.14: run facts behind L10's mood. */
 export interface LiveFacts {
   forAgent(agentId: string): RunLiveFacts[];
+  /** The runs of many agents in one statement; an agent without any is absent. */
+  forAgents(agentIds: readonly string[]): ReadonlyMap<string, RunLiveFacts[]>;
 }
 
-/** L10's `RunControl` (`agents.runs`): active runs and cancelling them on archive or pause. */
+/** L10 §4.1: archive and deletion include queued, held and resumable runs. */
 export interface EngineRunControl {
   activeRuns(agentId: string): number;
-  cancelRuns(agentId: string): void;
+  cancelRuns(agentId: string, tx?: WriteTx): void;
 }
 
 /** L06 §3.1 `RunRegistry`: paths the agent's non-terminal runs hold open. */
@@ -221,11 +228,6 @@ export interface RunAgentDirectory {
   find(handle: string): RunAgent | undefined;
 }
 
-/** L13 uploads: the attachment blocks of uploads a send references (absent = none resolve). */
-export interface UploadBlocks {
-  blocks(uploadIds: readonly string[]): MessageBlockEntity[] | undefined;
-}
-
 /** A (L09 §5.16). Absent until A is composed: never engaged. */
 export interface KillSwitchRead {
   isEngaged(): boolean;
@@ -233,12 +235,16 @@ export interface KillSwitchRead {
 
 /** G (L09 §4.3): copy a session's taint into a new one in the same transaction (R56). */
 export interface TaintSeed {
+  state?(sessionId: string): 'clean' | 'exposed' | 'tainted';
+  raise?(sessionId: string, level: 'exposed' | 'tainted', source: string, tx: WriteTx): void;
   seed(fromSessionId: string, toSessionId: string, tx: WriteTx): void;
 }
 
-/** L04 `max_concurrent_runs` per provider connection (§5.4; default 4, CLI 2). */
+/** L04 `max_concurrent_runs` per provider connection (§5.4; default 4, CLI 2), and hosts. */
 export interface ConnectionLimits {
   maxConcurrentRuns(connectionId: string): number;
+  /** Runs at once on an SSH host (L24b §2.1). */
+  maxOnHost?(hostId: string): number;
 }
 
 /** Settings the run side reads (L26 `runs.globalLimit`). */
@@ -280,13 +286,18 @@ export interface MessageIndex {
     conversationId: string,
     q: string,
     limit: number,
-  ): readonly { messageId: string; snippet: string; ranges: [number, number][] }[];
+  ): Promise<readonly { messageId: string; snippet: string; ranges: [number, number][] }[]>;
 }
 
 /** T/S2 (L06 §5.13): the workspace side of a preimage restore. */
 export interface RewindFiles {
   /** sha256 of the path's current content, null when absent. */
   currentSha256(path: string): Promise<string | null>;
-  /** Writes the preimage blob back (deletes the path when `blobId` is null). */
-  restore(path: string, blobId: string | null, mode: number | null): Promise<void>;
+  /** Restores only the reviewed bytes (or reviewed absence). A null preimage moves the file to trash. */
+  restore(
+    path: string,
+    blobId: string | null,
+    mode: number | null,
+    reviewedSha256: string | null,
+  ): Promise<void>;
 }

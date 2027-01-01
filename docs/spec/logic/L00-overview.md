@@ -66,6 +66,35 @@ artifacts uploads mcp integrations work code usage computer remote hosts search 
 settings status api`. A module imports only `contracts`, `core/kernel` and the **ports** of other
 modules; implementations are wired together in `core/api/compose.ts`.
 
+`work` is a folder like `code`. Each subfolder has its own public entry: `board`, `automations`,
+`listener`, `task-runs`, `development`, `intake`, `sources`, `bridges`, `routines` and `hosts`.
+Channels and workers live in `engine/channels` (R4113).
+
+For context data, `src/contracts/rpc/context-service.ts` derives the service inputs from parsed
+schemas and the outputs before serialization. The caller includes the authenticated principal
+and client id. The transport checks access, the owner checks resource visibility and the
+composition root supplies the concrete modules. See ADR 0030 for ownership and transaction order.
+
+Worker entry points are compiled as separate JavaScript files beside the Core bundle.
+When tests load the source entry directly in Node, its local imports include the TypeScript
+extension. Keep those modules compatible with type stripping and the same dependency boundaries
+as the production entry. The TypeScript projects check types without emitting files.
+
+Git state snapshots stay inside `code/projects`. Within `engine`, the CLI stream delegates output
+formatting to `cli/output.ts`, and the model router delegates fallback to
+`runner/model-fallback.ts`. `providers/listed-model.ts` prepares discovered models before the sync
+transaction. These helpers stay internal to their owning modules (R3324).
+
+The acceptance index reads test titles directly from `*.test.ts` files. Group related cases there
+and keep reusable test setup in the owning module. Outside `db`, only test entries import
+`db/testing` and supply the database to the fixture (R3323).
+
+For CLI and Git scenarios, keep process, database and checkout cleanup tied to the individual test,
+including cases parameterized by Git object format (R3325). Test entries also
+supply factories for their local Git checkout and CLI harness. The reusable
+scenarios depend on the methods they use. Test entries own the imports of
+local test implementations (L28 AC 12, R4001).
+
 ## 4. Conventions
 
 ### 4.1 Identifiers and time
@@ -86,13 +115,19 @@ modules; implementations are wired together in `core/api/compose.ts`.
 
   Two identifiers have no prefix: the **instance id** (`kernel_meta` key `instance.id`, a bare
   ULID naming the data directory; L01 §2, L02 §2.2) and the **client id** (a bare UUID main mints
-  for each window port; L01 §3.1). They never appear as entity keys.
+  for each window port; L01 §3.1). They never appear as entity keys. Rows that only their parent
+  names, `task_links.id` and `task_link_suggestions.id` (L17 §2.2), use a plain ULID (R4131).
 
   Integrations are identified by their stable catalogue key (`github`, `slack`), not by a ULID.
   Task keys shown to people are `KODA-<n>` (workspace-wide counter), separate from the ID.
 
 - Timestamps are stored as UTC milliseconds (`INTEGER`) and exposed as ISO-8601 strings. Schedules
   carry an IANA time zone. The Core takes time only from `kernel/clock` (fakeable in tests).
+- Nobody waits for the callback of a timer. The clock logs what it throws and the Core goes on, but
+  only the code that set the timer can set the next one, so it handles its own failures. The fake
+  clock lets the throw through to the test (R5767).
+- Work that nobody waits for goes through `inBackground` of the kernel, or has its own `catch`. Work
+  that repeats sets its next timer before it writes, or again after a write that failed (R5769).
 - Money is stored in **micro-USD integers**; token counts are integers. Formatting is a UI concern.
 
 ### 4.2 Principal
@@ -165,6 +200,12 @@ for a native dialog (`os.confirm`, `os.pick*`) is also in main's own table with 
 (`src/main/strings-table.ts`); `test/i18n/message-keys.test.ts` reads the keys from the Core's
 source and checks both.
 
+A text never shows the name of a variable (R5732). The texts of errors have no variables, because an
+error is raised in places that do not know a name. The text that names somebody stands in `common`
+under `named.<key>`, and is used when all of its values are given. `test/i18n/message-params.test.ts`
+compares the variables of every other key, in both languages, with the parameters at the place that
+emits it. A value that is missing all the same shows as "…".
+
 ### 4.6 Events and change feed
 
 - **Domain events** go on the typed in-process bus and are persisted in `events` (audit, inbox,
@@ -176,7 +217,7 @@ source and checks both.
   `conversation:<id>`, `tasks`, `task:<id>`, `workflow`, `taskSources`, `automations`, `automation:<id>`, `inbox`,
   `providers`, `integrations`, `integration:<id>`, `mcp`, `skills`, `templates`, `tools`,
   `guardrails`, `memory:agent:<id>`, `memory:workspace`, `knowledge:<agentId>`,
-  `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
+  `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`, `pulls`, `issues`, `pipelines`,
   `terminals`, `terminal:<id>`, `jobs:<sessionId>`, `hosts`, `host:<id>`, `devices`, `remote`,
   `computer`, `settings`, `profile`, `usage`, `status`, `app`, `vault`. `vault` carries vault state,
   the secrets list (labels and status, never values), trusted folders and image hosts (L03 §3). A topic has one of three forms

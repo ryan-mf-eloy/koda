@@ -1,7 +1,10 @@
 import { getEventIteratorSchemaDetails } from '@orpc/contract';
 import type * as z from 'zod';
+import { observe } from './observations';
+import type { Leg, Observation } from './matrix';
 import { KodaError, toKodaError } from '@koda/contracts/errors';
 import { contract, meta, type KodaClient } from '@koda/contracts/rpc';
+import { CONTRACT_VERSION } from '@koda/contracts/version';
 
 type Fn = (input: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
 type Schema = z.ZodType;
@@ -60,17 +63,43 @@ async function* validatedFrames(
   path: string,
   frames: AsyncIterator<unknown>,
   schema: Schema,
+  observation: Observation,
 ): AsyncGenerator<unknown, void, undefined> {
   try {
     for (;;) {
       const next = await frames.next();
-      if (next.done) return;
+      if (next.done) {
+        if (observation.result === 'open') observation.result = 'empty';
+        return;
+      }
       check(path, 'frame', schema, next.value);
+      observation.result = 'frame';
       yield next.value;
     }
+  } catch (error) {
+    // A stream can reject on the first read instead of at creation.
+    if (observation.result === 'open' && !(error instanceof ContractViolation)) {
+      observation.result = 'error';
+      observation.code = toKodaError(error).code;
+    }
+    throw error;
   } finally {
     await frames.return?.();
   }
+}
+
+/** Whether the backend offers a procedure, by its own `system.hello` (L30 AC 2), asked once. */
+function offeredBy(inner: KodaClient): (path: string) => Promise<boolean> {
+  let names: Promise<ReadonlySet<string>> | undefined;
+  return async (path) => {
+    names ??= inner.system
+      .hello({ contractVersion: CONTRACT_VERSION, client: { kind: 'dev', version: '1' } })
+      .then(
+        ({ capabilities }) => new Set(capabilities.map((name) => name.split('@')[0] ?? name)),
+        () => new Set<string>(),
+      );
+    return (await names).has(path);
+  };
 }
 
 /**
@@ -79,9 +108,13 @@ async function* validatedFrames(
  * its shapes are checked. Inputs are validated, then passed on unparsed, as a Core receives them.
  * Every call is recorded in `calls`.
  */
-export function validatingClient(inner: KodaClient): { client: KodaClient; calls: ObservedCall[] } {
+export function validatingClient(
+  inner: KodaClient,
+  leg: Leg,
+): { client: KodaClient; calls: ObservedCall[] } {
   const calls: ObservedCall[] = [];
   const root: Record<string, unknown> = {};
+  const offers = offeredBy(inner);
   for (const path of Object.keys(meta)) {
     const segments = path.split('.');
     const name = segments.pop() ?? path;
@@ -97,20 +130,29 @@ export function validatingClient(inner: KodaClient): { client: KodaClient; calls
       check(path, 'input', schemas.input, input);
       const call: ObservedCall = { path, input };
       calls.push(call);
-      if (!target) throw new KodaError('rpc.not_found', { detail: path });
+      const observation = observe(leg, path);
+      if (!target) {
+        observation.result = 'missing';
+        throw new KodaError('rpc.not_found', { detail: path });
+      }
       let output: unknown;
       try {
         output = await target(input, options);
       } catch (error) {
         // The real leg's errors arrive as oRPC errors carrying KodaErrorData.
         call.error = toKodaError(error);
+        observation.result = 'error';
+        observation.code = call.error.code;
+        if (call.error.code === 'rpc.not_found' && (await offers(path))) observation.offered = true;
         throw call.error;
       }
       if (schemas.frame) {
         const frames = (output as AsyncIterable<unknown>)[Symbol.asyncIterator]();
-        return validatedFrames(path, frames, schemas.frame);
+        observation.result = 'open';
+        return validatedFrames(path, frames, schemas.frame, observation);
       }
       check(path, 'output', schemas.output, output);
+      observation.result = 'output';
       call.output = output;
       return output;
     };

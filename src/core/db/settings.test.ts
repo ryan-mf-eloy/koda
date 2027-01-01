@@ -30,6 +30,27 @@ describe('settings repository', () => {
     expect(row).toEqual({ updated_by: 'system' });
   });
 
+  it('L05 §5.10: an aborted disclosure leaves no flag and no change in the feed', () => {
+    const settings = createSettingsRepository(t);
+    const key = 'runtimes.codex';
+    expect(() =>
+      t.db.write((tx) => {
+        expect(settings.setIn(tx, key, true, 'local-desktop')).toBe(1);
+        tx.conn.prepare("insert into runtime_disclosures values('codex',0,0)").run();
+      }),
+    ).toThrow(/check/i);
+    expect(settings.get(key)).toBeUndefined();
+    expect(t.feed.head()).toBe(0);
+    const seq = t.db.write((tx) => {
+      tx.conn.prepare("insert into runtime_disclosures values('codex',1,0)").run();
+      return settings.setIn(tx, key, true, 'local-desktop');
+    });
+    expect(seq).toBe(1);
+    expect(settings.get(key)).toBe(true);
+    expect(() => t.db.write((tx) => settings.setIn(tx, 'bad key', false, 'system'))).toThrow(
+      expect.objectContaining({ code: 'core.internal' }),
+    );
+  });
   it('rejects malformed keys', () => {
     expect(() => createSettingsRepository(t).set('bad key', 1, 'system')).toThrow(
       expect.objectContaining({ code: 'core.internal' }),

@@ -33,7 +33,7 @@ export function ReplyReference({ messageId }: ReplyReferenceProps) {
     >
       <CornerUpLeft strokeWidth={1.75} className="size-3 shrink-0" />
       <span className="shrink-0 font-medium">{author}</span>
-      <span className="truncate">
+      <span className="line-clamp-1 text-left break-all">
         {messagePreview(original, 90) ? (
           <MentionText text={messagePreview(original, 90)} />
         ) : (

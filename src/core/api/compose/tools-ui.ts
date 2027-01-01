@@ -8,7 +8,9 @@ import {
   type RunFacts,
   type SessionEventSink,
 } from '../../tools';
+import type { AgentForms } from '../../secrets';
 import type { ToolInputsFacade } from '../routes/tools';
+import type { InputBlocks } from './input-blocks';
 import { late, type Late } from './late';
 import type { Kernel } from './types';
 
@@ -22,6 +24,8 @@ export interface ToolInputsModule {
   inputs: AgentInputsService & AgentInputs;
   facade: ToolInputsFacade;
   sessionLog: Late<SessionEventSink>;
+  /** Marks the blocks of the questions that ended without an answer (`input-blocks.ts`). */
+  blocks: Late<InputBlocks>;
 }
 
 /** Run facts read from the `runs` rows (L06 §2), which outlive a restart. */
@@ -35,8 +39,19 @@ export function runFactsOverDb(k: Pick<Kernel, 'db'>): RunFacts {
   };
 }
 
-export function buildToolInputs(k: Kernel): ToolInputsModule {
+/** Sends the answer to the host whose agent asked. Undefined for a question of this computer. */
+export type ReplyThere = (
+  input: KodaInputs['toolInputs']['answer'],
+  by: Principal,
+) => Promise<void> | undefined;
+
+export function buildToolInputs(
+  k: Kernel,
+  forms: AgentForms,
+  replyThere: ReplyThere = () => undefined,
+): ToolInputsModule {
   const sessionLog = late<SessionEventSink>('session-log');
+  const blocks = late<InputBlocks>('input-blocks');
   const inputs = createAgentInputs({
     db: k.db,
     feed: k.feed,
@@ -45,17 +60,37 @@ export function buildToolInputs(k: Kernel): ToolInputsModule {
     events: { append: (tx, event) => sessionLog.get().append(tx, event) },
     runs: runFactsOverDb(k),
     expiry: settingsExpiry(k.settings),
+    logger: k.logger,
   });
   const facade: ToolInputsFacade = {
-    answer: (input: KodaInputs['toolInputs']['answer'], principal: Principal) =>
-      inputs.answer(
-        {
-          requestId: input.requestId,
-          ...(input.optionId !== undefined ? { optionId: input.optionId } : {}),
-          ...(input.values !== undefined ? { values: input.values } : {}),
-        },
-        principal,
-      ),
+    async answer(input: KodaInputs['toolInputs']['answer'], principal: Principal) {
+      const there = replyThere(input, principal);
+      if (!there) {
+        const { requestId, optionId, values } = input;
+        return inputs.answer(
+          {
+            requestId,
+            ...(optionId !== undefined ? { optionId } : {}),
+            ...(values !== undefined ? { values } : {}),
+          },
+          principal,
+        );
+      }
+      await there;
+      return { value: { ok: true as const }, changeSeq: k.feed.head() };
+    },
   };
-  return { inputs, facade, sessionLog };
+  return {
+    inputs: {
+      ...inputs,
+      cancelForRun(runId, tx) {
+        const ended = inputs.cancelForRun(runId, tx) + forms.cancelForRun(runId, tx);
+        if (blocks.isSet()) blocks.get().close(tx, runId);
+        return ended;
+      },
+    },
+    facade,
+    sessionLog,
+    blocks,
+  };
 }

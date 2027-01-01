@@ -39,8 +39,8 @@ const conversationRow = (id = conversationId) =>
     .get(id) as Record<string, unknown>;
 
 /** A scripted agent reply: one run, one streamed message of `tokens` tokens. */
-function reply(text: string, tokens = 1, stepMs = 0) {
-  const { runId } = h.send(conversationId, 'question');
+function reply(text: string, tokens = 1, stepMs = 0, question = 'question') {
+  const { runId } = h.send(conversationId, question);
   const messageId = h.core.writer.startAgentMessage(runId, agentId);
   const size = Math.ceil(text.length / tokens);
   for (let i = 0; i < text.length; i += size) {
@@ -64,6 +64,122 @@ describe('streaming persistence (L06 §5.1)', () => {
       .get() as string;
     expect((JSON.parse(blocks) as { markdown: string }[]).map((b) => b.markdown).join('')).toBe(
       text,
+    );
+  });
+
+  it('L04 AC 42: discards only this attempt, cancels its timer and reuses the boundary after replay', () => {
+    const { runId } = h.send(conversationId, 'q');
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    const writer = h.core.writer;
+    writer.appendBlock(messageId, { type: 'text', markdown: 'keep' });
+    writer.delta(messageId, 'text', 'p'.repeat(24_000));
+    writer.delta(messageId, 'text', 'trailing');
+    expect(events('message.block_snapshot')).toHaveLength(1);
+    h.db.write((tx) => writer.discardAttempt(tx, messageId, 1));
+    h.clock.advance(SNAPSHOT_MS);
+    expect(events('message.block_snapshot')).toEqual([]);
+    writer.delta(messageId, 'text', 'answer');
+    writer.complete(messageId, 'complete');
+    const before = projection();
+    const blocks = [
+      { type: 'text', markdown: 'keep' },
+      { type: 'text', markdown: 'answer' },
+    ];
+    expect(before).toContainEqual(
+      expect.objectContaining({ id: messageId, blocks: JSON.stringify(blocks) }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+  });
+
+  it('L06 §5.1: a rolled-back stop leaves the live block, snapshot timer and writer intact', () => {
+    const { runId } = h.send(conversationId, 'continue');
+    const writer = h.core.writer;
+    const messageId = writer.startAgentMessage(runId, agentId);
+    writer.delta(messageId, 'text', 'first');
+    expect(() =>
+      h.db.write((tx) => {
+        writer.completeRun(runId, 'stopped', tx);
+        throw new Error('archive rolled back');
+      }),
+    ).toThrow('archive rolled back');
+    expect(h.status(runId)).toBe('running');
+    h.clock.advance(SNAPSHOT_MS);
+    expect(events('message.block_snapshot')).toHaveLength(1);
+    expect(events('message.completed')).toEqual([]);
+    writer.delta(messageId, 'text', ' second');
+    writer.complete(messageId, 'complete');
+    expect(projection()).toContainEqual(
+      expect.objectContaining({ id: messageId, status: 'complete', text: 'first second' }),
+    );
+    expect(events('message.block_snapshot')).toEqual([]);
+    expect(events('message.block_closed')).toHaveLength(1);
+    expect(events('message.completed')).toHaveLength(1);
+  });
+
+  it('L06 AC 15: two atomic side effects close the text once and retain live deltas after a rollback', () => {
+    const { runId } = h.send(conversationId, 'q');
+    const writer = h.core.writer;
+    const id = writer.startAgentMessage(runId, agentId);
+    writer.delta(id, 'text', 'first');
+    const pending = {
+      type: 'memory',
+      text: 'a',
+      status: 'pending',
+      approvalId: 'apr_one',
+    } as const;
+    expect(() =>
+      h.db.write((tx) => {
+        writer.appendIn(tx, id, pending);
+        throw new Error('owner failed');
+      }),
+    ).toThrow('owner failed');
+    expect(events('message.block_closed')).toHaveLength(0);
+    h.clock.advance(SNAPSHOT_MS);
+    expect(events('message.block_snapshot')).toHaveLength(1);
+    writer.delta(id, 'text', ' second');
+    const sound = { type: 'audio' as const, title: 'Audio', durationSeconds: 4, waveform: [0] };
+    h.db.write((tx) => {
+      expect(writer.appendIn(tx, id, pending)).toBe(1);
+      expect(writer.appendIn(tx, id, sound)).toBe(2);
+      writer.updateIn(tx, id, 1, { ...pending, status: 'saved' }, 'system');
+    });
+    writer.delta(id, 'text', 'after');
+    writer.complete(id, 'complete');
+    h.core.transitions.apply(runId, 'final', 'system');
+    expect(events('message.block_closed')).toHaveLength(4);
+    expect(events('message.block_snapshot')).toHaveLength(0);
+    const before = projection();
+    expect(before).toContainEqual(
+      expect.objectContaining({
+        id,
+        blocks: JSON.stringify([
+          { type: 'text', markdown: 'first second' },
+          { type: 'memory', text: 'a', approvalId: 'apr_one', status: 'saved' },
+          sound,
+          { type: 'text', markdown: 'after' },
+        ]),
+      }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+  });
+
+  it('rejects invalid replacements and late writes to a tombstone while allowing speech after completion', () => {
+    const { messageId: id } = reply('done');
+    const writer = h.core.writer;
+    const audio = { type: 'audio' as const, title: 'Voice', durationSeconds: 1, waveform: [0] };
+    h.db.write((tx) => expect(writer.appendIn(tx, id, audio)).toBe(1));
+    for (const index of [0, 2])
+      expect(() => h.db.write((tx) => writer.updateIn(tx, id, index, audio, 'system'))).toThrow();
+    h.db.write((tx) => writer.updateIn(tx, id, 1, { ...audio, transcript: 'done' }, 'system'));
+    const before = projection();
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+    service.messagesDelete(id, 'local-desktop');
+    expect(() => h.db.write((tx) => writer.appendIn(tx, id, audio))).toThrow();
+    expect(projection()).toContainEqual(
+      expect.objectContaining({ id, status: 'deleted', blocks: '[]' }),
     );
   });
 
@@ -160,27 +276,27 @@ describe('projection (L06 §5.9)', () => {
     expect(conversationRow()['preview']).toBe('x');
   });
 
-  it('L06 AC 27: reactions toggle idempotently with count and mine for user and agent actors', () => {
+  it('L06 AC 27: reactions toggle idempotently with count and mine for user and agent actors', async () => {
     const { messageId } = reply('react to me');
     const on = { messageId, emoji: '🎉', on: true };
-    service.messagesReact(on, 'local-desktop');
-    expect(service.messagesReact(on, 'local-desktop').value).toEqual([
+    await service.messagesReact(on, 'local-desktop');
+    expect((await service.messagesReact(on, 'local-desktop')).value).toEqual([
       { emoji: '🎉', count: 1, mine: true },
     ]);
-    expect(service.messagesReact(on, `agent:${agentId}`).value).toEqual([
+    expect((await service.messagesReact(on, `agent:${agentId}`)).value).toEqual([
       { emoji: '🎉', count: 2, mine: true },
     ]);
-    const off = service.messagesReact({ ...on, on: false }, 'local-desktop').value;
+    const { value: off } = await service.messagesReact({ ...on, on: false }, 'local-desktop');
     expect(off).toEqual([{ emoji: '🎉', count: 1, mine: false }]);
-    expect(service.messagesReact({ ...on, on: false }, 'local-desktop').value).toEqual(off);
+    expect((await service.messagesReact({ ...on, on: false }, 'local-desktop')).value).toEqual(off);
   });
 
-  it('L06 AC 28: search finds a message in a previous session and around returns it centred', () => {
+  it('L06 AC 28: search finds a message in a previous session and around returns it centred', async () => {
     reply('the zebra crossing');
     for (let i = 0; i < 3; i += 1) reply(`filler ${i}`);
     service.clear(conversationId, 'local-desktop');
     reply('new session');
-    const hits = service.messagesSearch({ conversationId, q: 'ZEBRA' });
+    const hits = await service.messagesSearch({ conversationId, q: 'ZEBRA' });
     expect(hits.items).toHaveLength(1);
     const hit = hits.items[0];
     expect(hit?.snippet.slice(hit.ranges[0]?.[0], hit.ranges[0]?.[1])).toBe('zebra');
@@ -192,6 +308,34 @@ describe('projection (L06 §5.9)', () => {
     });
     expect(page.items.map((m) => m.id)[1]).toBe(hit?.messageId);
     expect(page.items).toHaveLength(3);
+  });
+
+  it('releases message media in the same transaction as the tombstone and restores both on failure', () => {
+    const { messageId } = reply('before deletion');
+    h.db.conn.exec('create temp table release_probe(id text)');
+    let fail = true;
+    h.ctx.attachments = {
+      import() {
+        throw new Error('unexpected import');
+      },
+      copy() {
+        throw new Error('unexpected fork');
+      },
+      release(tx, id) {
+        tx.conn.prepare('insert into release_probe values(?)').run(id);
+        if (fail) throw new Error('release failed');
+      },
+    };
+    const remove = () => service.messagesDelete(messageId, 'local-desktop');
+    expect(remove).toThrow('release failed');
+    expect(events('message.deleted')).toEqual([]);
+    expect(events().some((e) => e.payload.includes('before deletion'))).toBe(true);
+    const released = () => h.db.conn.prepare('select id from release_probe').pluck().all();
+    expect(released()).toEqual([]);
+    fail = false;
+    remove();
+    expect(released()).toEqual([messageId]);
+    expect(events('message.deleted')).toHaveLength(1);
   });
 
   it('L06 AC 43: delete scrubs the text from every payload and appends message.deleted', () => {
@@ -208,12 +352,53 @@ describe('projection (L06 §5.9)', () => {
     );
   });
 
+  it('L06 AC 43: deleting a retried reply scrubs its discard marker and rebuilds the same tombstone', () => {
+    const { runId } = h.send(conversationId, 'question');
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    h.core.writer.delta(messageId, 'text', 'old output'.repeat(2_000));
+    h.db.write((tx) => h.core.writer.discardAttempt(tx, messageId, 0));
+    h.core.writer.delta(messageId, 'text', 'new output');
+    h.core.writer.complete(messageId, 'complete');
+    h.core.transitions.apply(runId, 'final', 'system');
+    service.messagesDelete(messageId, 'local-desktop');
+    expect(events('message.blocks_discarded').map((e) => JSON.parse(e.payload) as unknown)).toEqual(
+      [{ messageId, tombstone: true }],
+    );
+    expect(events('message.block_closed').map((e) => JSON.parse(e.payload) as unknown)).toEqual([
+      { messageId, tombstone: true, index: 0 },
+      { messageId, tombstone: true, index: 0 },
+    ]);
+    const before = projection();
+    expect(before).toContainEqual(
+      expect.objectContaining({ id: messageId, status: 'deleted', text: '', blocks: '[]' }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+  });
+
   it('deleting a user message whose run is queued cancels the run', () => {
     h.send(conversationId, 'head');
     const queued = h.send(conversationId, 'later');
     service.messagesDelete(queued.messageId, 'local-desktop');
     expect(h.status(queued.runId)).toBe('cancelled');
   });
+
+  it.each([false, true])(
+    'L07 §5.10: retry (rewound=%s) cannot authorize another command',
+    async (rewind) => {
+      const first = reply('Saved', 1, 0, '/remember cite the source');
+      const command = h.db.conn
+        .prepare(
+          "select payload->>'$.directive.kind' from session_events where type='run.queued' and run_id=?",
+        )
+        .pluck();
+      expect(command.get(first.runId)).toBe('remember');
+      if (rewind) reply('Next');
+      const retried = await service.retry({ messageId: first.messageId }, 'local-desktop');
+      expect(retried.value.rewound).toBe(rewind);
+      expect(command.get(retried.value.runId)).toBeNull();
+    },
+  );
 
   it('retry on the last agent message supersedes it with a new version', () => {
     const first = reply('v1');
@@ -227,6 +412,29 @@ describe('projection (L06 §5.9)', () => {
       expect(versions.map((m) => m.status)).toEqual(['superseded', 'complete']);
       expect(versions[1]?.versionOf).toBe(first.messageId);
     });
+  });
+
+  it('L06 §5.3 rule 4: a retry after a failure runs at once, before what waits behind it', async () => {
+    const failed = h.send(conversationId, 'one');
+    const messageId = h.core.writer.startAgentMessage(failed.runId, agentId);
+    const waiting = [h.send(conversationId, 'two'), h.send(conversationId, 'three')];
+    h.core.writer.complete(messageId, 'failed');
+    h.core.transitions.apply(failed.runId, 'error', 'system', { errorCode: 'model.unavailable' });
+    h.core.scheduler.pass();
+    expect(h.conversations.get(conversationId)?.queueState).toBe('paused_after_failure');
+
+    const { value } = await service.retry({ runId: failed.runId }, 'local-desktop');
+    expect(h.conversations.get(conversationId)?.queueState).toBe('open');
+    h.core.scheduler.pass();
+    expect(h.status(value.runId)).toBe('running');
+    let ahead: string = value.runId;
+    for (const next of waiting) {
+      expect(h.status(next.runId)).toBe('queued');
+      h.core.transitions.apply(ahead, 'final', 'system');
+      h.core.scheduler.pass();
+      expect(h.status(next.runId)).toBe('running');
+      ahead = next.runId;
+    }
   });
 
   it('adv-m3 engine #18: retry on an earlier message rewinds and sends in one commit; a refused send rewinds nothing', async () => {

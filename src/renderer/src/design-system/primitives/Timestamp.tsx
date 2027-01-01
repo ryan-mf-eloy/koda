@@ -1,7 +1,6 @@
-import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
 import { useNow } from '@/shared/live';
+import { useDates } from '@/shared/preferences';
 
 export interface TimestampProps {
   /** ISO string or Date. */
@@ -13,14 +12,10 @@ export interface TimestampProps {
 
 /** Compact relative time ("6m", "3h") with the absolute time as a tooltip. */
 export function Timestamp({ date, now, className }: TimestampProps) {
-  const { i18n } = useTranslation();
-  const locale = i18n.language || 'en';
+  const dates = useDates();
   const clock = useNow(60_000);
   const iso = typeof date === 'string' ? date : date.toISOString();
-  const absolute = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(iso));
+  const absolute = dates.dateTime(iso);
 
   return (
     <time
@@ -28,7 +23,7 @@ export function Timestamp({ date, now, className }: TimestampProps) {
       title={absolute}
       className={cn('whitespace-nowrap text-fg-muted tabular', className)}
     >
-      {formatRelative(iso, now ?? new Date(clock), locale)}
+      {dates.relative(date, now ?? clock)}
     </time>
   );
 }

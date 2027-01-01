@@ -89,7 +89,12 @@ export function activityOf(
   if (!run) return null;
   switch (mood) {
     case 'waiting':
-      return run.request ?? { key: 'agent.activity.waiting' };
+      return (
+        run.request ?? {
+          key: 'agent.activity.waiting',
+          params: { title: title(run.conversationId) },
+        }
+      );
     case 'speaking':
       return {
         key: 'agent.activity.replying',

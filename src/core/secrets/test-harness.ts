@@ -6,7 +6,7 @@ import type { ScryptCost } from './crypto';
 import type { SecretsHostBridge, VaultKeyWrapper } from './ports';
 import { createRedactor } from './redactor';
 import { redactingLogger } from './redacting-logger';
-import { m3CoveredEntries } from './row-mac/entries';
+import { liveCoveredEntries } from './row-mac/entries';
 import type { FaultPoints } from '../kernel/faults';
 
 /**
@@ -40,6 +40,8 @@ export interface HarnessOptions {
   faults?: FaultPoints;
   /** Leave the row MAC unstarted (no entries registered beyond `trusted_folders`). */
   noRowMac?: boolean;
+  /** The Core of an SSH host. */
+  onHost?: boolean;
 }
 
 const noBridge: SecretsHostBridge = {
@@ -66,12 +68,13 @@ export function secretsHarness(base: HarnessBase, options: HarnessOptions = {}):
     platform: options.platform ?? process.platform,
     redactor,
     scryptCost: options.scryptCost ?? TEST_SCRYPT_COST,
+    ...(options.onHost ? { onHost: true } : {}),
     ...(options.fault ? { fault: options.fault } : {}),
     ...(options.faults ? { faults: options.faults } : {}),
   });
   if (!options.noRowMac) {
     // As compose's step 2: every owner's entry, then the one-time seal and the load at unlock.
-    for (const entry of m3CoveredEntries(options.platform ?? process.platform)) {
+    for (const entry of liveCoveredEntries(options.platform ?? process.platform)) {
       secrets.coveredRows.register(entry);
     }
     void secrets.rowMac.start();

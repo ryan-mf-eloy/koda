@@ -1,22 +1,24 @@
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import type { AutomationRun } from '@/domain';
+import type { CoreAutomationRun } from '@/services';
 import { duration, ease } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
 import { recentRuns } from '../lib/stats';
 
 export interface RunSparklineProps {
-  runs: AutomationRun[];
+  runs: CoreAutomationRun[];
   count?: number;
   className?: string;
 }
 
-const tone: Record<AutomationRun['status'], string> = {
+const tone: Record<CoreAutomationRun['status'], string> = {
   success: 'bg-fg-muted',
   failed: 'bg-danger',
   running: 'bg-warning animate-pulse-soft',
   skipped: 'bg-fg-faint opacity-50',
+  queued: 'bg-fg-faint',
+  cancelled: 'bg-fg-faint opacity-50',
 };
 
 /**

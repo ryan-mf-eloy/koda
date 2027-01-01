@@ -13,7 +13,8 @@
     "channel": "New channel",
     "task": "New task",
     "automation": "New automation",
-    "project": "Add project"
+    "project": "Add project",
+    "session": "New chat on a host"
   },
   "destinations": {
     "home": "Home",
@@ -75,7 +76,8 @@
     "needs-you": "Needs you",
     "done": "Done",
     "failed": "Failed",
-    "idle": "Idle"
+    "idle": "Idle",
+    "queued": "Waiting"
   },
   "footer": {
     "integrations": "Integrations",
@@ -96,24 +98,20 @@
       "pt-BR": "Português (Brasil)"
     },
     "shortcuts": "Keyboard shortcuts",
-    "quit": "Quit Koda",
-    "helpToast": "Docs and community live at koda.dev/help"
+    "quit": "Quit Koda"
   },
   "rail": {
     "more": "{{count}} more conversations"
   },
   "dialog": {
     "channelTitle": "New channel",
-    "channelDescription": "A shared room where several agents work together, with a lead who routes requests.",
-    "channelName": "Channel name",
-    "channelPlaceholder": "pricing-launch",
-    "channelCreated": "#{{name}} created",
     "projectTitle": "Add project",
     "projectDescription": "Point Koda at a git repository. Agents work in their own worktrees.",
     "projectSource": "Repository URL or local path",
     "projectPlaceholder": "git@github.com:acme/mobile.git",
     "projectAdded": "Cloning {{name}}…",
-    "projectAddedHint": "It shows up under Projects when the clone finishes."
+    "projectAddedHint": "It shows up under Projects when the clone finishes.",
+    "sessionTitle": "New chat on a host"
   },
   "commands": {
     "toggle": "Toggle sidebar",

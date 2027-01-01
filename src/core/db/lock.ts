@@ -46,16 +46,27 @@ export function acquireDataDirLock(layout: DataDirLayout, info: LockInfo): DataD
       params: { pid: holder.pid ?? -1, kind: holder.kind ?? 'unknown' },
     });
   }
-  writeFileSync(layout.lockInfo, JSON.stringify(info), { mode: 0o600 });
+  try {
+    writeFileSync(layout.lockInfo, JSON.stringify(info), { mode: 0o600 });
+  } catch (error) {
+    // The start fails, and the next one in this process must not find the folder taken (R5778).
+    conn.close();
+    throw error;
+  }
 
   let released = false;
   return {
     release() {
       if (released) return;
       released = true;
-      rmSync(layout.lockInfo, { force: true });
-      if (conn.inTransaction) conn.exec('ROLLBACK');
-      conn.close();
+      try {
+        rmSync(layout.lockInfo, { force: true });
+      } catch {
+        // The note only informs, and the next owner writes it again (R5780).
+      } finally {
+        if (conn.inTransaction) conn.exec('ROLLBACK');
+        conn.close();
+      }
     },
   };
 }

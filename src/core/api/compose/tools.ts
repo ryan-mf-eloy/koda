@@ -6,13 +6,18 @@ import type { Storage } from '../../storage';
 import {
   FIXTURE_TOOL_DATA,
   createToolsModule,
+  type RegistryDeps,
+  nativeDefinitionRow,
   specFromFixture,
+  type DynamicToolSource,
   type ToolBlobs,
   type ToolCoveredWrites,
+  type ToolPermission,
+  type ToolPermissionRow,
   type ToolsModule,
 } from '../../tools';
 import type { ConversationsFacade } from '../routes/conversations';
-import type { CoveredSigning } from './covered';
+import type { CoveredSigning, Row } from './covered';
 import type { Kernel } from './types';
 
 /**
@@ -23,9 +28,22 @@ import type { Kernel } from './types';
  */
 export function createTools(
   k: Kernel,
-  deps: { secrets: Secrets; storage: Storage; signing: CoveredSigning },
+  deps: {
+    secrets: Secrets;
+    storage: Storage;
+    signing: CoveredSigning;
+    dynamic?: DynamicToolSource;
+    offered?: RegistryDeps['offered'];
+    divert?: RegistryDeps['divert'];
+    /** Variables that a person declared for the shell of this run. */
+    shellEnv?(runId: string): Record<string, string>;
+  },
 ): ToolsModule {
   const tools = createToolsModule({
+    ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
+    ...(deps.offered ? { offered: deps.offered } : {}),
+    ...(deps.divert ? { divert: deps.divert } : {}),
+    ...(deps.shellEnv ? { shellEnv: deps.shellEnv } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,
@@ -44,6 +62,17 @@ export function createTools(
       ? FIXTURE_TOOL_DATA.map((tool) => specFromFixture(tool, (code) => process.exit(code)))
       : [],
   });
+  // Keep a lost native restriction across restart. The next sync would otherwise see a new
+  // tool and enable it. Rebuild only code-owned definitions, never a dropped integration.
+  const entry = deps.secrets.coveredRows.get('tool_definitions');
+  if (entry) {
+    entry.restoresDeleted = (row) => row.enabled === 0 || row.classes_override !== null;
+    entry.restoreRow = (_conn, known) => {
+      const spec = tools.registry.spec(String(known.name));
+      if (!spec) return null;
+      return { ...nativeDefinitionRow(spec, k.clock.now()), ...known };
+    };
+  }
   // Boot runs its synchronous part now (definitions upserted, jobs of a previous Core marked lost)
   // so the first `tools.list` already answers; the trash purge finishes in the background.
   void tools.boot().catch((error: unknown) => k.logger.warn('tools boot failed', { error }));
@@ -82,14 +111,26 @@ export function localShell(
 export function toolCoveredWrites(
   k: Pick<Kernel, 'db'>,
   signing: CoveredSigning,
-  reader?: Pick<CoveredReader, 'effective'>,
+  reader?: Pick<CoveredReader, 'effective' | 'effectiveMany'>,
 ): ToolCoveredWrites {
+  const batch = reader?.effectiveMany;
+  function permission(read: Row | null): ToolPermission | null {
+    if (read === null) return null;
+    const override = read.classes_override;
+    return {
+      classesOverride: typeof override === 'string' ? override : null,
+      enabled: read.enabled === 1 ? 1 : 0,
+    };
+  }
   const overlayRows = k.db.conn.prepare(
     `select col, value from guardrail_narrowings
       where tbl = 'tool_definitions' and row_key = ? order by id`,
   );
   return {
     vaultUnlocked: () => signing.unlocked(),
+    checkMissing: () => {
+      signing.missing('tool_definitions');
+    },
     prepare: (change) =>
       signing.prepare([
         { table: change.table, key: change.key, op: 'update', values: change.values },
@@ -107,20 +148,14 @@ export function toolCoveredWrites(
       ),
     ...(reader
       ? {
-          effective(row: {
-            name: string;
-            classes: string;
-            classes_override: string | null;
-            enabled: number;
-          }) {
-            const read = reader.effective('tool_definitions', { ...row });
-            if (read === null) return null;
-            const override = read.classes_override;
-            return {
-              classesOverride: typeof override === 'string' ? override : null,
-              enabled: read.enabled === 1 ? 1 : 0,
-            };
-          },
+          effective: (row: ToolPermissionRow) =>
+            permission(reader.effective('tool_definitions', { ...row })),
+        }
+      : {}),
+    ...(batch
+      ? {
+          effectiveMany: (rows: readonly ToolPermissionRow[]) =>
+            batch('tool_definitions', rows).map(permission),
         }
       : {}),
     overlay(key) {
@@ -163,7 +198,8 @@ function toolBlobsOf(storage: Storage): ToolBlobs {
 /**
  * L08 §5.6, AC 12 (adv-m3 tools #14): archiving a conversation kills the background jobs of its
  * sessions — their dev servers stop and their ports leave the `web_fetch` loopback exception.
- * Wraps the conversations facade's `archive`; the jobs are killed once the archive committed.
+ * Deleting one does the same: nobody could see or stop its jobs any more (R5582). Wraps both methods
+ * of the conversations facade; the jobs are killed once the change committed.
  */
 export function killJobsOnArchive<F extends ConversationsFacade>(
   k: Pick<Kernel, 'db' | 'logger'>,
@@ -171,17 +207,25 @@ export function killJobsOnArchive<F extends ConversationsFacade>(
   jobs: Pick<ToolsModule['jobs'], 'killForSession'>,
 ): F {
   const sessionsOf = k.db.conn.prepare('select id from sessions where conversation_id = ?').pluck();
+  const kill = (conversationId: string) => {
+    for (const sessionId of sessionsOf.all(conversationId) as string[]) {
+      try {
+        jobs.killForSession(sessionId);
+      } catch (error) {
+        k.logger.warn('jobs of an archived session not killed', { error });
+      }
+    }
+  };
   return {
     ...facade,
     async archive(input, principal) {
       const result = await facade.archive(input, principal);
-      for (const sessionId of sessionsOf.all(input.id) as string[]) {
-        try {
-          jobs.killForSession(sessionId);
-        } catch (error) {
-          k.logger.warn('jobs of an archived session not killed', { error });
-        }
-      }
+      kill(input.id);
+      return result;
+    },
+    async remove(id, principal) {
+      const result = await facade.remove(id, principal);
+      kill(id);
       return result;
     },
   };

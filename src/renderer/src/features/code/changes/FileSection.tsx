@@ -18,7 +18,8 @@ export interface FileSectionProps {
   onBulk: () => void;
   onSelect: (path: string) => void;
   onToggleStage: (change: FileChange) => void;
-  onDiscard: (change: FileChange) => void;
+  /** Working tree changes only: Discard cannot act on the index. */
+  onDiscard?: (change: FileChange) => void;
 }
 
 /** "Staged changes (2)" / "Changes (3)": collapsible, with a bulk action on hover. */
@@ -67,7 +68,7 @@ export function FileSection({
                 selected={change.path === selectedPath}
                 onSelect={() => onSelect(change.path)}
                 onToggleStage={() => onToggleStage(change)}
-                onDiscard={() => onDiscard(change)}
+                onDiscard={onDiscard ? () => onDiscard(change) : undefined}
               />
             ))
           )}

@@ -64,6 +64,7 @@ export const COMMAND_EVENTS: ReadonlySet<RunEventName> = new Set<RunEventName>([
   'unknown_resolved',
   'resume',
   'stop',
+  'worker_stop',
   'model_switched',
 ]);
 
@@ -85,7 +86,8 @@ const same = (s: RunSnapshot): Target => ({
   state: s.state === 'new' ? 'queued' : s.state,
   ...(s.holdReason ? { holdReason: s.holdReason } : {}),
 });
-const busy = (e: Env): HoldReason => (e.holdReason === 'agent-busy' ? 'agent-busy' : 'task-limit');
+const busy = (e: Env): HoldReason =>
+  e.holdReason === 'worktree-busy' || e.holdReason === 'agent-busy' ? e.holdReason : 'task-limit';
 const pausedFrom = (s: RunSnapshot): ResumeTo =>
   s.state === 'waiting_approval' || s.state === 'waiting_input'
     ? s.state
@@ -148,7 +150,7 @@ export const TRANSITIONS: readonly Row[] = [
     id: '11',
     from: ['waiting_approval'],
     event: 'budget_stop',
-    to: (_s, e) => ({ state: 'cancelled', errorCode: e.errorCode ?? 'guardrail.limit_reached' }),
+    to: (_s, e) => ({ state: 'cancelled', errorCode: e.errorCode ?? 'limit.reached' }),
   },
   {
     id: '12',
@@ -214,6 +216,17 @@ export const TRANSITIONS: readonly Row[] = [
     to: () => queued,
     kill: 'refuse',
     sample: { approvalKind: 'tool', snapshot: { runtime: 'external' } },
+  },
+  {
+    id: '13b',
+    from: NON_TERMINAL,
+    event: 'retry_lost',
+    guard: external,
+    to: (s, e) =>
+      s.state === 'paused' || e.killEngaged
+        ? { state: 'paused', resumeTo: 'held:approval-expired' }
+        : held('approval-expired'),
+    sample: { snapshot: { runtime: 'external' } },
   },
   {
     id: '14',
@@ -424,6 +437,7 @@ export const TRANSITIONS: readonly Row[] = [
     to: (_s, e) => held(e.holdReason ?? 'offline'),
     sample: { snapshot: { runtime: 'external' } },
   },
+  // Row 31c is the same move: the backlog of the host is full.
   { id: '31b', from: ['running'], event: 'home_deferred', to: () => held('home') },
   {
     id: '32',
@@ -478,6 +492,18 @@ export const TRANSITIONS: readonly Row[] = [
     sample: { snapshot: { hasUnknownStep: true } },
   },
   { id: '37', from: ['interrupted'], event: 'resume', to: () => queued, kill: 'park' },
+  // A person stopped a worker: it keeps its place, and only a person continues it (L19 §4.1).
+  {
+    id: '39',
+    from: NON_TERMINAL.filter((state) => state !== 'interrupted'),
+    event: 'worker_stop',
+    to: () => ({
+      state: 'interrupted',
+      errorCode: 'run.user_stopped',
+      pauseRequested: false,
+      resumeTo: null,
+    }),
+  },
 ];
 
 export type Decision =

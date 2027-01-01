@@ -46,17 +46,17 @@ entries, CLI install/sign-in state), Settings → Labs (runtime flags and disclo
 
 Primary key `(host_id, kind)`.
 
-| Column          | Type    | Null | Default  | Notes                                                                                        |
-| --------------- | ------- | ---- | -------- | -------------------------------------------------------------------------------------------- |
-| `host_id`       | TEXT    | no   | —        | FK `hosts.id` ON DELETE CASCADE; `hst_local` for this machine (L24b §2.1)                    |
-| `kind`          | TEXT    | no   |          | `claude-cli` \| `codex` \| `copilot` \| `grok` \| `acp:<agent id>`                           |
-| `path`          | TEXT    | yes  | null     | absolute realpath of the binary on that host; null = not found                               |
-| `path_source`   | TEXT    | no   | `'auto'` | `auto` \| `user`                                                                             |
-| `version`       | TEXT    | yes  | null     | parsed semver                                                                                |
-| `supported`     | INTEGER | no   | 0        | 1 if `version ≥ min_version` (§5.3)                                                          |
-| `features_json` | TEXT    | no   | `'{}'`   | detected flags (`effortFlag`, `authStatusCmd`, `permissionPromptTool`, `httpHooks`, `steer`) |
-| `platform`      | TEXT    | no   | —        | `darwin` \| `linux` \| `win32` and arch of that host (from L24b §5.8 for hosts)              |
-| `detected_at`   | INTEGER | no   |          | ms                                                                                           |
+| Column          | Type    | Null | Default  | Notes                                                                                                      |
+| --------------- | ------- | ---- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `host_id`       | TEXT    | no   | —        | Host, no foreign key (R4477: forgetting a host deletes its rows); `hst_local` for this machine (L24b §2.1) |
+| `kind`          | TEXT    | no   |          | `claude-cli` \| `codex` \| `copilot` \| `grok` \| `acp:<agent id>`                                         |
+| `path`          | TEXT    | yes  | null     | absolute realpath of the binary on that host; null = not found                                             |
+| `path_source`   | TEXT    | no   | `'auto'` | `auto` \| `user`                                                                                           |
+| `version`       | TEXT    | yes  | null     | parsed semver                                                                                              |
+| `supported`     | INTEGER | no   | 0        | 1 if `version ≥ min_version` (§5.3)                                                                        |
+| `features_json` | TEXT    | no   | `'{}'`   | detected flags (`effortFlag`, `authStatusCmd`, `permissionPromptTool`, `httpHooks`, `steer`)               |
+| `platform`      | TEXT    | no   | —        | `darwin` \| `linux` \| `win32` and arch of that host (from L24b §5.8 for hosts)                            |
+| `detected_at`   | INTEGER | no   |          | ms                                                                                                         |
 
 On a remote-core host the host Core keeps its own `runtime_installs` (one row per kind, `host_id =
 hst_local` in its own database) and uses only those; the desktop's rows for that host come from the
@@ -100,7 +100,7 @@ own runtime, so the key is `(session_id, agent_id)` (core#22). L06 no longer has
 | `native_mode`               | TEXT    | yes  | null      | the runtime's own mode/policy value actually used                                                                                                                   |
 | `mediation`                 | TEXT    | no   | `'none'`  | `native` \| `http-hook` \| `helper` \| `handler` \| `acp` \| `none` (§5.6)                                                                                          |
 | `guarantee_level`           | TEXT    | no   |           | `full` \| `partial` \| `minimal` (§5.9)                                                                                                                             |
-| `host_id`                   | TEXT    | yes  | null      | FK `hosts.id`; null = this machine (the session's execution target, L00 §4.8)                                                                                       |
+| `host_id`                   | TEXT    | yes  | null      | No foreign key (R4477); null = this machine (the session's execution target, L00 §4.8)                                                                              |
 | `drive`                     | TEXT    | no   | `'local'` | `local` \| `ssh-channel` (agentless host, §5.14.2); a host Core's own rows are `local`                                                                              |
 | `unenforced_json`           | TEXT    | no   | `'[]'`    | the §5.9 row keys, with their letters from §5.9's letters table, that need acknowledgement for `full-access` on this session's runtime, drive and OS (§5.15 item 1) |
 | `full_access_ack_id`        | TEXT    | yes  | null      | FK `runtime_full_access_acks.id` that covered `full-access` here (§5.15); null = none                                                                               |
@@ -108,10 +108,32 @@ own runtime, so the key is `(session_id, agent_id)` (core#22). L06 no longer has
 | `last_seen_seq`             | INTEGER | no   | 0         | highest `session_events.seq` this agent's runtime has been given (L07 §5.11 catch-up)                                                                               |
 | `created_at` / `updated_at` | INTEGER | no   |           |                                                                                                                                                                     |
 
+Removing a credential in the local database also sets the session to `lost`,
+clears the pinned credential, external thread and full-access reference and
+disables resume. The update shares the deletion transaction. A replacement
+cannot reattach an external thread (R2347).
+
 ### 2.4 `runtime_disclosures`
 
 `(runtime TEXT, disclosure_version INTEGER, accepted_at INTEGER, PRIMARY KEY (runtime,
 disclosure_version))` — a flag can be turned on only after the current version is accepted.
+
+The signed grants for launch decisions live in `runtime_authorizations`
+(R2366). Each row binds a decision id to a lowercase SHA-256 digest of
+the reviewed fields and a MAC over both. Recompute the digest and
+verify the current grant before relying on a saved choice. A stale
+digest, replayed row or missing signature cannot authorize a launch.
+The flag change, disclosure acceptance and change-feed write share one
+transaction. On workspace replacement discard these grants and the
+disclosure projections (L03 §5.14).
+
+The effective flag also requires a signed `runtime_authorizations` grant keyed by the specific
+setting and bound to the disclosure version. Disabling the flag removes that grant. Grok and
+generic ACP share the protocol, but accepting either leaves the other disabled. The same grant
+table binds a user-selected executable to the machine and installation, an ACP id to the reviewed
+command, arguments and environment references, and a credential to its L04 login identity.
+Only the hash enters the signed row. [ADR 0142](../../adr/0142-runtime-installation-authority.md)
+describes the trust boundary.
 
 ### 2.5 `runtime_full_access_acks` (R63, §5.15)
 
@@ -160,6 +182,12 @@ only.
 ## 3. Contract
 
 ### 3.1 Internal port (Core, `src/core/runtimes/ports.ts`)
+
+The native step interface stays synchronous for capabilities and owns one model
+call per step. `ExternalRuntime` owns the asynchronous handles below. Bind each start
+to an installation, target, effective mode, agent and session. A turn has a run id,
+turn id, message and cancellation signal. Each handle reports the current external id.
+The engine consumes one normalized event vocabulary for both paths (R2350).
 
 ```ts
 type RuntimeKind = 'native' | 'claude-cli' | 'codex' | 'copilot' | 'acp';
@@ -230,6 +258,19 @@ answer.
 optional `preamble` (the catch-up block of L07 §5.11, the interrupted-call notice of L06 §6.2, or
 the "denied: approval expired" notice of L06 §4.1 row 14, prepended to the user text).
 
+The local process holds its L12 skill copies across turns. Before a turn, check
+the pinned runtime, physical working directory and signed L09 scope for that run.
+A closed session, revoked worktree or replaced directory invalidates the lease.
+When the same path resolves to a different physical directory, leave the old
+turn's journal pending. Do not claim files or remove skill copies through
+the replacement (R3832).
+Release it once when the handle retires, including after a failed start (R3181).
+
+Local CLI turns use the L14 adaptation for their current message (R3183).
+The turn exposes only generated, relative paths as untrusted input. Retire the
+temporary copies at the end of that turn, including failed starts. The next
+turn of a reused process obtains its own paths.
+
 There is no `mcpServers` input: a CLI runtime never receives the user's MCP servers (R7, core#11).
 
 ### 3.2 Normalised `RuntimeEvent`
@@ -266,32 +307,66 @@ Every runtime emits only these; L06 maps them 1:1 to session events.
   numbers the reports of one turn from 0. L21 builds its
   idempotency key and `calls` column from these (work#8) and owns the delta rule for runtimes that
   report cumulative totals.
+- `rate_limit.reported` describes observed usage. A failed Codex turn reports a quota refusal
+  for `usageLimitExceeded` in its terminal error or, if that code is absent, a matching
+  non-retrying error notification. A Claude error result for the current request can confirm
+  a `rejected` rate event or a main assistant `rate_limit` error. A warning, a retry that
+  succeeds or an interrupted turn cannot trigger a quota handoff. Emit one `runtime.error`
+  with `provider.usage_limit` before the error completion. Keep a reported refusal deadline
+  as `message.params.resetAt` in Unix milliseconds. Omit absent or invalid deadlines and raw
+  diagnostics. Only a named, measured window produces usage data (R3500).
 
 Unknown vendor messages are logged (redacted, sampled) and dropped; they never reach the transcript.
 
 ### 3.3 RPC
 
-| Name                             | Kind    | Input                                                                                                                                                                                                                                                | Output                                                                                                                                             | Principal                  | Errors                                                                                                       |
-| -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `runtimes.list`                  | query   | `{ hostId? }` (absent = this machine)                                                                                                                                                                                                                | `{ kind, hostId, installed, version, supported, flagEnabled, disclosureAccepted, credentials: { id, label, status, hostId }[] }[]`                 | remote-allowed             | —                                                                                                            |
-| `runtimes.detect`                | command | `{ kind?, hostId? }`                                                                                                                                                                                                                                 | same as list                                                                                                                                       | local-only                 | `host.offline`                                                                                               |
-| `runtimes.setPath`               | command | `{ kind, path, hostId? }`                                                                                                                                                                                                                            | entry                                                                                                                                              | local-only                 | `runtime.not_executable`, `runtime.version_unsupported`, `host.offline`                                      |
-| `runtimes.setFlag`               | command | `{ kind, enabled, disclosureVersion? }`                                                                                                                                                                                                              | entry                                                                                                                                              | local-only                 | `runtime.disclosure_required`, `runtime.blocked_by_policy`                                                   |
-| `runtimes.addLogin`              | command | `{ runtime, hostId?, isolated: boolean, label? }`                                                                                                                                                                                                    | `{ credentialId }` — a new `cli` credential (L04) for that machine; `isolated = false` is the machine's system login (≤ 1 per runtime and machine) | local-only                 | `runtime.not_installed`, `runtime.system_login_exists`, `host.offline`                                       |
-| `runtimes.signIn`                | command | `{ credentialId }`                                                                                                                                                                                                                                   | `{ terminalId }` (PTY running the CLI's own login on the credential's machine, §5.5, §5.14.6)                                                      | local-only                 | `runtime.not_installed`, `host.offline`                                                                      |
-| `runtimes.openInstaller`         | command | `{ kind, hostId? }`                                                                                                                                                                                                                                  | `{ terminalId }` — a terminal on that machine with the vendor's documented install command typed but not run (§5.3)                                | local-only                 | `runtime.no_installer`, `host.offline`                                                                       |
-| `runtimes.probe`                 | command | `{ credentialId }`                                                                                                                                                                                                                                   | `{ signedIn: boolean, account?: string, plan?: string, models: number }`                                                                           | remote-allowed             | `runtime.*`, `host.offline`                                                                                  |
-| `runtimes.capabilities`          | query   | `{ agentId, hostId? }` or `{ credentialId }`                                                                                                                                                                                                         | `RuntimeCapabilities` without `enforcement`                                                                                                        | remote-allowed             | —                                                                                                            |
-| `runtimes.acknowledgeFullAccess` | command | `{ target: { sessionId } \| { agentId, hostId? }, rows: { key, letter }[], ackVersion }` — the Core recomputes that target's `unenforced_json` (runtime, drive, OS, host column, mediation) and requires `rows` ⊇ it under the coverage order (§2.5) | `{ ackId }`                                                                                                                                        | local-only                 | `runtime.ack_stale` (`rows` do not cover the recomputed set, or `ackVersion` is not current), `vault.locked` |
-| `runtimes.revokeFullAccess`      | command | `{ runtime, hostId? }` (absent = this machine)                                                                                                                                                                                                       | `{ ok }`; sessions in `full-access` on that runtime and target are capped at once by the rule of §4.4                                              | remote-allowed (narrowing) | —                                                                                                            |
-| `runtimes.addAcpAgent`           | command | `{ connectionId?, registryId? , name, command, args, env }`                                                                                                                                                                                          | `AcpAgent`                                                                                                                                         | local-only                 | `runtime.not_executable`                                                                                     |
-| `runtimes.trustAcpAgent`         | command | `{ id }`                                                                                                                                                                                                                                             | `AcpAgent`                                                                                                                                         | local-only                 | —                                                                                                            |
+| Name                             | Kind    | Input                                                                                                                                                                                                                                                                                                             | Output                                                                                                                                             | Principal                  | Errors                                                                                                                  |
+| -------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `runtimes.list`                  | query   | `{ hostId? }` (absent = this machine)                                                                                                                                                                                                                                                                             | `{ kind, hostId, installed, version, supported, flagEnabled, disclosureAccepted, credentials: { id, label, status, hostId }[] }[]`                 | remote-allowed             | —                                                                                                                       |
+| `runtimes.detect`                | command | `{ kind?, hostId? }`                                                                                                                                                                                                                                                                                              | same as list                                                                                                                                       | local-only                 | `host.offline`                                                                                                          |
+| `runtimes.setPath`               | command | `{ kind, path, hostId? }`                                                                                                                                                                                                                                                                                         | entry                                                                                                                                              | local-only                 | `runtime.not_executable`, `runtime.version_unsupported`, `host.offline`                                                 |
+| `runtimes.setFlag`               | command | `{ kind, enabled, disclosureVersion? }`                                                                                                                                                                                                                                                                           | entry                                                                                                                                              | local-only                 | `runtime.disclosure_required`, `runtime.blocked_by_policy`                                                              |
+| `runtimes.addLogin`              | command | `{ runtime, hostId?, isolated: boolean, label? }`                                                                                                                                                                                                                                                                 | `{ credentialId }` — a new `cli` credential (L04) for that machine; `isolated = false` is the machine's system login (≤ 1 per runtime and machine) | local-only                 | `runtime.not_installed`, `runtime.system_login_exists`, `host.offline`                                                  |
+| `runtimes.signIn`                | command | `{ credentialId }`                                                                                                                                                                                                                                                                                                | `{ terminalId }` (PTY running the CLI's own login on the credential's machine, §5.5, §5.14.6)                                                      | local-only                 | `runtime.not_installed`, `host.offline`                                                                                 |
+| `runtimes.openInstaller`         | command | `{ kind, hostId? }`                                                                                                                                                                                                                                                                                               | `{ terminalId }` — a terminal on that machine with the vendor's documented install command typed but not run (§5.3)                                | local-only                 | `runtime.no_installer`, `host.offline`                                                                                  |
+| `runtimes.probe`                 | command | `{ credentialId }`                                                                                                                                                                                                                                                                                                | `{ signedIn: boolean, account?: string, plan?: string, models: number }`                                                                           | remote-allowed             | `runtime.*`, `host.offline`                                                                                             |
+| `runtimes.capabilities`          | query   | `{ agentId, hostId?, sessionId? }` or `{ credentialId }`                                                                                                                                                                                                                                                          | `RuntimeCapabilities` without `enforcement`                                                                                                        | remote-allowed             | —                                                                                                                       |
+| `runtimes.acknowledgeFullAccess` | command | `{ target: { sessionId, agentId? } \| { agentId, hostId? }, rows: { key, letter }[], ackVersion }` — the Core recomputes that target's `unenforced_json` (runtime, drive, OS, host column, mediation) and requires the union of still valid coverage and the new rows to cover it under the coverage order (§2.5) | `{ ackId }`                                                                                                                                        | local-only                 | `runtime.ack_stale` (the combined rows do not cover the recomputed set, or `ackVersion` is not current), `vault.locked` |
+| `runtimes.revokeFullAccess`      | command | `{ runtime, hostId? }` (absent = this machine)                                                                                                                                                                                                                                                                    | `{ ok }`; sessions in `full-access` on that runtime and target are capped at once by the rule of §4.4                                              | remote-allowed (narrowing) | —                                                                                                                       |
+| `runtimes.addAcpAgent`           | command | `{ connectionId?, registryId? , name, command, args, env }`                                                                                                                                                                                                                                                       | `AcpAgent`                                                                                                                                         | local-only                 | `runtime.not_executable`, `provider.limit_reached`                                                                      |
+| `runtimes.trustAcpAgent`         | command | `{ id, reviewHash }`                                                                                                                                                                                                                                                                                              | `AcpAgent`                                                                                                                                         | local-only                 | —                                                                                                                       |
 
+- R2388. Entries can include the registry disclosure version, installer and sign-in
+  availability, and one-shot support. Isolated logins can report whether a tested system
+  login matches on this installation and host. Never include account names or config paths
+  in this comparison. Only a local desktop listing of the local host includes the ACP
+  review view. Interactive login is unknown until probed.
+- With a session, capabilities use that session's effective model, login and host after
+  validating the agent and any explicit host. Reject an unavailable session binding.
 - The enforcement rows reach clients only through L09's `guardrails.enforcement { agentId }`, which
   returns the §5.9 rows of the agent's runtime unchanged (one RPC, one vocabulary; core#1).
 - Onboarding's "Use my subscription" (L26) is shown for a brand when `runtimes.list` reports the
   runtime `installed`, `supported`, `flagEnabled`, `disclosureAccepted` and a credential with
-  `status = 'ok'`. No extra query is needed.
+  `status = 'ok'`. The local `providers.subscriptionOptions` projection uses that same state.
+- Detection uses the §2.1 installation kind. `addLogin.runtime` selects that concrete
+  installation, including `grok` and `acp:<agent id>`. Both map to the ACP protocol
+  while retaining distinct flags and accounts. `setFlag` also accepts `acp` for the
+  generic ACP feature. A local `setPath` redeems a native file grant (L03 §5.8).
+- `list` and `detect` return at most 500 installations. Reserve four entries for built-ins.
+  Reject an ACP definition beyond the remaining 496 with `provider.limit_reached`, even
+  when reusing a connection. Leave connections and definitions unchanged (R3940).
+- `addAcpAgent.env` is an array of `{ key, secretFormId }`. Store all values in
+  the vault, including values that might otherwise be treated as public. Return
+  only the names, reviewed process arguments and a digest. Confirm the exact
+  digest at `trustAcpAgent`. Any change invalidates that trust.
+- A session selector resolves the agent on the session. Require the agent ID for
+  an ambiguous session and reject a mismatched host. Report `minimal` for the
+  minimal matrix column. Include the current acknowledgement version and the
+  uncovered rows for external runtimes. Preserve the full visible limitations
+  after acceptance. External-run consent is independent.
+  Report `agent.not_found` for a missing agent selected alone. With a session selector,
+  reject an absent or mismatched participant with `runtime.blocked_by_policy`. Neither
+  case may create an acknowledgement (R3290).
 
 - `runtimes.acknowledgeFullAccess` is the only way to create an acknowledgement. It is local-only
   because it widens power (L09 §3.2); the dialog names the runtime and the target ("on this
@@ -303,7 +378,7 @@ Domain events: `runtime.detected { hostId, kind }`, `runtime.auth_changed { cred
 `runtime.full_access_acknowledged { ackId, runtime, targetKey, rows }` (audit),
 `runtime.full_access_revoked { runtime, targetKey }` (audit),
 `runtime.process_started { sessionId, agentId, runtime, cwd }` (consumed by L12 to materialise
-skills in the working root), `runtime.process_exited { sessionId, agentId, code, signal }`
+skills in the working root), `runtime.process_exited { sessionId, agentId, cwd, code, signal }`
 (consumed by L06 and L12), `runtime.killed { sessionId, agentId, reason }`,
 `runtime.usage_reported`, `runtime.rate_limit_reported` (consumed by L04, L21).
 
@@ -343,6 +418,15 @@ process group (Windows: Job Object terminate), then SIGKILL. Idle CLI processes 
 For a credential with `host_id`, "probe" runs on that host (§5.14.6); while the host's link is not
 `online` (L24b §4.1) the state is kept and the probe waits for the link.
 
+When detection confirms an uninstall, mark every CLI login for that installation and
+machine with `error` and `runtime.not_installed` in the same transaction. Retain consent.
+If the executable disappears during the version check, discard the partial result.
+A pending probe from before removal cannot reconnect the account (R3942).
+When a later detection finds the installation again, in the same boot or after a restart, it
+probes every login that carries `runtime.not_installed`. The table above then applies: only a
+successful probe makes the login `ok`. An inconclusive probe keeps the error for the next
+detection (R4062).
+
 ### 4.3 Handle on an agentless host (`drive = 'ssh-channel'`)
 
 The §4.1 table applies, with one more event, **link lost** (L24b §4.1 leaves `online`):
@@ -353,6 +437,8 @@ The §4.1 table applies, with one more event, **link lost** (L24b §4.1 leaves `
 
 A turn interrupted this way is resumed by L06 recovery per §6 (`--resume`, `thread/resume`,
 `session/load`); the tool call in flight is settled per L06 §6.2 with `executor = 'runtime'`.
+A held run goes on by itself when the host is back. A run with a call whose outcome nobody knows
+becomes `interrupted` at once and waits for a person, as after a crash of the CLI.
 
 ### 4.4 `full-access` acknowledgement (per runtime and execution target, §5.15)
 
@@ -386,6 +472,19 @@ another runtime is a provider switch with a handoff summary (L06 §5.8). Fallbac
 model on another runtime ends the current turn and continues in a new session of the same
 conversation with the handoff.
 
+**Turn ownership** (R3080). The engine verifies the selected credential and target again after
+acquiring the workspace and before sending the turn. A resumed process uses the same canonical
+working directory. A callback must match the launch, current PID and turn for the session and
+agent, including during an approval or input wait. The file lease outlives the last scan and
+ends when the process exits. An external delivery rejected at intake leaves no message, receipt
+or run. See [ADR 0154](../../adr/0154-runtime-turn-ownership.md).
+
+In a channel, each agent has its own file lease, watcher and skill readiness.
+Check current membership, role and signed working scope for that agent on each
+use. Releasing its lease leaves other participants' files available. Skills
+sharing a physical directory still share checkout ownership (R3922,
+[ADR 0159](../../adr/0159-channel-runtime-membership.md)).
+
 **Credential on a host target** (R59). A CLI login lives on one machine, so a session whose target
 is host H uses a `cli` credential with `host_id = H`, chosen in this order: (1) the agent's own
 credential when it is bound to H; (2) H's credential of the same runtime whose probed `account`
@@ -396,6 +495,12 @@ equals the account of the agent's credential; (3) H's oldest credential of that 
 `runtime_sessions.credential_id` and does not change for that `(session, agent)`.
 
 ### 5.2 Native runtime
+
+At the model step boundary L07 assembles and checks the request before dispatch (R279).
+An accepted overflow recovery retains the step id and opens the next attempt with refreshed
+estimates. A second overflow ends the run with `context.window_exceeded`. A replayable
+`read_file` image accompanies its tool result on image-capable models when the original
+session still has access to the stored bytes. The text result keeps its untrusted envelope.
 
 - One **step** = one `streamText` call (AI SDK 7, `instructions`, `stream`, `onEnd`). Tools are
   declared **without `execute`**; Koda receives the tool calls when the step ends, runs them through
@@ -413,24 +518,48 @@ equals the account of the agent's credential; (3) H's oldest credential of that 
 
 ### 5.3 CLI detection
 
-| Kind         | Binary                                       | Version command     | Minimum version                                        | Extra detection                                                                                       |
-| ------------ | -------------------------------------------- | ------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `claude-cli` | `claude`                                     | `claude --version`  | pinned in `resources/runtimes.json` (M6 spike sets it) | `claude --help` → `--effort`, `--permission-prompt-tool`, `--include-partial-messages`, `auth status` |
-| `codex`      | `codex`                                      | `codex --version`   | idem                                                   | `codex app-server --help` exists                                                                      |
-| `copilot`    | `copilot` (spawned by `@github/copilot-sdk`) | `copilot --version` | idem                                                   | SDK handshake                                                                                         |
-| `grok`       | `grok` (Grok Build)                          | `grok --version`    | idem                                                   | ACP launch args from the ACP registry entry                                                           |
-| `acp:<id>`   | user command                                 | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
+| Kind         | Binary                                          | Version command     | Minimum version                                        | Extra detection                                                                                       |
+| ------------ | ----------------------------------------------- | ------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `claude-cli` | `claude`                                        | `claude --version`  | pinned in `resources/runtimes.json` (M6 spike sets it) | `claude --help` → `--effort`, `--permission-prompt-tool`, `--include-partial-messages`, `auth status` |
+| `codex`      | `codex`                                         | `codex --version`   | idem                                                   | `codex app-server --help` exists                                                                      |
+| `copilot`    | `copilot` (spawned by `@microsoft/copilot-sdk`) | `copilot --version` | idem                                                   | SDK handshake                                                                                         |
+| `grok`       | `grok` (Grok Build)                             | `grok version`      | idem                                                   | ACP launch args from the ACP registry entry                                                           |
+| `acp:<id>`   | user command                                    | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
 
-- Search order: user path → `PATH` from the user's login shell (read once with `$SHELL -ilc 'echo
-$PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, `~/.claude/local`,
+- Search the selected path exclusively if set. Otherwise use the sanitized inherited `PATH`
+  and known directories. An explicit local `runtimes.detect` also reads the login shell's search
+  path (Windows user registry `Path`) once per boot with a three-second limit, trying absolute
+  entries before inherited paths (R2565). The background pass and the first session of a boot do
+  the same when this machine has a detected CLI or a CLI login, so they cannot report an
+  installation missing that an explicit detection finds (R4062). The login shell is
+  the user's `SHELL` when it is an absolute path to an existing bash, zsh, fish, ksh, dash or sh.
+  Any other value falls back to `/bin/bash`, or `/bin/sh` without it (R4067). Known directories include `~/.local/bin`, `~/.claude/local`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `%APPDATA%\npm`,
-  `%LOCALAPPDATA%\Programs`).
+  `%LOCALAPPDATA%\Programs`.
 - Each candidate: realpath, must be a regular executable file not inside the data dir and not
   inside the workspace folder (L26 `workspaceFolder`, where imported agent files land; storage6#6);
   a candidate that fails either test is never run; run the version command with the clean env
   (§5.8), 5 s timeout, stdout ≤ 64 KB.
+- On Windows a candidate is an `.exe`. Failing that, it is the `.cmd` shim that npm writes for a
+  global package, as `installCommand.win32` does. Koda reads the shim and starts what it names,
+  either `node.exe` with the package's script or an `.exe` in the package. It never runs a batch
+  file. The shim must match the npm format exactly and point inside its own `node_modules`. The
+  shim, its target and Node pass the path tests above, and a change to any of them needs a new
+  detection. Any other batch file is `runtime.not_executable` (R4064).
+- At boot the Core binds the installation, subscription, policy and runtime ports to the run
+  scheduler. A CLI launch needs the same active agent, credential, installation revision and
+  workspace before and after the login check. Each turn uses the current enforcement view.
+  A session-specific request verifies the active session and participant before reporting
+  guarantees (R3249).
+- The desktop and headless hosts supply an allowlisted environment for discovery. An embedded
+  Core without that port cannot start a local CLI. The contract host supplies no ambient CLI
+  access. An isolated test host may restrict search to its explicit path without reading the
+  login shell, registry or vendor directories (R3248).
 - When: 5 s after boot (background), when Providers or Labs opens, on `runtimes.detect`, and after
   a runtime process fails with ENOENT. Results cached in `runtime_installs`.
+- A detection pass does not affect running turns while the installation is unchanged. The last
+  verified result stays in force until the new one is stored. It lapses only when the executable is
+  replaced or missing, or when its path or version is no longer accepted (R4060).
 - **Installing and updating.** The CLI must be the vendor's own, unmodified, installed and owned by
   the user (ADR 0003 rule 1 and the Anthropic row: Koda drives "the user's installed official
   binary"). So Koda does not download, bundle or patch a CLI itself; instead
@@ -446,22 +575,37 @@ $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, 
   (per OS, §5.9.1), `oneShot` (§5.13), `fullAccessAckVersion` (§5.15), `installCommand` (per OS) and
   `isolatedHome` (§5.5). A newer CLI than `maxTestedVersion` runs with a "not yet tested with this
   version" label.
+- `setPath` rejects an unsupported version with `runtime.version_unsupported` before
+  replacing the selected path or its cached capabilities. Automatic detection still reports
+  an installed binary below the minimum with `supported = false` (R3941).
 - **On hosts** detection runs over SSH as part of L24b §5.8's probe: for each kind, `command -v` in
   the login shell's `PATH`, then the version command, with the same timeouts; results land in
   `runtime_installs` under that `host_id` (§5.14.4).
 
 ### 5.4 Auth probe (installed ≠ signed in)
 
-| Runtime       | Probe (in order; first conclusive wins)                                                                                                             | Never                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `claude-cli`  | 1. `claude auth status` (if detected) exit code; 2. a one-turn session: `-p "Reply with OK"`, cheapest model alias, tools disabled, `--max-turns 1` | read `~/.claude/.credentials.json`, the keychain item, or call Anthropic endpoints with its token |
-| `codex`       | `account/read` on a short-lived `codex app-server` (no model call)                                                                                  | read `auth.json`                                                                                  |
-| `copilot`     | SDK auth status call                                                                                                                                | read the CLI's token store                                                                        |
-| `grok`, `acp` | ACP `initialize`; if `authMethods` is non-empty, `session/new` on a temp dir and observe `auth_required`                                            | invoke an auth method other than the ones in §5.11                                                |
+| Runtime       | Probe (in order; first conclusive wins)                                                                         | Never                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `claude-cli`  | `claude auth status` exit and structured login state. An inconclusive probe never initiates billable inference. | read `~/.claude/.credentials.json`, the keychain item, or call Anthropic endpoints with its token |
+| `codex`       | `account/read` on a short-lived `codex app-server` (no model call)                                              | read `auth.json`                                                                                  |
+| `copilot`     | SDK auth status call                                                                                            | read the CLI's token store                                                                        |
+| `grok`, `acp` | ACP `initialize`; if `authMethods` is non-empty, `session/new` on a temp dir and observe `auth_required`        | invoke an auth method other than the ones in §5.11                                                |
 
+- A nonzero Claude CLI status means signed out even when standard output contains a
+  positive login record. Discard that record and its model list on every platform (R3283).
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
+  when a missing installation returns (§4.2, R4062),
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
   goes to the ledger with purpose `probe` (L21).
+- Report `provider.cli_signed_out` when Claude’s last main assistant response carries
+  `authentication_failed` and the terminal result confirms failure. Ignore subagent errors,
+  free text and attempts that subsequently succeed (R3944).
+- The other runtimes report it from these structured codes and never from message text (R4065).
+  Codex: a failed turn whose terminal error is `unauthorized`, under the same rules as
+  `usageLimitExceeded` (§3.2). Copilot: a main `session.error` with `errorType` `authentication`.
+  ACP: error `-32000` ("Authentication required") from `session/new`, `session/load` or
+  `session/prompt`. The Copilot and ACP codes are declared in the pinned SDKs. The Codex code has
+  not been observed against a real app-server. An unknown code stays `runtime.protocol_error`.
 - An auth failure during a real session moves the credential to `signed-out` (L04 §4.1), raises an
   inbox item "Sign in to {CLI} again", and triggers fallback (L04 §5.9); with no fallback the run is
   `held(runtime-unavailable)` (L06 §4.2).
@@ -487,13 +631,41 @@ $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, 
   `authMethods` terminal command) with `env` = the runtime's config-home variable or isolated home
   (L03 §5.5 sign-in terminal) on the credential's machine (§5.14.6 for hosts); the user signs in in
   the vendor's UI; when the PTY exits 0, Koda probes. Koda never sees the token.
+  The new probe supersedes any in-flight test of that credential. A late result from before
+  sign-in cannot overwrite the new account state (R3943).
+  On Windows, keep canonical system names such as `ProgramFiles(x86)` intact on the PTY
+  transport. The sign-in command still uses the credential’s isolated home (R3948).
+- For generic ACP, advertise terminal authentication. Run only the reviewed executable and
+  argument prefix with a terminal method's login arguments. Reject environment changes, unknown
+  arguments, personal Google login and methods requiring the client to call `authenticate`.
+  A reviewed Gemini key remains confined to the account probe or agent process (R2566).
 - An isolated dir starts empty: no user hooks, MCP servers or settings from the user's normal CLI
   config load, which is what makes Koda's mediation in §5.9 complete. The system login loads the
   user's own CLI config (including MCP servers the user configured there), and the UI says so ("Your
   CLI settings, hooks and MCP servers also apply").
 - Removing a credential deletes its config dir after confirmation (the vendor session in it is lost).
+  Removing the credential or its connection holds the runs that use it and stops every session
+  process signed in to it. The directory is deleted once those processes exit, or after 5 s if one
+  does not. A login that becomes `signed-out` also stops its idle processes, so the next sign-in
+  never reuses a process that holds the ended login (R4063).
 
 ### 5.6 External runtime adapters
+
+The engine owns durable session state. Each adapter confirms the process and the external ID
+before dispatch, checks current authority again on reuse and drains protocol output separately
+from diagnostic output. See [ADR 0143](../../adr/0143-runtime-processes.md) and the
+[verified prompt file option](../../research/runtimes/verification.md) (R2600–R2601).
+
+Exercise Codex and Copilot from the desktop client through discovery, the CLI account
+probe, model selection and two queued turns (R3760). Each turn reaches the selected
+child once, delivers its own reply and records the reported usage against the selected
+credential. Disabling the runtime blocks the next send before enqueue. Check that
+shutdown retires the live process. These checks use scripted peers and isolated homes.
+Windows discovery requires an executable or an npm shim (§5.3), so the POSIX launcher cases run
+on macOS and Linux. The supervised protocol tests start Node directly on all platforms.
+The Copilot probe and the desktop protocol checks share the same scripted
+model list. Verify the reported effort levels and default in a probe that
+refuses session creation (R3298).
 
 **The `koda` bridge** (all external runtimes). A loopback MCP server run by the Core, one per CLI
 process, exposing: `approve` (the permission-prompt tool), Koda tools the agent may use (`ask_user`,
@@ -504,6 +676,60 @@ CLI by a 0600 file in the run temp dir or by an environment variable set only on
 per `runtimes.json` `bridgeTokenVia` (verified per pinned CLI version in the M6 spike); never in
 argv, never in a file inside the CLI's config dir.
 
+**Bridge transport (R2644).** The local HTTP endpoint is `/mcp` and the Claude
+hook endpoint is `/pre-tool-use`. Only direct local HTTP uses the per-process
+bearer header. A helper endpoint uses a private socket or numeric loopback port.
+Prepare an endpoint before spawning a process. Bind it to the positive OS PID once known.
+Before the first turn, permit metadata discovery only for one unambiguous active run of
+the same session, agent, host and runtime. No request can execute before the engine grants
+that process its turn. Reuse the endpoint across turns of that process only. Release the
+endpoint on failed spawn, rejected negotiation, exit or shutdown. Resume after exit creates
+a fresh endpoint even if the OS reassigns the PID (R3132).
+Each helper request uses a fresh connection. Send the §5.14.2 client nonce in
+`POST /challenge`, verify the returned proof, and complete `POST /proof` on
+that same connection before sending any tool data. Encode nonces and proofs
+as unpadded base64url, the two absent metadata lengths as four zero bytes
+each, and the single operation counter as unsigned big-endian 64-bit one.
+Close after the response. A helper fails closed on a socket change or a
+missing response MAC. The token file and child environment encode the process
+identifier and the 32-byte key separated by a dot, with the key in base64url.
+The helper receives only transport options and an optional private file path
+as arguments. Its MCP mode exchanges one JSON-RPC message per line.
+
+The Claude hook can defer a call to the permission-prompt tool. Match the same process,
+turn, call identifier, input, resolved targets and policy decision. Consume this deferred
+request at most once. Evaluate the actual Koda MCP call in L08, including any approval,
+after verifying that the exact tool is exposed. A permission check of the transport alone
+never dispatches a tool (R3133). A requested idle compaction reports its completion to the
+owning process even without a live turn. Ignore unsolicited or repeated acknowledgements.
+
+Keep the local bridge and launch files in private directories under the Core's temporary
+directory, outside the roots granted to file tools. Create the configuration files with
+exclusive handles and check the directory and file identities before writes and removal.
+Compare full-width device and file indices and the creation timestamp. A missing
+file index or a changed identity never authorizes cleanup of a replacement (R3276). After a process exits, wait for
+private file cleanup before resuming the session or confirming disposal (R3137).
+
+The local bridge accepts the configured transport for the installed version. An unavailable
+verified helper or an incompatible hook fails before launch. A one-shot launch carries no
+bridge. Bind every operation to the engine's original session and turn objects, the live
+process and the persisted run. On loss of authority, stop pending work and close only its
+own requests. Keep mediated call identifiers in memory until the engine drains the turn,
+so reported tool events do not create a second execution record (R3134).
+
+Route ACP file requests to the scoped file tools and terminal requests to the shell and
+job tools. Only a terminal created by this turn is addressable. Preserve argument
+boundaries and the untrusted envelope when limiting output. Release outstanding jobs at
+turn close. Recheck ownership after waiting for output or exit. A confirmed release retires
+the terminal, including reads already in progress (R3140). A successful create returns the
+identifier of the background job recorded for the approved step in that session (R3274).
+The shell and its execution policy must agree on the target platform. A tool approval
+does not override a disabled local execution target (L09 §5.10, R3277).
+Route supported client questions through the session's input service. Decline
+sensitive or invalid questions and bind answers to the original request (R3135).
+Check the original field identifiers and headers for credential requests before mapping
+them to internal form fields. The same check still applies to the displayed form (R3139).
+
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 
 | Runtime      | Mediation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -512,6 +738,31 @@ argv, never in a file inside the CLI's config dir.
 | `codex`      | `handler`: the app-server's approval requests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `copilot`    | `handler`: the SDK `onPermissionRequest` handler                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `acp`        | `acp`: `session/request_permission` (only for calls the agent chooses to send there)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+A tested Claude installation that supports permission prompts uses
+the helper for file-based bridge authentication. Direct HTTP requires
+the environment transport. The same registry entry drives both the
+reported enforcement and launch. An untested version or absent prompt
+tool still selects `none` (R2398).
+
+**Helper delivery (R3430).** Open only a canonical, private, single-link
+token file. Recheck its identity across the read. A file argument precludes
+environment fallback. Verify a hook decision or the JSON-RPC reply for
+the original request ID before writing a single line to stdout. Wait for
+the write to complete before processing another request. Allow ten seconds
+for output delivery after the reply, separately from the wait for a human decision.
+On failure, never send a second decision or retry a call. Return a deny
+decision for hook errors, or exit 2 if stdout itself fails. Exit 1 on
+MCP failure. Diagnostics and bearer material never enter either stream.
+
+**Local launch (R3431).** Resolve the executable in the host at launch
+([ADR 0167](../../adr/0167-local-runtime-helper.md)). Pass its fixed prefix
+followed by `pre-tool-use` or `mcp`, then the transport arguments above.
+Each physical start, including a resume after exit, rechecks the installed helper before
+creating the bridge or launching a child (R3263). A missing or invalid helper leaves file-based
+mediation unavailable.
+Use only the verified local command, never a search in the CLI working
+directory. The launcher must block the call if the hook cannot start.
 
 A runtime whose mediation resolves to `none` cannot honour `ask` or `auto-edit` (no call reaches
 Koda before it runs), so it offers `plan` (the CLI's own plan mode) and `full-access` behind the
@@ -523,17 +774,22 @@ credentials):
 - Spawn: `claude -p --input-format stream-json --output-format stream-json --verbose
 --include-partial-messages --model <slug|alias> [--effort <level>] --permission-mode <§5.7>
 --permission-prompt-tool mcp__koda__approve --mcp-config <file> --strict-mcp-config --settings
-<file> --append-system-prompt <file> [--resume <uuid> | --session-id <uuid>]`, cwd = session cwd.
+<file> --append-system-prompt-file <file> [--resume <uuid> | --session-id <uuid>]`, cwd = session cwd.
   All three files are written to the run temp dir (0600).
 - `--mcp-config` contains only the `koda` bridge. `--strict-mcp-config` keeps any other MCP config
   out when an isolated dir is used.
 - `--settings` sets the `PreToolUse` hook for every tool (`matcher: "*"`) using the mediation path
-  above.
+  above. The file-backed helper uses the same executable and prefix as the MCP server,
+  with the `pre-tool-use` subcommand in a separate argument vector. Use the
+  [exec form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form) introduced in
+  [2.1.139](https://code.claude.com/docs/en/changelog#2-1-139), available at the tested
+  registry pin. No shell interprets paths. A failed hook blocks the tool (R3254).
 - Models: catalogue Anthropic models plus CLI aliases (`opus`, `sonnet`, `haiku`) from the overrides
   file; confirmed by `system/init.model`. Effort: if `--effort` is detected, the profile's levels
   map to it 1:1 (`cli` native effort); otherwise `efforts = []` for the session.
 - Steering: a steer is written as a new user message on stdin (`steer = 'native'` if the CLI
-  accepts input mid-turn per detected features, else `'queue'`).
+  accepts input mid-turn per detected features, else `'queue'`). A CLI that has closed its stdin
+  is stopped, and the turn ends with `runtime.process_exited` (L08 §5.7, R4048).
 - Usage: `result.usage`, `result.modelUsage` and `result.total_cost_usd` (API-equivalent) → one
   `usage.reported` per model in `modelUsage` (`reportKind = 'per-turn'`, `reportSeq` 0, 1, …),
   `source = subscription`, `cost_source = runtime`.
@@ -541,8 +797,12 @@ credentials):
 
 **`codex`** (`codex app-server`, JSON-RPC 2.0 over stdio):
 
-- `initialize` → `thread/start { model, cwd, approvalPolicy, sandbox, baseInstructions? }` or
-  `thread/resume { threadId }` → `turn/start { input, effort }`; `turn/interrupt`.
+- After `initialize`, send the model, working directory, instructions and §5.7 policy
+  pair on both `thread/start` and `thread/resume`. A resume also sends the stored
+  `threadId`. Before `turn/start { input, effort }`, verify the returned thread identity,
+  `approvalPolicy` and `sandbox.type` (R3761). In `ask`, request `untrusted` and
+  `workspace-write` and require `untrusted` and `workspaceWrite` in the reply.
+  A mismatch blocks dispatch. Use `turn/interrupt` for cancellation.
 - Server requests `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` are
   answered by L09 with `accept` or `decline` only. Koda never answers `acceptForSession`: "Always
   allow" creates only the L09 rule (L09 §5.8), which answers the next identical request without a
@@ -557,7 +817,7 @@ credentials):
 - Sign in with ChatGPT is the CLI's own flow (`codex login` or `account/login/start`); Koda only
   opens the URL the CLI returns.
 
-**`copilot`** (`@github/copilot-sdk`, which spawns the user's `copilot` CLI in server mode):
+**`copilot`** (`@microsoft/copilot-sdk` over an authenticated loopback connection to the user's supervised `copilot` CLI in server mode, R2602):
 
 - `createSession({ model, workingDirectory, mcpServers: [koda bridge], systemMessage: append })`,
   `send`, `abort`; the SDK `onPermissionRequest` handler is answered by L09 for every request kind
@@ -565,25 +825,72 @@ credentials):
 - Models from `listModels()`; effort only if the model entry reports supported reasoning efforts.
 - Auth is the SDK's GitHub device flow or the CLI's existing login.
 
-**`acp`** (generic; `@agentclientprotocol/sdk`, client side):
+Pin the SDK at 2.0.15, omit its optional platform runtimes, and supply the selected
+user CLI explicitly. The SDK is not proof of a local binary, an account or a supported
+model. See [ADR 0136](../../adr/0136-terminal-and-adapter-dependencies.md) (R2352).
+
+**`acp`** (generic; `@agentclientprotocol/sdk` 2.15.0, client side):
 
 - `initialize` advertising client capabilities `fs.readTextFile`, `fs.writeTextFile`, `terminal`
   (all implemented by Koda through L08 with L09 checks); `session/new { cwd, mcpServers: [koda
 bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
+- Report resume support only for a successful probe of the same credential and installation
+  revision with `agentCapabilities.loadSession = true`. Recheck it on the next process before
+  loading the saved external ID (R3945).
 - `session/update` kinds map per §3.2; `session/request_permission` → L09 → the chosen option id
   `allow_once` or `reject_once`; Koda never picks `allow_always` (or `reject_always`), for the
   reason given for `codex` above (core6#7).
 - Models, modes and effort from session config options (categories `model`, `mode`,
   `thought_level`) or the older `models`/`modes` fields; set with the matching setter.
+  Read flat and grouped choices. Ignore unrelated switches and accept a null option list.
+  Record the offered reasoning levels that Koda supports
+  and use the selected level as the default when available (R3946).
+  The probe and the session read the options the same way. An option without a `type` is a select,
+  a select with a null list has no choices, and an option of another category is not checked. After
+  the last setter the reported model must be the requested one, or the session does not start
+  (R4066).
 
 **Grok Build**: an `acp` adapter launched with the command and args from the ACP registry entry for
 Grok Build; login is the CLI's SuperGrok sign-in. Connection brand `xai`, credential kind `cli`,
 runtime `acp`.
 
+**Desktop verification over ACP** (R3790). Exercise the installed command through the
+validating desktop client with a local protocol peer. The login probe uses a temporary
+working directory and no MCP server. The live session receives only the Koda bridge.
+Select a model other than the peer's default, verify both successive prompts and replies,
+and match each run and subscription entry to the session's credential. When the peer
+reports no token counts, retain the missing-usage marker. Clearing the session must
+retire its process. The generic peer uses Node directly. The Grok test uses a POSIX
+launcher for `grok version` and `grok agent stdio`. A real Grok installation, the Windows
+Grok executable and vendor sign-in remain manual checks. A simulated terminal host
+checks each login command and the new probe after a successful exit.
+
+The [headless contract](../../../test/contract/m6-acp.ts) also runs the generic
+peer through dev attach in a temporary home. Confirm that no peer runs before
+trust and disclosure. After opt-in, match both the automatic and explicit
+probe to the isolated login and verify its two model choices. The local
+protocol exercise uses no vendor account (R3317). Bind an agent to the
+selected model. The real Core and the mock must reject a missing session
+and an incomplete row set. Record a complete acknowledgement, observe that
+it applies, then revoke it and check that consent is needed again. No CLI turn
+starts while the acknowledgement is active (R3320).
+
+**ACP authority during a turn** (R3791). Only a reviewed command may probe an
+isolated credential. Offer terminal login only for a supported method with allowed
+arguments and no environment overrides. Never authenticate over the protocol pipes.
+A permission request for a different session is cancelled. Recheck the exact reviewed
+launch when answering a pending request. If its arguments have changed, reject the
+call even after the user selected a one-time approval. Losing authority also terminates
+the process. The file scan stays pending for recovery on the original roots (L09 §5.10).
+A new turn requires fresh trust.
+
 **Lifecycle hooks.** On every process start the adapter emits `runtime.process_started` (L12
 materialises skills in `cwd`; for an external-instruction run only the skills L12 §3.3 allows,
 §5.16); on exit, `runtime.process_exited` (L12 releases them). Idempotency keys (L06 §5.12) are
 never forwarded to tools that an external runtime executes itself.
+The working root must match the policy root exactly before launch. On Windows, convert the
+verified working and write roots to native separators, then exclude the run’s temporary directory
+from the roots monitored for CLI writes (R3949).
 
 **Taint marks for CLI writes** (agents6#2; L09 §5.15 effect 5 owns the rule). When a mediated
 write or edit request of a tainted run is allowed (`claude-cli` `Write`/`Edit`/`MultiEdit`/
@@ -657,7 +964,18 @@ acknowledgement names (core6#5).
 Every CLI is spawned without a shell, through the session's `Workspace.spawn` (L08 §5.7), with the
 allow-listed environment of the "Agent CLI runtime" row of L03 §5.5 (the only list), plus the
 config-dir variable or isolated home (§5.5), the bridge token variable when `bridgeTokenVia = env`,
-and the env entries of the ACP agent definition (secret refs resolved at spawn). Process group
+and the env entries of the ACP agent definition (secret refs resolved at spawn).
+Name policy (R2385) is shared with the mock through a parser-free contract module.
+Compare reserved names across base, platform and consumer lists without regard
+to case. Core checks the names and references again before starting the process.
+Keep a separate redaction registration for each child process, including resumed processes
+and agents sharing a session. Recheck authority without registering another child. Release only
+that process’s registration on startup failure or exit (R3947).
+For Copilot the supervisor also provides `COPILOT_CONNECTION_TOKEN` only to that child for
+SDK authentication over loopback. This transport credential is independent of MCP (R2602).
+Each account probe requests a fresh value from the same cryptographic UUID source that Core
+injects into the runtime adapters. A retry on the same account must use the newly generated
+value. Never log or persist it (R4004). Process group
 (POSIX `detached: true`) or Job Object (Windows) per process; recorded in L06 `processes` (with
 `host_id` on a host). On an agentless host the environment travels only in the stdin script of
 L24b §5.6's streaming mode, never in argv or a file.
@@ -677,7 +995,7 @@ OS-level sandbox, configured by Koda · **A** detected after the fact; Koda inte
 | Directory scope for file tools (`scope`)             | M (realpath, symlink, TOCTOU checks)                | M for Read/Write/Edit/Glob/Grep inputs via hook; N for Bash side effects           | O for writes (workspace-write roots); N for reads                                                  | M for `read`/`write` requests; N for shell side effects    | M only via client `fs/*`; N otherwise                                 |
 | File denylist, L09 §5.9 (`denylist`)                 | M                                                   | M for file tools; N for Bash                                                       | N for reads, O for writes outside roots                                                            | M for file requests; N for shell                           | M via client `fs/*` only                                              |
 | CLI's own process sandbox (`cli_sandbox`)            | —                                                   | O when Claude Code's sandbox setting is on (Koda sets it in `--settings`)          | O (Seatbelt/Landlock)                                                                              | N                                                          | N                                                                     |
-| Koda sandbox around the CLI, §5.9.1 (`koda_sandbox`) | M (sandbox-runtime where available, L09 §5.10)      | N until the M6 spike passes for the OS                                             | N until the M6 spike passes for the OS                                                             | N until the M6 spike passes for the OS                     | N                                                                     |
+| Koda sandbox around the CLI, §5.9.1 (`koda_sandbox`) | M (sandbox-runtime where available, L09 §5.10)      | N (§5.9.1)                                                                         | N (§5.9.1)                                                                                         | N (§5.9.1)                                                 | N                                                                     |
 | Network egress allow-list (`egress`)                 | M                                                   | M for WebFetch/WebSearch via hook domain check; N for Bash network                 | O on/off only (sandbox network off unless the agent has `network` grant)                           | M for `url` requests; N for shell                          | N                                                                     |
 | Taint: sensitive action asks (`taint`)               | M                                                   | M (hook sees later calls; Koda sees tool results in the stream)                    | A (approvals only for escalations)                                                                 | M                                                          | N                                                                     |
 | Loop limits (`loops`)                                | M                                                   | A (interrupt on the counted events)                                                | A                                                                                                  | A                                                          | A                                                                     |
@@ -750,20 +1068,21 @@ copilot; `minimal` = acp generic, Grok Build, and any runtime whose mediation is
 
 #### 5.9.1 Koda sandbox around the CLI process
 
-Decision: Koda wraps the CLI process in L09's process sandbox **only** where the M6 spike shows that
-the CLI's own sandbox still works inside it (nested Seatbelt profiles and nested bubblewrap are
-unproven). The spike records the result per runtime and OS in `runtimes.json` `kodaSandbox`.
+Decision: Koda puts no CLI into L09's process sandbox. A CLI starts a sandbox of its own, and whether
+one works inside another (nested Seatbelt profiles, nested bubblewrap) needs a signed-in CLI of each
+vendor on each system. That was never measured, so `kodaSandbox` in `runtimes.json` is empty for every
+runtime, and the Core has no path for another value (R5650).
 
-| OS      | `claude-cli`         | `codex`           | `copilot`         | `acp` / Grok |
-| ------- | -------------------- | ----------------- | ----------------- | ------------ |
-| macOS   | no until M6 spike    | no until M6 spike | no until M6 spike | no           |
-| Linux   | no until M6 spike    | no until M6 spike | no until M6 spike | no           |
-| Windows | no (L09 §5.10: none) | no                | no                | no           |
+The row `koda_sandbox` of the matrix is therefore N for every CLI, here and on a host, and
+`full-access` needs the acknowledgement of §5.15, which lists `koda_sandbox: N` (§5.7 rule 1). The
+cells below that say "M when" describe what a later measurement may change. It comes with the code
+that wraps a CLI and with a test on the system in question.
 
-While a cell is "no", the matrix row above is N for it, and `full-access` on that runtime needs the
-acknowledgement of §5.15, which lists `koda_sandbox: N` among the rows (§5.7 rule 1). A "no" is a
-measured fact about nesting sandboxes, recorded by the spike, not a withheld capability: when a
-later spike passes, a `runtimes.json` update turns the cell to "yes" and the row to `M`.
+For the current launchers the permission callback describes an operation
+executed by the CLI outside Koda's sandbox (R3270). Mark that fact in the
+trusted adapter, including unknown tool kinds. A CLI's own confinement does
+not establish Koda confinement. A tool relayed back to Koda for execution
+uses the normal Koda policy path. See L09 §§5.7.3, 5.10.
 
 #### 5.9.2 Tool kinds to risk classes
 
@@ -781,11 +1100,12 @@ each pinned CLI version in the M6 spike; an unmapped kind is `[execute, write, n
 
 On each `usage.reported`, L21 updates spend and L09 evaluates budgets (L09 §5.13 owns the limits).
 When a budget is exceeded or the kill switch engages: `interrupt(reason)` → wait 5 s for
-`turn.completed` → SIGTERM the process group → 5 s → SIGKILL. L06 then sets the run state (budget:
-`held(budget)`; kill switch: `paused`). Because external runtimes report usage at turn or step end,
+`turn.completed` → SIGTERM the process group → 5 s → SIGKILL. After the CLI drains, L06 raises the run's budget approval (extend or stop) or holds the run
+`held(budget)` for an exhausted day or month. A period hold takes precedence. The kill switch
+pauses the run. R3259 checks committed spend again before each send. Because external runtimes report usage at turn or step end,
 the overshoot is bounded by one turn; the UI says "Budgets stop the CLI after the turn that crosses
-them". Runtimes that report no usage get a duration cap instead (default 30 min per turn, range
-1–240). These timings are the only ones; L09 does not define others.
+them". Runtimes that report no usage get a duration cap instead (setting
+`runtimes.turnCapMinutes`, default 30 min per turn, range 1–240). L26 §5.1 owns this limit.
 
 **UI labels:** the agent Permissions section and chat header show the guarantee level badge and,
 in a popover, every N and A row as plain sentences (message keys `runtime.guarantee.<key>.<letter>`),
@@ -836,7 +1156,7 @@ other apps to use a Gemini sign-in; use an API key"), with a link to ADR 0003's 
 | concurrent CLI processes per machine        | 8       | 1–32, setting `runtimes.maxProcesses` (L26); a host Core applies its own value from its bundle. At the cap a new start disposes the oldest `idle` handle (§4.1; it resumes on its next `send` when `resumable`); with no `idle` handle the run is `held(task-limit)` (L06 §4.2, L00 §5.1 "a global limit is full") and dispatched when a process exits (core6#17) |
 | idle CLI process lifetime                   | 10 min  | 1–60 min, setting `runtimes.idleProcessMinutes` (L26)                                                                                                                                                                                                                                                                                                             |
 | interrupt ack wait before SIGTERM           | 5 s     | fixed                                                                                                                                                                                                                                                                                                                                                             |
-| SIGTERM → SIGKILL                           | 5 s     | fixed                                                                                                                                                                                                                                                                                                                                                             |
+| SIGTERM → SIGKILL                           | 5 s     | group stop and workspace abort timer, separate from the 3 s shell grace (R2363)                                                                                                                                                                                                                                                                                   |
 | per-turn duration cap without usage reports | 30 min  | 1–240 min, setting `runtimes.turnCapMinutes` (L26)                                                                                                                                                                                                                                                                                                                |
 | stdout line from a CLI                      | 8 MB    | fixed; longer lines fail the session with `runtime.protocol_error`                                                                                                                                                                                                                                                                                                |
 | version / detection command timeout         | 5 s     | fixed (15 s over SSH, which includes channel setup)                                                                                                                                                                                                                                                                                                               |
@@ -849,38 +1169,62 @@ L04 §5.8 role calls (`title`, `fast`: titles, handoff summaries, consolidation)
 completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.json` `oneShot` is
 `true` for it, which the M6 spike sets after checking the pinned version:
 
-| Runtime      | One-shot invocation (no tools, no MCP, no session kept)                                                                                                                                                                            |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claude-cli` | `claude -p --output-format json --max-turns 1 --model <slug> --strict-mcp-config --mcp-config <empty file> --tools "" --no-session-persistence --append-system-prompt <file>`, prompt on stdin (flag names confirmed by the spike) |
-| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)          |
-| `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then `destroy`                                                                                                                                                 |
-| `acp`        | `session/new` on an empty temp dir with no MCP servers and every client capability off; one `session/prompt`; every `request_permission` is answered `reject_once`                                                                 |
+| Runtime      | One-shot invocation (no tools, no MCP, no session kept)                                                                                                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude-cli` | `claude -p --output-format json --max-turns 1 --model <slug> --strict-mcp-config --mcp-config <empty file> --tools "" --no-session-persistence --append-system-prompt-file <file>`, prompt on stdin (flag names confirmed by the spike) |
+| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)               |
+| `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then SDK session deletion                                                                                                                                           |
+| `acp`        | `session/new` on an empty temp dir with no MCP servers and every client capability off; one `session/prompt`; every `request_permission` is answered `reject_once`                                                                      |
 
-- Each call runs in an empty temp dir (0700) as `cwd`, with the credential's config dir, and goes to
+- Each call rejects a resume ID (R2603), runs in an empty temp dir (0700) as `cwd`, with the credential's config dir, and goes to
   the ledger with the purpose of the role call (L21); usage comes from what the CLI reports.
 - A call that fails, times out (60 s) or returns tool use instead of text falls back to L04's
   degraded rule for that call only (title = first 60 characters of the user message, handoff = the
-  last message truncated, consolidation retried at the next window; work#26), and the next call
+  last message truncated, only failed consolidation groups retried at the next window
+  under L11 §5.7 and R3383), and the next call
   tries again.
+- On handoff, the role is resolved for the model before the switch and rechecked with
+  the same credential, runtime and installation revision. An interrupted or stale switch,
+  a policy denial or an invalid structured summary leaves the original session in place.
+  CLI transport failure and the one-shot deadline use the truncated last message (R3264).
+  Check the selected role again after either outcome and in the transaction opening
+  the successor session. The deadline never extends a stale authorization (R3920).
 - Until the spike sets `oneShot` for a runtime, a user whose only credentials are `cli` on that
   runtime gets the degraded rule, and Settings → Labs shows "Titles and summaries use a simple rule
   until Koda verifies {CLI} for this".
+
+**Authority for a local role call (R3381, [ADR 0165](../../adr/0165-one-shot-role-authority.md)).**
+Resolve the role against the original model P, including before a model switch.
+Verify the same credential and installation revision during preparation, again
+at process launch and before the adapter sends the prompt. Require the tested
+model in the runtime's listing, one-shot support and plan mode. Each call has
+its own local workspace, empty working directory, cancellation signal and
+temporary session ID. A conversation lease, full-access grant, bridge or
+resume ID cannot substitute for that binding. Files needed to start the CLI
+live outside the working directory.
+
+The 60 s deadline covers preparation and the invocation together. Enforce the
+kill switch and the budget for the initiating agent and run. Apply L09 §5.13
+to native projections and subscription reports separately. Discard output
+on revocation and reject non-text results. Release the temporary files and
+child redaction scope on every exit. A failure never initiates a second
+request using another credential.
 
 ### 5.14 CLI runtimes on remote hosts (R59)
 
 #### 5.14.1 What runs where
 
-| Aspect                     | Remote-core host (L24b §5.12)                                                              | Agentless host (L24b §5.7), `drive = 'ssh-channel'`                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Who spawns the CLI         | the host Core, through its own `LocalWorkspace`                                            | the desktop Core, through `SshWorkspace.spawn(argv, { streaming: true })` (L08 §5.7, L24b §5.6)                                                                                |
-| Binary and login           | the host's own CLI and a credential with `host_id` = that host (§5.1)                      | same                                                                                                                                                                           |
-| `koda` bridge              | the host Core's own loopback bridge, exactly as §5.6                                       | the desktop's bridge, reached through a stream-local forward to a socket in `rts/<prc_id>/`, or the TCP fallback under the challenge and per-message MAC (§5.14.2; L24b §5.31) |
-| Guardrail decisions        | the host Core's L09 with the bundle's snapshot (L09 §5.20)                                 | the desktop's L09, as for a local session                                                                                                                                      |
-| Approvals                  | proxied to the desktop (L24b §5.18)                                                        | the desktop's own                                                                                                                                                              |
-| Usage and budgets          | the host's ledger, mirrored (L24b §5.17); hard kill by the host Core under the bundle caps | the desktop's ledger; hard kill by the desktop (§5.9.3)                                                                                                                        |
-| Skills in the working root | materialised by the host Core (L12 §5.6)                                                   | materialised by the desktop's L12 through the same `SshWorkspace`                                                                                                              |
-| Run temp dir               | the host Core's (its L02 §5.1)                                                             | `~/.koda/n/<namespace>/run/rts/<prc_id>/` (0700, deleted at process end; L24b §2.6)                                                                                            |
-| Host platforms             | every platform L24b supports for a host Core, Windows included (R60)                       | every platform L24b supports for agentless mode, Windows included (R60; PowerShell `Workspace`, L08 §5.7)                                                                      |
+| Aspect                     | Remote-core host (L24b §5.12)                                                              | Agentless host (L24b §5.7), `drive = 'ssh-channel'`                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who spawns the CLI         | the host Core, through its own `LocalWorkspace`                                            | the desktop Core, through `SshWorkspace.spawn(argv, { streaming: true })` (L08 §5.7, L24b §5.6)                                                                              |
+| Binary and login           | the host's own CLI and a credential with `host_id` = that host (§5.1)                      | same                                                                                                                                                                         |
+| `koda` bridge              | the host Core's own loopback bridge, exactly as §5.6                                       | the desktop's bridge, reached through a stream-local forward to a socket in a 0700 folder, or the TCP fallback under the challenge and per-message MAC (§5.14.2; L24b §5.31) |
+| Guardrail decisions        | the host Core's L09 with the bundle's snapshot (L09 §5.20)                                 | the desktop's L09, as for a local session                                                                                                                                    |
+| Approvals                  | proxied to the desktop (L24b §5.18)                                                        | the desktop's own                                                                                                                                                            |
+| Usage and budgets          | the host's ledger, mirrored (L24b §5.17); hard kill by the host Core under the bundle caps | the desktop's ledger; hard kill by the desktop (§5.9.3)                                                                                                                      |
+| Skills in the working root | materialised by the host Core (L12 §5.6)                                                   | none (§5.14.7, R4845)                                                                                                                                                        |
+| Run temp dir               | the host Core's (its L02 §5.1)                                                             | `~/.koda/n/<namespace>/run/rts/<prc_id>/` (0700, deleted at process end; L24b §2.6)                                                                                          |
+| Host platforms             | every platform L24b supports for a host Core, Windows included (R60)                       | every platform L24b supports for agentless mode, Windows included (R60; PowerShell `Workspace`, L08 §5.7)                                                                    |
 
 The feature flags and disclosures of §5.10 are the desktop's; the run bundle carries the flag state
 of the runtime it needs, and a host Core refuses a runtime whose flag is off
@@ -897,13 +1241,13 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    (§5.6, §5.8) and calls `Workspace.spawn(argv, { streaming: true, cwd, env })`. The CLI runs
    under a supervisor of L24b §5.6 — on POSIX tier 1 `koda-hook supervise`, tier 2 the `/bin/sh`
    supervisor inside the stdin script (capability `posix.supervisor`, core5#6); on Windows per L24b
-   §5.30 — which kills the whole process group on stdin EOF or after 15 s without the desktop's
+   §5.30 — which kills the whole process group on stdin EOF or within 15 s without the desktop's
    heartbeat, so the CLI never outlives the link. A streaming spawn never starts without one of
    them. The CLI's stdin and stdout (stream-json, JSON-RPC or ACP) are the exec
    channel's pipes; the `processes` row carries `host_id` and the group id the supervisor reports.
    Per-run files (token file, MCP config, settings, appended prompt) are written by the stdin script
    under `umask 077` into `rts/<prc_id>/` before the CLI starts, never over SFTP.
-2. **Bridge.** Preferred: a stream-local remote forward of `rts/<prc_id>/bridge.sock` to this
+2. **Bridge.** Preferred: a stream-local remote forward of the short socket of L24b §5.31 item 3 to this
    process's bridge instance (no desktop listener is opened); the CLI gets a stdio MCP entry
    `koda-hook mcp --socket <path>` and, for `claude-cli`, the hook command `koda-hook --socket
 <path>` (mediation `helper` over the socket). Fallback, where sshd refuses stream-local but
@@ -917,9 +1261,18 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    (a missing or bad response MAC is a deny), and the desktop checks that the call arrived on the
    forward it requested; no bearer token crosses that port. `bridgeTokenVia` only decides how the
    key reaches `koda-hook` (environment through the stdin script, or the token file).
+   The controlled host path (R3700, ADR 0179) injects each incoming stream directly into the
+   bridge. It accepts only the live reservation for this host, process and authenticated channel,
+   with the exact socket or allocated port. Recheck ownership after asynchronous setup, before
+   dispatch and before releasing a result. Link loss and revocation close pending streams too.
+   A stale reservation, invalid destination or transport error blocks startup. Only explicit
+   forwarding refusal permits the next transport or the downgrade in item 6. A working forward
+   never raises the installation's verified mediation. When Claude lacks prompt support, the
+   bridge serves MCP tools without offering `approve` or accepting hook-based approvals (§5.7).
 3. **Rejected calls never stop a session** (core4#6). A bad MAC, stale nonce or malformed body is
    answered `401` and the connection closed; unauthenticated connections are capped at 4
-   concurrent with a 1 s read deadline; the audit event `runtime.bridge_rejected { hostId,
+   concurrent with a 1 s read deadline, and on a forward at 60, where the oldest gives way to a new
+   one (R4846); the audit event `runtime.bridge_rejected { hostId,
 sessionId, count }` is written at most once a minute per session. The session is ended only for
    a connection whose challenge proof verifies under another live process's key of the namespace
    (L24b §5.31 item 5). (The earlier
@@ -952,31 +1305,92 @@ sessionId, count }` is written at most once a minute per session. The session is
    otherwise the `koda_sandbox` row is `N` there.
 8. **Link loss** follows §4.3: the supervisor kills the process group within 15 s.
 
+**No-helper pipe lifetime (R3670–R3672).** A controlled host can supply an already
+authorized exec channel to the private Workspace supervisor. The channel preserves
+the adapter's binary data and the CLI's exit status. The heartbeat interval starts
+when the channel opens. Closing CLI input lets the CLI finish normally while
+heartbeats and cancellation stay available. An interrupt during a connected turn
+uses §5.9.3. A simultaneous link failure also starts the host deadline in
+L24b §5.6. The first hard stop wins. Identity and diagnostics stay out of CLI
+output. Live SSH, host selection, run holds and reconnect belong to M10.
+
 #### 5.14.3 Remote-core drive
 
-- The run bundle (L24b §5.15) carries, for a CLI agent, `runtime: { kind, credentialId, configDir |
-null, permissionMode, fullAccessAckId?, ackRows? }`. It carries no CLI token: the login is the
-  host's own and Koda never copies a CLI login between machines (ADR 0003 rule 1).
+- The run bundle (L24b §5.15) names the logins that its chain uses (`logins`, R5105): for each one
+  `{ credentialId, kind, installation, configDir | null, disclosureVersion, permissionMode, ackVersion,
+fullAccessAckId?, ackRows? }`. A model that runs in a CLI names its login (`loginId`) where a native
+  one names its key. It carries no CLI token: the login is the host's own and Koda never copies a CLI
+  login between machines (ADR 0003 rule 1). An own ACP agent does not go to a host: the person
+  reviewed its program on the desktop only.
 - The host Core runs this document unchanged: its own `runtime_installs`, bridge on its loopback,
   hook or helper (the `koda-core` bundle includes `koda-hook`, L29), its own L06 `processes`, and
   L09 decisions under the bundle (L09 §5.20). Events, usage and approvals reach the desktop through
   the mirror (L24b §5.16–§5.18).
+- **What the host writes from it.** Before the run is accepted the host Core writes, in the
+  transaction of the bundle, the login as a `provider_credentials` row, the disclosure that the person
+  read, the authorization of the installation and, with full access, the acknowledgement with the
+  desktop's own rows. Their target is `local`: for the Core of the host, the host is this computer. Each
+  of these rows has the mark of a desktop's snapshot, and a bundle replaces those of the one before it.
+  `configDir` of an isolated login has to be the folder that the host keeps for that credential,
+  `~/.koda/n/<ns>/cli/<crd_id>`; the bundle is refused with `runtime.blocked_by_policy` otherwise. A
+  program that is not there refuses the run with `runtime.not_installed`.
 - **Full access on a host.** At dispatch the desktop computes the session's `unenforced_json` for the
-  host from the host's last probe and `runtimes.json` pin (§5.14.5) and refuses to send a
-  `full-access` bundle that no acknowledgement covers (the run is capped at `auto-edit`, L09 §5.1).
-  The host recomputes the set from what it detects at spawn; when the bundle's `ackRows` do not
-  cover it under §2.5's coverage order (same key, letter ≥) it caps the session by §4.4's rule and records the session event `runtime.full_access_capped
-{ runId, runtime, targetKey, unenforced }` (L06 §3.4; not a domain event, core5#10) in the
-  mirrored log, and the desktop asks for the difference the next time the user picks
-  `full-access` there.
+  host from the host's last probe and `runtimes.json` pin (§5.14.5) and sends at most `auto-edit` when no
+  acknowledgement covers it (L09 §5.1). The run has that mode here too. The host recomputes the set from
+  what it detects at spawn. When `ackRows` do not cover it under §2.5's coverage order (same key, letter
+  ≥), the mode falls to the highest one that needs no acknowledgement (§4.4), each such run records the
+  session event `runtime.full_access_capped { runId, runtime, targetKey, unenforced, mode }` in the
+  mirrored log (L06 §3.4; not a domain event, core5#10), and the conversation says it once for each
+  session (`run.notice.runtime_full_access_capped`). `targetKey` is `local` there: it is the log of the
+  host. The desktop takes the lower mode from the event, never a higher one, and its marker of §5.15
+  rule 3 goes with it.
+- **Which login.** A run that opens its session is checked against the logins of the host of its
+  conversation, or of the automation whose first delivery it is (R5106). Nobody waits for a login of an
+  unattended run, so a check against this computer would fail every one of them.
+- **A login that ended.** A run of a person that meets a signed-out login on the host waits there as it
+  does here (`held(runtime-unavailable)`, `provider.cli_signed_out`), and the mirrored event carries
+  the reason. The person signs in over SSH (§5.14.1), so nobody tells the Core of the host. It asks its
+  programs again when the desktop has found the login signed in, through `hostlink.runtimes.list`, and
+  after each `hostlink.hello`, for a person who used a terminal of their own. The run goes on at the next
+  pass of its scheduler. The desktop does not learn by itself that a login of a host has ended while
+  nothing runs there: a run or "Test" shows it (R5108).
+- **The session stays.** The desktop follows the log of a host by the name of its session. So a change
+  between two programs, or a thread that cannot be resumed, never opens another session there (L06
+  §5.8): the old process ends, its row of `runtime_sessions` goes, and the next program starts in the
+  same session with the history of L07 §5.13. A fallback to another runtime does the same (R5109).
+- **Taking it back.** Full access that the person revokes for a host, the flag that is switched off and
+  a login that is removed change what the next bundle carries. A run with full access that is at work
+  there ends at once: the desktop stops it as if the person had pressed Stop, and owes that stop while
+  the host is away (L24b §5.24). An autonomous run never has full access, because nobody watches it
+  (§5.7).
+
+**The link in detail (R3640–R3641, ADR 0177, R5105).** The desktop reads the selected host login and
+its signed binding again for each run. Only a covered full-access dispatch includes the grant id and
+the exact signed rows, and it keeps an acknowledged `N` even when the latest probe reports `A`. The
+connection authenticates the desktop (L24b §5.14), so the host does not check who decided. It checks
+what only it can know: that the program is there, that the folder is its own, and what its matrix
+column guarantees now. The effective mode and the cap event are written in one transaction when the
+turn is bound to its process. A lower mode sent by the desktop stays at that mode or lower.
 
 #### 5.14.4 Detection and probe on hosts
 
-Detection (§5.3) runs over SSH in L24b's probe and on `runtimes.detect { hostId }`. The auth probe
+Detection (§5.3) runs over SSH in L24b's probe and on `runtimes.detect { hostId }`, whether the host
+has a Koda of its own or not (R5098). The auth probe
 of §5.4 for a credential with `host_id` runs as a command on that host through the host's
 `Workspace.exec` with the credential's config-dir variable or isolated home, never reading the
 login files. A model call made by a probe is recorded on the machine that made it (the desktop's
 ledger for agentless hosts; the host's, mirrored, for remote-core hosts).
+
+On an agentless host Koda takes the path of the user's login shell there, and never the desktop's.
+A program under `~/.koda` or `~/koda` is refused, since an agent can write there. A command that
+Koda starts for a CLI gets none of the variables set for the host, so that an API key among them
+never changes who pays (R4844). A user's own ACP agent stays refused on a host: its review covers
+a file of this computer.
+
+A Windows host has no login shell. Koda looks in the `PATH` of the connection and in the one of the
+user in the registry, which a program that was installed after the server started is only in, and
+then in the folders where the installers of the CLIs put them. A `.cmd` of npm is never run: Koda
+starts the program that it names, as on this computer (§5.3, R5081).
 
 #### 5.14.5 Matrix on hosts
 
@@ -997,11 +1411,14 @@ The §5.9 column of the runtime applies on a host with these changes; the result
 #### 5.14.6 Sign-in on a host
 
 1. `runtimes.addLogin { runtime, hostId, isolated }` creates the `cli` credential with `host_id` and,
-   when isolated, creates its `config_dir` (0700) over SFTP: `~/.koda/n/<namespace>/cli/<crd_id>/` on
-   an agentless host, `<host data dir>/runtimes/<runtime>/<crd_id>/` on a remote-core host; `isolated = false` names the host user's own login (≤ 1 per runtime and host).
+   when isolated, creates its `config_dir` (0700) over SSH: `~/.koda/n/<namespace>/cli/<crd_id>/`, the
+   same folder in both modes of a host, so that a login outlives a change of the mode (R5098).
+   `isolated = false` names the host user's own login (≤ 1 per runtime and host).
 2. `runtimes.signIn` opens a terminal on that host through `terminals.spawnForSignIn({ argv, env,
 cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, since every such host
    is also reached over SSH. The user signs in inside the vendor's flow in that terminal.
+   The terminal of a host takes no variable that names a folder of a computer, so the command sets the
+   folder of an isolated login itself: with `/usr/bin/env`, or with PowerShell on Windows (R5082).
 3. **Browser redirects.** A login that opens a callback listener on the host's `localhost` (for
    example `codex login`) cannot be reached by the desktop's browser directly. While a sign-in
    terminal is open, the desktop polls `Workspace.listListeningPorts` for that terminal's process
@@ -1009,10 +1426,48 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    on the desktop (L24b §5.9 forward, owner `sign-in`, closed with the terminal). The vendor's
    redirect to `http://localhost:<port>` then reaches the CLI on the host. When that local port is
    taken, the terminal shows `runtime.sign_in_port_busy { port }` and the vendor's device-code
-   alternative where `runtimes.json` lists one (`codex login --device-auth`).
+   alternative where `runtimes.json` lists one (`codex login --device-auth`). The
+   terminal shows this as a notice beside the live output. Never write that command
+   to the PTY. Clear the notice for the affected port on recovery or listener loss (R3275).
 4. When the PTY exits 0 the probe runs on the host (§5.14.4). Koda never reads, copies or moves the
    resulting login (ADR 0003 rule 1); removing the credential deletes its dir on the host after
-   confirmation, or at the next connect if the host is offline.
+   confirmation, or at the next connect if the host is offline: each connect removes the folders of
+   `cli/` that no credential names (R4843). The variable that names the folder is set by
+   `/usr/bin/env` in the command, because an SSH host takes none from the desktop. It is a path and
+   no secret.
+
+**Callback lifetime (R3730–R3732).** Start observing one second after
+the login PTY starts. Use its own Workspace and process group. Require
+one owner, a numeric loopback bind and a matching port in the same sample.
+Recheck the signed credential binding and runtime disclosure on provider
+and settings changes, before sampling and after a bind. Loss of
+ownership, a missed sample or a failed sample closes the affected forwards.
+Discard a result from a previous connection or process. Release a late
+forward even if the terminal has already ended.
+
+Require the host adapter to confirm that the same request bound
+`127.0.0.1` on the requested desktop port. Retry contention on a later
+sample and report it once per continuous listener. Deliver the notice
+only to the affected terminal. Clear it for that port after a successful
+bind or when the listener disappears. If the feed update fails, the
+next poll retries that clear independently of the forward. Count notices
+awaiting clearance towards the terminal limit of 32. A pending clear
+must never reopen a working forward (R3326). The Codex registry entry includes the
+[device code command](https://developers.openai.com/codex/auth/) for
+display. Never type or execute it on the user's behalf. M6 exercises the
+private interfaces with controlled peers. M10 supplies SSH.
+
+#### 5.14.7 Files around a turn on an agentless host
+
+- **Attachments** are checked as for a CLI of this computer, written by the desktop into the
+  temporary folder of the run (0600) and named to the CLI by their paths there.
+- **Taint.** What the CLI wrote in a tainted session is marked at the end of the turn and at the end
+  of the process, from a look of the host at the folders that the CLI may write to (L09 §5.15). The
+  host is asked only when a mark can change.
+- **Not there (R4845).** The run has no checkpoints of the CLI's own edits and no list of changed
+  files, so a rewind leaves them as they are and no artifact comes from them. A CLI on a host gets no
+  skills of the agent: the run of a skill command is refused with `skill.not_available`. Koda's own
+  tools do all of this on the host (L24b §5.7), through the bridge.
 
 ### 5.15 `full-access` acknowledgement (R63)
 
@@ -1040,6 +1495,11 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    sidebar row and on mirrored host sessions, and the line on every approval and work-row detail of
    that session; the chip's popover lists the rows. It is fed by `SessionView.notEnforced`
    (§9) and cannot be dismissed while the mode lasts. Devices show it the same way.
+   R2391. The sidebar uses the same keys projected onto each active conversation.
+   Combine effective full-access bindings in matrix order. Closed sessions have
+   no current marker. Both conversation and worktree session rows read `notEnforced` from
+   that projection and clear the icon when the keys disappear. Rendering a row issues no
+   additional session query (R4040).
 4. **Caps that do not change.** Unattended runs and tainted-at-start runs keep §5.7 rule 3's cap and
    never use `full-access` (L09 §5.14); device-started runs stay at `auto-edit` (L09 §5.1); the
    acknowledgement changes none of these.
@@ -1050,6 +1510,18 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    deleted and covers nothing (L03 §5.14, L09 §5.19).
 6. **Native runtime.** The native runtime is fully mediated; on a target without an active sandbox
    L09 §5.10's own acknowledgement applies, not this one.
+
+**Consent projection (R2640, R2642).** Keep an explicit session selector
+through the enforcement lookup, and reject an agent or host that conflicts
+with it. Derive the display column at the effective mode,
+the full-access list at `full-access`, and external limits at `ask`. Keep the
+full list visible even when `uncovered` is empty. A submission may repeat
+already covered rows, but each submitted letter must match the current list.
+When combining coverage retain the weaker guarantee already acknowledged.
+Check the selection and coverage again inside the signed transaction.
+For a system login treat the configurable approval, CLI sandbox, egress,
+taint and MCP guarantees as `N` with the `own_config` note. Core-owned
+environment filtering and process supervision remain unchanged.
 
 ### 5.16 External-instruction runs on CLI runtimes
 
@@ -1076,7 +1548,8 @@ runtime:
    the agent, the runtime and the target (L25 §5.2 variant `external-runtime`; the record is L18's
    drop reason `audience`, §4.2 `skipped (audience)` and §5.14 rule 2; no L06 run is created). This is a separate acknowledgement from §5.15's: a
    `full-access` acknowledgement never covers an external run, and an external acknowledgement
-   never enables `full-access`.
+   never enables `full-access`. The first message of a sender is checked against the agent alone,
+   because its conversation is written together with the run (L06 §5.3 rule 9).
 4. **Re-check.** The letters are recomputed at every external event, so a model switch to another
    runtime, a new host, a mediation change or a `runtimes.json` update that weakens a row stops
    the next external event until the owner acknowledges the new rows.
@@ -1113,14 +1586,45 @@ Restart and recovery:
   `interrupted`; external-runtime runs that were `waiting_approval` or `waiting_input` become
   `interrupted` too, because the process blocked on the permission callback is gone (L06 §6.1,
   core#6).
-- `resume` reattaches with `--resume`, `thread/resume` or `session/load` when supported; on failure
-  `runtime_sessions.state = 'lost'` and the next turn starts a new runtime session with a handoff
-  (L06 §5.8).
+- A supported runtime reattaches with `--resume`, `thread/resume` or `session/load`.
+  If a resume fails or a process exits without a usable retry, immediately
+  disable reattachment, clear the full-access
+  acknowledgement and reduce the session to `plan` (R3762). Keep its idle binding
+  until the file journal closes. An idle thread with `resumable = 0` requires a
+  handoff even if the Core restarts during cleanup. Clear the external ID and mark
+  the old binding `lost` even when cleanup fails, provided its ownership and
+  revoked permissions still match. A successful cleanup preserves the
+  original refusal. A real workspace replacement reports `guardrail.scope_race`
+  and leaves the journal pending. A turn that ended because its login is gone keeps
+  `provider.cli_signed_out`: nobody may use its files any more, so its end meets a scope race by
+  itself (R5108). The next turn starts a new session with a
+  handoff (L06 §5.8).
+- When a model change requires replacing a live process that cannot resume,
+  transfer its history before retiring the process, even on the same login.
+  A compatible turn keeps the live process (R3921).
+- The same applies to every other change that retires such a process: permission mode, effort,
+  instructions, external origin, account, installation or an invalid file lease. One check decides
+  both whether the process can serve the turn and whether its history must move first. If a change
+  arrives after that check, the refused run returns to the queue and its next dispatch transfers
+  the history (R4061).
 - A tool call the CLI had started when it died is resolved per L06 §6.2 with the two options for
   `tool_calls.executor = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
   next turn (`TurnInput.preamble`).
 
 ## 7. Security
+
+R2399. At dispatch, resolve the agent in the active conversation and verify
+membership in a channel. Re-read the selected model, account, installation
+and host. A conversation override can only reduce the verified agent mode.
+An alternate credential requires explicit rotation consent. When the scheduler
+skips an account for a CLI attempt, keep its identity for that attempt and
+verify it against the current selection before launching or continuing. The
+rotation flag on an earlier pin cannot authorize a stale choice (R3285).
+A stale account,
+disabled model or mismatched host invalidates the attempted dispatch.
+When no compatible rotation is available, retain the identity of a signed-out CLI
+login only to enter the runtime hold. Reject the dispatch before a lease or process
+is created and clear the hold only after the runtime is available.
 
 - Koda never reads, copies, stores or forwards CLI tokens; isolated config dirs are created by Koda
   but their contents are written only by the CLI. File tools deny those dirs (L09 denylist).
@@ -1160,7 +1664,9 @@ Restart and recovery:
 ## 8. Performance
 
 - Native: first token latency is the provider's; Koda's overhead from send to request ≤ 50 ms
-  excluding context assembly (L07).
+  excluding context assembly (L07). Measure from the local client invocation to the SDK
+  stream request. Time the assembled context separately and keep the first sample
+  distinct from the twenty warm samples (R3258).
 - External: process start is the main cost; idle processes are kept 10 min to make the next turn
   start in ≤ 1 s. Detection and probes run off the startup path.
 - Event parsing for stream-json and JSON-RPC is line-based and incremental; deltas are coalesced per
@@ -1168,7 +1674,43 @@ Restart and recovery:
 - The hook path (HTTP hook or helper → bridge → `Guardrails.decide`) adds ≤ 20 ms p95 per tool call
   excluding the time a person takes to answer.
 
+R3261. Measure an isolated CLI through the desktop router with one cold send and
+twenty warm sends using the same process. Completion is an upper bound on start.
+For hook latency, include the helper entry point, file transport, loopback,
+decision and reply. Verify the active policy is called in each sample. The
+in-process helper measurement excludes executable startup and user response.
+
 ## 9. UI mapping
+
+Confirm that removing a CLI login deletes its separate configuration folder,
+when present. If the Core reports pinned agents, name them in a second
+confirmation. Only that decision can force removal of the individual login.
+
+Use the active conversation projection for the sidebar warning and the
+specific session for persisted work or approvals. Display the Core's row
+keys in the header popover. A later session must never stamp its warning
+on an inherited message.
+
+The composer reads the lead agent and active session together. Before
+accepting full access, send only the uncovered rows and the version the
+user reviewed for that target. If the Core refuses stale rows, reload
+and require a new decision. Never apply a reply to another target.
+
+Labs reads the installations for one execution target. If settings change while a
+read is pending, use the refreshed runtime, guardrail and session projections from
+L30 §5.6 (R4044). The disclosure identifies
+the CLI, partial guarantees, subscription charges and how to turn the runtime
+off. Bind acceptance to the displayed version. Use a native file grant to
+select a binary. Installation and sign-in open only the terminal returned by
+the Core. On close, refresh detection and account state. Unknown installer or
+login availability must never lead to a fabricated terminal.
+
+For custom ACP agents show the resolved executable, individual arguments and
+environment names before sending the review digest. Each environment value
+uses its own provider Secure Form. Clear the inputs and cancel unclaimed forms on failure. Allow
+review of a saved, untrusted definition after leaving the dialog.
+The shared ACP flag cannot substitute for trust in a specific definition.
+Finish an account check before allowing sign-in or removal in that row.
 
 - Agent editor **Model** section: `ModelSelect` lists models of every connected connection; models
   from a `cli` credential show the runtime as a small label ("via Claude Code"). Effort from the
@@ -1263,7 +1805,7 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
     (core4#8).
 22. Agentless host drive (fake SSH server with a fake `claude` and fake `codex`): the CLI is spawned
     through `spawn({ streaming: true })` under the supervisor; a stream-local forward of
-    `rts/<prc_id>/bridge.sock` is requested and the MCP config is a stdio entry `koda-hook mcp
+    the short socket of its process is requested and the MCP config is a stdio entry `koda-hook mcp
 --socket <path>`; with a fake sshd that refuses stream-local but allows TCP forwarding, a
     `tcpip-forward` of `127.0.0.1:0` is used, `koda-hook` sends no body before the bridge's challenge
     proof verifies, a call without a valid per-message MAC (or replaying a used counter) gets 401, the session continues, and 100 such calls in a minute write one
@@ -1279,7 +1821,7 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
 24. A fake claude `Bash` call is evaluated by L09 with classes `[execute]`; an unknown tool name is
     evaluated as `[execute, write, network]`.
 25. `runtime.process_started` and `runtime.process_exited` are emitted once per process with the
-    agent id and `cwd`.
+    agent id and `cwd`. Readers accept earlier exit notices with no working directory (R2397).
 26. A webhook-triggered (unattended, tainted from the start) run on a fake `codex` agent whose mode
     is `auto-edit` spawns with `approvalPolicy = untrusted`; an attended codex run that becomes
     tainted mid-run uses `untrusted` from its next turn (fixture params spy). (core3#9)
@@ -1385,6 +1927,10 @@ Tagged `manual`; run by the M6 owner on macOS and Windows (core#42):
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Requests satisfied by L04 (`provider_credentials.host_id` and the per-machine login index, L04
 §2.2), L18 (catalogue rows, L18 §2.6), L20 (`terminals.spawnForSignIn` with `hostId` and
 `prefill`, L20 §3.2), L24b (paths, forwarding refused, sign-in forward, bundle `runtime` member,
@@ -1404,13 +1950,13 @@ mediated CLI writes (agents6#2; L09 §5.15 effect 5 owns the port, L14 §5.6 the
 never runs a candidate in the workspace folder and imports drop `runtime_installs` (storage6#6;
 L02 §5.10 owns the list). Open:
 
-- **M6 spike** — fills `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`, `kodaSandbox`,
+- **M6 spike** — filled `runtimes.json` `minVersion`, `mediation`, `bridgeTokenVia`,
   `oneShot`, `isolatedHome`, `copilotTransport`, `installCommand`, `fullAccessAckVersion`;
-  confirms the §5.9.2 tool names per pinned CLI, the one-shot flags of §5.13, and the skill
+  confirmed the §5.9.2 tool names per pinned CLI, the one-shot flags of §5.13, and the skill
   directory each CLI reads in its working root, which L12 §5.6 materialises into (L12 §11). It also
-  confirms each CLI's permission-callback timeout can be set above L09's longest approval expiry
+  confirmed each CLI's permission-callback timeout can be set above L09's longest approval expiry
   (§5.12); where it cannot, the adapter records the limit in `runtimes.json` and L06 treats the
-  callback's own timeout like row 12a. Owner: M6 lead.
+  callback's own timeout like row 12a. `kodaSandbox` stayed without a measurement (§5.9.1, R5650).
 
 ### Contracts (coordinator, at the owning milestone)
 

@@ -13,13 +13,20 @@ type Out = KodaOutputs;
  */
 export interface SearchFacade {
   search: {
-    query(input: SearchQueryInput, principal: Principal): MaybePromise<SearchResult>;
+    query(
+      input: SearchQueryInput,
+      principal: Principal,
+      signal?: AbortSignal,
+    ): MaybePromise<SearchResult>;
     rebuild(): MaybePromise<Out['search']['rebuild']>;
   };
   inbox: {
-    list(input: InboxListInput): MaybePromise<{ items: InboxItem[]; nextCursor: string | null }>;
+    list(
+      input: InboxListInput,
+      viewer: Principal,
+    ): MaybePromise<{ items: InboxItem[]; nextCursor: string | null }>;
     counts(): MaybePromise<InboxCounts>;
-    latest(count: number | undefined): MaybePromise<InboxItem[]>;
+    latest(count: number | undefined, viewer: Principal): MaybePromise<InboxItem[]>;
     markRead(ids: readonly string[], read: boolean): MaybePromise<Out['inbox']['markRead']>;
     markAllRead(filter: InboxFilter): MaybePromise<Out['inbox']['markAllRead']>;
     snooze(id: string, until: string | undefined): MaybePromise<Out['inbox']['snooze']>;
@@ -38,16 +45,20 @@ export function searchRoutes(os: Implementer, search: SearchFacade | undefined) 
     search: {
       query: os.search.query.handler(
         s
-          ? ({ input, context }) => s.query(input, context.principal)
+          ? ({ input, context, signal }) => s.query(input, context.principal, signal)
           : notImplemented('search.query'),
       ),
       rebuild: os.search.rebuild.handler(s ? () => s.rebuild() : notImplemented('search.rebuild')),
     },
     inbox: {
-      list: os.inbox.list.handler(i ? ({ input }) => i.list(input) : notImplemented('inbox.list')),
+      list: os.inbox.list.handler(
+        i ? ({ input, context }) => i.list(input, context.principal) : notImplemented('inbox.list'),
+      ),
       counts: os.inbox.counts.handler(i ? () => i.counts() : notImplemented('inbox.counts')),
       latest: os.inbox.latest.handler(
-        i ? ({ input }) => i.latest(input.count) : notImplemented('inbox.latest'),
+        i
+          ? ({ input, context }) => i.latest(input.count, context.principal)
+          : notImplemented('inbox.latest'),
       ),
       markRead: os.inbox.markRead.handler(
         i ? ({ input }) => i.markRead(input.ids, input.read) : notImplemented('inbox.markRead'),

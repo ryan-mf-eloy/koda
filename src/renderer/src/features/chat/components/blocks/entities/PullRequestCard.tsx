@@ -1,9 +1,9 @@
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
-import { useState } from 'react';
+import { pullInput, useProject } from '@/services/code';
 import { Link, useNavigate } from 'react-router';
 import type { PullRequest } from '@/domain';
 import { Button, toast } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { legacyEntityId, useCommand, useQuery } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
@@ -28,22 +28,26 @@ export interface PullRequestCardProps {
 export function PullRequestCard({ repoId, number }: PullRequestCardProps) {
   const { t } = useBlocksT();
   const navigate = useNavigate();
-  const [queued, setQueued] = useState(false);
-  const resource = useResource(() => services.code.pullRequest(repoId, number), [repoId, number]);
-
+  const resource = useQuery('code.getPull', pullInput(repoId, number));
+  const auto = useCommand('code.setAutoMerge');
+  const repo = useProject(repoId);
   if (resource.status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
-  const pr = resource.data;
+  const pr = resource.status === 'ready' ? resource.data : undefined;
+  const queued = pr?.autoMerge === true;
   if (!pr) return <EntityUnavailable text={t('entity.prUnavailable', { repo: repoId, number })} />;
 
   const style = stateStyle[pr.state];
-  const href = `/code/${pr.repoId}/pulls/${pr.number}`;
+  const href = `/code/${legacyEntityId(pr.repoId)}/pulls/${pr.number}`;
   const canMerge = pr.state === 'open' || pr.state === 'draft';
 
-  const queueMerge = () => {
-    setQueued(true);
-    toast({ title: t('pr.queuedToast', { number: pr.number }), tone: 'success' });
+  const queueMerge = async () => {
+    const result = await auto.run({
+      ...pullInput(repoId, number),
+      enabled: true,
+      method: 'squash',
+    });
+    if (result?.autoMerge) toast({ title: t('pr.queuedToast', { number }), tone: 'success' });
   };
-
   return (
     <BlockCard narrow className="flex flex-col gap-3 p-4">
       <div className="flex min-w-0 items-start gap-2.5">
@@ -63,8 +67,12 @@ export function PullRequestCard({ repoId, number }: PullRequestCardProps) {
             <span className="truncate font-mono">
               {pr.sourceBranch} → {pr.targetBranch}
             </span>
-            <span className="shrink-0 font-mono text-success">+{pr.added}</span>
-            <span className="shrink-0 font-mono text-danger">−{pr.removed}</span>
+            <span className="shrink-0 font-mono text-success">
+              {pr.added === null ? '—' : '+' + pr.added}
+            </span>
+            <span className="shrink-0 font-mono text-danger">
+              {pr.removed === null ? '—' : '−' + pr.removed}
+            </span>
           </p>
         </div>
       </div>
@@ -81,8 +89,11 @@ export function PullRequestCard({ repoId, number }: PullRequestCardProps) {
             size="sm"
             variant={queued ? 'secondary' : 'primary'}
             icon={<GitMerge strokeWidth={1.75} />}
-            disabled={queued}
-            onClick={queueMerge}
+            loading={auto.state === 'pending'}
+            disabled={
+              queued || pr.state === 'draft' || !repo.data || repo.data.host === 'bitbucket'
+            }
+            onClick={() => void queueMerge()}
           >
             {queued ? t('pr.queued') : t('pr.mergeWhenReady')}
           </Button>

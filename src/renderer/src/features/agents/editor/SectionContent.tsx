@@ -6,6 +6,7 @@ import { DangerSection } from '../sections/DangerSection';
 import { IdentitySection } from '../sections/IdentitySection';
 import { InstructionsSection } from '../sections/InstructionsSection';
 import { KnowledgeSection } from '../sections/KnowledgeSection';
+import { LimitsSection } from '../sections/LimitsSection';
 import { MemorySection } from '../sections/MemorySection';
 import { ModelSection } from '../sections/ModelSection';
 import { OverviewSection } from '../sections/OverviewSection';
@@ -17,10 +18,11 @@ import { ToolsSection } from '../sections/ToolsSection';
 
 export interface SectionContentProps {
   section: EditorSection;
+  onCloseAudience?: (() => void) | undefined;
   onSelectSection: (section: EditorSection) => void;
 }
 
-export function SectionContent({ section, onSelectSection }: SectionContentProps) {
+export function SectionContent({ section, onSelectSection, onCloseAudience }: SectionContentProps) {
   const variants = useVariants(fadeUp);
   return (
     <AnimatePresence mode="wait" initial={false}>
@@ -36,7 +38,10 @@ export function SectionContent({ section, onSelectSection }: SectionContentProps
         {section === 'routines' ? <RoutinesSection /> : null}
         {section === 'artifacts' ? <ArtifactsSection /> : null}
         {section === 'storage' ? <StorageSection /> : null}
-        {section === 'permissions' ? <PermissionsSection /> : null}
+        {section === 'permissions' ? (
+          <PermissionsSection onCloseAudience={onCloseAudience} />
+        ) : null}
+        {section === 'limits' ? <LimitsSection /> : null}
         {section === 'danger' ? <DangerSection /> : null}
       </motion.div>
     </AnimatePresence>

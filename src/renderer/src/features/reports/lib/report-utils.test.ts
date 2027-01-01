@@ -1,152 +1,66 @@
-import type { SessionUsageRow, UsageReport } from '@/domain';
-import { applyFilters, filterSessions, isEmptyReport, sparkValues } from './report-utils';
-import { buildSessionSteps } from './session-steps';
+import { createDates } from '@/shared/lib/dates';
+import type { UsagePoint, UsageReport } from '@/services';
+import {
+  activeFilterCount,
+  defaultBasis,
+  hasBothMoney,
+  metricValue,
+  pointLabel,
+  shareOf,
+  sortable,
+  sparkValues,
+} from './report-utils';
 
-const point = (tokens: number) => ({
-  date: '2026-12-01T00:00:00.000Z',
-  inputTokens: tokens / 2,
-  outputTokens: tokens / 4,
-  cachedTokens: tokens / 4,
-  costUsd: tokens / 1000,
-  requests: tokens / 100,
-  costByProvider: { anthropic: (tokens / 1000) * 0.75, openai: (tokens / 1000) * 0.25 },
-});
+const point = (over: Partial<UsagePoint> = {}) =>
+  ({
+    date: '2026-11-11T00:00:00.000-03:00',
+    inputTokens: 70,
+    outputTokens: 20,
+    cachedTokens: 10,
+    requests: 4,
+    billedUsd: 1.5,
+    equivalentUsd: null,
+    ...over,
+  }) as UsagePoint;
+const totals = (billedUsd: number | null, equivalentUsd: number | null) =>
+  ({ totals: { billedUsd, equivalentUsd } }) as UsageReport;
 
-const row = (id: string, share: number) => ({
-  id,
-  label: id,
-  tokens: 1000 * share,
-  costUsd: share,
-  requests: 10 * share,
-  share,
-  trend: 0,
-});
-
-const report: UsageReport = {
-  range: '7d',
-  totals: {
-    tokens: 1000,
-    costUsd: 1,
-    requests: 10,
-    activeAgents: 2,
-    cacheHitRate: 0.3,
-    trend: { tokens: 0, costUsd: 0, requests: 0 },
-  },
-  series: [point(400), point(600)],
-  byProvider: [
-    {
-      id: 'anthropic',
-      brand: 'anthropic',
-      label: 'Anthropic',
-      apiCostUsd: 0.25,
-      costUsd: 0.75,
-      tokens: 750,
-      share: 0.75,
-      plan: { name: 'Max', monthlyUsd: 200, costUsd: 46, used: 0.5 },
-    },
-    {
-      id: 'openai',
-      brand: 'openai',
-      label: 'OpenAI',
-      apiCostUsd: 0.25,
-      costUsd: 0.25,
-      tokens: 250,
-      share: 0.25,
-    },
-  ],
-  byModel: [row('opus', 0.75), row('haiku', 0.25)],
-  byAgent: [row('rune', 0.6), row('nova', 0.4)],
-  byProject: [row('acme-web', 1)],
-  activityHeatmap: [[0.5]],
-  sessions: [
-    {
-      id: 's1',
-      title: 'Fix Safari tap',
-      agentId: 'rune',
-      modelId: 'opus',
-      startedAt: '',
-      durationSeconds: 60,
-      tokens: 10,
-      costUsd: 0.1,
-      status: 'completed',
-    },
-    {
-      id: 's2',
-      title: 'Plan launch',
-      agentId: 'nova',
-      modelId: 'haiku',
-      startedAt: '',
-      durationSeconds: 60,
-      tokens: 10,
-      costUsd: 0.1,
-      status: 'failed',
-    },
-  ],
-  budget: { monthlyLimitUsd: 100, spentUsd: 40, projectedUsd: 110 },
-};
-
-describe('applyFilters', () => {
-  it('returns the report untouched without filters', () => {
-    expect(applyFilters(report, {})).toBe(report);
+describe('report-utils', () => {
+  it('reads one metric and never adds the two kinds of money', () => {
+    expect(metricValue(point(), 'tokens')).toBe(100);
+    expect(metricValue(point(), 'requests')).toBe(4);
+    expect(metricValue(point(), 'billed')).toBe(1.5);
+    expect(metricValue(point(), 'equivalent')).toBeNull();
+    const row = { share: { tokens: 0.1, billed: 0.2, equivalent: 0.3 } };
+    expect(shareOf(row, 'billed')).toBe(0.2);
+    expect(shareOf(row, 'requests')).toBe(0.1);
   });
 
-  it('scales totals and series by the selected row', () => {
-    const filtered = applyFilters(report, { agentId: 'rune' });
-    expect(filtered.totals.tokens).toBe(600);
-    expect(filtered.series[0]!.inputTokens).toBe(120);
-    expect(filtered.series[0]!.costByProvider.anthropic).toBeCloseTo(0.4 * 0.75 * 0.6, 6);
-    expect(filtered.byProvider.map((r) => r.tokens)).toEqual([450, 150]);
-    expect(filtered.byProvider[0]!.plan?.costUsd).toBe(46);
-    expect(filtered.byAgent).toHaveLength(1);
-    expect(filtered.byAgent[0]!.share).toBe(1);
-    expect(filtered.byModel.map((r) => r.tokens)).toEqual([450, 150]);
-    expect(filtered.sessions.map((s) => s.id)).toEqual(['s1']);
+  it('starts with the API price only where nothing is billed', () => {
+    expect(defaultBasis(totals(0, 12))).toBe('equivalent');
+    expect(defaultBasis(totals(0, null))).toBe('equivalent');
+    expect(defaultBasis(totals(null, 12))).toBe('billed');
+    expect(defaultBasis(totals(0, 0))).toBe('billed');
+    expect(hasBothMoney(totals(3, 12))).toBe(true);
+    expect(hasBothMoney(totals(3, 0))).toBe(false);
   });
 
-  it('is empty for a model with no usage', () => {
-    const filtered = applyFilters(report, { modelId: 'gemini' });
-    expect(isEmptyReport(filtered)).toBe(true);
-    expect(filtered.sessions).toHaveLength(0);
+  it('counts filters, shortens labels and sorts unknown amounts last', () => {
+    expect(activeFilterCount({})).toBe(0);
+    expect(activeFilterCount({ projectId: 'none' })).toBe(1);
+    expect(pointLabel('2026-11-11T12:00:00.000Z', '30d', createDates({ locale: 'en' }))).toBe(
+      'Nov 11',
+    );
+    expect(pointLabel('2026-11-11T12:00:00.000Z', '30d', createDates({ locale: 'pt-BR' }))).toBe(
+      '11 nov.',
+    );
+    expect([0, null, 2].map(sortable)).toEqual([0, -1, 2]);
   });
-});
 
-describe('filterSessions', () => {
-  it('matches title case-insensitively and by status', () => {
-    expect(filterSessions(report.sessions, 'safari', 'all').map((s) => s.id)).toEqual(['s1']);
-    expect(filterSessions(report.sessions, '', 'failed').map((s) => s.id)).toEqual(['s2']);
-    expect(filterSessions(report.sessions, 'safari', 'failed')).toHaveLength(0);
-  });
-});
-
-describe('sparkValues', () => {
-  it('buckets long series and keeps the sum', () => {
-    const series = Array.from({ length: 90 }, () => point(100));
-    const values = sparkValues(series, (p) => p.requests, 15);
-    expect(values).toHaveLength(15);
-    expect(values.reduce((a, b) => a + b, 0)).toBeCloseTo(90, 6);
-  });
-});
-
-describe('buildSessionSteps', () => {
-  const session: SessionUsageRow = {
-    id: 'session-x',
-    title: 'Refactor pricing table',
-    agentId: 'rune',
-    modelId: 'opus',
-    startedAt: '',
-    durationSeconds: 1800,
-    tokens: 812_345,
-    costUsd: 4.2,
-    status: 'failed',
-  };
-
-  it('adds up to the session and is deterministic', () => {
-    const steps = buildSessionSteps(session);
-    expect(steps).toEqual(buildSessionSteps(session));
-    const tokens = steps.reduce((s, x) => s + x.inputTokens + x.outputTokens + x.cachedTokens, 0);
-    expect(tokens).toBe(session.tokens);
-    expect(steps.reduce((s, x) => s + x.durationSeconds, 0)).toBe(session.durationSeconds);
-    expect(steps.reduce((s, x) => s + x.costUsd, 0)).toBeCloseTo(session.costUsd, 6);
-    expect(steps.at(-1)!.failed).toBe(true);
+  it('sums the points of a sparkline without losing any', () => {
+    const series = Array.from({ length: 30 }, () => point());
+    const values = sparkValues(series, (p) => p.requests);
+    expect(values).toHaveLength(14);
+    expect(values.reduce((sum, value) => sum + value, 0)).toBe(120);
   });
 });

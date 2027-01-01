@@ -9,11 +9,7 @@ import type { CoveredReader } from './reader';
  * overlay row. Every module that reads a `guardrails.*` key through `k.settings` (denylist, sandbox
  * reads, approval expiry, audit retention) therefore never honours a row changed after the load.
  */
-export function coveredSettingsFilter(
-  reader: CoveredReader,
-  /** A vault exists (locked or unlocked); without one rows are read as stored (pre-M3). */
-  vaultExists: () => boolean = () => true,
-): SettingsReadFilter {
+export function coveredSettingsFilter(reader: CoveredReader): SettingsReadFilter {
   const parse = (text: string): JsonValue | undefined => {
     try {
       return JSON.parse(text) as JsonValue;
@@ -24,7 +20,6 @@ export function coveredSettingsFilter(
   return {
     covers: (key) => key.startsWith('guardrails.'),
     read(key, raw) {
-      if (!vaultExists()) return raw === undefined ? undefined : parse(raw);
       const dflt = settingDefault(key);
       const row =
         raw === undefined

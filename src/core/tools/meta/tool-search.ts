@@ -1,9 +1,16 @@
+import type { Buffer } from 'node:buffer';
+import Database from 'better-sqlite3';
+import type { ToolDefinitionView } from '@koda/contracts/entities/tool';
+import { sha256 } from '../registry/definition';
+import { loadedNames } from '../registry/layout';
+import { toolDescription } from '../registry/dynamic';
 import * as z from 'zod';
 import type { Db, WriteTx } from '../../db';
 import type { Clock } from '../../kernel';
 import type { ToolSessionLog } from '../ports';
 import { MAX_LOADED_DEFERRED, TOOL_SEARCH, type Registry } from '../registry/registry';
-import { GROUP_TIMEOUTS, defineTool } from '../registry/spec';
+import { availability } from '../registry/availability';
+import { GROUP_TIMEOUTS, defineTool, type ToolCtx } from '../registry/spec';
 
 /**
  * `tool_search` (L08 §5.8, AC 16): FTS5 BM25 over `tool_definitions_fts`, loading the matches into
@@ -14,7 +21,7 @@ import { GROUP_TIMEOUTS, defineTool } from '../registry/spec';
 export interface ToolSearchDeps {
   db: Db;
   clock: Clock;
-  log: ToolSessionLog;
+  log: Pick<ToolSessionLog, 'append'>;
   registry: Registry;
 }
 
@@ -52,7 +59,108 @@ const Input = z
   .object({ query: z.string().min(1).max(500), limit: z.number().int().min(1).max(10).default(5) })
   .strict();
 
+type LoadDeps = Omit<ToolSearchDeps, 'clock'>;
+function publish(deps: LoadDeps, ctx: ToolCtx, names: string[]) {
+  if (!names.length) return;
+  deps.db.write((tx) => {
+    loadTools(tx, ctx.sessionId, names, ctx.clock.now());
+    deps.log.append(tx, {
+      sessionId: ctx.sessionId,
+      runId: ctx.runId,
+      stepId: ctx.stepId,
+      type: 'tools.loaded',
+      payload: { runId: ctx.runId, names },
+    });
+  });
+}
+
+export function loadToolNames(deps: LoadDeps, ctx: ToolCtx, requested: readonly string[]) {
+  const wanted = new Set(requested);
+  const names = deps.registry
+    .discover(availability(deps.db, ctx))
+    .filter(
+      (tool) =>
+        tool.enabled &&
+        tool.deferred &&
+        (wanted.has(tool.name) ||
+          (tool.origin === 'integration' && !!tool.originRef && wanted.has(tool.originRef))),
+    );
+  publish(
+    deps,
+    ctx,
+    names.slice(0, MAX_LOADED_DEFERRED).map((tool) => tool.name),
+  );
+}
+
+const MAX_INDEX_BYTES = 8 * 1024 * 1024;
+function body(description: string) {
+  if (!description.startsWith('<untrusted_content ')) return description;
+  return description.split('\n').slice(1, -1).join('\n');
+}
+
+function ranked(
+  index: Database.Database,
+  query: string,
+  views: ToolDefinitionView[],
+  loaded: ReadonlySet<string>,
+  limit: number,
+) {
+  const rows = index
+    .prepare<[string], number>(
+      'select rowid from tool_definitions_fts where tool_definitions_fts match ? order by bm25(tool_definitions_fts),rowid',
+    )
+    .pluck();
+  const tools = [];
+  for (const id of rows.iterate(query)) {
+    const view = views[id - 1];
+    if (!view?.deferred || loaded.has(view.name) || view.name === TOOL_SEARCH) continue;
+    tools.push({ name: view.name, description: toolDescription(view.description, true) });
+    if (tools.length === limit) break;
+  }
+  return tools;
+}
+
+// Keep at most one contentless image. Its row ids are positions in the freshly
+// authorized name order, never permission, session state or a dispatch target.
+function scopedSearch() {
+  let previous: { digest: string; image: Buffer } | undefined;
+  return (
+    views: ToolDefinitionView[],
+    query: string | null,
+    loaded: Set<string>,
+    limit: number,
+  ) => {
+    if (query === null) {
+      previous = undefined;
+      return [];
+    }
+    const docs = views.map((v) => [v.name, body(v.description)] as const);
+    const digest = sha256(JSON.stringify(docs));
+    const reusable = previous?.digest === digest ? previous.image : undefined;
+    previous = undefined;
+    const index = new Database(reusable ?? ':memory:');
+    try {
+      if (!reusable) {
+        index.exec(`CREATE VIRTUAL TABLE tool_definitions_fts USING fts5(
+        name, description, content='', tokenize='unicode61 remove_diacritics 2')`);
+        const insert = index.prepare(
+          'insert into tool_definitions_fts(name,description) values (?,?)',
+        );
+        index.transaction(() => {
+          for (const [name, text] of docs) insert.run(name, text);
+        })();
+      }
+      const image = reusable ?? index.serialize();
+      if (image.length <= MAX_INDEX_BYTES) previous = { digest, image };
+      return ranked(index, query, views, loaded, limit);
+    } finally {
+      index.close();
+    }
+  };
+}
+
 export function toolSearchTool(deps: ToolSearchDeps) {
+  const matches = scopedSearch();
   return defineTool<z.infer<typeof Input>, { tools: { name: string; description: string }[] }>({
     name: TOOL_SEARCH,
     group: 'meta',
@@ -75,54 +183,14 @@ export function toolSearchTool(deps: ToolSearchDeps) {
     available: () => true,
     execute(input, ctx) {
       const match = ftsQuery(input.query);
-      const loaded = new Set(
-        z
-          .array(z.object({ tool_name: z.string() }))
-          .parse(
-            deps.db.conn
-              .prepare('select tool_name from session_tools where session_id = ?')
-              .all(ctx.sessionId),
-          )
-          .map((r) => r.tool_name),
+      const loaded = new Set(loadedNames(deps.db, ctx.sessionId));
+      const views = deps.registry.discover(availability(deps.db, ctx));
+      const tools = matches(views, match, loaded, input.limit);
+      publish(
+        deps,
+        ctx,
+        tools.map((t) => t.name),
       );
-      const rows =
-        match === null
-          ? []
-          : z.array(z.object({ name: z.string(), description: z.string() })).parse(
-              deps.db.conn
-                .prepare(
-                  `select name, description from tool_definitions_fts where tool_definitions_fts match ?
-                   order by bm25(tool_definitions_fts), name limit 50`,
-                )
-                .all(match),
-            );
-      const tools = rows
-        .filter(
-          (r) => r.name !== TOOL_SEARCH && !loaded.has(r.name) && deps.registry.enabled(r.name),
-        )
-        .filter((r) => deps.registry.view(r.name).deferred)
-        .slice(0, input.limit)
-        .map((r) => ({
-          name: r.name,
-          description: r.description.split('\n')[0]?.slice(0, 200) ?? '',
-        }));
-      if (tools.length > 0) {
-        deps.db.write((tx) => {
-          loadTools(
-            tx,
-            ctx.sessionId,
-            tools.map((t) => t.name),
-            ctx.clock.now(),
-          );
-          deps.log.append(tx, {
-            sessionId: ctx.sessionId,
-            runId: ctx.runId,
-            stepId: ctx.stepId,
-            type: 'tools.loaded',
-            payload: { runId: ctx.runId, names: tools.map((t) => t.name) },
-          });
-        });
-      }
       return Promise.resolve({ output: { tools } });
     },
   });

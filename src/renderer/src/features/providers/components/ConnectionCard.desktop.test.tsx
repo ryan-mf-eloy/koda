@@ -8,12 +8,11 @@ import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider, readQuery, toProviderView } from '@/services';
 import type * as TargetModule from '@/services/target';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, type Harness } from '@/services/data/test-harness';
+import { createHarness, withoutCapabilities, type Harness } from '@/services/data/test-harness';
 import { ConnectionCard } from './ConnectionCard';
 
 /**
- * The connection card on a real Core (the desktop build): no demo state. "Subscription" is shown
- * disabled as coming soon (M6), and Reveal goes to `secrets.reveal`, whose native confirm the
+ * A desktop Core without runtime support. Subscription stays disabled and Reveal goes to `secrets.reveal`, whose native confirm the
  * Core asks main for; a declined confirm (`rpc.cancelled`) leaves the mask and adds no error toast.
  */
 
@@ -27,7 +26,11 @@ let harness: Harness;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  harness = createHarness({ target: 'desktop', params: 'live=off' });
+  harness = createHarness({
+    target: 'desktop',
+    params: 'live=off',
+    client: withoutCapabilities('runtimes.list'),
+  });
   setDataLayerForTests(harness.layer);
 });
 
@@ -73,7 +76,7 @@ describe('ConnectionCard on a real Core (desktop)', () => {
     );
   });
 
-  it('a cli connection the Core reports keeps Switch account, disabled until M6', async () => {
+  it('a CLI connection keeps Switch account disabled when runtime management is unavailable', async () => {
     show(await row('anthropic'));
     await flush();
     expect(screen.getByText('connection.signedInPlan')).toBeInTheDocument();

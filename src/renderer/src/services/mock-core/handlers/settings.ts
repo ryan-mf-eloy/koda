@@ -24,6 +24,8 @@ function setSetting(ctx: MockContext, key: string, value: unknown): number {
   if (!def) fail('settings.unknown_key', key);
   if (!sameType(value, def.default)) fail('settings.invalid_value', key);
   ctx.state.settings.set(key, structuredClone(value));
+  if (key === 'labs.mcpApps' && value === false) ctx.sim.runs.apps.clear();
+  ctx.state.legacyReview.delete(key);
   return ctx.kernel.change('settings', key);
 }
 
@@ -74,6 +76,8 @@ export const settingsHandlers: MockHandlers = {
       let seq = ctx.kernel.head;
       for (const key of keys) {
         ctx.state.settings.delete(key);
+        if (key === 'labs.mcpApps') ctx.sim.runs.apps.clear();
+        ctx.state.legacyReview.delete(key);
         seq = ctx.kernel.change('settings', key);
       }
       return result({ reset: keys }, seq);
@@ -91,6 +95,15 @@ export const settingsHandlers: MockHandlers = {
       return result({ ok: true }, ctx.kernel.change('settings', null, 'invalidate'));
     }),
   'profile.get': (_input, ctx) => ctx.state.profile,
+  'profile.clearAvatar': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'profile.clearAvatar', () => {
+      const profile = ctx.state.profile;
+      if (profile.avatarUrl === undefined) return result(profile, ctx.kernel.head);
+      const { avatarUrl: _avatar, ...cleared } = profile;
+      ctx.state.files.release('avatar');
+      ctx.state.profile = cleared;
+      return result(cleared, ctx.kernel.change('profile', profile.id));
+    }),
   'profile.update': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'profile.update', () => {
       const next = { ...ctx.state.profile };

@@ -125,3 +125,10 @@ export function useModelUsage(modelId: string | null): Resource<ModelUsageView> 
   );
   return useMemo(() => asResource(status, data, error), [status, data, error]);
 }
+
+/** Every fact of one model with where it comes from (`providers.profile`), for the drawer. */
+export function useModelProfile(modelId: string) {
+  return useQuery('providers.profile', {
+    modelId: coreModelId(modelId) as `prv_${string}:${string}`,
+  });
+}

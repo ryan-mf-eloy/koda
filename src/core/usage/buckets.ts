@@ -1,3 +1,5 @@
+import { nextDayBoundary } from '../kernel';
+
 /**
  * Local buckets (L21 §5.6): `local_bucket` is `YYYY-MM-DDTHH` and `local_weekday` 0 = Monday …
  * 6 = Sunday, both in the workspace time zone at insert. A DST fall-back hour maps both clock
@@ -57,24 +59,8 @@ export function resolveZone(setting: string, machineZone: string): string {
   return isKnownZone(machineZone) ? machineZone : 'UTC';
 }
 
-const DAY_SEARCH_MS = 26 * 3_600_000;
-
-/**
- * The first instant after `at` whose local day in `zone` differs from `at`'s (the next local
- * midnight, DST days of 23 or 25 hours included). Binary search over the next 26 hours.
- */
 export function nextLocalDayAt(at: number, zone: string): number {
-  const dayOf = (t: number) => localBucket(t, zone).bucket.slice(0, 10);
-  const today = dayOf(at);
-  let lo = at;
-  let hi = at + DAY_SEARCH_MS;
-  if (dayOf(hi) === today) return hi;
-  while (hi - lo > 1) {
-    const mid = lo + Math.floor((hi - lo) / 2);
-    if (dayOf(mid) === today) lo = mid;
-    else hi = mid;
-  }
-  return hi;
+  return nextDayBoundary(at, (t) => localBucket(t, zone).bucket.slice(0, 10));
 }
 
 /** The bucket and weekday of `at` (UTC ms) in `zone`. */

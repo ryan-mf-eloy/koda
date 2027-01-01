@@ -3,12 +3,13 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 
 import { join, relative } from 'node:path';
 import Database from 'better-sqlite3';
 import { SchemaHeadSchema, type Backup, type BackupKind } from '@koda/contracts/entities/storage';
-import type { Db, EventStore, KernelMeta } from '../db';
+import { backupRead, type Db, type EventStore, type KernelMeta } from '../db';
 import { KodaError, toIso, type Clock } from '../kernel';
 import { fsyncDir } from './blob-files';
 import { emitEvent } from './emit';
 import type { StorageLayout } from './layout';
 import type { DiskMonitor } from './ports';
+import type { WholeFile } from './whole-file';
 
 export interface BackupFile extends Backup {
   path: string;
@@ -20,7 +21,7 @@ export interface Backups {
   list(): BackupFile[];
   find(id: string): BackupFile | undefined;
   /** `VACUUM INTO` a new backup of `kind`; applies the daily retention after a daily one. */
-  create(kind: 'manual' | 'daily' | 'pre-restore' | 'pre-import'): BackupFile;
+  create(kind: 'manual' | 'daily' | 'pre-restore' | 'pre-import'): Promise<BackupFile>;
   /** Deletes the file and writes `storage.backup_deleted` (audit). */
   remove(id: string): { freedBytes: number };
   oldestDaily(): number | null;
@@ -38,8 +39,7 @@ function parseStamp(name: string): number | undefined {
     const [y, mo, d, h, mi, s, ms] = m.slice(1).map(Number) as number[];
     return Date.UTC(y ?? 0, (mo ?? 1) - 1, d ?? 1, h, mi, s, ms);
   }
-  const day = /^(\d{4})-(\d{2})-(\d{2})\.db$/.exec(name);
-  if (day) return Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+  // A name with nothing but a date (daily ones before R5721) does not say when it was made.
   return undefined;
 }
 
@@ -117,6 +117,7 @@ export function createBackups(deps: {
   meta: KernelMeta;
   events: EventStore;
   keepDaily: () => number;
+  wholeFile: WholeFile;
 }): Backups {
   const { db, clock, layout, disk, meta, events } = deps;
   const scan = () => scanBackups(layout);
@@ -131,16 +132,15 @@ export function createBackups(deps: {
   return {
     list: scan,
     find: (id) => scan().find((b) => b.id === id),
-    create(kind) {
+    async create(kind) {
       disk.assertWritable();
       const now = clock.now();
       const dir = kind === 'daily' ? layout.daily : layout.manual;
-      const name =
-        kind === 'daily' ? `${toIso(now).slice(0, 10)}.db` : `${kind}-${stampOf(now)}.db`;
+      const name = kind === 'daily' ? `${stampOf(now)}.db` : `${kind}-${stampOf(now)}.db`;
       const path = join(dir, name);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       rmSync(path, { force: true });
-      db.conn.prepare('VACUUM INTO ?').run(path);
+      await deps.wholeFile(backupRead, { path });
       if (process.platform !== 'win32') chmodSync(path, 0o600);
       fsyncDir(dir);
       const bytes = statSync(path).size;

@@ -71,6 +71,31 @@ describe('file tools (L08 §5.10)', () => {
     expect(h.row(call.stepId)).toMatchObject({ view_kind: 'create', added: 2 });
   });
 
+  it('write_file creates the folders of a Windows host, whatever this computer is', async () => {
+    const { scope } = h.scopes;
+    const here = (path: string) =>
+      join(root, ...path.replace(/^C:/, '').split('\\').filter(Boolean));
+    const made: string[] = [];
+    const workspace = new Proxy(scope.workspace, {
+      get(target, name) {
+        const member: unknown = Reflect.get(target, name);
+        if (typeof member !== 'function') return member;
+        return (path: string, ...rest: unknown[]): unknown => {
+          if (name === 'mkdir') made.push(path);
+          return Reflect.apply(member, target, [here(path), ...rest]);
+        };
+      },
+    });
+    Object.assign(scope, {
+      workspace,
+      resolvePath: (path: string) => Promise.resolve({ real: path, inRoots: true }),
+    });
+    const input = { path: 'C:\\a\\b\\c.txt', content: 'x', create_dirs: true };
+    expect(await run('write_file', input)).toMatchObject({ status: 'done' });
+    expect(made).toEqual(['C:\\a', 'C:\\a\\b']);
+    expect(readFileSync(join(root, 'a/b/c.txt'), 'utf8')).toBe('x');
+  });
+
   it('L08 AC 8: edit_file with a non-unique old_string fails and leaves the file byte-identical', async () => {
     const original = 'let a = 1;\nlet a = 1;\n';
     writeFileSync(join(root, 'b.ts'), original);

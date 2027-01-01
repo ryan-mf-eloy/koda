@@ -58,6 +58,7 @@ export function modelView(ctx: ProvidersContext, row: ModelRow): ModelView {
     name: profile.name,
     slug: row.slug,
     contextWindow: profile.contextWindow,
+    runtime: profile.runtime,
     inputPricePerMTok: price(rule?.rule.base.input),
     outputPricePerMTok: price(rule?.rule.base.output),
     capabilities: caps,
@@ -106,7 +107,10 @@ export function credentialView(
 
 export function isStale(row: WindowRow, now: number): boolean {
   return (
-    row.source === 'cli-event' && row.observed_at !== null && now - row.observed_at > STALE_AFTER_MS
+    row.used !== null &&
+    row.source === 'cli-event' &&
+    row.observed_at !== null &&
+    now - row.observed_at >= STALE_AFTER_MS
   );
 }
 
@@ -132,7 +136,7 @@ function usageOf(
   const rows = ctx.store.windows(def.id);
   const usage = rows.map((r) => windowView(r, now));
   if (def.kind === 'cli') {
-    if (usage.length === 0) return { usage, state: 'unknown' };
+    if (!usage.some((w) => w.used !== null)) return { usage, state: 'unknown' };
     return { usage, state: usage.some((u) => u.stale) ? 'stale' : 'reported' };
   }
   return { usage, state: usage.length > 0 ? 'reported' : 'not-applicable' };

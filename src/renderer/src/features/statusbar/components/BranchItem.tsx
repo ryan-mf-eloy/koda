@@ -1,6 +1,5 @@
 import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Repo } from '@/domain';
 import type { StatusSnapshotEntity } from '@/services';
 import { StatusGlyph } from '@/design-system/primitives';
 import { ciStatus } from '../lib/ci';
@@ -8,25 +7,21 @@ import { BranchPopover } from './BranchPopover';
 import { Hidden, StatusItem } from './StatusItem';
 
 export interface BranchItemProps {
-  branch?: string;
+  branch: string;
+  worktreeId?: string | undefined;
   ci?: StatusSnapshotEntity['ci'];
-  repos: Repo[];
   measure?: boolean;
 }
 
 /** Current worktree branch in mono with its CI glyph. */
-export function BranchItem({ branch, ci, repos, measure }: BranchItemProps) {
+export function BranchItem({ branch, ci, measure, worktreeId }: BranchItemProps) {
   const { t } = useTranslation('statusbar');
-  if (!branch) return null;
-  const repo = repos.find((r) => r.worktrees.some((w) => w.branch === branch));
-  const worktree = repo?.worktrees.find((w) => w.branch === branch);
-
   return (
     <StatusItem
       measure={measure}
       align="end"
       popover={
-        repo && worktree ? <BranchPopover repo={repo} worktree={worktree} ci={ci} /> : undefined
+        worktreeId ? <BranchPopover worktreeId={worktreeId} branch={branch} ci={ci} /> : undefined
       }
     >
       <GitBranch strokeWidth={1.75} />

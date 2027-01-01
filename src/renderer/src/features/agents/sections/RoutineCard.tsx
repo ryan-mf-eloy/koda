@@ -1,112 +1,143 @@
-import { CalendarClock, Ellipsis, Play, Webhook, Zap, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Copy, Ellipsis, FlaskConical, Pencil, Play, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Routine } from '@/domain';
-import { Button, IconButton, Menu, MenuItem, Switch, toast } from '@/design-system/primitives';
-import { useTriggerLabel } from '@/features/automations';
+import {
+  Button,
+  ConfirmDialog,
+  IconButton,
+  Menu,
+  MenuItem,
+  MenuSeparator,
+} from '@/design-system/primitives';
+import {
+  AuthorNote,
+  AutomationSwitch,
+  HostOwedNote,
+  PausedNote,
+  useAutomationCommands,
+  useTriggerLabel,
+} from '@/features/automations';
+import type { CoreRoutine } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { useDescribeCron } from '../common/use-describe-cron';
+import { TriggerIcon } from '../common/TriggerIcon';
 import { formatFromNow } from '../lib/time';
 
-const triggerIcon: Record<Routine['trigger']['kind'], LucideIcon> = {
-  schedule: CalendarClock,
-  event: Zap,
-  webhook: Webhook,
-};
-
 export interface RoutineCardProps {
-  routine: Routine;
-  onChange: (routine: Routine) => void;
+  routine: CoreRoutine;
+  agentName: string;
   onEdit: () => void;
-  onDelete: () => void;
 }
 
-export function RoutineCard({ routine, onChange, onEdit, onDelete }: RoutineCardProps) {
+/** One routine: every control is a command of its own, not part of the agent's unsaved edits. */
+export function RoutineCard({ routine, agentName, onEdit }: RoutineCardProps) {
   const { t, i18n } = useTranslation('agents');
-  const describe = useDescribeCron();
   const triggerLabel = useTriggerLabel();
-  const [running, setRunning] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const Icon = triggerIcon[routine.trigger.kind];
-  const label =
-    routine.trigger.kind === 'schedule' ? describe(routine.trigger.cron) : triggerLabel(routine);
-
-  const runNow = () => {
-    setRunning(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      setRunning(false);
-      onChange({ ...routine, lastRunAt: new Date().toISOString() });
-      toast({ tone: 'success', title: t('routines.ranToast', { name: routine.name }) });
-    }, 1200);
-  };
+  const { runNow, test, duplicate, remove } = useAutomationCommands();
+  const [starting, setStarting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const { trigger, enabled, lastRunAt, nextRunAt } = routine;
 
   return (
-    <article
-      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4"
-      data-enabled={routine.enabled}
-    >
+    <article aria-label={routine.name} className="flex flex-col gap-3 px-4 py-3.5">
       <header className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <span
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-full bg-inset',
+            enabled ? 'text-fg-secondary' : 'text-fg-faint',
+          )}
+        >
+          <TriggerIcon kind={trigger.kind} strokeWidth={1.75} className="size-4" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3
             className={cn(
               'truncate text-sm font-medium',
-              routine.enabled ? 'text-fg' : 'text-fg-secondary',
+              enabled ? 'text-fg' : 'text-fg-secondary',
             )}
           >
             {routine.name}
           </h3>
-          <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-sm border border-line bg-inset px-1.5 py-0.5 text-xs text-fg-secondary">
-            <Icon strokeWidth={1.75} className="size-3.5 shrink-0" />
-            <span className="truncate">{label}</span>
-            {routine.trigger.kind === 'schedule' ? (
-              <span className="font-mono text-2xs text-fg-muted">{routine.trigger.cron}</span>
-            ) : null}
-          </span>
+          <p className="text-xs text-fg-muted tabular sm:truncate">
+            {[
+              triggerLabel(routine),
+              lastRunAt
+                ? t('routines.lastRun', { when: formatFromNow(lastRunAt, i18n.language) })
+                : t('routines.neverRan'),
+              nextRunAt && enabled
+                ? t('routines.nextRun', { when: formatFromNow(nextRunAt, i18n.language) })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
         </div>
-        <Switch
-          checked={routine.enabled}
-          onCheckedChange={(enabled) => onChange({ ...routine, enabled })}
-          aria-label={t('routines.enable', { name: routine.name })}
-        />
+        <div className="flex shrink-0 items-center gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Play strokeWidth={1.75} />}
+            loading={starting}
+            aria-label={t('routines.runNow')}
+            onClick={() => {
+              setStarting(true);
+              void runNow(routine).finally(() => setStarting(false));
+            }}
+          >
+            <span className="max-sm:hidden">{t('routines.runNow')}</span>
+          </Button>
+          <Menu
+            align="end"
+            trigger={
+              <IconButton size="sm" label={t('automations:row.menu', { name: routine.name })}>
+                <Ellipsis strokeWidth={1.75} />
+              </IconButton>
+            }
+          >
+            <MenuItem icon={<Pencil strokeWidth={1.75} />} onSelect={onEdit}>
+              {t('common:actions.edit')}
+            </MenuItem>
+            <MenuItem
+              icon={<FlaskConical strokeWidth={1.75} />}
+              onSelect={() => void test(routine)}
+            >
+              {t('automations:menu.test')}
+            </MenuItem>
+            <MenuItem icon={<Copy strokeWidth={1.75} />} onSelect={() => void duplicate(routine)}>
+              {t('automations:menu.duplicate')}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              tone="danger"
+              icon={<Trash2 strokeWidth={1.75} />}
+              onSelect={() => setConfirming(true)}
+            >
+              {t('common:actions.delete')}
+            </MenuItem>
+          </Menu>
+          <AutomationSwitch automation={routine} className="ml-1" />
+        </div>
       </header>
-      <p className="line-clamp-2 text-sm text-fg-muted">{routine.instruction}</p>
-      <footer className="flex items-center gap-3 text-xs text-fg-muted tabular">
-        <span>
-          {routine.lastRunAt
-            ? t('routines.lastRun', { when: formatFromNow(routine.lastRunAt, i18n.language) })
-            : t('routines.neverRan')}
-        </span>
-        {routine.nextRunAt && routine.enabled ? (
-          <span>
-            {t('routines.nextRun', { when: formatFromNow(routine.nextRunAt, i18n.language) })}
-          </span>
-        ) : null}
-        <span className="flex-1" />
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={<Play strokeWidth={1.75} />}
-          loading={running}
-          onClick={runNow}
-        >
-          {t('routines.runNow')}
-        </Button>
-        <Menu
-          align="end"
-          trigger={
-            <IconButton size="sm" label={t('common:actions.more')}>
-              <Ellipsis strokeWidth={1.75} />
-            </IconButton>
-          }
-        >
-          <MenuItem onSelect={onEdit}>{t('common:actions.edit')}</MenuItem>
-          <MenuItem tone="danger" onSelect={onDelete}>
-            {t('common:actions.delete')}
-          </MenuItem>
-        </Menu>
-      </footer>
+      <PausedNote automation={routine} />
+      {routine.author === 'agent' ? (
+        <AuthorNote
+          id={routine.id}
+          name={routine.name}
+          text={routine.instruction}
+          trigger={trigger}
+          agentName={agentName}
+        />
+      ) : null}
+      <p className="line-clamp-2 pl-11 text-sm text-fg-secondary">{routine.instruction}</p>
+      <HostOwedNote install={routine.hostInstall} />
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('automations:confirmDelete.title', { name: routine.name })}
+        description={t('automations:confirmDelete.description')}
+        confirmLabel={t('routines.delete')}
+        cancelLabel={t('common:actions.cancel')}
+        onConfirm={() => remove(routine).then(() => undefined)}
+      />
     </article>
   );
 }

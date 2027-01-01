@@ -5,6 +5,7 @@ import { EffortLevelSchema } from './common';
 import {
   ModelIdSchema,
   ModelKindSchema,
+  ModelRuntimeSchema,
   ModelSlugSchema,
   ModelTierSchema,
   ProfileSourceSchema,
@@ -37,7 +38,7 @@ export const CONNECTION_KINDS = ['catalog', 'custom', 'local', 'acp'] as const;
 export const ConnectionKindSchema = z.enum(CONNECTION_KINDS);
 export type ConnectionKind = z.infer<typeof ConnectionKindSchema>;
 
-/** L04 §2.2 `kind`. `none` = a custom endpoint without a key. `cli` is refused until M6. */
+/** L04 §2.2 `kind`. `none` identifies a keyless custom endpoint. `cli` uses a runtime login. */
 export const CREDENTIAL_KINDS = ['api-key', 'cli', 'local', 'none'] as const;
 export const CredentialKindSchema = z.enum(CREDENTIAL_KINDS);
 export type CredentialKind = z.infer<typeof CredentialKindSchema>;
@@ -98,8 +99,7 @@ export const PlanInputSchema = z.strictObject({
 export type PlanInput = z.infer<typeof PlanInputSchema>;
 
 /**
- * L04 §3 `AcpAgentInput` (L05 §2): the final shape, frozen now; `addConnection({ kind: 'acp' })` is
- * refused with `provider.subscription_unsupported` until M6 (breakdown §6 Q10).
+ * Register an ACP executable for review (L04 §3, L05 §2). Registration alone never grants trust.
  */
 export const AcpAgentInputSchema = z.strictObject({
   command: z.string().min(1).max(4_096),
@@ -174,6 +174,7 @@ export const ModelViewSchema = z.strictObject({
   efforts: z.array(EffortLevelSchema).max(7),
   available: z.boolean(),
   profileSource: ProfileSourceSchema,
+  runtime: ModelRuntimeSchema.optional(),
   kind: ModelKindSchema,
   /** The profile's `deprecated` (L04 §2.6): the Models list marks it; a first connect skips it. */
   deprecated: z.boolean(),

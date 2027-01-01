@@ -8,14 +8,12 @@ import {
   legacyEntityId,
   readQuery,
   runCommand,
-  setAgentExtras,
   toAgentView,
   toCoreForm,
   type AgentView,
   type CoreAgentDraft,
 } from '@/services';
-import { formToAgent, type CreationForm, type CreationStep } from '../lib/creation';
-import { useSkillsStore } from '../store/skills-store';
+import { type CreationForm, type CreationStep } from '../lib/creation';
 
 /** The success moment stays short: the editor opens right after. */
 const CELEBRATE_MS = 1200;
@@ -31,22 +29,26 @@ type DraftId = CoreAgentDraft['id'];
  */
 function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boolean) {
   const draftIdRef = useRef<DraftId | undefined>(undefined);
-  const first = useRef(true);
+  const initial = useRef({ form, step });
+  const pending = useRef<Promise<void> | undefined>(undefined);
+  const [saved, setSaved] = useState<{ form: CreationForm; step: CreationStep } | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (stopped) return;
+    if (stopped || (form === initial.current.form && step === initial.current.step)) return;
     const timer = window.setTimeout(() => {
       const id = draftIdRef.current;
-      void runCommand('agents.saveDraft', {
+      pending.current = runCommand('agents.saveDraft', {
         ...(id ? { id } : {}),
         step,
-        form: toCoreForm(form),
+        form: toCoreForm({
+          ...form,
+          knowledge: form.knowledge.filter((item) => !item.grant && !item.uploadId),
+        }),
       }).then(
         (saved) => {
           draftIdRef.current = saved.id;
+          setOpen(true);
+          setSaved({ form, step });
         },
         // A draft is a convenience: a refused one is not worth a message.
         () => undefined,
@@ -54,7 +56,23 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
     }, DRAFT_IDLE_MS);
     return () => window.clearTimeout(timer);
   }, [form, step, stopped]);
-  return draftIdRef;
+  /** Forgets the draft. `next` is what the page shows then, and is no draft until it changes. */
+  const discard = async (next: { form: CreationForm; step: CreationStep }) => {
+    await pending.current;
+    const id = draftIdRef.current;
+    if (id && !(await runCommand('agents.discardDraft', { id }).catch(() => undefined)))
+      return false;
+    draftIdRef.current = undefined;
+    initial.current = next;
+    setOpen(false);
+    return true;
+  };
+  return {
+    ...{ draftIdRef, pending, discard, setOpen },
+    /** There is a draft to go back to, also one of an earlier visit. */
+    hasDraft: open,
+    draftSaved: saved?.form === form && saved.step === step,
+  };
 }
 
 /**
@@ -64,17 +82,22 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
 function useResumeDraft(
   draftIdRef: RefObject<DraftId | undefined>,
   resume: ((draft: CoreAgentDraft) => boolean) | undefined,
+  onResumed: () => void,
 ) {
   const resumeRef = useRef(resume);
+  const resumed = useRef(onResumed);
   useEffect(() => {
     resumeRef.current = resume;
+    resumed.current = onResumed;
   });
   useEffect(() => {
     if (!resumeRef.current) return;
     let live = true;
     void readQuery('agents.draft', {}).then(
       (draft) => {
-        if (live && draft && resumeRef.current?.(draft)) draftIdRef.current = draft.id;
+        if (!live || !draft || !resumeRef.current?.(draft)) return;
+        draftIdRef.current = draft.id;
+        resumed.current();
       },
       // No draft to resume is the same as none.
       () => undefined,
@@ -96,12 +119,15 @@ export function useCreateAgent(
 ) {
   const { t } = useTranslation('agents');
   const navigate = useNavigate();
-  const addSkills = useSkillsStore((state) => state.add);
   const [created, setCreated] = useState<AgentView | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const draftIdRef = useDraftAutosave(form, step, busy || created !== null);
+  const { draftIdRef, pending, draftSaved, hasDraft, discard, setOpen } = useDraftAutosave(
+    form,
+    step,
+    busy || created !== null,
+  );
 
   const create = async (
     current: CreationForm,
@@ -109,6 +135,7 @@ export function useCreateAgent(
   ) => {
     if (busy) return;
     setBusy(true);
+    await pending.current;
     const name = current.name.trim();
     const row = await runCommand('agents.create', {
       form: toCoreForm(current),
@@ -123,10 +150,6 @@ export function useCreateAgent(
     setBusy(false);
     if (!row) return;
     const id = legacyEntityId(row.id);
-    // Skills and knowledge belong to later milestones (L12, L13): kept by the web demo only.
-    const local = formToAgent(current, id, row.createdAt);
-    addSkills(local.skills);
-    setAgentExtras(row.id, { skills: local.skills, knowledge: local.knowledge });
     const agent = toAgentView(row, agentExtras(row.id));
     setCreated(agent);
     toast({
@@ -140,7 +163,7 @@ export function useCreateAgent(
     );
   };
 
-  useResumeDraft(draftIdRef, resume);
+  useResumeDraft(draftIdRef, resume, () => setOpen(true));
 
-  return { create, created, busy };
+  return { create, created, busy, draftSaved, hasDraft, discard };
 }

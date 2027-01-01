@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEventStore, createKernelMeta, type JsonValue } from '../../db';
+import { createEventStore, createEventCursors, type JsonValue } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createInbox } from '../service';
 import type { InboxService } from '../ports';
 import { createNeedsYou, type NeedsYouService } from './index';
 import { fakeSources, nid, relaxForeignKeys, type FakeSources } from './testing';
 import type { ApprovalSnapshot, RunSnapshot } from '../producers/ports';
-import { MAX_EVENT_ATTEMPTS, RETRY_MS } from '../producers/consumers';
+import { MAX_EVENT_ATTEMPTS, RETRY_MS } from '../../db';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -36,7 +36,7 @@ function make(): NeedsYouService {
   return createNeedsYou({
     db: t.db,
     feed: t.feed,
-    meta: createKernelMeta({ db: t.db, clock: t.clock }),
+    cursors: createEventCursors({ db: t.db, clock: t.clock }),
     clock: t.clock,
     inbox,
     sources,
@@ -75,11 +75,13 @@ function run(patch: Partial<RunSnapshot> = {}, id = RUN): RunSnapshot {
     agentId: AGENT,
     conversationId: CNV,
     status: 'running',
+    resumeTo: null,
     holdReason: null,
     holdUntil: null,
     parentRunId: null,
     inputMessageId: MSG,
     taskId: null,
+    automationRunId: null,
     changedAt: t.clock.now(),
     hasUnknownStep: false,
     ...patch,
@@ -397,7 +399,7 @@ describe('runs (L25 §5.2, §5.13)', () => {
 
   it('a run with an unknown step and no approval is an unknown row', () => {
     run({ status: 'paused', hasUnknownStep: true });
-    record('step.outcome_unknown', { runId: RUN, stepId: nid('stp', 1) });
+    emitRun('run.paused');
     expect(rows()).toMatchObject([{ reason: 'unknown' }]);
   });
 
@@ -454,6 +456,22 @@ describe('inbox and snooze with the projection', () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it('a pause requires both an approval wait and a pending blocking request', () => {
+    run({ status: 'paused', resumeTo: 'waiting_approval' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([]);
+    approval();
+    run({ status: 'paused', resumeTo: 'queued' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([]);
+    run({ status: 'paused', resumeTo: 'waiting_approval' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([`run:${RUN}`]);
+    approval({ state: 'answered' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([]);
+  });
+
   it('a pending decision cannot be marked read; a resolved one can', () => {
     run({ status: 'waiting_approval' });
     approval();
@@ -504,6 +522,17 @@ describe('inbox and snooze with the projection', () => {
 });
 
 describe('rebuild from the cursor (L25 §2.4, §6)', () => {
+  it('R4741: a start ends the items of runs that are gone, and no review of changed MCP tools', () => {
+    const add = (kind: 'decision' | 'review', needsYouKey: string) =>
+      inbox.add({ kind, titleKey: 'inbox.form', href: '/inbox', needsYouKey, eventSeq: 1 }).id;
+    const gone = add('decision', `run:${RUN2}`);
+    const review = add('review', 'mcp-review:github');
+    ny.stop();
+    ny = make();
+    ny.start();
+    expect(itemRow(gone)['read_at']).not.toBeNull();
+    expect(itemRow(review)['read_at']).toBeNull();
+  });
   it('L25 AC 23: deleting the needs-you cursor and restarting rebuilds the same rows', () => {
     run({ status: 'waiting_approval' });
     approval();
@@ -526,7 +555,7 @@ describe('rebuild from the cursor (L25 §2.4, §6)', () => {
     expect(before).toHaveLength(3);
     ny.stop();
     t.db.write((tx) =>
-      tx.conn.prepare("delete from kernel_meta where key = 'consumer.needs-you'").run(),
+      tx.conn.prepare("delete from event_cursors where consumer = 'needs-you'").run(),
     );
     t.db.write((tx) => tx.conn.exec('delete from needs_you'));
     ny = make();
@@ -552,5 +581,34 @@ describe('rebuild from the cursor (L25 §2.4, §6)', () => {
     ny.start();
     expect(items()).toHaveLength(1);
     expect(keys()).toEqual([`run:${RUN}`]);
+  });
+
+  it('L18 §2.5: an imported workspace starts at the newest event and repeats no old item', () => {
+    run({ status: 'held', holdReason: 'credentials' });
+    emitRun('run.held', { reason: 'credentials' });
+    expect(items()).toHaveLength(1);
+    ny.stop();
+    // An export empties `event_cursors`; the user deletes the item before the next start.
+    t.db.write((tx) => tx.conn.exec('delete from event_cursors; delete from inbox_items'));
+    ny = make();
+    ny.start();
+    expect(items()).toEqual([]);
+    expect(keys()).toEqual([`run:${RUN}`]);
+    run({ status: 'held', holdReason: 'storage' }, RUN2);
+    emitRun('run.held', { reason: 'storage' }, RUN2);
+    expect(items()).toHaveLength(1);
+  });
+
+  it('L18 §2.4: start moves both cursors past events no consumer reads, so pruning can go on', () => {
+    ny.stop();
+    record('app.started', {});
+    ny.start();
+    const head = t.db.conn.prepare('select max(seq) from events').pluck().get();
+    expect(
+      t.db.conn.prepare('select consumer, last_seq from event_cursors order by consumer').all(),
+    ).toEqual([
+      { consumer: 'inbox', last_seq: head },
+      { consumer: 'needs-you', last_seq: head },
+    ]);
   });
 });

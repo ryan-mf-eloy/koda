@@ -1,8 +1,9 @@
 import * as z from 'zod';
 import type { Logger } from '../../kernel';
+import { OWN_RUNS_SQL } from '../mirror/rows';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
-import { hasOrWillHaveUnknownStep, hasUnknownStep } from '../runs/rows';
+import { hasOpenAgentInput, hasOrWillHaveUnknownStep, hasUnknownStep } from '../runs/rows';
 import { closeModelWork } from './model-steps';
 import { autoResumes } from './policy';
 import type {
@@ -99,7 +100,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     const out: string[] = [];
     const external: string[] = [];
     const running = rows(
-      "select id, runtime, status from runs where status = 'running' and coalesce(boot_id, '') <> ?",
+      `select r.id, r.runtime, r.status from runs r
+        where r.status = 'running' and coalesce(r.boot_id, '') <> ? and ${OWN_RUNS_SQL}`,
       bootId,
     );
     for (const run of running) {
@@ -113,7 +115,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       if (moved === 'interrupted') out.push(run.id);
     }
     const waiting = rows(
-      `select id, runtime, status from runs where status in ${WAITING} and runtime <> 'native'`,
+      `select r.id, r.runtime, r.status from runs r
+        where r.status in ${WAITING} and r.runtime <> 'native' and ${OWN_RUNS_SQL}`,
     );
     for (const run of waiting) {
       ctx.db.write((tx) => {
@@ -127,6 +130,16 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     return { crashed: out, external };
   }
 
+  // The frame service expires abandoned rows before recovery. A clean shutdown can
+  // also have settled the tool already, leaving no running call to classify.
+  const lostElicitation = ctx.db.conn.prepare(`select 1 from mcp_elicitations i
+    where i.run_id=? and i.state='expired' and exists(
+      select 1 from session_events e where e.run_id=i.run_id and e.type='input.requested'
+      and json_extract(e.payload,'$.requestId')=i.id and not exists(
+        select 1 from session_events r where r.run_id=e.run_id and r.seq>e.seq
+        and ((r.type='run.state_changed' and json_extract(r.payload,'$.to') not in ('paused','waiting_input'))
+          or (r.type in ('input.answered','input.expired') and json_extract(r.payload,'$.requestId')=i.id))))
+    limit 1`);
   /** Step 4, then row 35 for the native waits whose calls it classified. */
   function classifyCalls(args: BootArgs) {
     const classified = deps.calls.classifyRunning();
@@ -137,9 +150,18 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     );
     const interrupted: string[] = [];
     for (const run of rows(
-      `select id, runtime, status from runs where status in ${WAITING} and runtime = 'native'`,
+      `select r.id, r.runtime, r.status from runs r where r.runtime = 'native' and ${OWN_RUNS_SQL}
+        and (r.status in ${WAITING} or (r.status = 'paused' and r.resume_to = 'waiting_input'))`,
     )) {
-      if (!touched.has(run.id)) continue;
+      // A crash after the call's classification can leave an orphan even on a later boot.
+      const orphan =
+        run.status !== 'waiting_approval' &&
+        (hasOpenAgentInput(ctx.db, run.id) || !!lostElicitation.get(run.id));
+      if (!orphan && !touched.has(run.id)) continue;
+      if (run.status === 'paused') {
+        ctx.db.write((tx) => deps.requests.cancelInputs?.(run.id, tx));
+        continue;
+      }
       const autoResume = willResume(run.id, args, 0);
       const moved = ctx.db.write((tx) => {
         const to = transitions.apply(
@@ -178,6 +200,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       ctx.db.conn
         .prepare(
           `select id, interrupted_at, recovery_count from runs r where status = 'interrupted'
+             and ${OWN_RUNS_SQL}
+             and coalesce(error_code, '') <> 'run.user_stopped'
              and (id in (select value from json_each(?))
                   or (recovery_count = 0
                       and (boot_id = ?
@@ -240,7 +264,13 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         deps.logger?.warn('orphan processes not reaped', { error });
         return { reaped: [], skipped: [] };
       });
+      ctx.cli?.recover();
       const interrupted = interruptRuns(args);
+      ctx.db.write((tx) => {
+        for (const runId of deps.requests.takeLostRetries(tx)) {
+          transitions.apply(runId, 'retry_lost', 'system', {}, tx);
+        }
+      });
       const calls = classifyCalls(args);
       const model = ctx.db.write((tx) => closeModelWork(ctx, tx));
       const rehydrated = deps.rehydration.park();

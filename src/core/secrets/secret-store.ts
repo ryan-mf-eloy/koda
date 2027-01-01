@@ -1,5 +1,6 @@
 import {
   SecretRefSchema,
+  type SecretKind,
   type SecretOwnerKind,
   type SecretRef,
 } from '@koda/contracts/entities/vault';
@@ -7,6 +8,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import type { ChangeFeed, ChangeEntry, Db, WriteTx } from '../db';
 import { KodaError, type Clock, type IdGenerator } from '../kernel';
+import { computerTokens } from './computer-token';
 import { hintFor } from './crypto';
 import { distinctEntries, ownerTopic, vaultTopic, type Emitter } from './emit';
 import { parseLoginValue } from './login-value';
@@ -27,7 +29,12 @@ import type { Vault } from './vault';
  * point of use; every value written or resolved is primed into the redactor.
  */
 
-type SetInput = KodaInputs['secrets']['set'];
+type ClientInput = KodaInputs['secrets']['set'];
+/** The Core also writes what no client may: a `token` of this computer (L03 §5.3). */
+export type SetInput = Omit<ClientInput, 'kind' | 'ownerKind'> & {
+  kind: SecretKind;
+  ownerKind?: SecretOwnerKind | undefined;
+};
 
 /** Owners with their own lifecycle: they remove their secrets with `deleteOwned` (L03 §5.3). */
 const OWNERS_THAT_HOLD: ReadonlySet<string> = new Set([
@@ -150,6 +157,7 @@ export function createSecretStore(deps: StoreDeps) {
             `update secrets set kind = @kind, label = @label, owner_kind = @ownerKind,
                owner_id = @ownerId, hint = @hint, allowed_origins = @origins, key_id = @keyId,
                nonce = @nonce, ciphertext = @ciphertext, revealable = @revealable, status = 'ok',
+               allow_on_hosts = iif(@kind = 'login', allow_on_hosts, 0),
                updated_at = @now, rev = rev + 1
              where id = @id and rev = @rev`,
           )
@@ -207,10 +215,12 @@ export function createSecretStore(deps: StoreDeps) {
     ownerKind: SecretOwnerKind,
     ownerId: string,
     principal: Principal,
+    keep: readonly string[] = [],
   ): number {
-    const owned = tx.conn
+    const all = tx.conn
       .prepare('select * from secrets where owner_kind = ? and owner_id = ?')
       .all(ownerKind, ownerId) as SecretRow[];
+    const owned = all.filter(({ id }) => !keep.includes(refOf(id)));
     const entries = owned.flatMap((row) => remove(tx, row, principal));
     if (entries.length > 0) feed.append(tx, distinctEntries(entries));
     return owned.length;
@@ -253,7 +263,16 @@ export function createSecretStore(deps: StoreDeps) {
     return env;
   }
 
-  return { rows, require, set, deleteSecret, deleteOwned, resolve, resolveForSpawn };
+  return {
+    rows,
+    require,
+    set,
+    ...computerTokens(db, set),
+    deleteSecret,
+    deleteOwned,
+    resolve,
+    resolveForSpawn,
+  };
 }
 
 export type SecretStoreImpl = ReturnType<typeof createSecretStore>;

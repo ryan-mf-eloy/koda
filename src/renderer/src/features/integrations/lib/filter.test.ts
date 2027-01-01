@@ -1,4 +1,5 @@
-import type { Integration, McpServer } from '@/domain';
+import type { McpServer } from '@/domain';
+import type { CatalogueItem as Integration } from '@/services/integrations';
 import { catalogSections, matchesQuery, PREVIEW_ROWS, type CatalogSection } from './filter';
 
 const make = (
@@ -12,6 +13,11 @@ const make = (
   category,
   description: id,
   status: 'available',
+  kind: 'native',
+  multiAccount: true,
+  verification: 'verified',
+  delivery: 'M5',
+  available: true,
   accounts: [],
   scopes: [],
   agentIds: [],
@@ -104,7 +110,11 @@ describe('matchesQuery', () => {
     const item = make('slack', 'communication', {
       accounts: [
         {
-          id: 'a',
+          id: 'acc_a',
+          method: 'token',
+          allowOnHosts: false,
+          apiCredentialSet: false,
+          apiScopes: [],
           name: 'Koda Community',
           handle: 'koda.slack.com',
           status: 'connected',
@@ -117,4 +127,12 @@ describe('matchesQuery', () => {
     expect(matchesQuery(item, 'community')).toBe(true);
     expect(matchesQuery(item, 'discord')).toBe(false);
   });
+});
+
+it('L16 AC 1: MCP catalogue entries remain discoverable alongside configured servers', () => {
+  const item = make('app', 'mcp', { kind: 'remote-mcp' });
+  for (const filter of ['all', 'mcp'] as const) {
+    const sections = catalogSections([item], servers, filter);
+    expect(sections.flatMap((section) => ids(section))).toContain('app');
+  }
 });

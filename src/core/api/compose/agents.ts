@@ -2,10 +2,11 @@ import {
   createAgents,
   noGrants,
   noRuns,
-  noSkills,
+  type AgentsDeps,
   nodeAgentFs,
   settingsOverDb,
   unknownModels,
+  type AgentBudgets,
   type AgentCoveredWrites,
   type AgentLiveFactsPort,
   type Agents,
@@ -19,19 +20,28 @@ import type { Late } from './late';
 import type { Kernel } from './types';
 
 /**
- * Step 4 of the M1 breakdown §2.5 (L10): agents, templates, drafts and the starter team. Its
- * later-milestone ports stay their honest defaults: skills (M4) and integration grants (M5); runs
- * and the row MAC are M3's. The model catalogue is model-policy's (M2), or `unknownModels` while it has no directory.
+ * Keep bootstrap independent of the integrations service. Once composed, agent views,
+ * edits and transfers share the policy used to authorize tools.
  */
 export function buildAgents(
   k: Kernel,
   deps: {
+    owners: Required<
+      Pick<
+        AgentsDeps,
+        'removeAgentServers' | 'skills' | 'memory' | 'accounting' | 'artifacts' | 'knowledge'
+      >
+    >;
     secrets: Secrets;
     settings: SettingsService;
     engine: Late<ConversationsModule>;
     /** M2 step 6: model-policy's catalogue; absent until providers is composed. */
     catalog: ModelCatalog | undefined;
     /** M3: S's run control (late) and M's covered writes of `perm_mac`. */
+    budgets: AgentBudgets;
+    /** M7: the routines of an agent (late: built after agents). */
+    routines?: NonNullable<AgentsDeps['routines']>;
+    grants?: AgentsDeps['grants'];
     runs?: RunControl;
     covered?: AgentCoveredWrites;
     /** M3 step 10 (L): the agent's live facts for the views (late: built after agents). */
@@ -70,12 +80,15 @@ export function buildAgents(
       deleteDms: (agentId) => {
         engine.get().service.deleteDms(agentId);
       },
+      renamed: (tx, agent) => engine.get().service.agentRenamed(agent, tx),
     },
     runs: deps.runs ?? noRuns,
+    budgets: deps.budgets,
     catalog: deps.catalog ?? unknownModels,
     trust: deps.secrets.folders,
-    skills: noSkills, // M4
-    grants: noGrants, // M5
+    ...deps.owners,
+    grants: deps.grants ?? noGrants,
+    ...(deps.routines ? { routines: deps.routines } : {}),
     ...(deps.covered ? { covered: deps.covered } : {}),
     ...(deps.live ? { live: deps.live } : {}),
   });

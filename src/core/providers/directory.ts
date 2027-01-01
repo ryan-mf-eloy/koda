@@ -116,7 +116,9 @@ export function createSelection(ctx: ProvidersContext): CredentialSelection {
       const resets = ctx.store
         .windows(credentialId)
         .flatMap((w) =>
-          w.used !== null && w.used >= 1 && w.resets_at !== null ? [w.resets_at] : [],
+          w.used !== null && w.used >= 1 && w.resets_at !== null && w.resets_at > ctx.clock.now()
+            ? [w.resets_at]
+            : [],
         );
       return resets.length === 0 ? null : Math.min(...resets);
     },

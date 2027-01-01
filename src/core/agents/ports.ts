@@ -3,6 +3,7 @@ import type {
   AgentSummary,
   AgentToolGrantSchema,
   FormSkillSchema,
+  FormKnowledgeItemSchema,
   MascotSpec,
   ModelStatusSchema,
 } from '@koda/contracts/entities/agent';
@@ -20,7 +21,10 @@ import type {
   UpdateInputSchema,
   ValidateInputSchema,
 } from '@koda/contracts/rpc/agents';
+import type { CompanionWrite } from '../guardrails';
 import type { WriteTx } from '../db';
+import type { MemoryModule } from '../memory';
+import type { AgentAccounting } from '../storage';
 
 /**
  * Ports of the agents module (L10). Offered: the RPC facade (`AgentsService`), `AgentDirectory`
@@ -157,12 +161,22 @@ export interface AgentConversations {
   openDm(agentId: string, principal: Principal): MaybePromise<{ conversationId: string } | null>;
   /** Delete cascade step 6 (§5.4): deletes the DMs whose only member is the agent. */
   deleteDms(agentId: string): MaybePromise<void>;
+  /** Runs in the transaction that writes the new name. */
+  renamed(tx: WriteTx, agent: { id: string; from: string; to: string }): void;
 }
 
 /** L06 runs (M3). M1: no runs. */
 export interface RunControl {
   activeRuns(agentId: string): number;
-  cancelRuns(agentId: string): MaybePromise<void>;
+  cancelRuns(agentId: string, tx?: WriteTx): void;
+}
+
+/** L09 prepares its own signature and writes inside the duplicate's transaction. */
+export interface AgentBudgets {
+  copyAgentDay(
+    fromAgentId: string,
+    companion?: CompanionWrite,
+  ): Promise<(toAgentId: string, tx: WriteTx) => string | null>;
 }
 
 /**
@@ -170,11 +184,17 @@ export interface RunControl {
  * streams, read once. `contextUsage` is the 0–1 share, null when there is no snapshot.
  */
 export interface AgentLiveFactsPort {
-  forAgent(agent: { id: string; paused: boolean }): {
-    mood: AgentSummary['mood'];
-    workingCount: number;
-    contextUsage: number | null;
-  };
+  forAgent(agent: { id: string; paused: boolean }): AgentViewFacts;
+  /** The same for a page of agents, with one statement per kind of row (R5686). */
+  forAgents?(
+    agents: readonly { id: string; paused: boolean }[],
+  ): ReadonlyMap<string, AgentViewFacts>;
+}
+
+export interface AgentViewFacts {
+  mood: AgentSummary['mood'];
+  workingCount: number;
+  contextUsage: number | null;
 }
 
 export type ModelStatus = z.infer<typeof ModelStatusSchema>;
@@ -240,17 +260,73 @@ export interface AgentModelRefs {
 export interface FolderTrust {
   /** True when the real path is a trusted folder or inside one (L03 §5.13). */
   isTrusted(realPath: string): MaybePromise<boolean>;
+  /** The project config files the question about the folder names (L03 §5.13). */
+  configFiles(realPath: string): MaybePromise<readonly string[]>;
 }
 
 export type FormSkill = z.infer<typeof FormSkillSchema>;
 
-/** L12 skills (M4). M1: stores nothing. */
+export interface PreparedKnowledge {
+  bind(tx: WriteTx, agentId: string): void;
+  dispose(): Promise<void>;
+}
+export interface AgentKnowledge {
+  prepare(
+    items: readonly z.infer<typeof FormKnowledgeItemSchema>[],
+    caller: CallContext,
+  ): Promise<PreparedKnowledge>;
+  copyItems(tx: WriteTx, from: string, to: string): void;
+  deleteForAgent(tx: WriteTx, agentId: string): void;
+  importFile(tx: WriteTx, agentId: string, blobId: string, name: string): string;
+  importLink(tx: WriteTx, agentId: string, url: string): string;
+}
+
+/** Transactional participants and recoverable file cleanup (L10 §§5.2–5.4). */
+/** L18: the routines of an agent, in the transaction that writes the agent. */
+export interface AgentRoutines {
+  /** Turns the definitions that an import kept into paused routines. */
+  adopt(tx: WriteTx): void;
+  /** Copies them, off, for the duplicate of an agent. */
+  copy(tx: WriteTx, fromAgentId: string, toAgentId: string, principal: Principal): void;
+}
+
+export interface AgentContent {
+  routines?: AgentRoutines;
+  knowledge?: AgentKnowledge;
+  memory?: Pick<MemoryModule, 'importNotes' | 'deleteForAgent'>;
+  accounting?: Pick<AgentAccounting, 'summary' | 'invalidate' | 'onLimitChanged'> &
+    Partial<Pick<AgentAccounting, 'summaries'>>;
+  artifacts?: {
+    outputChanged?(agentId: string): void;
+    trashAgent(agentId: string): Promise<void>;
+    releaseAgent(tx: WriteTx, agentId: string): void;
+  };
+  removeAgentServers?(agentId: string, actor: Principal): Promise<void>;
+  cleanupFolders?(agentId: string): Promise<void>;
+}
+
+/** L12 skills and ownership of immutable template files. */
 export interface SkillsPort {
-  createMany(tx: WriteTx, agentId: string, skills: readonly FormSkill[]): void;
-  copy(tx: WriteTx, fromAgentId: string, toAgentId: string): void;
+  createMany(
+    tx: WriteTx,
+    agentId: string,
+    skills: readonly FormSkill[],
+    options?: { principal: Principal; templateId?: string | null },
+  ): void;
+  copy(tx: WriteTx, fromAgentId: string, toAgentId: string, principal?: Principal): void;
+  captureTemplate(
+    tx: WriteTx,
+    templateId: string,
+    sourceAgentId: string,
+    principal: Principal,
+  ): void;
+  releaseTemplate(tx: WriteTx, templateId: string): void;
+  librarySkills(): readonly { id: string; name: string }[];
   disabledSkills(agentId: string): string[];
   setDisabled(tx: WriteTx, agentId: string, names: readonly string[]): void;
   count(agentId: string): number;
+  /** Both of a page of agents in one read each (R5686); an agent without any is absent. */
+  factsOf?(agentIds: readonly string[]): ReadonlyMap<string, { disabled: string[]; count: number }>;
   /** Enabled non-built-in library skill names, for a template (§5.8). */
   enabledLibrarySkills(agentId: string): string[];
   deleteForAgent(agentId: string): MaybePromise<void>;
@@ -258,12 +334,21 @@ export interface SkillsPort {
 
 export type ToolGrant = z.infer<typeof AgentToolGrantSchema>;
 
-/** L16 `integration_grants` (M5). M1: stores nothing; no catalogue to check against. */
+/** Reservation for one transaction. Agent updates also announce the permission row. */
+export interface AgentGrantBatch extends CompanionWrite {
+  prepare(withAgent: boolean): Promise<unknown>;
+}
+
 export interface IntegrationGrants {
+  plan(
+    agentId: string,
+    tools: readonly ToolGrant[],
+    actor: Principal,
+    copyFrom?: string,
+  ): AgentGrantBatch;
   list(agentId: string): ToolGrant[];
-  /** Sets the listed rows; integrations not listed keep their grant. */
-  set(tx: WriteTx, agentId: string, grants: readonly ToolGrant[]): void;
-  copy(tx: WriteTx, fromAgentId: string, toAgentId: string): void;
+  /** The grants of a page of agents (R5686); an agent without any is absent. */
+  listOf?(agentIds: readonly string[]): ReadonlyMap<string, ToolGrant[]>;
   /** Absent = no catalogue yet (the `toolUnknown` catalogue check is skipped). */
   isKnownIntegration?: (integrationId: string) => boolean;
 }
@@ -302,6 +387,15 @@ export interface AgentFs {
  * above `ask` (L09 §5.19).
  */
 export interface AgentCoveredWrites {
+  storage(agentId: string): {
+    outputDir: string;
+    restrictToOutputDir: boolean;
+    extraDirs: { path: string; access: 'read' | 'write' }[];
+  };
+  defaultDir(agentId: string): string;
+  inserted(tx: WriteTx, agentId: string): void;
+  signNew(tx: WriteTx, agentId: string, ticket: unknown): void;
+  assertVerified(agentId: string): void;
   /** The `COVERED_ROWS` columns of `agents`. */
   readonly columns: readonly string[];
   unlocked(): boolean;
@@ -318,4 +412,6 @@ export interface AgentCoveredWrites {
     values: Readonly<Record<string, unknown>>,
     by: Principal,
   ): void;
+  /** Retires the agent and covered FK children in the owner's final delete transaction. */
+  remove<T>(agentId: string, by: Principal, commit: (tx: WriteTx) => T): Promise<T>;
 }

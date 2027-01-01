@@ -16,11 +16,11 @@ describe('status bar item names', () => {
       <>
         <PortsItem
           ports={[
-            { port: 5173, label: 'web' },
-            { port: 9229, label: 'debug' },
+            { port: 5173, label: 'web', pid: null, hostId: null },
+            { port: 9229, label: 'debug', pid: null, hostId: null },
           ]}
         />
-        <TerminalsItem count={3} terminals={[]} />
+        <TerminalsItem count={3} />
       </>,
     );
     const ports = screen.getByRole('button', { name: '2 ports' });
@@ -29,7 +29,10 @@ describe('status bar item names', () => {
   });
 
   it('prefixes values with hidden context', () => {
-    render(<MemoryItem bytes={1.2 * 1024 ** 3} processes={null} />);
+    const now = Date.parse('2026-07-20T12:00:00.000Z');
+    const sampledAt = new Date(now).toISOString();
+    const sample = { memoryBytes: 1.2 * 1024 ** 3, cpuPercent: 3, processes: [], sampledAt };
+    render(<MemoryItem sample={sample} now={now} onOpenChange={() => {}} />);
     const button = screen.getByRole('button', { name: /^Memory 1\.\d GB$/ });
     expect(button).not.toHaveAttribute('aria-label');
   });

@@ -1,6 +1,9 @@
+import { ArrowLeft } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { IconButton } from './IconButton';
 import { ScrollArea } from './ScrollArea';
+import { Tooltip } from './Tooltip';
 
 export interface PageProps {
   children: ReactNode;
@@ -15,6 +18,8 @@ export function Page({ children, className }: PageProps) {
 export interface PageHeaderProps {
   title: ReactNode;
   icon?: ReactNode;
+  /** Where the page belongs: an arrow before the title. It takes the place of the icon. */
+  back?: { label: string; onClick: () => void };
   /** One short muted line next to the title. */
   description?: ReactNode;
   /** Item count shown after the title. */
@@ -26,10 +31,11 @@ export interface PageHeaderProps {
   className?: string;
 }
 
-/** 48px title row (+ optional tabs row) with a hairline bottom border. */
+/** 48px title row (+ optional tabs row) with a hairline bottom border. A phone wraps the actions. */
 export function PageHeader({
   title,
   icon,
+  back,
   description,
   count,
   actions,
@@ -38,9 +44,15 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <header className={cn('shrink-0 border-b border-line', className)}>
-      <div className="flex h-12 items-center gap-3 px-6">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          {icon ? (
+      <div className="flex min-h-12 items-center gap-3 px-6 max-md:flex-wrap max-md:gap-y-1 max-md:py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 max-md:min-w-24">
+          {back ? (
+            <Tooltip content={back.label} side="bottom">
+              <IconButton label={back.label} onClick={back.onClick} className="-ml-2">
+                <ArrowLeft strokeWidth={1.75} />
+              </IconButton>
+            </Tooltip>
+          ) : icon ? (
             <span className="flex shrink-0 text-fg-muted [&_svg:not([class*='size-'])]:size-4">
               {icon}
             </span>
@@ -55,9 +67,17 @@ export function PageHeader({
             </p>
           ) : null}
         </div>
-        {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+        {actions ? (
+          <div className="flex shrink-0 items-center gap-1.5 max-md:shrink max-md:flex-wrap">
+            {actions}
+          </div>
+        ) : null}
       </div>
-      {tabs ? <div className="flex h-10 items-end px-6">{tabs}</div> : null}
+      {tabs ? (
+        <div className="flex h-10 items-end px-6 max-md:overflow-x-auto max-md:overflow-y-hidden">
+          {tabs}
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -72,7 +92,7 @@ export function PageToolbar({ children, className }: PageToolbarProps) {
   return (
     <div
       className={cn(
-        'flex h-10 shrink-0 items-center gap-2 border-b border-line px-6 text-sm',
+        'flex h-10 shrink-0 items-center gap-2 border-b border-line px-6 text-sm max-md:overflow-x-auto max-md:overflow-y-hidden',
         className,
       )}
     >

@@ -9,7 +9,7 @@ import { MAX_RESULT_TOKENS_RANGE, type AnyToolSpec } from './spec';
  * 2020-12 of the input, `definition_hash` and the definition's token estimate.
  */
 
-const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+export const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /**
  * L08 §5.1: lower-case, non-name characters to `_`, a leading non-letter prefixed; names over 64

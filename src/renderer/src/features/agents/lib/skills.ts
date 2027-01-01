@@ -113,7 +113,7 @@ export const ownSkills = (skills: Skill[], agentId: string): Skill[] =>
 /** Is the skill on for this agent? Own skills always are; library ones unless switched off. */
 export function isSkillOn(skill: Skill, agent: AgentSkills): boolean {
   if (skill.scope === 'agent') return skill.agentId === agent.id;
-  return !agent.disabledSkills.includes(skill.id);
+  return !agent.disabledSkills.includes(skill.name);
 }
 
 /** What the agent can actually load: library skills it has not switched off, then its own. */
@@ -222,7 +222,9 @@ export function librarySections(
   const byTitle = (a: Skill, b: Skill) => a.title.localeCompare(b.title);
   const sections: LibrarySection[] = [];
   if (filter === 'all' || filter === 'global') {
-    const items = found.filter((s) => s.scope === 'global' && s.source === 'custom').sort(byTitle);
+    const items = found
+      .filter((s) => s.scope === 'global' && s.source !== 'built-in')
+      .sort(byTitle);
     if (items.length) sections.push({ kind: 'global', id: 'global', items });
   }
   if (filter === 'all' || filter === 'agents') {

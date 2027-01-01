@@ -5,7 +5,7 @@ import { migratedTestDb } from '../../db/testing';
 import { createCheckpointStore } from '../checkpoints/store';
 import { messageSearchSource } from '../messages/search-source';
 import { createSessionsService } from '../runs/service';
-import { MODEL_B, PRV_A, engineHarness, type EngineHarness } from '../runs/testing';
+import { MODEL_A, MODEL_B, PRV_A, engineHarness, type EngineHarness } from '../runs/testing';
 
 let h: EngineHarness;
 let agentId: string;
@@ -33,11 +33,57 @@ const texts = (cnv: string) =>
     return block?.type === 'text' ? block.markdown : (m.notice?.kind ?? '');
   });
 
+it('L05 AC 32: one active full-access marker reaches both session and sidebar and disappears on a cap or clear', () => {
+  reply('first');
+  const sessions = () => service.sessionsList(conversationId);
+  const id = sessions()[0]?.id;
+  const page = service.messagesList({ conversationId, limit: 100 });
+  expect(page.items.length).toBeGreaterThan(0);
+  expect(page.items.every((message) => message.sessionId === id)).toBe(true);
+  const visible = () =>
+    h.conversations.list({ limit: 10 }, 'local-desktop').items.find((c) => c.id === conversationId)
+      ?.notEnforced ?? [];
+  expect(visible()).toEqual([]);
+  h.db.write(({ conn }) => {
+    conn
+      .prepare(
+        `insert into runtime_sessions(session_id,agent_id,runtime,cwd,permission_mode,guarantee_level,unenforced_json,created_at,updated_at)
+    values(?,?,'acp','/project','full-access','minimal',?,0,0)`,
+      )
+      .run(
+        id,
+        agentId,
+        JSON.stringify([
+          { key: 'redaction', letter: 'A' },
+          { key: 'scope', letter: 'N' },
+        ]),
+      );
+  });
+  const expected = ['scope', 'redaction'];
+  expect(visible()).toEqual(expected);
+  expect(h.conversations.get(conversationId)?.notEnforced).toEqual(expected);
+  expect(sessions()[0]?.notEnforced).toEqual(expected);
+  const mode = (value: string) =>
+    h.db.write(({ conn }) => {
+      conn
+        .prepare('update runtime_sessions set permission_mode=? where session_id=?')
+        .run(value, id);
+    });
+  mode('plan');
+  expect(visible()).toEqual([]);
+  expect(sessions()[0]?.notEnforced).toEqual([]);
+  mode('full-access');
+  expect(visible()).toEqual(expected);
+  service.clear(conversationId, 'local-desktop');
+  expect(sessions().map((s) => s.notEnforced)).toEqual([[], []]);
+  expect(visible()).toEqual([]);
+});
 describe('fork (L06 §5.6)', () => {
-  it('L06 AC 23: the fork ends at the fork point and survives purging the source', () => {
+  it('L06 AC 23: the fork ends at the fork point and survives purging the source', async () => {
     const first = reply('one');
     reply('two');
-    const forked = service.fork({ fromMessageId: first.agentMessageId }, 'local-desktop').value;
+    const forked = (await service.fork({ fromMessageId: first.agentMessageId }, 'local-desktop'))
+      .value;
     expect(forked).toMatchObject({
       origin: 'fork',
       parentConversationId: conversationId,
@@ -54,10 +100,11 @@ describe('fork (L06 §5.6)', () => {
     expect(h.run(next.runId)).toMatchObject({ status: 'running', conversation_id: forked.id });
   });
 
-  it('L06 AC 71: forking while a run is running succeeds; notices are their own message.created and rebuild byte for byte', () => {
+  it('L06 AC 71: forking while a run is running succeeds; notices are their own message.created and rebuild byte for byte', async () => {
     const done = reply('base');
     h.send(conversationId, 'still running');
-    const forked = service.fork({ fromMessageId: done.agentMessageId }, 'local-desktop').value;
+    const forked = (await service.fork({ fromMessageId: done.agentMessageId }, 'local-desktop'))
+      .value;
     expect(forked.id).toMatch(/^cnv_/);
     service.switchModel(
       { id: conversationId, modelId: MODEL_B, providerConnectionId: PRV_A },
@@ -77,6 +124,25 @@ describe('fork (L06 §5.6)', () => {
     expect(
       h.db.conn.prepare('select id, blocks, notice, text, status from messages order by id').all(),
     ).toEqual(before);
+  });
+
+  it('R5504: a replay counts the unread messages of a conversation once, whatever its length', () => {
+    for (const text of ['one', 'two', 'three', 'four']) reply(text);
+    const row = () =>
+      h.db.conn.prepare('select * from conversations where id = ?').get(conversationId);
+    const before = row();
+    const counts: string[] = [];
+    h.db.observe({
+      elapsed: () => 0,
+      statement: (sql) => {
+        if (/select count\(\*\) from messages/.test(sql)) counts.push(sql);
+      },
+      transaction: () => {},
+    });
+    service.rebuildProjection(undefined);
+    h.db.observe(undefined);
+    expect(counts).toHaveLength(1);
+    expect(row()).toEqual(before);
   });
 });
 
@@ -293,6 +359,25 @@ describe('conversation side effects (L06 §3.2, §5.10)', () => {
         .get(),
     ).toBe(0);
     expect(h.conversations.get(conversationId)?.modelId).toBe(MODEL_B);
+  });
+
+  it('R5731: the note of a switch names the model of before too, and the same model only once', () => {
+    const switchTo = (modelId: string) =>
+      service.switchModel(
+        { id: conversationId, modelId, providerConnectionId: PRV_A },
+        'local-desktop',
+      );
+    switchTo(MODEL_A);
+    switchTo(MODEL_B);
+    switchTo(MODEL_B);
+    const notes = h.db.conn
+      .prepare('select notice from messages where notice is not null order by ord')
+      .pluck()
+      .all() as string[];
+    const slug = (id: string) => id.slice(id.indexOf(':') + 1);
+    const names = notes.map((note) => (JSON.parse(note) as { params: object }).params);
+    expect(names.at(-2)).toEqual({ from: slug(MODEL_A), model: slug(MODEL_B) });
+    expect(names.at(-1)).toEqual({ model: slug(MODEL_B) });
   });
 
   it('switchModel requeues a run held on usage-limit (row 30)', () => {

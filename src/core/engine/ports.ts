@@ -1,3 +1,12 @@
+export type {
+  DeliveryDrop,
+  DeliveryResult,
+  BridgeUpdate,
+  ExternalAuthority,
+  ExternalDelivery,
+  OpenResult,
+} from './sessions/delivery-input';
+export type * from './queue/ports';
 import type * as z from 'zod';
 import type {
   Conversation,
@@ -32,9 +41,15 @@ export interface CreateConversationInput {
   agentIds: readonly string[];
   leadAgentId?: string;
   title?: string;
+  worktreeId?: string;
+  /** Where its runs work (L24b §5.5); absent or null = this computer, or the host of the checkout. */
+  hostId?: string | null | undefined;
   /** Internal callers only (L17–L20); the RPC always creates `user`. */
   origin?: ConversationOrigin;
   parentConversationId?: string;
+  /** The task or automation the conversation belongs to (L17 §5.4, L18 §5.8). */
+  taskId?: string;
+  automationId?: string;
   hidden?: boolean;
   permissionMode?: PermissionMode;
 }
@@ -54,7 +69,9 @@ export interface Conversations {
   ): { conversation: Conversation; created: boolean };
   /** L10 §5.4 step 6: tombstones every live DM of the agent; returns how many. */
   deleteDms(agentId: string, principal?: Principal): number;
-  /** Creates a conversation; a `dm` is `openDm` (one DM per agent). */
+  /** The DM that has the old name of the agent as its title gets the new one. */
+  agentRenamed(agent: { id: string; from: string; to: string }, tx: WriteTx): void;
+  /** Creates a conversation; a `dm` without a `taskId` is `openDm` (one DM per agent). */
   create(input: CreateConversationInput, tx?: WriteTx): Conversation;
   /** The conversation, or `undefined` when it does not exist or is deleted. */
   get(id: string): Conversation | undefined;
@@ -140,3 +157,4 @@ export interface EngineEvents {
 
 /** Ports of sessions and runs (package S, L06 §2–§6). */
 export type * from './runs/ports';
+export type * from './history-ports';

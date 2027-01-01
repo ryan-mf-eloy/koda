@@ -1,3 +1,4 @@
+import { BlobIdSchema, blobUrl } from '@koda/contracts/entities/storage';
 import { ProfileEmailSchema, ProfileNameSchema, type User } from '@koda/contracts/entities/profile';
 import { KodaError, type Clock } from '../kernel';
 import type { Db, WriteTx } from '../db';
@@ -52,7 +53,14 @@ export function initialsOf(name: string): string {
 }
 
 export function toUser(row: ProfileRow): User {
-  return { id: 'usr_local', name: row.name, email: row.email, initials: initialsOf(row.name) };
+  const image = BlobIdSchema.safeParse(row.avatarBlob);
+  return {
+    id: 'usr_local',
+    name: row.name,
+    email: row.email,
+    initials: initialsOf(row.name),
+    ...(image.success ? { avatarUrl: blobUrl(image.data) } : {}),
+  };
 }
 
 function cleanName(value: string | null | undefined): string | null {

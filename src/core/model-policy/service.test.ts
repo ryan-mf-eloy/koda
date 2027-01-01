@@ -32,6 +32,14 @@ describe('providers.defaults and the setters (L04 §5.8, §5.9, §2.9)', () => {
     });
   });
 
+  it('missing model defaults withhold crossing consent without persisting a new unsigned row', () => {
+    h = policyHarness();
+    const initial = h.module.service.defaults();
+    h.db.conn.prepare('delete from model_defaults').run();
+    expect(h.module.service.defaults()).toEqual(initial);
+    expect(h.db.conn.prepare('select id from model_defaults').get()).toBeUndefined();
+  });
+
   it('setDefault stores a connected, available model, emits provider.defaults_changed and publishes providers', () => {
     h = policyHarness();
     h.dir.addConnection(OPENAI);

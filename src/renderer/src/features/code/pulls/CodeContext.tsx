@@ -7,16 +7,22 @@ import { DiffCode } from '../diff/DiffCode';
 export interface CodeContextProps {
   file: DiffFile;
   line: number;
+  side?: 'old' | 'new';
   cacheKey: string;
 }
 
-/** Finds up to three diff lines ending at `line` (new side). */
+/** Finds up to three diff lines ending at `line` on the reviewed side. */
 export function contextLines(
   file: DiffFile,
   line: number,
+  side: 'old' | 'new' = 'new',
 ): { hunk: number; index: number; line: DiffLine }[] {
   for (const [h, hunk] of file.hunks.entries()) {
-    const at = hunk.lines.findIndex((l) => l.kind !== 'del' && l.newNumber === line);
+    const at = hunk.lines.findIndex((l) =>
+      side === 'old'
+        ? l.kind !== 'add' && l.oldNumber === line
+        : l.kind !== 'del' && l.newNumber === line,
+    );
     if (at === -1) continue;
     return hunk.lines
       .slice(Math.max(0, at - 2), at + 1)
@@ -26,10 +32,10 @@ export function contextLines(
 }
 
 /** The three lines of code a review comment points at. */
-export function CodeContext({ file, line, cacheKey }: CodeContextProps) {
+export function CodeContext({ file, line, cacheKey, side }: CodeContextProps) {
   const { t } = useTranslation('code');
   const tokens = useSyntaxTokens(cacheKey, file);
-  const rows = contextLines(file, line);
+  const rows = contextLines(file, line, side);
   if (rows.length === 0) return null;
   return (
     <div
@@ -49,7 +55,7 @@ export function CodeContext({ file, line, cacheKey }: CodeContextProps) {
           )}
         >
           <span className="w-10 shrink-0 pr-2 text-right font-mono text-xs leading-5 text-fg-muted tabular select-none">
-            {row.newNumber ?? row.oldNumber}
+            {side === 'old' ? (row.oldNumber ?? row.newNumber) : (row.newNumber ?? row.oldNumber)}
           </span>
           <span
             aria-hidden

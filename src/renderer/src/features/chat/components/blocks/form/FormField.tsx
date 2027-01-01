@@ -130,7 +130,9 @@ export function FormField({ field, id, value, error, onChange }: FormFieldProps)
             field.kind === 'number'
               ? 'number'
               : field.kind === 'date'
-                ? 'date'
+                ? field.dateTime
+                  ? 'datetime-local'
+                  : 'date'
                 : field.kind === 'secret'
                   ? 'password'
                   : 'text'

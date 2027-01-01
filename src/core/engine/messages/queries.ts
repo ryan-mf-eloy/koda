@@ -3,7 +3,9 @@ import { SessionCursorSchema } from '@koda/contracts/entities/message';
 import { KodaError } from '../../kernel';
 import type { Db } from '../../db';
 import type { EngineCtx } from '../runs/context';
-import { activeSession, ensureActive, readSession } from '../sessions/sessions';
+import { transcriptSessions } from '../sessions/transcript';
+import { hiddenMessages, pendingMessages } from '../mirror/view';
+import { transcriptHead, ensureActive, readSession } from '../sessions/sessions';
 import { requireMessage, toMessages, type MessageRow } from './rows';
 
 /**
@@ -26,26 +28,9 @@ function conversationExists(db: Pick<Db, 'conn'>, id: string): void {
 /** The read point; a conversation without a session gets its first one here (§2.2). */
 export function asOf(ctx: EngineCtx, conversationId: string): SessionCursor {
   const session =
-    activeSession(ctx.db, conversationId) ??
+    transcriptHead(ctx.db, conversationId) ??
     ctx.db.write((tx) => ensureActive(ctx, tx, conversationId, 'system'));
   return SessionCursorSchema.parse({ sessionId: session.id, seq: session.last_seq });
-}
-
-/** The active session and the sessions its transcript continues, newest first. */
-export function transcriptSessions(db: Pick<Db, 'conn'>, conversationId: string): string[] {
-  const out: string[] = [];
-  let session = activeSession(db, conversationId);
-  while (session && !out.includes(session.id)) {
-    out.push(session.id);
-    const next =
-      session.seed === 'inherit'
-        ? session.parent_session_id
-        : session.seed === 'handoff'
-          ? session.predecessor_session_id
-          : null;
-    session = next ? readSession(db, next) : undefined;
-  }
-  return out;
 }
 
 export interface ListInput {
@@ -64,6 +49,15 @@ function scopeOf(db: Pick<Db, 'conn'>, conversationId: string, sessionId?: strin
   return [sessionId];
 }
 
+/** A message whose deletion is only owed to its host is already a deleted one here (L24b §5.24). */
+function shown(ctx: EngineCtx, rows: readonly MessageRow[]): MessageEntity[] {
+  const gone = new Set(hiddenMessages(ctx, [...new Set(rows.map((row) => row.session_id))]));
+  return toMessages(
+    ctx,
+    rows.map((row) => (gone.has(row.id) ? { ...row, status: 'deleted', blocks: '[]' } : row)),
+  );
+}
+
 const IN_SCOPE = "session_id in (select value from json_each(?)) and status <> 'superseded'";
 
 export function listMessages(ctx: EngineCtx, input: ListInput): MessagesPage {
@@ -75,8 +69,13 @@ export function listMessages(ctx: EngineCtx, input: ListInput): MessagesPage {
     .all(scope, input.before ?? Number.MAX_SAFE_INTEGER, input.limit + 1) as MessageRow[];
   const more = rows.length > input.limit;
   const page = rows.slice(0, input.limit).reverse();
+  // The newest page of a session on a host ends with what the host has not shown (L06 §5.17).
+  const waiting =
+    input.before === undefined && (!input.sessionId || input.sessionId === cursor.sessionId)
+      ? pendingMessages(ctx, cursor.sessionId)
+      : [];
   return {
-    items: toMessages(ctx.db, page),
+    items: [...shown(ctx, page), ...waiting],
     nextCursor: more && page[0] ? page[0].ord : null,
     asOf: cursor,
   };
@@ -103,8 +102,12 @@ export function aroundMessage(
     .all(scope, target.ord, input.after) as MessageRow[];
   const more = earlier.length > input.before;
   const head = earlier.slice(0, input.before).reverse();
+  const waiting =
+    target.session_id === cursor.sessionId || chain.includes(target.session_id)
+      ? pendingMessages(ctx, cursor.sessionId).slice(0, input.after - later.length)
+      : [];
   return {
-    items: toMessages(ctx.db, [...head, target, ...later]),
+    items: [...shown(ctx, [...head, target, ...later]), ...waiting],
     nextCursor: more && head[0] ? head[0].ord : null,
     asOf: cursor,
   };
@@ -116,5 +119,5 @@ export function messageVersions(ctx: EngineCtx, messageId: string): MessageEntit
   const rows = ctx.db.conn
     .prepare('select * from messages where id = ? or version_of = ? order by ord limit 50')
     .all(root, root) as MessageRow[];
-  return toMessages(ctx.db, rows);
+  return toMessages(ctx, rows);
 }

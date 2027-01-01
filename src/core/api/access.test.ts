@@ -3,6 +3,7 @@ import { toKodaError, type KodaError } from '@koda/contracts/errors';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import { createInProcessClient } from './client';
+import { roomAccess } from '../host-side/room';
 import type { RpcGuards } from './ports';
 import { openTestCore } from './testing';
 
@@ -33,10 +34,42 @@ async function code(call: Promise<unknown>): Promise<string> {
   return result === 'ok' ? 'ok' : result.code;
 }
 
-describe('stub routes', () => {
-  it('answer rpc.not_found for every procedure whose module has not landed', async () => {
+describe('storage accounting access', () => {
+  it('starts a local recount', async () => {
+    expect(await code(client('local-desktop').storage.recount({}))).toBe('ok');
+  });
+  it('checks a device scope before scheduling the job', async () => {
+    expect(await code(client(DEVICE, []).storage.recount({}))).toBe('rpc.forbidden');
+  });
+});
+
+describe('M4 path authority', () => {
+  it('rejects archive authority on the public port and distinguishes a malformed picker reply', async () => {
     const local = client('local-desktop');
-    expect(await code(local.storage.recount({}))).toBe('rpc.not_found');
+    const hostile = { grant: '0'.repeat(22), fromArchive: { path: 'local', agentId: AGENT_ID } };
+    expect(await code(local.agents.importStage(hostile))).toBe('import.invalid');
+    expect(await code(local.agents.importStage({ grant: '/local/profile' }))).toBe(
+      'rpc.invalid_input',
+    );
+  });
+  it('rejects local sources on a management connection before calling the handler', async () => {
+    const remote = client(DEVICE, ['read', 'chat', 'manage']);
+    const id = 'kno_01JF0000000000000000000000';
+    expect(
+      await code(
+        remote.knowledge.addRepo({ agentId: AGENT_ID, source: { grant: '0'.repeat(22) } }),
+      ),
+    ).toBe('rpc.forbidden');
+    expect(await code(remote.knowledge.setUntrusted({ id, untrusted: false }))).toBe(
+      'rpc.forbidden',
+    );
+    expect(await code(remote.knowledge.setMediaReading({ id, readImages: 'model' }))).toBe(
+      'rpc.forbidden',
+    );
+    expect(await code(remote.knowledge.setMediaReading({ id, transcribeMedia: true }))).toBe(
+      'rpc.forbidden',
+    );
+    expect(await code(remote.app.pickGrants({ kind: 'file' }))).toBe('rpc.forbidden');
   });
 });
 
@@ -61,9 +94,9 @@ describe('principals (L01 §5.9)', () => {
     expect(await code(client(HOST, ['read']).system.info({}))).toBe('rpc.forbidden');
   });
 
-  it('refuses remote-with-approval procedures while no approval flow exists', async () => {
-    const device = client(DEVICE, ['read', 'manage']);
-    const error = await outcome(device.agents.duplicate({ id: AGENT_ID }));
+  it('L09 §5.8.3: refuses remote-with-approval procedures to a host, for which nobody answers', async () => {
+    const host = client(HOST, ['read', 'manage']);
+    const error = await outcome(host.agents.duplicate({ id: AGENT_ID }));
     expect(error).toMatchObject({
       code: 'rpc.forbidden',
       messageRef: { params: { reason: 'approval' } },
@@ -122,6 +155,30 @@ describe('scopeFor and accessFor on parsed input (L01 §3.2, L26 §5.1)', () => 
     ).toBe('core.no_host');
   });
 
+  it('keeps a precheck on this computer, even in a patch with harmless fields (L18 §3.2)', async () => {
+    const id = 'aut_01JF0000000000000000000000';
+    const harmless = { id, patch: { name: 'New name', description: 'Same' } };
+    const mixed = { id, patch: { ...harmless.patch, precheck: null } };
+    const device = client(DEVICE, ['read', 'chat', 'manage']);
+    // The stub answers `rpc.not_found`: the guards let the call in.
+    expect(await code(device.automations.update(harmless))).toBe('rpc.not_found');
+    for (const call of [
+      device.automations.update(mixed),
+      device.routines.update({ ...mixed, id: 'rtn_01JF0000000000000000000000' }),
+      // No stored row says why it is off, so turning it on stays here.
+      device.automations.setEnabled({ id, enabled: true }),
+    ])
+      expect(await outcome(call)).toMatchObject({
+        code: 'rpc.forbidden',
+        messageRef: { params: { reason: 'local_only' } },
+      });
+    expect(await code(device.automations.setEnabled({ id, enabled: false }))).toBe('rpc.not_found');
+    t?.close();
+    const desktop = client('local-desktop');
+    expect(await code(desktop.automations.update(mixed))).toBe('rpc.not_found');
+    expect(await code(desktop.automations.setEnabled({ id, enabled: true }))).toBe('rpc.not_found');
+  });
+
   it("passes the owner's stored row to accessFor and fails closed without one", async () => {
     const loads: string[] = [];
     const device = client(DEVICE, ['read', 'manage'], {
@@ -152,5 +209,90 @@ describe('maxInputBytes (L01 §3.2)', () => {
       code: 'rpc.payload_too_large',
       messageRef: { params: { maxBytes: 4_096 } },
     });
+  });
+});
+
+describe('connection authority (L15, L16)', () => {
+  const id = 'mcp_01JF0000000000000000000000';
+  const denied = { code: 'rpc.forbidden', messageRef: { params: { reason: 'local_only' } } };
+  it('L15 AC 21 rejects server creation, consent, import and runtime installation from a device', async () => {
+    const device = client(DEVICE, ['manage', 'read', 'chat']);
+    expect(
+      await outcome(
+        device.mcp.createServer({
+          name: 'service',
+          scope: { kind: 'workspace' },
+          transport: 'http',
+          url: 'https://api.example.test/',
+        }),
+      ),
+    ).toMatchObject(denied);
+    expect(await outcome(device.mcp.consent({ id, configHash: 'a'.repeat(64) }))).toMatchObject(
+      denied,
+    );
+    expect(await outcome(device.mcp.applyImport({ candidates: [] }))).toMatchObject(denied);
+    expect(await outcome(device.mcp.installRuntime({ kind: 'node' }))).toMatchObject(denied);
+  });
+  it('requires local authority to enable a server, tool, or scope', async () => {
+    const device = client(DEVICE, ['manage']);
+    expect(await outcome(device.mcp.setEnabled({ id, enabled: true }))).toMatchObject(denied);
+    expect(
+      await outcome(device.mcp.setToolEnabled({ serverId: id, name: 'query', enabled: true })),
+    ).toMatchObject(denied);
+    expect(
+      await outcome(
+        device.integrations.setScopeEnabled({ id: 'github', scopeId: 'read', enabled: true }),
+      ),
+    ).toMatchObject(denied);
+  });
+  it('fails closed for membership and grant changes without proof of reduction', async () => {
+    const device = client(DEVICE, ['manage']);
+    expect(
+      await outcome(
+        device.integrations.setAccountAgents({
+          id: 'github',
+          accountId: 'acc_01JF0000000000000000000000',
+          agentIds: [],
+        }),
+      ),
+    ).toMatchObject(denied);
+    expect(
+      await outcome(
+        device.integrations.setAgentAccess({
+          id: 'github',
+          agentId: AGENT_ID,
+          access: 'read',
+          askFirst: true,
+        }),
+      ),
+    ).toMatchObject(denied);
+  });
+});
+
+describe('a Core that serves the room of a host (L24b §5.18.1)', () => {
+  const ALL: DeviceScope[] = ['read', 'chat', 'approve', 'manage'];
+  const guarded = (principal: Principal, scopes = ALL) =>
+    client(principal, scopes, { room: roomAccess });
+  const forbidden = async (call: Promise<unknown>) => (await code(call)) === 'rpc.forbidden';
+
+  it('refuses everything outside its own table, also with every scope there is', async () => {
+    const device = guarded(DEVICE);
+    expect(await forbidden(device.agents.list({}))).toBe(true);
+    expect(await forbidden(device.hosts.list({}))).toBe(true);
+    expect(await forbidden(device.settings.all({}))).toBe(true);
+    expect(await forbidden(device.guardrails.releaseKillSwitch({ confirm: true }))).toBe(true);
+    expect(await forbidden(device.runs.listActive({}))).toBe(false);
+  });
+
+  it('asks for the scope of its table, and not for the one of the desktop', async () => {
+    const reader = guarded(DEVICE, ['read']);
+    expect(await forbidden(reader.runs.listActive({}))).toBe(false);
+    expect(await forbidden(reader.guardrails.engageKillSwitch({}))).toBe(true);
+    const approver = guarded(DEVICE, ['read', 'approve']);
+    expect(await forbidden(approver.guardrails.engageKillSwitch({}))).toBe(false);
+  });
+
+  it('leaves the desktop of that host as it was', async () => {
+    expect(await forbidden(guarded('local-desktop').agents.list({}))).toBe(false);
   });
 });

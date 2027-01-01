@@ -1,15 +1,10 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  buildIndex,
-  mergeCommands,
-  needsYouItems,
-  recentItems,
-  type SearchData,
-} from '../lib/build-index';
+import { buildIndex, mergeCommands, recentItems, type SearchData } from '../lib/build-index';
 import { builtInCommands, SUGGESTED_COMMAND_IDS } from '../lib/built-in-commands';
-import { mergeCoreGroups } from '../lib/core-results';
-import type { MatchRange } from '@/services';
+import { homeItems, mergeCoreGroups, type CoreHitContext, type HitText } from '../lib/core-results';
+import { legacyEntityId, legacyRoute, type MatchRange } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { searchItems, type SearchItem } from '../lib/results';
 import { GROUPS, type Scope } from '../lib/scope';
 import { useSearchStore } from '../store';
@@ -35,12 +30,10 @@ export interface PaletteSection {
 
 const RECENTS_SHOWN = 6;
 
+const plain = (value: HitText) => ('raw' in value ? value.raw : translateMessage(value));
+
 /** Turns data + query + scope into the sections the palette renders. */
-export function usePaletteSections(
-  data: SearchData | undefined,
-  query: string,
-  scope: Scope | null,
-): PaletteSection[] {
+export function usePaletteSections(data: SearchData, query: string, scope: Scope | null) {
   const { t, i18n } = useTranslation('search');
   const registered = useSearchStore((state) => state.commands);
   const recents = useSearchStore((state) => state.recents);
@@ -52,16 +45,24 @@ export function usePaletteSections(
     [registered, t, language],
   );
   const index = useMemo(
-    () => (data ? buildIndex(data, commands, t) : []),
+    () => buildIndex(data, commands, t),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- titles change with the language
     [data, commands, t, language],
   );
 
   const agents = useSearchAgents();
-  const core = useCoreSearch(query, scope, index, agents);
+  const context = useMemo<CoreHitContext>(
+    () => ({
+      local: new Map(index.map((item) => [item.id, item])),
+      agents,
+      entityId: legacyEntityId,
+      route: legacyRoute,
+    }),
+    [index, agents],
+  );
+  const { groups: core, ...state } = useCoreSearch(query, scope, context);
 
-  return useMemo(() => {
-    if (!data) return [];
+  const sections = useMemo<PaletteSection[]>(() => {
     const trimmed = query.trim();
     if (!trimmed && !scope) {
       const toRows = (prefix: string, items: SearchItem[]) =>
@@ -81,7 +82,7 @@ export function usePaletteSections(
           id: 'needs-you',
           label: t('groups.needsYou'),
           tone: 'warning',
-          rows: toRows('needs', needsYouItems(data, t)),
+          rows: toRows('needs', homeItems(data.needsYou, context, plain)),
         },
         {
           id: 'recent',
@@ -109,5 +110,6 @@ export function usePaletteSections(
       })),
       more: group.total > group.items.length ? group.total : undefined,
     }));
-  }, [data, index, query, scope, recents, t, core]);
+  }, [data, index, context, query, scope, recents, t, core]);
+  return { sections, ...state };
 }

@@ -1,4 +1,4 @@
-import { watch as fsWatch, type FSWatcher } from 'node:fs';
+import { statSync, watch as fsWatch, type FSWatcher } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import type { Clock } from '../../kernel';
 import type { WatchEvent, WatchHandle } from '../ports';
@@ -12,6 +12,21 @@ import { errno } from './verified';
  */
 
 export const LOCAL_POLL_MS = 2_000;
+export const WATCH_STARTUP_MS = 250;
+
+type OpenWatch = (
+  path: string,
+  options: { recursive: boolean },
+  listener: (kind: string, file: string | null) => void,
+) => FSWatcher;
+
+function rootStamp(path: string): bigint | null {
+  try {
+    return statSync(path, { bigint: true }).mtimeNs;
+  } catch {
+    return null;
+  }
+}
 
 function ignored(path: string | null, ignore: readonly string[]): boolean {
   return path !== null && ignore.some((g) => matchesGlob(path, g));
@@ -65,30 +80,56 @@ export function watchLocal(
   path: string,
   opts: { recursive: boolean; ignore: readonly string[]; forcePolling?: boolean },
   onEvent: (event: WatchEvent) => void,
+  open: OpenWatch = fsWatch,
 ): WatchHandle {
+  let closed = false;
+  let seen = false;
+  const initial = rootStamp(path);
   const emit = (e: WatchEvent) => {
-    if (!ignored(e.path, opts.ignore)) onEvent(e);
+    seen = true;
+    if (!closed && !ignored(e.path, opts.ignore)) onEvent(e);
   };
+  const refresh = () => emit({ kind: 'change', path: null });
   let watcher: FSWatcher | null = null;
+  let stopPolling: (() => void) | undefined;
+  function startPolling() {
+    if (closed || stopPolling) return;
+    watcher?.close();
+    watcher = null;
+    stopPolling = poller(clock, path, opts.recursive, emit);
+  }
   if (!opts.forcePolling) {
     try {
-      watcher = fsWatch(path, { recursive: opts.recursive }, (kind, file) =>
+      watcher = open(path, { recursive: opts.recursive }, (kind, file) =>
         emit({ kind: kind === 'change' ? 'change' : 'rename', path: file ? String(file) : null }),
       );
-      watcher.on('error', () => undefined);
+      watcher.once('error', () => {
+        startPolling();
+        refresh();
+      });
     } catch (error) {
       const code = errno(error);
       if (code !== 'ENOSPC' && code !== 'EMFILE') throw error;
     }
   }
-  if (watcher) {
-    const w = watcher;
-    return {
-      mode: 'native',
-      pollIntervalMs: null,
-      [Symbol.dispose]: () => w.close(),
-    };
-  }
-  const stop = poller(clock, path, opts.recursive, emit);
-  return { mode: 'polling', pollIntervalMs: LOCAL_POLL_MS, [Symbol.dispose]: stop };
+  if (!watcher) startPolling();
+  // FSEvents may subscribe after the first write. A directory stamp is bounded even on a large tree.
+  const cancel = clock.setTimer(WATCH_STARTUP_MS, () => {
+    if (!seen && !closed && initial !== rootStamp(path)) refresh();
+  });
+  return {
+    get mode() {
+      return watcher ? ('native' as const) : ('polling' as const);
+    },
+    get pollIntervalMs() {
+      return watcher ? null : LOCAL_POLL_MS;
+    },
+    [Symbol.dispose]() {
+      if (closed) return;
+      closed = true;
+      cancel();
+      watcher?.close();
+      stopPolling?.();
+    },
+  };
 }

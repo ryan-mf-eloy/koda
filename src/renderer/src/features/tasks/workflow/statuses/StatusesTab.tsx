@@ -1,8 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { TaskStatus, WorkflowState } from '@/domain';
-import { usage } from '../../lib/workflow';
-import { useTasksStore } from '../../store/tasks-store';
-import { useWorkflowStore } from '../../store/workflow-store';
+import { useTaskCounts } from '@/services';
 import { DeleteStateDialog } from './DeleteStateDialog';
 import { KindSection, type EditingId } from './KindSection';
 
@@ -17,29 +15,29 @@ const kinds: TaskStatus[] = [
   'cancelled',
 ];
 
-/** The Statuses tab: one section per kind of state. */
+/** The Statuses tab: the way of a task from top to bottom, with the states of each kind on it. */
 export function StatusesTab() {
-  const states = useWorkflowStore((store) => store.states);
-  const tasks = useTasksStore((store) => store.tasks);
-  const counts = useMemo(() => usage(tasks, { states }).byState, [tasks, states]);
+  const counts: Partial<Record<string, number>> | undefined = useTaskCounts().data?.byState;
   const [editing, setEditing] = useState<{ kind: TaskStatus; id: EditingId } | null>(null);
   const [deleting, setDeleting] = useState<WorkflowState | null>(null);
 
   return (
-    <div className="flex flex-col gap-7">
-      {kinds.map((kind) => (
-        <KindSection
-          key={kind}
-          kind={kind}
-          counts={counts}
-          editingId={editing?.kind === kind ? editing.id : null}
-          onEditingChange={(id) => setEditing(id ? { kind, id } : null)}
-          onDelete={setDeleting}
-        />
-      ))}
+    <div className="@container">
+      <div className="flex flex-col">
+        {kinds.map((kind) => (
+          <KindSection
+            key={kind}
+            kind={kind}
+            counts={counts}
+            editingId={editing?.kind === kind ? editing.id : null}
+            onEditingChange={(id) => setEditing(id ? { kind, id } : null)}
+            onDelete={setDeleting}
+          />
+        ))}
+      </div>
       <DeleteStateDialog
         state={deleting}
-        count={deleting ? (counts[deleting.id] ?? 0) : 0}
+        count={deleting && counts ? (counts[deleting.id] ?? 0) : undefined}
         onClose={() => setDeleting(null)}
       />
     </div>

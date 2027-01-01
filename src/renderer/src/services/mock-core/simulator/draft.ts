@@ -1,7 +1,10 @@
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
-import type { SimReply } from './replies';
+import type { RunView } from '@koda/contracts/entities/session';
+import type { KodaErrorData } from '@koda/contracts/errors';
+import { fail } from '../kernel';
+import type { Question } from './questions';
 import type { ConversationLog, MockSessions } from './sessions';
 
 type WorkBlock = Extract<MessageBlockEntity, { type: 'work' }>;
@@ -19,6 +22,8 @@ export class MessageDraft {
   private textIndex: number | undefined;
   private text = '';
   private workIndex: number | undefined;
+  private pending:
+    { requestId: string; kind: 'ask_user' | 'request_decision' | 'elicitation' } | undefined;
 
   constructor(
     private readonly sessions: MockSessions,
@@ -30,11 +35,30 @@ export class MessageDraft {
     return this.message?.id;
   }
 
-  open(agentId: SimReply['agentId']): void {
-    this.message = this.sessions.addMessage(this.log, { kind: 'agent', agentId }, [], {
-      streaming: true,
-      status: 'streaming',
-    });
+  open(run: RunView): void {
+    const old = run.retryOfRunId
+      ? this.log.messages.findLast(
+          (row) =>
+            row.runId === run.retryOfRunId &&
+            row.message.branch !== 'rewound' &&
+            row.message.status !== 'superseded',
+        )
+      : undefined;
+    this.message = this.sessions.addMessage(
+      this.log,
+      { kind: 'agent', agentId: run.agentId },
+      [],
+      {
+        streaming: true,
+        status: 'streaming',
+        ...(old ? { versionOf: old.message.versionOf ?? old.message.id } : {}),
+      },
+      run.id,
+    );
+    if (old) {
+      old.message = { ...old.message, status: 'superseded' };
+      this.emit('message.superseded', { messageId: old.message.id, byMessageId: this.message.id });
+    }
     this.sessions.touch(this.log);
   }
 
@@ -53,11 +77,11 @@ export class MessageDraft {
   }
 
   /** The last tool row ends `done` or `failed`. */
-  setRow(status: 'done' | 'failed'): void {
+  setRow(status: 'done' | 'failed', extra: Pick<WorkRow, 'actionClass' | 'frame'> = {}): void {
     if (this.workIndex === undefined) return;
     const work = this.work();
     const calls = work.calls.map((row, i) =>
-      i === work.calls.length - 1 ? { ...row, status } : row,
+      i === work.calls.length - 1 ? { ...row, ...extra, status } : row,
     );
     const seconds = Math.max(1, Math.round(calls.length * 0.7));
     this.setBlock(
@@ -116,7 +140,61 @@ export class MessageDraft {
     this.setBlock(this.blocks.length, block, 'message.block_closed');
   }
 
-  complete(status: 'complete' | 'stopped'): void {
+  /** Writes a block that changes while the message goes on. The answer is its place. */
+  putBlock(index: number | undefined, block: MessageBlockEntity): number {
+    const at = index ?? this.blocks.length;
+    this.setBlock(at, block, 'message.block_snapshot');
+    return at;
+  }
+
+  get waitingForInput(): boolean {
+    return this.pending !== undefined;
+  }
+
+  ask(card: Question): void {
+    this.pending = {
+      requestId: card.id,
+      kind: card.id.startsWith('eli_')
+        ? 'elicitation'
+        : card.type === 'form'
+          ? 'ask_user'
+          : 'request_decision',
+    };
+    this.emit('input.requested', this.pending);
+    this.addBlock(card);
+  }
+
+  // Keep the draft in sync with the transcript so later deltas cannot undo an answer.
+  answer(index: number, block: Question, expired = false): void {
+    if (this.pending?.requestId !== block.id) fail('tool.input_not_pending', block.id);
+    this.blocks[index] = block;
+    this.emit(expired ? 'input.expired' : 'input.answered', this.pending);
+    this.pending = undefined;
+  }
+
+  /** A stop ends the question too, and its card says that nobody answered (L06 §5.11.1). */
+  cancelQuestion(now: string): void {
+    const id = this.pending?.requestId;
+    this.pending = undefined;
+    this.blocks.forEach((block, index) => {
+      if ((block.type !== 'form' && block.type !== 'decision') || block.id !== id) return;
+      const closed = { ...block, closedReason: 'cancelled' as const, expiresAt: now };
+      this.setBlock(index, closed, 'message.block_snapshot');
+    });
+  }
+
+  /** The reason in the last block of the answer, as the Core writes it (L06 §5.11). */
+  fail({ code, message }: KodaErrorData, run: RunView): void {
+    if (!this.message) this.open(run);
+    this.closeText();
+    this.addBlock({
+      ...{ type: 'error', title: '', detail: '', retryable: true },
+      ...{ code, message },
+    });
+    this.complete('failed');
+  }
+
+  complete(status: 'complete' | 'stopped' | 'failed'): void {
     const message = this.message;
     if (!message) return;
     this.closeText();

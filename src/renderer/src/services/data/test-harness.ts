@@ -1,3 +1,4 @@
+import { sha256 } from '../binary';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { KodaTarget } from '../target';
 import { createMockCore, mockUlid, type MockCore } from '../mock-core';
@@ -9,6 +10,9 @@ import { setCommandFeedback } from './feedback';
 
 /** Feature tests reach the mock Core through this test-only module (mock-core is `services`-only). */
 export { createMockCore, fixtureId, mockUlid } from '../mock-core';
+export { MOCK_PASSPHRASE, MOCK_RECOVERY } from '../mock-core/handlers/vault';
+export { fingerprint } from '../mock-core/hosts/peer';
+export { MockScripts } from '../mock-core/simulator/scripted-model';
 
 /** Shared set-up of the data-layer tests: a mock Core behind a loopback "port". Not shipped. */
 export interface Harness {
@@ -123,4 +127,92 @@ export function createHarness(options: HarnessOptions = {}): Harness {
   harness.layer.start();
   if (!options.closed) transport.open(harness.client, 1);
   return harness;
+}
+
+export { installCrypto } from '../mock-core/context/test-files';
+/** A selection for the next native file dialog, consumed by the normal grant path. */
+export function offerFile(harness: Harness, file: { name: string; bytes: Uint8Array }) {
+  harness.core.state.files.offer(file);
+}
+
+/** Synthetic media are still admitted and claimed by the normal transfer and voice handlers. */
+export async function addVoiceFixture(
+  harness: Harness,
+  fixture: { bytes: Uint8Array; durationMs: number; transcript: string; spoken: string },
+) {
+  const state = harness.core.state;
+  const template = state.providers.models.find(
+    (m) => m.enabled && m.available && m.profile.runtime === 'native',
+  );
+  if (!template) throw new Error('No active connection');
+  for (const kind of ['transcription', 'speech'] as const) {
+    const slug = 'fixture-' + kind;
+    state.providers.models.push({
+      ...template,
+      id: `${template.connectionId}:${slug}`,
+      profile: { ...template.profile, kind, slug },
+    });
+  }
+  const blobId = 'blb_' + (await sha256(fixture.bytes));
+  state.files.recordingDurations.set(blobId, fixture.durationMs);
+  state.voice.transcripts.set(blobId, fixture.transcript);
+  state.voice.readings.set(fixture.spoken, {
+    bytes: fixture.bytes,
+    durationMs: fixture.durationMs,
+    waveform: Array<number>(64).fill(0.5),
+  });
+}
+
+/** A synthetic file under the requested agent's output root, indexed by the public command. */
+export async function trackExample(
+  h: Harness,
+  agentId: `agt_${string}`,
+  name: string,
+  body: string,
+) {
+  const path = h.core.state.agent(agentId).storage.outputDir + '/' + name;
+  h.core.state.files.output(agentId, path, new TextEncoder().encode(body));
+  return (await h.client.artifacts.track({ agentId, path })).value;
+}
+
+export function withoutCapabilities(...paths: string[]) {
+  return ({ client }: MockCore) => {
+    const { system } = client;
+    const omit = (capabilities: string[]) =>
+      capabilities.filter((name) => !paths.some((path) => name.startsWith(path + '@')));
+    return {
+      ...client,
+      system: {
+        ...system,
+        hello: async (...args: Parameters<typeof system.hello>) => {
+          const hello = await system.hello(...args);
+          return { ...hello, capabilities: omit(hello.capabilities) };
+        },
+        boot: async (...args: Parameters<typeof system.boot>) => {
+          const boot = await system.boot(...args);
+          const hello = { ...boot.hello, capabilities: omit(boot.hello.capabilities) };
+          return { ...boot, hello };
+        },
+      },
+    };
+  };
+}
+
+/** A live session of the mock Core. A desktop one has its driver, so answers need a click. */
+export function startComputer(h: Harness, kind: 'browser' | 'desktop', runId?: `run_${string}`) {
+  const { state } = h.core;
+  const agent = state.agents[0];
+  if (!agent) throw new Error('No agent');
+  const { computer } = state;
+  const run = {
+    id: runId ?? 'run_01JM0CK0000000000000000009',
+    agentId: agent.id,
+    conversationId: 'cnv_01JM0CK0000000000000000009',
+    sessionTaint: 'clean',
+  } as const;
+  const session = computer.start(run, kind);
+  session.controlled = kind === 'desktop';
+  computer.set(session, 'active');
+  computer.act(session, { class: 'observe', action: 'screenshot', result: 'ok' });
+  return { session, computer, agent };
 }

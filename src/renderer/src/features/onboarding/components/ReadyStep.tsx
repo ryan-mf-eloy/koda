@@ -1,51 +1,34 @@
-import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
-import { Mascot } from '@/design-system/mascots';
-import { listItem, stagger, useVariants } from '@/design-system/motion';
+import logo from '@/assets/koda.svg';
 import type { StarterAgent } from '@/domain';
-import { useStarterText } from '../lib/use-starter-text';
+import { Extras } from './Extras';
+import { StepFrame } from './StepFrame';
+import { TeamLine } from './TeamLine';
 
 export interface ReadyStepProps {
-  team: StarterAgent[];
+  team: readonly StarterAgent[];
+  onOpen: () => void;
 }
 
-const container = stagger({ step: 0.07, delay: 0.1 });
-
-/** Step 5: the chosen mascots gather in a row and look at you. */
-export function ReadyStep({ team }: ReadyStepProps) {
+/** Step 4: the chosen ones stand together and are glad. */
+export function ReadyStep({ team, onOpen }: ReadyStepProps) {
   const { t } = useTranslation('onboarding');
-  const text = useStarterText();
-  const parent = useVariants(container);
-  const child = useVariants(listItem);
+  const alone = team.length === 0;
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
-      <motion.ul
-        variants={parent}
-        initial="hidden"
-        animate="visible"
-        className="flex flex-wrap items-end justify-center gap-x-4 gap-y-5"
-      >
-        {team.map((starter) => (
-          <motion.li
-            key={starter.id}
-            variants={child}
-            className="flex w-20 flex-col items-center gap-2"
-          >
-            <Mascot spec={starter.mascot} mood="success" size="xl" />
-            <span className="w-full truncate text-xs text-fg-secondary">{text.name(starter)}</span>
-          </motion.li>
-        ))}
-      </motion.ul>
-      <div className="flex max-w-sm flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-fg">
-          {team.length ? t('ready.title') : t('ready.titleAlone')}
-        </h1>
-        <p className="text-sm text-fg-muted">
-          {team.length
-            ? t('ready.description', { count: team.length })
-            : t('ready.descriptionAlone')}
-        </p>
-      </div>
-    </div>
+    <StepFrame
+      hero={
+        alone ? (
+          <img src={logo} alt="Koda" className="size-28" />
+        ) : (
+          <TeamLine team={team} mood="success" />
+        )
+      }
+      title={alone ? t('ready.titleAlone') : t('ready.title')}
+      line={alone ? t('ready.descriptionAlone') : t('ready.description')}
+      primaryLabel={t('ready.open')}
+      onPrimary={onOpen}
+    >
+      <Extras />
+    </StepFrame>
   );
 }

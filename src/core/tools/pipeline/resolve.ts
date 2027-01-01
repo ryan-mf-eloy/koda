@@ -39,6 +39,7 @@ export function resolveUnknown(
     }
   }
   const call = { sessionId: row.session_id, runId: row.run_id, stepId };
+  const errorCode = answer === 'skip' ? 'run.step_skipped' : null;
   deps.db.write((tx) => {
     if (answer === 'run_again') {
       tx.conn
@@ -54,6 +55,7 @@ export function resolveUnknown(
         {
           resolution: answer,
           result_preview: SYNTHETIC[answer],
+          error_code: errorCode,
         },
       );
     }
@@ -63,7 +65,7 @@ export function resolveUnknown(
   return {
     status: answer === 'happened' ? 'done' : 'skipped',
     modelResult: SYNTHETIC[answer],
-    errorCode: null,
+    errorCode,
   };
 }
 
@@ -74,9 +76,16 @@ export function recoverInterrupted(
     executor: 'koda' | 'runtime',
   ) => unknown,
 ): { stepId: string; status: 'unknown' | 'failed' }[] {
-  const rows = z
-    .array(CallRowSchema)
-    .parse(deps.db.conn.prepare("select * from tool_calls where status = 'running'").all());
+  const rows = z.array(CallRowSchema).parse(
+    deps.db.conn
+      .prepare(
+        // The call that a run waits for with `home` goes on when its answer comes (L06 §4.2).
+        `select * from tool_calls c where c.status = 'running' and not (c.tool_name = 'delegate'
+             and exists (select 1 from runs r where r.id = c.run_id and r.status = 'held'
+               and r.hold_reason = 'home'))`,
+      )
+      .all(),
+  );
   const out: { stepId: string; status: 'unknown' | 'failed' }[] = [];
   for (const row of rows) {
     const call = { sessionId: row.session_id, runId: row.run_id, stepId: row.step_id };

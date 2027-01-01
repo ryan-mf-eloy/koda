@@ -1,12 +1,16 @@
 import { useEffect, useMemo } from 'react';
-import type { Agent, Conversation, Host, InboxItem, Repo, Task } from '@/domain';
+import type { AgentStatus } from '@/design-system/primitives';
+import type { Agent, Conversation, Host, Repo } from '@/domain';
 import {
   defaultSidebarLayout,
-  services,
+  legacyEntityId,
   useAgentViews,
   useConversationViews,
-  useResource,
+  useTaskCounts,
 } from '@/services';
+import { useProjects } from '@/services/code';
+import { useQuery } from '@/services';
+import { sessionStatuses } from '../lib/session-status';
 import type { Placement } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
 
@@ -16,8 +20,11 @@ export interface SidebarData {
   conversations: Map<string, Conversation>;
   repos: Map<string, Repo>;
   hosts: Map<string, Host>;
-  inbox: InboxItem[];
-  tasks: Task[];
+  /** What the conversations with an open run do. Unknown until the Core answers. */
+  statuses?: Map<string, AgentStatus>;
+  /** Unread inbox items, and tasks that wait for the user. Unknown until the Core answers. */
+  unread?: number;
+  needsYou?: number;
 }
 
 const byId = <T extends { id: string }>(items: T[] | undefined) =>
@@ -40,16 +47,16 @@ function placements(conversations: Conversation[], repos: Repo[]): Placement[] {
 /**
  * Everything the sidebar renders. The layout is the device's (`koda.sidebar`, seeded from the
  * renderer's default); the rows come from `agents.list` and `conversations.list` (L30 §5.10).
- * Repos, hosts, inbox and tasks stay on the legacy reads until their milestones; a target that has
- * none (`legacy-unavailable`) shows the sidebar without them.
+ * The two numbers are the Core's counts (L25 §5.7): never a count of what a list happens to hold.
  */
 export function useSidebarData(): SidebarData {
   const agents = useAgentViews();
   const conversations = useConversationViews();
-  const repos = useResource(() => services.code.repos(), []);
-  const hosts = useResource(() => services.code.hosts(), []);
-  const inbox = useResource(() => services.inbox.list(), []);
-  const tasks = useResource(() => services.tasks.list(), []);
+  const repos = useProjects();
+  const hosts = useQuery('code.listHosts', {});
+  const runs = useQuery('runs.listActive', {});
+  const inbox = useQuery('inbox.counts', {});
+  const tasks = useTaskCounts();
   const seed = useSidebarStore((state) => state.seed);
   const place = useSidebarStore((state) => state.place);
 
@@ -69,9 +76,19 @@ export function useSidebarData(): SidebarData {
       conversations: byId(conversations.data),
       repos: byId(repos.data),
       hosts: byId(hosts.data),
-      inbox: inbox.data ?? [],
-      tasks: tasks.data ?? [],
+      statuses: runs.data ? sessionStatuses(runs.data.items, legacyEntityId) : undefined,
+      unread: inbox.data?.all,
+      needsYou: tasks.data?.needsYou,
     }),
-    [ready, agents.data, conversations.data, repos.data, hosts.data, inbox.data, tasks.data],
+    [
+      ready,
+      agents.data,
+      conversations.data,
+      repos.data,
+      hosts.data,
+      runs.data,
+      inbox.data,
+      tasks.data,
+    ],
   );
 }

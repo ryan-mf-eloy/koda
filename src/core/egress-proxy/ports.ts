@@ -20,16 +20,73 @@ export interface EgressListener {
 }
 
 export interface EgressProxy {
-  /** One listener per process group, scoped to the run's allowed hosts. */
+  /** One listener per process group, scoped to a run or a consented MCP server. */
   open(input: { runId: string; agentId: string; stepId?: string }): Promise<EgressListener>;
+  openMcp(input: { serverId: string; hosts: readonly string[] }): Promise<EgressListener>;
   /** P: the loopback port every listener shares (started on first use). */
   port(): Promise<number>;
   /** P: stops the server and refuses every listener. */
   close(): Promise<void>;
 }
 
+/**
+ * L23 §5.1: the listener of one browser context. A browser takes no credentials in an address, so
+ * it has a port of its own and gives the name and the password when it is asked for them.
+ */
+export interface BrowserListener {
+  port: number;
+  username: string;
+  password: string;
+  /**
+   * An address that this listener alone can answer, once and without the network (R5224). A browser
+   * that gets `answer` from it uses this listener. Another proxy knows neither.
+   */
+  proof(): { url: string; answer: string; asked(): boolean };
+  /** The last refused host, for `browser.url_blocked`. */
+  onBlocked(listener: (blocked: { host: string; port: number }) => void): () => void;
+  close(): Promise<void>;
+}
+
+/** A port of 127.0.0.1 that leads to another computer, and stands in for the address of a page. */
+export interface LentPort {
+  readonly port: number;
+  /** Asked at the last moment. After its end the number can belong to any program here. */
+  live(): boolean;
+}
+export type PrivateReach = boolean | LentPort;
+
+/** M9: another way in for the same server. Names are resolved here and checked by address. */
+export interface BrowserEgress {
+  openBrowser(input: {
+    contextId: string;
+    /**
+     * Whether an address of this computer or of the local network may be reached. The owner says yes
+     * only when each run with a page in the context may reach it (R4497). A port of Koda itself
+     * is refused after a yes. A lent port is dialled in place of the address (L23 §5.11).
+     */
+    allowPrivate(target: {
+      host: string;
+      address: string;
+      port: number;
+    }): PrivateReach | Promise<PrivateReach>;
+  }): Promise<BrowserListener>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Consumed
+
+/** M9: names and connections of a browser. The proxy checks the address between the two. */
+export interface BrowserDialer {
+  /** Every address of the name, in the order of the system. */
+  resolve(host: string): Promise<readonly string[]>;
+  /** `address` is a literal, so nothing resolves a second time. */
+  connect(address: string, port: number): Promise<Duplex>;
+}
+
+export interface BrowserEgressEvents {
+  /** The stored `egress.blocked` with `context: 'browser'` (L09 §5.11). */
+  blocked(payload: { host: string; contextId: string; reason: 'ssrf' | 'killed' }): void;
+}
 
 /** Why a connection is refused (the `egress.blocked` reasons of L09 §3.4). */
 export type EgressBlockReason = 'not_allowed' | 'write_on_fetch_only' | 'killed';
@@ -40,6 +97,7 @@ export type EgressBlockReason = 'not_allowed' | 'write_on_fetch_only' | 'killed'
  * answered `egress` approval, the kill switch. Synchronous: it reads G's in-memory state.
  */
 export interface EgressPolicy {
+  killEngaged?(): boolean;
   decide(input: {
     runId: string;
     agentId: string;

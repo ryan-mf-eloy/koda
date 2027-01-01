@@ -3,8 +3,8 @@ import type { TaskLabel, WorkflowState } from '@/domain';
 import { palette } from '../../lib/workflow';
 import { hueName } from './colors';
 import { triggersByState } from './flow';
-import { dropIndex, dropTarget, stepTarget } from './reorder';
-import { checkLabelName, checkStateName, optionalText } from './validate';
+import { dropIndex, dropTarget, moved, stepTarget } from './reorder';
+import { checkLabelName, checkStateName } from './validate';
 
 describe('reorder', () => {
   const ids = ['a', 'b', 'c'];
@@ -36,6 +36,12 @@ describe('reorder', () => {
   });
 });
 
+it('knows the order after a move', () => {
+  expect(moved(['a', 'b', 'c'], 'a', 'c')).toEqual(['b', 'a', 'c']);
+  expect(moved(['a', 'b', 'c'], 'a', null)).toEqual(['b', 'c', 'a']);
+  expect(moved(['a', 'b', 'c'], 'c', 'a')).toEqual(['c', 'a', 'b']);
+});
+
 describe('names', () => {
   const states: WorkflowState[] = [
     { id: 'done', category: 'done', hue: 155 },
@@ -57,11 +63,6 @@ describe('names', () => {
     expect(checkLabelName(labels, 'Needs Review', 'l1')).toEqual({ name: 'needs-review' });
     expect(checkLabelName(labels, '!!')).toEqual({ error: 'empty' });
     expect(checkLabelName(labels, 'Front end')).toEqual({ name: 'front-end' });
-  });
-
-  it('drops blank optional text', () => {
-    expect(optionalText('   ')).toBeUndefined();
-    expect(optionalText(' a  b ')).toBe('a b');
   });
 });
 

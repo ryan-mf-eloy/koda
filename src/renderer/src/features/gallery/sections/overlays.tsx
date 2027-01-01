@@ -32,6 +32,7 @@ import {
   MenuSub,
   Popover,
   PopoverClose,
+  InfoTip,
   Tooltip,
   toast,
 } from '@/design-system/primitives';
@@ -261,6 +262,11 @@ function Overlays() {
         <Tooltip content="Opens on the right" side="right">
           <Button>Right side</Button>
         </Tooltip>
+      </Specimen>
+      <Specimen title="InfoTip" description="An explanation one step away: hover, focus or tap.">
+        <span className="flex items-center gap-1.5 text-sm">
+          Runs at the same time <InfoTip>Runs that wait are queued.</InfoTip>
+        </span>
       </Specimen>
       <Specimen
         title="Menu"

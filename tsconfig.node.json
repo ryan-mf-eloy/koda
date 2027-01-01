@@ -8,5 +8,14 @@
       "@koda/contracts/*": ["./src/contracts/*"]
     }
   },
-  "include": ["src/main", "src/preload", "e2e", "*.config.ts", "vite.shared.ts"]
+  "include": [
+    "src/main",
+    "src/preload",
+    "src/driver",
+    "e2e",
+    "perf/electron",
+    "perf/*.config.ts",
+    "*.config.ts",
+    "vite.shared.ts"
+  ]
 }

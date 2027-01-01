@@ -1,25 +1,31 @@
+import { discoveryFixture } from '../testing/dynamic';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FIXTURE_TOOLS } from '../../../../test/fixtures/tools';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { defineTool } from '../registry/spec';
 import { toolHarness, type ToolHarness } from '../testing/harness';
 import { testSpecs } from '../testing/specs';
+import { RoutineCreateSchema } from './routine-input';
 import { sessionTools } from './deferred';
 import { specFromFixture } from './fixture';
 import { loadTools, toolSearchTool } from './tool-search';
 import { toolCallRow, workBlocks, type ToolCallRowInput } from './view';
 
 let t: MigratedTestDb;
+let discovery: ReturnType<typeof discoveryFixture>;
 let h: ToolHarness;
 beforeEach(() => {
   t = migratedTestDb();
+  discovery = discoveryFixture(t);
   const s = testSpecs();
   h = toolHarness(t, {
+    dynamic: discovery.source,
     specs: [
       s.echo,
       defineTool({
         ...s.write,
         name: 'routine_create',
+        input: RoutineCreateSchema,
         group: 'routines',
         description: 'Create a scheduled routine that runs a prompt',
       }),
@@ -38,15 +44,7 @@ function insertForeign(
   description: string,
   tokens = 9_000,
 ) {
-  t.db.write(({ conn }) =>
-    conn
-      .prepare(
-        `insert into tool_definitions (name, origin, group_key, description, input_schema, classes,
-           timeout_ms, timeout_max_ms, definition_hash, token_estimate, updated_at)
-         values (?, ?, ?, ?, '{"type":"object"}', '["read","network"]', 60000, 300000, ?, ?, 0)`,
-      )
-      .run(name, origin, origin, description, 'b'.repeat(64), tokens),
-  );
+  discovery.add(name, { origin, description, tokenEstimate: tokens });
 }
 
 const ctx = () => ({
@@ -65,7 +63,7 @@ describe('deferred loading and tool_search (L08 §5.8)', () => {
     const before = h.registry.exposed(ctx());
     expect(before.deferredActive).toBe(true);
     expect(before.names).toEqual(['echo', 'tool_search']);
-    const usage = sessionTools({ db: t.db, registry: h.registry }, h);
+    const usage = sessionTools({ db: t.db, registry: h.registry, settings: h.settings }, h);
     expect(usage.deferred).toEqual([
       { id: 'tools', tokens: expect.any(Number), count: 1 },
       { id: 'integrations', tokens: 18_000, count: 2 },
@@ -87,7 +85,9 @@ describe('deferred loading and tool_search (L08 §5.8)', () => {
       'linear_create_issue',
     ]);
     expect(h.session.events(h.sessionId).filter((e) => e.type === 'tools.loaded')).toHaveLength(2);
-    expect(sessionTools({ db: t.db, registry: h.registry }, h)).toMatchObject({ deferred: [] });
+    expect(sessionTools({ db: t.db, registry: h.registry, settings: h.settings }, h)).toMatchObject(
+      { deferred: [] },
+    );
   });
 
   it('L08 AC 46: loading a 65th deferred tool evicts the least recently used one', () => {
@@ -178,6 +178,21 @@ describe('view mapper (L08 §9.1)', () => {
     );
   });
 
+  it('L08 §6: says that a write waits for the desktop, and believes nobody else', () => {
+    const row = (preview: string | null, more: Partial<ToolCallRowInput> = {}) =>
+      toolCallRow({ ...base, toolName: 'task_comment', viewKind: 'tool', preview, ...more })?.labelKey; // prettier-ignore
+    const kept = JSON.stringify({ comment_id: null, status: 'deferred', callId: base.stepId });
+    expect(row(kept)).toBe('tool.label.deferred');
+    expect(row(kept, { status: 'cancelled' })).toBe('tool.label.used');
+    for (const other of [
+      null,
+      '"deferred"',
+      '{"status":"deferred"',
+      kept.replace('stp_1', 'stp_2'),
+    ])
+      expect(row(other), String(other)).toBe('tool.label.used');
+  });
+
   it('L08 AC 17: groups consecutive rows into work blocks with durationSeconds and status', () => {
     const row = toolCallRow(base);
     if (!row) throw new Error('row');
@@ -217,4 +232,33 @@ describe('fixture tools (M3 breakdown §2.6)', () => {
     await h.pipeline.run(h.call('fixture_crash', {}), new AbortController().signal);
     expect(exits).toEqual([137]);
   });
+});
+
+it('L08 AC 34: a routine webhook input cannot grant its own payload instruction authority', () => {
+  const schema = h.registry.spec('routine_create')?.input;
+  const base = { name: 'New event', instruction: 'Summarize the event' };
+  const hook = { kind: 'webhook', scheme: 'github', filter: '' };
+  expect(schema?.safeParse({ ...base, trigger: hook }).success).toBe(true);
+  for (const trigger of [hook, { kind: 'event', source: 'github', event: 'issues.opened' }]) {
+    for (const payloadIsRequest of [true, false]) {
+      expect(
+        schema?.safeParse({ ...base, trigger: { ...trigger, payloadIsRequest } }).success,
+      ).toBe(false);
+    }
+  }
+});
+
+it('L08 AC 16 ignores stale index text when only native tools are visible', async () => {
+  t.db.conn
+    .prepare(
+      "update tool_definitions_fts set description='privateword' where name='routine_create'",
+    )
+    .run();
+  const result = await h.pipeline.run(
+    h.call('tool_search', { query: 'privateword' }),
+    new AbortController().signal,
+  );
+  expect(result.status).toBe('done');
+  expect(result.modelResult).not.toContain('routine_create');
+  expect(h.session.events(h.sessionId).filter((e) => e.type === 'tools.loaded')).toHaveLength(0);
 });

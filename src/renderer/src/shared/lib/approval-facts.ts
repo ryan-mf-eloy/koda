@@ -1,3 +1,5 @@
+import { clampHeldAnswer } from './deferred-answers';
+
 /**
  * What the screens know of an approval at the moment someone answers it: when it expires and
  * which options it offers. Screens that read an approval (the pending card, the inbox) remember
@@ -21,6 +23,7 @@ export function rememberApprovals(
   for (const { id, expiresAt, options } of items) {
     facts.delete(id);
     facts.set(id, { expiresAt, options });
+    clampHeldAnswer(id, expiresAt);
   }
   for (const id of facts.keys()) {
     if (facts.size <= MAX_FACTS) break;

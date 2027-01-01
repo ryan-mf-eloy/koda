@@ -1,3 +1,6 @@
+import { KnowledgeMediaOptions } from './knowledge';
+import { UploadIdSchema } from './uploads';
+import { PathGrantSchema } from '../schemas/path-grant';
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import {
@@ -40,16 +43,25 @@ export const FormSkillSchema = z.strictObject({
   description: z.string().max(1_024),
   instructions: z.string().max(AGENT_LIMITS.instructionsMax),
   files: z
-    .array(z.strictObject({ name: z.string().min(1).max(255), sizeBytes: z.number().int().min(0) }))
+    .array(
+      z.strictObject({
+        name: z.string().min(1).max(255),
+        uploadId: UploadIdSchema.optional(),
+        sizeBytes: z.number().int().min(0),
+      }),
+    )
     .max(100),
   tools: z.array(IntegrationIdSchema).max(64),
 });
 
 /** A knowledge item added in the form (L13 ingests it after commit; M4). */
 export const FormKnowledgeItemSchema = z.strictObject({
+  ...KnowledgeMediaOptions,
   kind: z.enum(['file', 'link', 'folder', 'repo']),
   name: z.string().min(1).max(255),
   location: z.string().max(4_096),
+  uploadId: UploadIdSchema.optional(),
+  grant: PathGrantSchema.optional(),
   sizeBytes: z.number().int().min(0).optional(),
   source: z
     .strictObject({
@@ -87,7 +99,7 @@ export const CreationFormSchema = z.strictObject({
     accessory: z.string().max(32),
   }),
   providerId: z.string().max(128),
-  modelId: z.string().max(128),
+  modelId: ModelRef.or(z.literal('')),
   effort: ReasoningEffortSchema,
   instructions: z.string().max(100_000),
   tools: z.array(AgentToolGrantSchema).max(200),

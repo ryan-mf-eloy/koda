@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseTopic } from '@koda/contracts/topics';
-import { PROCEDURES, PROCEDURE_PATHS } from '../procedures';
+import { rendererMeta, PROCEDURE_PATHS } from '../procedures';
 import { itemMatches, parseEntryTopics, type FeedItem } from './topic-match';
 
 const item = (topic: string, entityId: string | null): FeedItem => ({
@@ -44,7 +44,7 @@ describe('topic matching (L30 §5.6, L01 §5.8)', () => {
       agentId: 'agt_1',
     };
     for (const path of PROCEDURE_PATHS) {
-      const topics = PROCEDURES[path].topics?.(sample) ?? [];
+      const topics = rendererMeta(path).topics?.(sample) ?? [];
       for (const topic of topics) expect(parseTopic(topic), `${path}: ${topic}`).toBeDefined();
     }
   });

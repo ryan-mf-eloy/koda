@@ -1,5 +1,5 @@
 import { ImageOff } from 'lucide-react';
-import { Button } from '@/design-system/primitives';
+import { Button, Popover } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { useBlocksT } from '../use-blocks-t';
 
@@ -38,26 +38,13 @@ export function RemoteImagePlaceholder({
   const { t } = useBlocksT();
   const label = t('remoteImage.load', { host: remote.host });
 
-  if (variant === 'thumb') {
-    return (
-      <span
-        role="img"
-        aria-label={label}
-        title={label}
-        className={cn('flex items-center justify-center bg-inset text-fg-muted', className)}
-      >
-        <ImageOff strokeWidth={1.75} className="size-4" aria-hidden />
-      </span>
-    );
-  }
-
-  return (
+  const actions = (
     <div
       role="group"
       aria-label={alt ? `${label}: ${alt}` : label}
       className={cn(
         'flex flex-col items-center justify-center gap-2.5 bg-inset p-4 text-center',
-        className,
+        variant === 'tile' && className,
       )}
     >
       <ImageOff strokeWidth={1.75} className="size-5 text-fg-muted" aria-hidden />
@@ -82,5 +69,29 @@ export function RemoteImagePlaceholder({
         </Button>
       </div>
     </div>
+  );
+  if (variant === 'tile') return actions;
+  return (
+    <Popover
+      align="end"
+      className="w-64 overflow-hidden p-0"
+      trigger={
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          className={cn(
+            'flex items-center justify-center bg-inset text-fg-muted hover:bg-hover focus-visible:ring-2 focus-visible:ring-line-strong',
+            className,
+          )}
+        >
+          <span role="img" aria-label={label}>
+            <ImageOff strokeWidth={1.75} className="size-4" aria-hidden />
+          </span>
+        </button>
+      }
+    >
+      {actions}
+    </Popover>
   );
 }

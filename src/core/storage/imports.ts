@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ImportReport } from '@koda/contracts/entities/storage';
 import { KodaError, type Clock, type IdGenerator } from '../kernel';
@@ -11,11 +11,12 @@ import type {
   DiskMonitor,
   FaultPoint,
   ImportSanitizer,
+  PrepareSeal,
   JobContext,
 } from './ports';
-import { stageNext, writeMarker } from './replace';
+import { stageNext } from './replace';
 import type { ReplacementGuard } from './replace-guard';
-import { sealNext } from './seal';
+import { sealReplacement } from './seal';
 import { copyWorkspaceEntry } from './workspace-copy';
 import { openZipEntry } from './zip-read';
 
@@ -79,10 +80,14 @@ export interface ImportDeps {
   disk: DiskMonitor;
   backups: Backups;
   blobs: Blobs;
-  sanitizers: () => readonly ImportSanitizer[];
+  /** `same-machine`: only what is temporary goes, the secrets of the backup open here. */
+  sanitizers: (branch: 'foreign' | 'same-machine') => readonly ImportSanitizer[];
+  prepareSeal?: PrepareSeal;
   instanceId: () => string;
   workspaceFolder: () => Promise<string>;
   restart: CoreRestart;
+  /** Raised when the storage ends its work: for a wipe, or because the Core stops. */
+  stopping: AbortSignal;
   /** One replacement at a time (`replace-guard.ts`). */
   guard: ReplacementGuard;
   fault?: FaultPoint;
@@ -101,7 +106,7 @@ export async function runImport(
   const fault = async (point: string) => deps.fault?.(point);
   deps.disk.assertWritable();
   ctx.setProgress({ done: 0, total: null, phase: 'backup' });
-  deps.backups.create('pre-import');
+  await deps.backups.create('pre-import');
   await fault('replace.afterStaging');
 
   ctx.setProgress({ done: 0, total: archive.entries.length, phase: 'preparing' });
@@ -133,19 +138,19 @@ export async function runImport(
       ctx.setProgress({ done: ++done, total: archive.entries.length, phase: 'preparing' });
     }
     ctx.setProgress({ done: 0, total: null, phase: 'sealing' });
-    sealNext(deps.layout, deps, {
+    await sealReplacement(deps.layout, deps, {
       source: 'import',
       instanceId: deps.instanceId(),
-      sanitizers: deps.sanitizers(),
+      sanitizers: deps.sanitizers('foreign'),
       reported: skipped,
     });
   } catch (error) {
-    rmSync(deps.layout.next, { force: true });
+    if (!existsSync(deps.layout.replaceMarker)) rmSync(deps.layout.next, { force: true });
     throw error;
   }
-  await fault('replace.afterSealing');
-  writeMarker(deps.layout, { op: 'swap' });
   await fault('replace.afterRename');
   rmSync(archive.dir, { recursive: true, force: true });
-  deps.restart.request('import');
+  // A wipe that waited for this import asks for the restart when it is done. An earlier one would cut
+  // its steps (R5720). A Core that stops carries the import out when it starts again.
+  if (!deps.stopping.aborted) deps.restart.request('import');
 }

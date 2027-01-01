@@ -1,14 +1,19 @@
 import type { Readable } from 'node:stream';
 import { KodaError } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
-import type { StreamingProcess, StreamingSpawner } from '../../workspace';
+import {
+  KILL_GRACE_MS,
+  processGraceMs,
+  type StreamingProcess,
+  type StreamingSpawner,
+} from '../../workspace';
 
 /**
  * P's `ProcessSpawner` as T's workspace consumes it (L08 §5.7, M3 integration): one output stream
  * (stdout then stderr chunks in arrival order), `write`/`endInput` over the child's stdin, the
  * process group of the leader (POSIX: `pgid = pid`; Windows: none). A sandboxed request keeps its
  * `profile`, so confinement stays P's (`{ sandboxed: true, profile }`, never `Sandbox.wrap`).
- * A pseudo-terminal is not offered by P at M3: a `pty` request is refused, never downgraded.
+ * Only the terminal workspace receives its own PTY route. Never downgrade a confined request.
  *
  * `kill('SIGTERM')` is P's group stop (L06 AC 9, L08 AC 11): SIGTERM to the whole group now and
  * SIGKILL to any member still alive after the grace, whether or not the leader is still there. The
@@ -16,15 +21,18 @@ import type { StreamingProcess, StreamingSpawner } from '../../workspace';
  * grandchild that ignores SIGTERM and left the pipes would outlive its command.
  */
 /** SIGTERM → SIGKILL grace of a group stop (L06 AC 9: within 3 s). */
-export const TERM_GRACE_MS = 3_000;
+export const TERM_GRACE_MS = KILL_GRACE_MS;
 
 export function streamingSpawnerOf(
   spawner: ProcessSpawner,
   platform: NodeJS.Platform,
+  pty?: StreamingSpawner,
 ): StreamingSpawner {
   return {
     async spawn(request) {
       if (request.pty) {
+        if (pty && request.owner === 'terminal' && !request.sandboxed && !request.profile)
+          return pty.spawn(request);
         throw new KodaError('tool.invalid_input', { detail: 'pty is not available' });
       }
       const { pty: _pty, stdin, ...rest } = request;
@@ -35,7 +43,7 @@ export function streamingSpawnerOf(
         pgid: platform === 'win32' ? null : child.pid,
         kill(signal) {
           if (signal === 'SIGKILL') child.kill('SIGKILL');
-          else void child.stop(TERM_GRACE_MS);
+          else void child.stop(processGraceMs(request.owner));
         },
         exited: child.exited,
         stdin: child.stdin,
@@ -66,7 +74,8 @@ async function* merged(streams: readonly (Readable | null)[]): AsyncGenerator<Ui
     w?.();
   };
   for (const stream of streams) {
-    if (!stream) continue;
+    // The iterator starts lazily. A stopped child may have closed a pipe before the first read.
+    if (!stream || stream.readableEnded || (stream.closed && !stream.readableLength)) continue;
     open += 1;
     stream.on('data', (chunk: Buffer | string) => {
       queue.push(

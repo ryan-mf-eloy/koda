@@ -1,5 +1,6 @@
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { Principal } from '@koda/contracts/principal';
+import { invalidateProject } from '../project-activity';
 import { KodaError } from '../../kernel';
 import type { CommandResult } from '../../db';
 import type { StatusInput } from '../ports';
@@ -34,6 +35,7 @@ function assertIdle(
   principal: Principal,
   force: boolean,
 ): void {
+  if (ctx.runs.port?.maintaining(id)) throw new KodaError('conversation.busy', { params: { id } });
   if (ctx.db.conn.prepare(BUSY_SQL).get(id) === undefined) return;
   if (force && ctx.runs.port) {
     ctx.runs.port.stopAll(id, principal);
@@ -83,6 +85,7 @@ export function archive(ctx: ConversationsContext, input: StatusInput, principal
 }
 
 export function reopen(ctx: ConversationsContext, input: StatusInput, principal: Principal) {
+  if (ctx.require(input.id).origin === 'import') throw new KodaError('conversation.read_only');
   return transition(ctx, input, principal, (r) => r.status !== 'active', 'active');
 }
 
@@ -105,6 +108,7 @@ export function remove(
       .prepare('update conversations set deleted_at = ?, rev = rev + 1 where id = ?')
       .run(now, id);
     ctx.record(tx, 'conversation.deleted', row, principal);
+    if (row.worktree_id) invalidateProject(ctx.feed, tx, id);
     ctx.jobs.enqueue(tx, {
       kind: PURGE_JOB_KIND,
       runAt: now + PURGE_AFTER_MS,
@@ -143,6 +147,13 @@ export function deleteDms(
 export function purgeExpired(ctx: ConversationsContext, conversationId?: string): number {
   const cutoff = ctx.clock.now() - PURGE_AFTER_MS;
   return ctx.db.write((tx) => {
+    if (ctx.runs.port?.purge) {
+      const rows = tx.conn
+        .prepare('select id from conversations where deleted_at<=? and (? is null or id=?)')
+        .pluck()
+        .all(cutoff, conversationId ?? null, conversationId ?? null) as string[];
+      for (const id of rows) ctx.runs.port.purge(tx, id);
+    }
     const result =
       conversationId === undefined
         ? tx.conn

@@ -177,7 +177,6 @@ const launchAssets: MessageBlock = {
       description: 'Annual toggle on by default, Team highlighted.',
       meta: '2400 × 1260 · PNG',
       image: cardCover({ hue: 265, pattern: 'stack', title: 'Simple pricing' }),
-      action: { label: 'Open' },
     },
     {
       id: 'asset-social',
@@ -185,7 +184,6 @@ const launchAssets: MessageBlock = {
       description: 'For the launch post on Friday at 10:00.',
       meta: '1200 × 630 · PNG',
       image: cardCover({ hue: 200, pattern: 'orbs', title: 'Checkout v2' }),
-      action: { label: 'Open' },
     },
     {
       id: 'asset-email',
@@ -193,7 +191,6 @@ const launchAssets: MessageBlock = {
       description: 'Matches the subject line Sage picked.',
       meta: '1200 × 400 · PNG',
       image: cardCover({ hue: 25, pattern: 'waves', title: 'Faster checkout' }),
-      action: { label: 'Open' },
     },
   ],
 };

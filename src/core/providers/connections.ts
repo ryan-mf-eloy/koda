@@ -1,5 +1,5 @@
 import type { Principal } from '@koda/contracts/principal';
-import { BRANDS, SEEDED_BRANDS, brandInfo } from '@koda/contracts/providers/brands';
+import { catalogApiBrand, SEEDED_BRANDS, brandInfo } from '@koda/contracts/providers/brands';
 import { PROVIDER_LIMITS, type ProviderBrand } from '@koda/contracts/entities/provider';
 import type { CommandResult } from '../db';
 import { KodaError } from '../kernel';
@@ -31,6 +31,7 @@ export function seedBrandRows(ctx: ProvidersContext): string[] {
     const added: string[] = [];
     for (const brand of SEEDED_BRANDS) {
       if (has.get(brand)) continue;
+      if (ctx.store.connectionCount() >= PROVIDER_LIMITS.connections) break;
       const info = brandInfo(brand);
       if (ctx.store.nameTaken(info.name)) {
         ctx.logger.warn('brand row not seeded: name taken', { brand });
@@ -91,7 +92,7 @@ function brandFor(input: AddConnectionInput): ProviderBrand {
     return brand;
   }
   const brand = input.brand;
-  if (brand === undefined || !BRANDS[brand].seeded || brand === 'ollama') {
+  if (brand === undefined || !catalogApiBrand(brand)) {
     throw new KodaError('rpc.invalid_input', { detail: 'catalog connections need an API brand' });
   }
   return brand;
@@ -243,9 +244,18 @@ export function removeConnection(
     ctx.agents.unpinCredentials(tx, credIds, principal);
     const now = ctx.clock.now();
     for (const cred of creds) {
+      if (cred.kind === 'cli') ctx.cli?.remove(tx, cred.id);
       closePlanPeriod(tx, cred.id, now);
       ctx.secrets.deleteOwned(tx, 'provider', cred.id, principal);
     }
+    if (row.brand === 'acp')
+      for (const id of tx.conn
+        .prepare('select id from acp_agents where connection_id=?')
+        .pluck()
+        .all(row.id)) {
+        if (typeof id === 'string') ctx.secrets.deleteOwned(tx, 'provider', id, principal);
+      }
+    ctx.removeConsents?.(tx, credIds, principal);
     ctx.defaults.onConnectionRemoved(tx, row.id, principal);
     tx.conn.prepare('delete from provider_connections where id = ?').run(row.id);
     tx.afterCommit(() => {

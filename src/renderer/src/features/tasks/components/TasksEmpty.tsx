@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { Button, EmptyState } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
 import type { Agent } from '@/domain';
+import { directChatRoute } from '@/services';
 
 export interface TasksEmptyProps {
   /** `none`: the workspace has no tasks; `filtered`: filters hide everything. */
@@ -17,6 +18,10 @@ export interface TasksEmptyProps {
 export function TasksEmpty({ kind, lead, onCreate, onClearFilters }: TasksEmptyProps) {
   const { t } = useTranslation('tasks');
   const navigate = useNavigate();
+  const ask = async (agent: Agent) => {
+    const route = await directChatRoute(agent.id);
+    if (route) void navigate(route);
+  };
 
   if (kind === 'filtered') {
     return (
@@ -45,19 +50,21 @@ export function TasksEmpty({ kind, lead, onCreate, onClearFilters }: TasksEmptyP
       className="h-full"
       icon={lead ? <Mascot spec={lead.mascot} mood="idle" size="xl" /> : undefined}
       title={t('empty.title')}
-      description={t('empty.hint')}
+      description={lead ? t('empty.hint', { name: lead.name }) : t('empty.hintNoLead')}
       action={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2">
           <Button variant="primary" icon={<Plus strokeWidth={1.75} />} onClick={onCreate}>
             {t('empty.create')}
           </Button>
-          <Button
-            variant="secondary"
-            icon={<MessageSquare strokeWidth={1.75} />}
-            onClick={() => navigate('/chat/dm-nova')}
-          >
-            {t('empty.askNova')}
-          </Button>
+          {lead ? (
+            <Button
+              variant="secondary"
+              icon={<MessageSquare strokeWidth={1.75} />}
+              onClick={() => void ask(lead)}
+            >
+              {t('empty.askLead', { name: lead.name })}
+            </Button>
+          ) : null}
         </div>
       }
     />

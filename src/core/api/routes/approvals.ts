@@ -12,6 +12,7 @@ import type {
   GuardrailsState,
   RuleFields,
 } from '@koda/contracts/entities/guardrails';
+import type { UserVerification } from '@koda/contracts/entities/remote';
 import type { Principal } from '@koda/contracts/principal';
 import type { Implementer, MaybePromise } from './shared';
 
@@ -31,19 +32,33 @@ type Result<T> = { value: T; changeSeq: number };
 
 export interface SafetyFacade {
   approvals: {
-    list(input: {
-      state: ApprovalState;
-      kind?: ApprovalKind | undefined;
-      sessionId?: string | undefined;
-      cursor?: string | undefined;
-    }): { items: Approval[]; nextCursor: string | null };
-    get(approvalId: string): Approval;
+    list(
+      input: {
+        state: ApprovalState;
+        kind?: ApprovalKind | undefined;
+        sessionId?: string | undefined;
+        cursor?: string | undefined;
+      },
+      viewer: Principal,
+    ): { items: Approval[]; nextCursor: string | null };
+    get(approvalId: string, viewer: Principal): Approval;
     answer(
-      input: { approvalId: string; answer: ApprovalAnswer; ruleEdit?: RuleFields | undefined },
+      input: {
+        approvalId: string;
+        answer: ApprovalAnswer;
+        ruleEdit?: RuleFields | undefined;
+        clickAt?: number | undefined;
+        userVerification?: UserVerification | undefined;
+      },
       principal: Principal,
-    ): Promise<{ approval: Approval; ruleCreated: boolean; changeSeq: number }>;
-    retry(approvalId: string, principal: Principal): Result<Approval | { ok: true }>;
-    continueWithout(approvalId: string): Result<{ ok: true }>;
+    ): Promise<{
+      approval: Approval;
+      ruleCreated: boolean;
+      warning?: 'memory.pin_limit';
+      changeSeq: number;
+    }>;
+    retry(approvalId: string, principal: Principal): MaybePromise<Result<Approval | { ok: true }>>;
+    continueWithout(approvalId: string, principal: Principal): MaybePromise<Result<{ ok: true }>>;
   };
   budgets: {
     list(input: { agentId?: string | undefined }): Budget[];
@@ -107,27 +122,35 @@ export function safetyRoutes(os: Implementer, safety: SafetyFacade | undefined) 
       ),
     },
     approvals: {
-      list: a.list.handler(({ input }) => s.approvals.list(input)),
-      get: a.get.handler(({ input }) => s.approvals.get(input.approvalId)),
+      list: a.list.handler(({ input, context }) => s.approvals.list(input, context.principal)),
+      get: a.get.handler(({ input, context }) =>
+        s.approvals.get(input.approvalId, context.principal),
+      ),
       answer: a.answer.handler(async ({ input, context }) => {
         const out = await s.approvals.answer(
           {
             approvalId: input.approvalId,
             answer: input.answer,
             ...(input.ruleEdit === undefined ? {} : { ruleEdit: input.ruleEdit }),
+            clickAt: input.clickAt,
+            userVerification: input.userVerification,
           },
           context.principal,
         );
         return {
-          value: { ...out.approval, ruleCreated: out.ruleCreated },
+          value: {
+            ...out.approval,
+            ruleCreated: out.ruleCreated,
+            ...(out.warning ? { warning: out.warning } : {}),
+          },
           changeSeq: out.changeSeq,
         };
       }),
       retry: a.retry.handler(({ input, context }) =>
         s.approvals.retry(input.approvalId, context.principal),
       ),
-      continueWithout: a.continueWithout.handler(({ input }) =>
-        s.approvals.continueWithout(input.approvalId),
+      continueWithout: a.continueWithout.handler(({ input, context }) =>
+        s.approvals.continueWithout(input.approvalId, context.principal),
       ),
     },
   };

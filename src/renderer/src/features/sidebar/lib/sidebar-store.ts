@@ -77,7 +77,7 @@ let sectionSeq = 0;
 
 const initial = {
   sections: null,
-  expanded: { 'repo:acme-web': true, 'worktree:wt-checkout': true } as Flags,
+  expanded: {} as Flags,
   pinned: {} as Flags,
   muted: {} as Flags,
   readOverride: {},

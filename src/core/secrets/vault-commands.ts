@@ -63,7 +63,7 @@ export function createVaultCommands(ctx: VaultContext, re: Reencrypt) {
       ctx.activate(tx, row.id, unwrapped);
       deps.emit.emit(tx, 'vault.unlocked', principal, { via });
     });
-    re.resume();
+    await re.resume();
   }
 
   async function createFirstKey(choice: WrapChoice, principal: Principal) {
@@ -107,31 +107,36 @@ export function createVaultCommands(ctx: VaultContext, re: Reencrypt) {
     if (row.wrapMethod === 'safe-storage') await tryKeychain(row, 'boot', 'system');
   }
 
+  async function changeWrap(
+    choice: WrapChoice,
+    method: SetupInput['method'],
+    principal: Principal,
+  ) {
+    // Change passphrase or switch method: the same data key, re-wrapped (L03 §5.2). A re-key
+    // left unfinished is finished first, so no retired key keeps the old wrap.
+    await re.resume(true);
+    const row = rows.active();
+    const key = row ? ctx.keys.get(row.id) : undefined;
+    if (!row || !key) throw new KodaError('core.internal', { detail: 'unlocked without key' });
+    if (choice === 'safe-storage') {
+      if (row.wrapMethod === 'safe-storage') return; // a setup after the boot step: no-op
+      if (!(await ctx.secureBackend())) throw new KodaError('vault.unavailable');
+    }
+    const wrap: Wrap = await ctx.wrap(key, row.id, choice);
+    deps.db.write((tx) => {
+      rows.setWrap(tx, row.id, wrap);
+      deps.emit.emit(tx, 'vault.setup', principal, { method, rewrapped: true });
+      deps.feed.append(tx, [vaultTopic()]);
+    });
+  }
+
   async function setup(input: SetupInput, principal: Principal): Promise<void> {
     if (ctx.state === 'locked' || ctx.state === 'unreadable') throw invalidState(ctx);
     if (input.method === 'passphrase') checkStrength(input.passphrase);
     const choice: WrapChoice =
       input.method === 'passphrase' ? { passphrase: input.passphrase } : 'safe-storage';
 
-    if (ctx.state === 'unlocked') {
-      // Change passphrase or switch method: the same data key, re-wrapped (L03 §5.2). A re-key
-      // left unfinished is finished first, so no retired key keeps the old wrap.
-      re.resume();
-      const row = rows.active();
-      const key = row ? ctx.keys.get(row.id) : undefined;
-      if (!row || !key) throw new KodaError('core.internal', { detail: 'unlocked without key' });
-      if (choice === 'safe-storage') {
-        if (row.wrapMethod === 'safe-storage') return; // a setup after the boot step: no-op
-        if (!(await ctx.secureBackend())) throw new KodaError('vault.unavailable');
-      }
-      const wrap: Wrap = await ctx.wrap(key, row.id, choice);
-      deps.db.write((tx) => {
-        rows.setWrap(tx, row.id, wrap);
-        deps.emit.emit(tx, 'vault.setup', principal, { method: input.method, rewrapped: true });
-        deps.feed.append(tx, [vaultTopic()]);
-      });
-      return;
-    }
+    if (ctx.state === 'unlocked') return changeWrap(choice, input.method, principal);
 
     if (choice === 'safe-storage' && !(await ctx.secureBackend())) {
       if (deps.keyWrapper) ctx.state = 'unavailable';
@@ -140,20 +145,32 @@ export function createVaultCommands(ctx: VaultContext, re: Reencrypt) {
     await createFirstKey(choice, principal);
   }
 
+  async function retryKeychain(row: KeyRow, principal: Principal) {
+    if (row.wrapMethod !== 'safe-storage') throw invalidState(ctx);
+    await tryKeychain(row, 'keychain-retry', principal);
+    // tryKeychain changes ctx.state; re-read it rather than trust the narrowing above.
+    const after = ctx.state as VaultState;
+    if (after === 'unlocked') return;
+    throw new KodaError(after === 'unreadable' ? 'vault.unreadable' : 'vault.locked');
+  }
+
+  async function recoveryWrap(row: KeyRow, key: Buffer): Promise<Wrap | null> {
+    if (ctx.state !== 'unreadable' || row.wrapMethod !== 'safe-storage') return null;
+    try {
+      return await ctx.wrap(key, row.id, 'safe-storage');
+    } catch (error) {
+      deps.logger.warn('vault re-wrap after recovery failed', { error });
+      return null;
+    }
+  }
+
   async function unlock(input: UnlockInput, principal: Principal): Promise<void> {
     if (ctx.state === 'unlocked') return; // idempotent
     const row = rows.active();
     if (!row || ctx.state === 'uninitialized' || ctx.state === 'unavailable') {
       throw invalidState(ctx);
     }
-    if ('retryKeychain' in input) {
-      if (row.wrapMethod !== 'safe-storage') throw invalidState(ctx);
-      await tryKeychain(row, 'keychain-retry', principal);
-      // tryKeychain changes ctx.state; re-read it rather than trust the narrowing above.
-      const after = ctx.state as VaultState;
-      if (after === 'unlocked') return;
-      throw new KodaError(after === 'unreadable' ? 'vault.unreadable' : 'vault.locked');
-    }
+    if ('retryKeychain' in input) return retryKeychain(row, principal);
     attempts.check();
     const via = 'passphrase' in input ? 'passphrase' : 'recovery';
     let key: Buffer | null;
@@ -171,14 +188,7 @@ export function createVaultCommands(ctx: VaultContext, re: Reencrypt) {
       throw new KodaError('vault.wrong_passphrase');
     }
     // From `unreadable`, recovery re-wraps the key for this build (L03 §4.1, §5.2).
-    let rewrap: Wrap | null = null;
-    if (via === 'recovery' && ctx.state === 'unreadable' && row.wrapMethod === 'safe-storage') {
-      try {
-        rewrap = await ctx.wrap(key, row.id, 'safe-storage');
-      } catch (error) {
-        deps.logger.warn('vault re-wrap after recovery failed', { error });
-      }
-    }
+    const rewrap = via === 'recovery' ? await recoveryWrap(row, key) : null;
     const unwrapped = key;
     await re.holdRetired(
       'passphrase' in input
@@ -190,7 +200,7 @@ export function createVaultCommands(ctx: VaultContext, re: Reencrypt) {
       ctx.activate(tx, row.id, unwrapped);
       deps.emit.emit(tx, 'vault.unlocked', principal, { via });
     });
-    re.resume();
+    await re.resume();
   }
 
   async function setRecoveryPassphrase(input: RecoveryInput, principal: Principal) {

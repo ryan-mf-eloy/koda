@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
+import { MIGRATIONS, migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { testKeyWrapper } from '../../api/testing';
 import { fakeAnchor, settleOnClock } from '../../kernel/testing';
+import { KodaError } from '../../kernel';
+import { recordingFaults, type FaultPoints } from '../../kernel/faults';
 import type { Secrets } from '../create-secrets';
 import { COVERED_RESET_LABEL } from './sanitizer';
 import { SEAL_MARKER_KEY } from './seal';
@@ -12,11 +15,13 @@ import {
   eventsNamed,
   insertAgent,
   insertRule,
+  ruleRow,
   seedBootFacts,
   setUp,
   signedWrite,
   unlock,
   type BootOptions,
+  type FakeAnchorLike,
 } from './test-harness';
 
 /** The sealing step (L03 §5.14 lifecycle): import, foreign restore, vault reset and R104. */
@@ -83,6 +88,55 @@ function insertArchiveRows() {
 }
 
 describe('sealing step (L03 §5.14)', () => {
+  it('resets runtime disclosures and deletes execution grants on replacement', async () => {
+    s = await boot(t);
+    await setUp(s);
+    t.db.conn.exec(`
+      insert into runtime_disclosures values ('codex',1,0);
+      insert into runtime_authorizations(id,digest) values ('flag:codex',printf('%064x',1));
+      insert into runtime_full_access_acks(id,runtime,target_key,rows_json,ack_version,accepted_at,accepted_by)
+        values ('fac_a','codex','local','[]',1,0,'local-desktop');
+      insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at)
+        values ('acc_pg','postgres','pg','P','P','connection-string',0);
+      insert into integration_postgres(account_id,secret_ref,host,port,tls,risk_accepted_at)
+        values ('acc_pg','secret://sec_test','db.test',5432,'require',1);
+    `);
+    const rows = importInto(s);
+    expect(rows.map(({ kind }) => kind)).toEqual(
+      expect.arrayContaining([
+        'runtime_full_access_acks',
+        'runtime_authorizations',
+        'integration_postgres',
+      ]),
+    );
+    for (const table of [
+      'runtime_disclosures',
+      'runtime_full_access_acks',
+      'runtime_authorizations',
+      'integration_postgres',
+    ])
+      expect(count('select count(*) from ' + table)).toBe(0);
+  });
+  it('seals M5 grants before upgrade even when the live registry also covers M6', async () => {
+    s = await boot(t);
+    await setUp(s);
+    const older = migratedTestDb({ migrations: MIGRATIONS.filter((m) => m.id < '20261224') });
+    try {
+      seedBootFacts(older.db);
+      insertRule(older.db, 'rul_legacy', 'allow');
+      const items = older.db.write(({ conn }) => s?.rowMac.sanitizer.sanitize(conn));
+      expect(items).toContainEqual({
+        kind: 'guardrail_rules',
+        id: 'rul_legacy',
+        labelKey: COVERED_RESET_LABEL,
+      });
+      expect(
+        older.db.conn.prepare("select id from guardrail_rules where id='rul_legacy'").get(),
+      ).toBeUndefined();
+    } finally {
+      older.close();
+    }
+  });
   it('L03 AC 44 / L03 AC 43: import.sanitize keeps the $1 budget, the ask rule, the target at 0 and the disabled tool, deletes the allow rule, and caps nothing after unlock', async () => {
     s = await boot(t, { platform: 'win32' });
     await setUp(s);
@@ -148,6 +202,38 @@ describe('sealing step (L03 §5.14)', () => {
       resets: [],
       anchorUnconfirmed: null,
     });
+  });
+
+  it('L26 AC 24: import keeps the narrower value for every guardrails registry key', async () => {
+    s = await boot(t);
+    await setUp(s);
+    const cases = [
+      ['guardrails.limits.unattendedWallMinutes', 120, 30],
+      ['guardrails.limits.identicalCalls', 9, 3],
+      ['guardrails.limits.repeatedCallResults', 1, 1],
+      ['guardrails.limits.consecutiveFailures', 20, 10],
+      ['guardrails.approvalExpiry.attendedMinutes', 600, 600],
+      ['guardrails.approvalExpiry.unattendedMinutes', 90, 30],
+      ['guardrails.approvalExpiry.remoteCallMinutes', 20, 10],
+      ['guardrails.denylistExtra', ['~/private'], ['~/private']],
+      ['guardrails.sandboxReadExtra', ['/fixture'], []],
+      ['guardrails.tasks.maxChainDepth', 1, 1],
+      ['guardrails.tasks.maxSystemStartsPerRootRun', 15, 5],
+      ['guardrails.auditRetentionDays', 10, 90],
+    ] as const;
+    const keys = Object.keys(SETTINGS_REGISTRY).filter((key) => key.startsWith('guardrails.'));
+    expect(cases.map(([key]) => key).sort()).toEqual(keys.sort());
+    const insert = t.db.conn.prepare(
+      "insert into settings (key, value, updated_at, updated_by) values (?, ?, 0, 'local-desktop')",
+    );
+    for (const [key, value] of cases) {
+      expect(SETTINGS_REGISTRY[key].schema.safeParse(value).success, key).toBe(true);
+      insert.run(key, JSON.stringify(value));
+    }
+    importInto(s);
+    const read = t.db.conn.prepare('select value from settings where key=?').pluck();
+    for (const [key, , expected] of cases)
+      expect(read.get(key), key).toBe(JSON.stringify(expected));
   });
 
   it('L09 AC 71 / L03 AC 44: a fresh win32 database has no unsandboxed_targets row, defaults local to allowed, and its first unlock reports nothing', async () => {
@@ -237,5 +323,86 @@ describe('sealing step (L03 §5.14)', () => {
     expect(count("select mac from guardrail_rules where id = 'rul_ask'")).toMatch(/^vk_/);
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
     expect(s.rowMac.reader.capAtAsk()).toBe(false);
+  });
+
+  /** A vault with a passphrase on a Mac, with a rule of each kind, closed again. */
+  async function lockedOnMac(anchor: FakeAnchorLike, faults?: FaultPoints) {
+    const options = { platform: 'darwin', keyWrapper: testKeyWrapper() };
+    s = await settle(boot(t, { ...options, bridge: anchorBridge(anchor) }));
+    await settle(setUp(s));
+    for (const [id, effect] of [
+      ['rul_allow', 'allow'],
+      ['rul_ask', 'ask'],
+    ] as const)
+      await settle(
+        signedWrite(s, t.db, 'guardrail_rules', ruleRow(id, effect), (_c, mac) =>
+          insertRule(t.db, id, effect, mac),
+        ),
+      );
+    s.close();
+    s = await settle(
+      boot(t, { ...options, bridge: anchorBridge(anchor), ...(faults ? { faults } : {}) }),
+    );
+    expect(s.vault.state()).toBe('locked');
+    return s;
+  }
+  const rules = () => t.db.conn.prepare('select id from guardrail_rules order by id').pluck().all();
+
+  it('L03 §5.2: on macOS vault.reset tells the Keychain first, and its first load reports nothing', async () => {
+    const vault = await lockedOnMac(fakeAnchor());
+    await settle(vault.vault.reset(P));
+    expect(await settle(vault.rowMac.load())).not.toBe('full_failure');
+    expect(rules()).toEqual(['rul_ask']);
+    expect(count("select mac from guardrail_rules where id = 'rul_ask'")).toMatch(/^vk_/);
+    expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+    expect(vault.rowMac.integrity.view()).toMatchObject({ resets: [], anchorUnconfirmed: null });
+    expect(vault.rowMac.reader.capAtAsk()).toBe(false);
+  });
+
+  it('L03 §5.2: a reset that ends between the Keychain and the database changes nothing', async () => {
+    const anchor = fakeAnchor();
+    const vault = await lockedOnMac(anchor, recordingFaults(['rowMac.afterStep1']));
+    await expect(settle(vault.vault.reset(P))).rejects.toThrow('injected fault');
+    vault.close();
+    s = await settle(boot(t, { platform: 'darwin', bridge: anchorBridge(anchor) }));
+    await settle(unlock(s));
+    expect(rules()).toEqual(['rul_allow', 'rul_ask']);
+    expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+    expect(s.rowMac.reader.capAtAsk()).toBe(false);
+  });
+
+  it('L03 §5.2: a Keychain that refuses at a reset leaves the rows for the confirmation', async () => {
+    const anchor = fakeAnchor();
+    const refuse = () => Promise.reject(new KodaError('core.internal'));
+    let refuses = false;
+    const vault = await lockedOnMac({
+      read: () => (refuses ? refuse() : anchor.read()),
+      write: (value) => (refuses ? refuse() : anchor.write(value)),
+      delete: () => anchor.delete(),
+    });
+    refuses = true;
+    await settle(vault.vault.reset(P));
+    expect(vault.vault.state()).toBe('unlocked');
+    expect(await settle(vault.rowMac.load())).toBe('anchor_unconfirmed');
+    expect(rules()).toEqual(['rul_ask']);
+    expect(vault.rowMac.reader.capAtAsk()).toBe(true);
+  });
+
+  it('L03 §5.2: a reset replaces an anchor in the Keychain that Koda may not read', async () => {
+    const anchor = fakeAnchor();
+    let foreign = false;
+    const vault = await lockedOnMac({
+      read: () => (foreign ? Promise.reject(new KodaError('core.internal')) : anchor.read()),
+      async write(value) {
+        foreign = false;
+        return anchor.write(value);
+      },
+      delete: () => anchor.delete(),
+    });
+    foreign = true;
+    await settle(vault.vault.reset(P));
+    await settle(vault.rowMac.load());
+    expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+    expect(vault.rowMac.reader.capAtAsk()).toBe(false);
   });
 });

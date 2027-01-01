@@ -1,6 +1,7 @@
+import { AppWindow, Moon, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Preferences } from '@/domain';
-import { Button, Select, toast, type ToastTone } from '@/design-system/primitives';
+import { useQuery } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -8,15 +9,16 @@ import { SettingSwitch } from '../components/SettingSwitch';
 import { playChime } from '../lib/chime';
 import { useSettingsStore } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
+import { notificationIcons } from '../notifications/icons';
+import { QuietHours } from '../notifications/QuietHours';
+import {
+  TestMenu,
+  useNotificationPreview,
+  type NotificationEvent,
+} from '../notifications/TestMenu';
+import { EscalationRows } from './EscalationRows';
 
-type EventKey = 'needsYou' | 'finished' | 'failed' | 'mentions';
-const EVENTS: { key: EventKey; tone: ToastTone }[] = [
-  { key: 'needsYou', tone: 'warning' },
-  { key: 'finished', tone: 'success' },
-  { key: 'failed', tone: 'danger' },
-  { key: 'mentions', tone: 'info' },
-];
-const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
+const EVENTS: NotificationEvent[] = ['needsYou', 'finished', 'failed', 'mentions'];
 
 export function NotificationsSection() {
   const { t } = useTranslation('settings');
@@ -27,27 +29,22 @@ export function NotificationsSection() {
   const setNotification = (key: keyof Preferences['notifications'], value: boolean) =>
     save.preferences(key, { notifications: { ...notifications, [key]: value } });
 
-  const preview = (key: EventKey | 'sounds', tone: ToastTone) => {
-    if (notifications.sounds || key === 'sounds') playChime();
-    toast({
-      title: t(`preview.toast.${key}.title`),
-      description: t(`preview.toast.${key}.description`),
-      tone,
-    });
-  };
-
-  const previewButton = (key: EventKey | 'sounds', tone: ToastTone) => (
-    <Button size="sm" variant="ghost" onClick={() => preview(key, tone)}>
-      {t('actions.preview')}
-    </Button>
-  );
+  const { data: system } = useQuery('notifications.status', {});
+  const { pending, send, answer } = useNotificationPreview();
 
   return (
     <>
-      <SettingGroup id="events">
-        {EVENTS.map(({ key, tone }) => (
-          <SettingRow key={key} id={key}>
-            {previewButton(key, tone)}
+      {system?.blocked ? (
+        <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">
+          {t('preview.blocked')}
+        </p>
+      ) : null}
+      <SettingGroup
+        id="events"
+        action={<TestMenu events={EVENTS} disabled={pending} onSend={send} />}
+      >
+        {EVENTS.map((key) => (
+          <SettingRow key={key} id={key} icon={notificationIcons[key]}>
             <SettingSwitch
               rowId={key}
               checked={notifications[key]}
@@ -56,57 +53,38 @@ export function NotificationsSection() {
           </SettingRow>
         ))}
       </SettingGroup>
+      {system?.blocked ? null : answer}
 
       <SettingGroup id="delivery">
-        <SettingRow id="sounds">
-          {previewButton('sounds', 'neutral')}
+        <SettingRow id="sounds" icon={Volume2}>
           <SettingSwitch
             rowId="sounds"
             checked={notifications.sounds}
-            onCheckedChange={(value) => setNotification('sounds', value)}
+            onCheckedChange={(value) => {
+              setNotification('sounds', value);
+              // Hearing it is the answer to "what does it sound like?".
+              if (value) playChime();
+            }}
           />
         </SettingRow>
-        <SettingRow
-          id="doNotDisturb"
-          below={
-            s.doNotDisturb ? (
-              <div className="flex items-center gap-2 text-xs text-fg-muted">
-                <span>{t('options.dndFrom')}</span>
-                <Select
-                  size="md"
-                  className="w-24"
-                  value={s.dndFrom}
-                  onValueChange={(dndFrom) => save.settings('doNotDisturb', { dndFrom })}
-                  options={HOURS.map((value) => ({ value, label: value }))}
-                  aria-label={t('options.dndFrom')}
-                />
-                <span>{t('options.dndTo')}</span>
-                <Select
-                  size="md"
-                  className="w-24"
-                  value={s.dndTo}
-                  onValueChange={(dndTo) => save.settings('doNotDisturb', { dndTo })}
-                  options={HOURS.map((value) => ({ value, label: value }))}
-                  aria-label={t('options.dndTo')}
-                />
-                <span className="ml-1">{t('options.dndHint')}</span>
-              </div>
-            ) : null
-          }
-        >
+        <SettingRow id="doNotDisturb" icon={Moon} below={s.doNotDisturb ? <QuietHours /> : null}>
           <SettingSwitch
             rowId="doNotDisturb"
             checked={s.doNotDisturb}
             onCheckedChange={(doNotDisturb) => save.settings('doNotDisturb', { doNotDisturb })}
           />
         </SettingRow>
-        <SettingRow id="badge">
+        <SettingRow id="badge" icon={AppWindow}>
           <SettingSwitch
             rowId="badge"
             checked={s.badge}
             onCheckedChange={(badge) => save.settings('badge', { badge })}
           />
         </SettingRow>
+      </SettingGroup>
+
+      <SettingGroup id="escalation">
+        <EscalationRows />
       </SettingGroup>
     </>
   );

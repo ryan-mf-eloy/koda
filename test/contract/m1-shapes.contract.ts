@@ -3,6 +3,10 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { validatingClient } from './validating-client';
+import { checkStorage } from './m1-storage';
+import { checkSupport } from './m1-support';
+import { checkVault } from './m1-vault';
 import type { ContractModel } from './seed';
 import { LEGS, loadMockCore, type ContractBackend } from './transport';
 
@@ -280,10 +284,34 @@ async function agentExtras(
       await step('agents.deleteTemplate', () => client.agents.deleteTemplate({ id: tpl }));
       await step('agents.restoreTemplate', () => client.agents.restoreTemplate({ id: tpl }));
     }
+    const grants = async () => (await client.integrations.get({ id: 'github' })).grants;
+    const current = await grants();
+    for (const extra of [created.value, copy?.value]) {
+      expect(current.find((g) => g.agentId === extra?.id)).toEqual({
+        agentId: extra?.id,
+        access: 'read',
+        askFirst: true,
+        replyInPlace: false,
+      });
+    }
+    const limited = await client.agents.update({
+      id: created.value.id,
+      rev: created.value.rev,
+      patch: { tools: [{ integrationId: 'github', access: 'off', requiresApproval: false }] },
+    });
+    expect(limited.value.rev).toBe(created.value.rev + 1);
+    const changed = await grants();
+    expect(changed.find((g) => g.agentId === created.value.id)).toMatchObject({
+      access: 'off',
+      askFirst: true,
+      replyInPlace: false,
+    });
+    expect(changed.find((g) => g.agentId === copy?.value.id)).toMatchObject({ access: 'read' });
     // Leave the agent set as the seed made it, so the scenario below sees the same rows.
     for (const extra of [copy?.value, created.value]) {
       if (!extra) continue;
       await client.agents.delete({ id: extra.id, confirmName: extra.name });
+      expect((await grants()).some((g) => g.agentId === extra.id)).toBe(false);
     }
   }
 }
@@ -311,14 +339,24 @@ for (const leg of LEGS) {
       if (!model) throw new Error('a team backend names a model');
       const result = await script(ready().client, model);
       results.set(leg.name, result);
+      await checkSupport(ready().client);
+      await checkVault(ready());
+      await checkStorage(ready().client);
       const called = new Set(ready().calls.map((call) => call.path));
-      if (leg.name === 'mock') {
+      {
         const mock = await loadMockCore();
         for (const [path, since] of Object.entries(mock.MOCK_IMPLEMENTED)) {
           // M2 providers and the Secure Form have their own pass (`providers-canary.contract.ts`).
-          if (path.startsWith('providers.') || path.startsWith('secrets.')) continue;
-          // The M3 procedures have theirs (`m3-renderer-meta.contract.ts`, mock leg).
-          if (since === '0.4') continue;
+          if (
+            path.startsWith('providers.') ||
+            ['secrets.createForm', 'secrets.submitRequested', 'secrets.cancelRequested'].includes(
+              path,
+            )
+          )
+            continue;
+          // Dedicated suites cover capabilities introduced from M3 onwards.
+          if (['0.4', '0.5', '0.6', '0.7', '0.8', '0.9', '0.10', '0.11', '0.12'].includes(since))
+            continue;
           expect(called.has(path), `${path} not exercised`).toBe(true);
         }
       }
@@ -340,14 +378,17 @@ for (const leg of LEGS) {
       expect(result.topics).toEqual([
         'agents',
         'conversations',
+        'integrations',
+        'memory',
         'profile',
         'settings',
         'templates',
+        'tools',
         'vault',
       ]);
       // L26 §3 `app.chooseFolder`: answered by the mock; a Core without main has no dialog.
       expect(result.folder).toBe(leg.name === 'mock' ? 'path' : 'core.no_host');
-    });
+    }, 30_000);
   });
 }
 
@@ -365,7 +406,8 @@ describe('mock coverage (L30 §5.2)', () => {
   it('L30 AC 2: capabilities list exactly the implemented procedures, with the contract since', async () => {
     const mock = await loadMockCore();
     const core = mock.createMockCore({ params: new URLSearchParams('live=off') });
-    const hello = await core.client.system.hello({
+    const { client } = validatingClient(core.client, 'mock');
+    const hello = await client.system.hello({
       contractVersion: CONTRACT_VERSION,
       client: { kind: 'dev', version: '1' },
     });

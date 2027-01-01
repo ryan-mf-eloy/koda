@@ -1,7 +1,7 @@
 import type { ProviderBrand } from '@/domain';
 import { brandLabel } from './labels';
 import { Mark } from './Mark';
-import { providerMarks } from './marks';
+import { providerMarks } from './shell-marks';
 
 export interface ProviderIconProps {
   brand: ProviderBrand;

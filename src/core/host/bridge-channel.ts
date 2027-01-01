@@ -27,9 +27,12 @@ import {
   type Core,
   type CoreHost,
   type CoreStopReason,
+  type DesktopInbox,
+  type DriverPort,
   type EventLoopMonitor,
   type SupportedMessagePort,
 } from '../api';
+import { answerControlCall } from './control-calls';
 import { EXIT_CODES, KodaError, asKodaError, toIso, type CancelTimer, type Clock } from '../kernel';
 
 /** L01 §7: main crashed → drain with a 5 s deadline. */
@@ -53,6 +56,9 @@ export interface PortServer {
 }
 
 export interface HostChannelDeps {
+  ptyPort?(generation: number, port: SupportedMessagePort): void;
+  /** L23 §5.4: the port of a started driver, and a changed screen. */
+  desktop?: DesktopInbox;
   clock: Clock;
   /** `parentPort.postMessage`. */
   post(message: CoreToMainMessage): void;
@@ -170,33 +176,22 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
   const dispatch = (message: MainToCoreMessage, ports: readonly SupportedMessagePort[]): void => {
     const opened = core;
     switch (message.type) {
+      case 'ptyHost.port':
+        if (ports.length === 1 && ports[0]) deps.ptyPort?.(message.ptyEpoch, ports[0]);
+        return;
+      case 'computerDriver.port':
+        if (ports.length === 1 && ports[0])
+          deps.desktop?.driverPort(message.driverEpoch, ports[0] as DriverPort);
+        return;
+      case 'computer.displaysChanged':
+        deps.desktop?.displaysChanged();
+        return;
       case 'reply':
         bridge.handleReply(message);
         return;
-      case 'call': {
-        if (message.method === 'media.fetchImage') {
-          // L03 §5.8 `koda-img`: main asks for a remote image; the Core's media module answers.
-          const id = message.id;
-          if (!opened) {
-            send({ type: 'reply', id, ok: false, error: new KodaError('core.starting').toJSON() });
-            return;
-          }
-          opened.hostCall(message.method, message.params).then(
-            (result) => send({ type: 'reply', id, ok: true, result }),
-            (error: unknown) =>
-              send({ type: 'reply', id, ok: false, error: asKodaError(error).toJSON() }),
-          );
-          return;
-        }
-        const lag = deps.eventLoop?.lagMs() ?? 0;
-        send({
-          type: 'reply',
-          id: message.id,
-          ok: true,
-          result: { state: opened?.lifecycle.state ?? 'booting', eventLoopLagMs: Math.max(0, lag) },
-        });
+      case 'call':
+        void answerControlCall(message, opened, deps.eventLoop, send);
         return;
-      }
       case 'prepareShutdown':
         opened?.ports.logger.info('shutdown requested', { reason: message.reason });
         void stop(message.reason, message.deadlineMs);
@@ -212,6 +207,7 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
           opened.ports.logger.warn('attachClient without a port', { clientId: message.clientId });
           return;
         }
+        if (message.windowId === null) opened.hostMessage(message);
         server.attach(port, { principal: message.principal, clientId: message.clientId });
         opened.ports.logger.info('client attached', { clientId: message.clientId });
         return;
@@ -235,7 +231,12 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
         return;
       case 'shortcut.fired':
       case 'tray.action':
+      case 'presence':
+      case 'notify.clicked':
+      case 'update.state':
         // L09 §5.16: the kill switch from the global shortcut or the tray, vault locked or not.
+        // L25 §5.9, §5.10: what is on screen, and a notification the user opened.
+        // L29 §3: what the updater of main does.
         if (!opened.hostMessage(message)) {
           opened.ports.logger.debug('host message not handled', { type: message.type });
         }

@@ -1,6 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -12,14 +10,14 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../fake-provider-http';
-import { CORE_CLI, agentForm, startCore, textReply, toolCall, type RealCore } from './real-core';
+import { headlessScenario, type HeadlessScenario } from './headless-scenario';
+import { CORE_CLI, agentForm, textReply, toolCall } from './real-core';
 import { connectFakeModel } from './seed';
 import { REAL_CORE_LEG } from './transport';
 
 /**
- * Headless scenarios S1, S3 and S14 of L28 §5.5 against a real `koda-core` test build over dev
- * attach, with the fake provider server as the model (S2 and S2a are in `m3-recovery`; S14 is
- * re-filed, see below). Run steps
+ * Headless scenarios S1 and S3 of L28 §5.5 against a real `koda-core` test build over dev
+ * attach. See `m3-recovery` for S2 and S2a, and `m3-budget` for S14. Run steps
  * (requests that declare tools) take the scripted replies in order; other model calls get the
  * server's default answer.
  */
@@ -37,9 +35,8 @@ describe.skipIf(!REAL_CORE_LEG)(
         ? replies.shift()
         : undefined;
     let provider: FakeProviderServer;
-    let root: string;
+    let scenario: HeadlessScenario;
     let dataDir: string;
-    const cores: RealCore[] = [];
 
     beforeAll(async () => {
       if (!existsSync(CORE_CLI))
@@ -48,20 +45,15 @@ describe.skipIf(!REAL_CORE_LEG)(
     });
     afterAll(() => provider.close());
     afterEach(async () => {
-      for (const core of cores.splice(0)) await core.stop();
       replies.length = 0;
-      await rm(root, { recursive: true, force: true });
+      await scenario?.close();
     });
 
     async function boot(mode: 'ask' | 'auto-edit' = 'ask') {
-      root = await mkdtemp(join(tmpdir(), 'koda-scenario-'));
-      dataDir = join(root, 'data');
-      const home = join(root, 'home');
-      await mkdir(dataDir);
-      await mkdir(home);
-      await writeFile(join(dataDir, '.koda-dev'), '');
-      const core = await startCore({ dataDir, home }, provider);
-      cores.push(core);
+      scenario = await headlessScenario(provider);
+      dataDir = scenario.dirs.dataDir;
+      const { home } = scenario.dirs;
+      const core = await scenario.start();
       await core.client.vault.setup({ method: 'passphrase', passphrase: PASS });
       const model = await connectFakeModel(core.client, provider.url);
       const agent = (await core.client.agents.create({ form: agentForm(model, mode) })).value;
@@ -92,8 +84,41 @@ describe.skipIf(!REAL_CORE_LEG)(
       }
     };
 
+    it('L28 §5.4: each child binds its own port and publishes its actual loopback listener', async () => {
+      const { core } = await boot();
+      const { dataDir: peerDir, core: peer } = await scenario.peer();
+      const ports = new Set<number>();
+      for (const [dir, running] of [
+        [dataDir, core],
+        [peerDir, peer],
+      ] as const) {
+        const info = JSON.parse(readFileSync(join(dir, 'koda.lock.json'), 'utf8')) as {
+          pid: number;
+          listen: { host: string; port: number };
+        };
+        expect(info.pid).toBe(running.child.pid);
+        expect(info.listen.host).toBe('127.0.0.1');
+        expect(info.listen.port).toBeGreaterThan(0);
+        ports.add(info.listen.port);
+        const args = running.child.spawnargs;
+        expect(args[args.indexOf('--listen') + 1]).toBe('127.0.0.1:0');
+        await running.client.system.ping({});
+      }
+      expect(ports.size).toBe(2);
+      expect((await peer.client.agents.list({})).items).toHaveLength(0);
+    });
+
+    it('L01 §4.3: a second Core reports the lock exit without disturbing the live owner', async () => {
+      const { core } = await boot();
+      const duplicate = scenario.start();
+      await expect(duplicate).rejects.toThrow(/exited.*code 3/);
+      expect(existsSync(join(dataDir, 'dev-attach.token'))).toBe(true);
+      await core.client.system.ping({});
+      expect(core.child.exitCode).toBeNull();
+    });
+
     it('S1: DM → write_file asks → allow once → reply; the ledger rows are purpose chat', async () => {
-      const { client, conversationId } = await boot('ask');
+      const { client, conversationId, agentId } = await boot('ask');
       replies.push(
         toolCall('write_file', { path: 's1.md', content: '# S1\n' }),
         textReply(['Done: ', 's1.md ', 'is written.']),
@@ -101,17 +126,30 @@ describe.skipIf(!REAL_CORE_LEG)(
       const runId = await send(client, conversationId, 'write s1.md');
       await expect.poll(() => stateOf(client, runId), POLL).toBe('waiting_approval');
       const [approval] = (await client.approvals.list({ kind: 'tool' })).items;
-      if (!approval) throw new Error('no approval');
-      expect(approval).toMatchObject({ kind: 'tool', runId, toolName: 'write_file' });
+      if (!approval?.stepId) throw new Error('no approval for the write step');
+      expect(approval).toMatchObject({ kind: 'tool', runId, agentId, toolName: 'write_file' });
+      const { outputDir } = (await client.agents.get({ id: agentId })).storage;
+      const file = join(realpathSync(outputDir), 's1.md');
+      expect(existsSync(file)).toBe(false);
+      // A file is no page and no screen: nothing offers it for the session (L23 §5.5).
+      await expect(
+        client.approvals.answer({ approvalId: approval.id, answer: 'allow-session' }),
+      ).rejects.toMatchObject({ code: 'approval.invalid_answer' });
       await client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
       await expect.poll(() => stateOf(client, runId), POLL).toBe('completed');
       const messages = (await client.messages.list({ conversationId })).items;
       const reply = messages.filter((m) => m.author.kind === 'agent').at(-1);
       expect(JSON.stringify(reply)).toContain('Done: s1.md is written.');
-      const outputDir = readDb(
-        (db) => db.prepare('select output_dir from agents limit 1').pluck().get() as string,
-      );
-      expect(readFileSync(join(outputDir, 's1.md'), 'utf8')).toBe('# S1\n');
+      // A scripted reply alone cannot prove the approved write succeeded.
+      const call = await client.toolCalls.get({ stepId: approval.stepId });
+      expect(call).toMatchObject({
+        runId,
+        approvalId: approval.id,
+        toolName: 'write_file',
+        status: 'done',
+        errorCode: null,
+      });
+      expect(readFileSync(file, 'utf8')).toBe('# S1\n');
       const purposes = readDb(
         (db) =>
           db
@@ -187,9 +225,5 @@ describe.skipIf(!REAL_CORE_LEG)(
       );
       expect(plain).toBe(stored);
     });
-
-    // S14 (budget hold on a real Core) needs a priced cloud connection: local models carry no price
-    // (L21), and an API-key connection over the fake server needs the Secure Form key flow. The hold
-    // is covered on the driver (L06 AC 36); the headless scenario is re-filed to M4 (m3-closing-owed).
   },
 );

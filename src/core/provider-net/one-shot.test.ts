@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeLanguageModel } from '../../../test/fake-model';
 import type { EffortLevel } from '@koda/contracts/entities/model';
 import { startFakeProviderServer, type FakeProviderServer } from '../../../test/fake-provider-http';
 import type { ModelTarget, NetConnection, OneShotInput, ProviderOptionsFragment } from './ports';
@@ -132,6 +133,33 @@ describe('oneShot (L21 §5.1, §5.2)', () => {
     });
   });
 
+  it('adv-m3 r2 #2: a malformed HTTP 200 response has unknown usage', async () => {
+    const { net, recorded } = netFor(targetOf(connection('openai')));
+    server.script('POST', '/v1/responses', { status: 200, json: { output: 'invalid' } });
+    await expect(net.oneShot(ASK)).rejects.toMatchObject({ code: 'provider.bad_response' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ status: 'error', usage: null });
+  });
+
+  it('adv-m3 r2 N13: a ledger failure preserves the one-shot provider error', async () => {
+    let writes = 0;
+    const { net } = testNet(server.url, {
+      targets: { target: () => targetOf(connection('openai')) },
+      usage: {
+        record() {
+          writes += 1;
+          throw new Error('ledger unavailable');
+        },
+      },
+    });
+    server.script('POST', '/v1/responses', {
+      status: 401,
+      json: { error: { message: 'unauthorized' } },
+    });
+    await expect(net.oneShot(ASK)).rejects.toMatchObject({ code: 'provider.auth_failed' });
+    expect(writes).toBe(2);
+  });
+
   it('records one error row and throws the mapped, redacted error (canary)', async () => {
     const target = targetOf(connection('openai'));
     const { net, recorded } = netFor(target);
@@ -189,5 +217,97 @@ describe('oneShot (L21 §5.1, §5.2)', () => {
       expect(headers.map(([k]) => k)).toHaveLength(1);
       expect(['authorization', 'x-api-key', 'x-goog-api-key']).toContain(headers[0]?.[0]);
     }
+  });
+});
+
+describe('L04 §7: SDK downloads from one-shot replies', () => {
+  function fileReply(
+    type: 'file' | 'reasoning-file',
+    data: { type: 'url'; url: URL } | { type: 'data'; data: Uint8Array },
+  ) {
+    const fake = new FakeLanguageModel({
+      turns: [{ stream: [{ text: 'Title' }], usage: { input: 5, output: 2 } }],
+    });
+    const generate = fake.doGenerate;
+    fake.doGenerate = async (call) => {
+      const result = await generate(call);
+      return { ...result, content: [...result.content, { type, mediaType: 'image/png', data }] };
+    };
+    const target = targetOf(connection('fake'));
+    return testNet(server.url, { targets: { target: () => target }, testModels: () => fake });
+  }
+
+  it.each(['file', 'reasoning-file'] as const)(
+    'refuses a generated %s URL before global fetch and records one failed reply',
+    async (type) => {
+      const url = new URL('https://example.invalid/generated.png');
+      const { net, recorded } = fileReply(type, { type: 'url', url });
+      const download = vi
+        .spyOn(globalThis, 'fetch')
+        .mockRejectedValue(new Error('unexpected download'));
+      try {
+        const error: unknown = await net.oneShot(ASK).catch((cause: unknown) => cause);
+        expect(download).not.toHaveBeenCalled();
+        expect(error).toMatchObject({ code: 'provider.invalid_url' });
+        expect(JSON.stringify([error, recorded])).not.toContain(url.hostname);
+        expect(recorded).toEqual([
+          expect.objectContaining({
+            status: 'error',
+            errorCode: 'provider.invalid_url',
+            usage: null,
+          }),
+        ]);
+      } finally {
+        download.mockRestore();
+        net.close();
+      }
+    },
+  );
+
+  it('keeps text and usage when the adapter returns inline bytes', async () => {
+    const { net, recorded } = fileReply('file', { type: 'data', data: Uint8Array.of(1, 2, 3) });
+    try {
+      await expect(net.oneShot(ASK)).resolves.toMatchObject({ text: 'Title' });
+      expect(recorded).toMatchObject([
+        { status: 'ok', usage: { inputTokens: 5, outputTokens: 2 } },
+      ]);
+    } finally {
+      net.close();
+    }
+  });
+});
+
+it('sends an in-memory OCR image to the selected vision connection once and attributes usage to that job', async () => {
+  const target = targetOf(connection('anthropic'));
+  const { net, recorded } = netFor(target);
+  const bytes = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10);
+  await net.oneShot({
+    ...ASK,
+    prompt: 'read',
+    purpose: 'ocr',
+    file: { bytes, mime: 'image/png' },
+    attribution: { agentId: 'agt_1', stepId: 'kno_1' },
+  });
+  expect(recorded).toMatchObject([
+    { purpose: 'ocr', attribution: { agentId: 'agt_1', stepId: 'kno_1' }, status: 'ok' },
+  ]);
+  expect(server.requests).toHaveLength(1);
+  expect(lastModelCall()).toMatchObject({
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'read' },
+          {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: 'image/png',
+              data: Buffer.from(bytes).toString('base64'),
+            },
+          },
+        ],
+      },
+    ],
   });
 });

@@ -97,6 +97,15 @@ export function buildProviders(
     ids: k.ids,
     logger: k.logger,
     secrets: deps.secrets.store,
+    removeConsents(tx, ids, by) {
+      if (!ids.length || deps.secrets.vault.state() === 'uninitialized') return;
+      // Provider removals are synchronous. Persist the deletion markers in the same write and
+      // sign them immediately after commit if unlocked, otherwise at the next unlock.
+      for (const id of ids) deps.secrets.vault.revokeCovered(tx, 'provider_credentials', id, by);
+      tx.afterCommit(() => {
+        if (deps.secrets.vault.state() === 'unlocked') void deps.secrets.rowMac.load();
+      });
+    },
     secretInfo: deps.secrets.info,
     net: providerNetOf(deps.net),
     catalogue: catalogueLookupOf(deps.catalogue),

@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/design-system/primitives';
 import type { Provider } from '@/domain';
 import { DataLayerProvider, readQuery, toProviderView } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
@@ -33,7 +34,9 @@ function show(provider: Provider) {
   render(
     <DataLayerProvider layer={harness.layer}>
       <MemoryRouter>
-        <ProviderDetail provider={provider} />
+        <TooltipProvider>
+          <ProviderDetail provider={provider} />
+        </TooltipProvider>
       </MemoryRouter>
     </DataLayerProvider>,
   );

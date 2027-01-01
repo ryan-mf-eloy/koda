@@ -6,6 +6,7 @@ import {
   ApprovalSchema,
   ApprovalStateSchema,
 } from '../entities/approval';
+import { UserVerificationSchema } from '../entities/remote';
 import { RuleFieldsSchema } from '../entities/guardrails';
 import { ApprovalIdSchema, SessionIdSchema } from '../entities/session';
 import { CursorSchema, OkSchema, commandInput, commandResult, page } from './common';
@@ -44,15 +45,20 @@ export const AnswerInputSchema = commandInput({
   approvalId: ApprovalIdSchema,
   answer: ApprovalAnswerSchema,
   ruleEdit: RuleFieldsSchema.optional(),
-  /** Device biometric proof for `remote_call` (L24, M10); refused before then. */
-  userVerification: z.string().max(4_096).optional(),
+  /** The proof of the device that made the call, for `remote_call` only (L24 §5.9). */
+  userVerification: UserVerificationSchema.optional(),
   clickAt: z.number().int().min(0).optional(),
 });
 export type AnswerInput = z.infer<typeof AnswerInputSchema>;
 
-export const answer = oc
-  .input(AnswerInputSchema)
-  .output(commandResult(ApprovalSchema.extend({ ruleCreated: z.boolean() })));
+export const answer = oc.input(AnswerInputSchema).output(
+  commandResult(
+    ApprovalSchema.extend({
+      ruleCreated: z.boolean(),
+      warning: z.literal('memory.pin_limit').optional(),
+    }),
+  ),
+);
 
 /** `approvals.retry` (expired, blocking kind) — errors: `approval.not_found`, `approval.not_expired`, `guardrail.killed`. */
 export const retry = oc

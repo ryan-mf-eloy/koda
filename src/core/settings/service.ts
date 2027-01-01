@@ -2,7 +2,7 @@ import type { LegacyImportResult, SettingEntry } from '@koda/contracts/entities/
 import type { Landing, OnboardingStatus, User } from '@koda/contracts/entities/profile';
 import { parseBridgeResult } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
-import type { KodaOutputs } from '@koda/contracts/rpc';
+import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import type { SettingsAll, Shortcut } from '@koda/contracts/rpc/settings';
 import type { SettingKey, SettingValue } from '@koda/contracts/settings';
 import { KodaError, type Clock, type Logger } from '../kernel';
@@ -31,9 +31,10 @@ import type {
 import { checkedProfilePatch, createProfileStore, toUser } from './profile';
 import { dropFromReview, readReview } from './review-store';
 import { listShortcuts, setShortcut } from './shortcuts';
+import { createGlobalShortcuts, type GlobalShortcuts } from './global-shortcuts';
 import { createSettingsStore, deviceOwner } from './store';
 import { allSettings, readValue } from './values';
-import { resetSettings, setSetting } from './writes';
+import { resetSettings, setSetting, setSettings } from './writes';
 
 export interface SettingsDeps {
   db: Db;
@@ -68,6 +69,11 @@ export interface SettingsService {
     input: { key: string; value: unknown },
     principal: Principal,
   ): Promise<CommandResult<{ key: string; value: unknown }>>;
+  /** For the owner of keys that belong together (`remote.configure`). */
+  setTogether(
+    values: Readonly<Partial<Record<SettingKey, unknown>>>,
+    principal: Principal,
+  ): Promise<number>;
   reset(
     input: { keys?: string[] | undefined },
     principal: Principal,
@@ -77,6 +83,8 @@ export interface SettingsService {
     input: { id: string; keys: string[] | null; replace?: boolean | undefined },
     principal: Principal,
   ): Promise<CommandResult<{ shortcut: Shortcut; conflicts: string[] }>>;
+  /** Main registers the keys of a global shortcut until they are released (§5.4). */
+  holdShortcut: GlobalShortcuts['hold'];
   updateProfile(input: {
     name?: string | undefined;
     email?: string | null | undefined;
@@ -84,9 +92,7 @@ export interface SettingsService {
   clearAvatar(): Promise<CommandResult<User>>;
   completeOnboarding(input: { skipped: boolean }): Promise<CommandResult<{ landing: Landing }>>;
   about(principal: Principal): About;
-  revealPath(input: {
-    which: 'data' | 'logs' | 'crashes' | 'workspace';
-  }): Promise<CommandResult<{ ok: true }>>;
+  revealPath(input: KodaInputs['app']['revealPath']): Promise<CommandResult<{ ok: true }>>;
   chooseFolder(input: {
     purpose: 'workspace' | 'worktrees' | 'projects';
   }): Promise<CommandResult<{ path: string } | { cancelled: true }>>;
@@ -119,12 +125,14 @@ function persistedState(raw: string | undefined): unknown {
 export function createSettings(deps: SettingsDeps): SettingsService {
   const store = createSettingsStore(deps);
   const profiles = createProfileStore(deps);
+  const listeners: SettingsContext['listeners'] = new Set();
   const ctx: SettingsContext = {
     ...deps,
     store,
     profiles,
     base: createBootstrap({ ...deps, profiles }),
-    listeners: new Set(),
+    listeners,
+    globals: createGlobalShortcuts({ ...deps, store, listeners }),
   };
 
   const profileRow = async () => {
@@ -170,9 +178,11 @@ export function createSettings(deps: SettingsDeps): SettingsService {
     onboardingStatus: () => Promise.resolve(onboardingStatus(ctx)),
     profile: async () => toUser(await profileRow()),
     set: (input, principal) => setSetting(ctx, input, principal),
+    setTogether: (values, principal) => setSettings(ctx, values, principal),
     reset: (input, principal) => resetSettings(ctx, input, principal),
     shortcuts: (principal) => listShortcuts(ctx, principal),
     setShortcut: (input, principal) => setShortcut(ctx, input, principal),
+    holdShortcut: ctx.globals.hold,
     updateProfile: (input) => writeProfile(input),
     clearAvatar: () => writeProfile({ clearAvatar: true }),
     completeOnboarding: (input) => completeOnboarding(ctx, input),

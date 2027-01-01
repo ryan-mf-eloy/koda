@@ -1,5 +1,7 @@
 import type { ApprovalAnswer, ApprovalKind } from '@koda/contracts/entities/approval';
 import type { GuardrailLimits } from '@koda/contracts/entities/guardrails';
+import { RUN_NON_TERMINAL_STATES } from '@koda/contracts/entities/session';
+import type { ApprovalCalls, ApprovalRequest } from './ports';
 
 /**
  * The approval kinds table of L09 §5.8.1 as data: whether the run waits on it, the options it
@@ -23,7 +25,7 @@ const ALLOW_DENY: readonly ApprovalAnswer[] = ['allow-once', 'deny'];
 export const KIND_SPECS: Readonly<Record<ApprovalKind, KindSpec>> = {
   tool: {
     blocking: true,
-    options: ['allow-once', 'always-allow', 'deny'],
+    options: ['allow-once', 'allow-session', 'always-allow', 'deny'],
     answerableBy: 'any',
     expiry: 'attended',
     continuable: true,
@@ -106,18 +108,39 @@ export const DEVICE_ANSWERS: ReadonlySet<ApprovalAnswer> = new Set([
   'stop',
 ]);
 
+/** L06 §6.2 keeps paused and interrupted runs eligible, but never a terminal run. */
+export function isNonTerminal(status: string | undefined): boolean {
+  return RUN_NON_TERMINAL_STATES.some((state) => state === status);
+}
+
+export function canReplay(
+  calls: Pick<ApprovalCalls, 'info'>,
+  stepId: string | null,
+  status: string | undefined,
+): boolean {
+  return stepId !== null && isNonTerminal(status) && calls.info(stepId)?.executor === 'koda';
+}
+
 /**
  * The options of one approval: the kind's options, minus `always-allow` unless it is offered
  * (every reason offers it, attended run; §5.2 "Unattended runs"), minus `run_again` unless the
  * call may run again (`executor = koda` and a non-terminal run, L06 §6.2).
  */
 export function optionsFor(
-  kind: ApprovalKind,
-  flags: { alwaysOffered: boolean; runAgain?: boolean },
+  input: ApprovalRequest,
+  flags: {
+    alwaysOffered: boolean;
+    sessionOffered: boolean;
+    calls: Pick<ApprovalCalls, 'info'>;
+    status: string | undefined;
+  },
 ): ApprovalAnswer[] {
-  return KIND_SPECS[kind].options.filter((option) => {
+  return KIND_SPECS[input.kind].options.filter((option) => {
     if (option === 'always-allow') return flags.alwaysOffered;
-    if (option === 'run_again') return flags.runAgain ?? true;
+    if (option === 'allow-session') return flags.sessionOffered;
+    if (option === 'run_again') {
+      return input.runAgain !== false && canReplay(flags.calls, input.stepId, flags.status);
+    }
     return true;
   });
 }

@@ -103,18 +103,18 @@ afterEach(() => {
   t.close();
 });
 
-const q = (text: string, scope?: 'messages' | 'channels') => {
-  const result = search.query({ q: text, ...(scope ? { scope } : {}) }, 'local-desktop');
+const q = async (text: string, scope?: 'messages' | 'channels') => {
+  const result = await search.query({ q: text, ...(scope ? { scope } : {}) }, 'local-desktop');
   expect(SearchResultSchema.safeParse(result).success).toBe(true);
   return result;
 };
 
-describe('message documents in search.query (L25 §5.1 rule 4)', () => {
-  it('L25 AC 3: a term only in a message body returns its conversation with a snippet and a deep link', () => {
+describe('message documents in search.query (L25 §5.1 rule 4)', async () => {
+  it('L25 AC 3: a term only in a message body returns its conversation with a snippet and a deep link', async () => {
     putConversation(cnv(1), 'Weekly sync');
     putMessage(msg(1), cnv(1), 'Before that we should check the aardvark migration plan first.');
     putMessage(msg(2), cnv(1), 'Nothing to see here.');
-    const groups = q('aardvark').groups;
+    const groups = (await q('aardvark')).groups;
     expect(groups.map((g) => g.id)).toEqual(['conversations']);
     const hit = groups[0]?.items[0];
     expect(hit).toMatchObject({
@@ -126,78 +126,79 @@ describe('message documents in search.query (L25 §5.1 rule 4)', () => {
     expect(hit?.subtitle).toEqual({ raw: expect.stringContaining('aardvark') as unknown });
     // The scope `messages` holds only message hits; a title hit stays a plain conversation hit.
     putConversation(cnv(2), 'Aardvark care');
-    expect(q('aardvark', 'messages').groups[0]?.items.map((i) => i.href)).toEqual([
+    expect((await q('aardvark', 'messages')).groups[0]?.items.map((i) => i.href)).toEqual([
       `/chat/${cnv(1)}?message=${msg(1)}`,
     ]);
-    const both = q('aardvark').groups[0]?.items ?? [];
+    const both = (await q('aardvark')).groups[0]?.items ?? [];
     expect(both.map((i) => i.href)).toEqual([
       `/chat/${cnv(2)}`,
       `/chat/${cnv(1)}?message=${msg(1)}`,
     ]);
   });
 
-  it('folds several matching messages into one hit per conversation', () => {
+  it('folds several matching messages into one hit per conversation', async () => {
     putConversation(cnv(1), 'Notes');
     putMessage(msg(1), cnv(1), 'quokka one');
     putMessage(msg(2), cnv(1), 'quokka quokka two');
-    const items = q('quokka').groups[0]?.items ?? [];
+    const items = (await q('quokka')).groups[0]?.items ?? [];
     expect(items).toHaveLength(1);
     expect(items[0]?.entityId).toBe(cnv(1));
   });
 
-  it('L25 AC 4: messages of a hidden conversation never appear in unscoped results', () => {
+  it('L25 AC 4: messages of a hidden conversation never appear in unscoped results', async () => {
     putConversation(cnv(1), 'Nightly worker', { hidden: true });
     putMessage(msg(1), cnv(1), 'the zebrafish report');
     putConversation(cnv(2), 'Chat');
     putMessage(msg(2), cnv(2), 'a zebrafish too');
-    expect(q('zebrafish').groups[0]?.items.map((i) => i.entityId)).toEqual([cnv(2)]);
+    expect((await q('zebrafish')).groups[0]?.items.map((i) => i.entityId)).toEqual([cnv(2)]);
     // Hiding the conversation later needs no re-index of its messages.
     putConversation(cnv(2), 'Chat', { hidden: true });
-    expect(q('zebrafish').groups).toEqual([]);
+    expect((await q('zebrafish')).groups).toEqual([]);
   });
 
-  it('L25 AC 19: a deleted conversation or a deleted message leaves no hit', () => {
+  it('L25 AC 19: a deleted conversation or a deleted message leaves no hit', async () => {
     putConversation(cnv(1), 'Plans');
     putMessage(msg(1), cnv(1), 'unique narwhal');
     putMessage(msg(2), cnv(1), 'second wombat');
-    expect(q('wombat').groups).toHaveLength(1);
+    expect((await q('wombat')).groups).toHaveLength(1);
     dropMessage(msg(2));
-    expect(q('wombat').groups).toEqual([]);
-    expect(q('narwhal').groups).toHaveLength(1);
+    expect((await q('wombat')).groups).toEqual([]);
+    expect((await q('narwhal')).groups).toHaveLength(1);
     conversations.delete(cnv(1));
     touch(cnv(1), 'delete');
-    expect(q('narwhal').groups).toEqual([]);
+    expect((await q('narwhal')).groups).toEqual([]);
     expect(
       t.db.conn.prepare("select count(*) from search_docs where kind = 'message'").pluck().get(),
     ).toBe(0);
   });
 
-  it('L25 AC 18: rebuilding equals incremental indexing with messages', () => {
+  it('L25 AC 18: rebuilding equals incremental indexing with messages', async () => {
     putConversation(cnv(1), 'Launch');
     putMessage(msg(1), cnv(1), 'the rocket is ready');
     putConversation(cnv(2), 'Other');
     putMessage(msg(2), cnv(2), 'rocket science');
-    const before = ['rocket', 'launch', 'ready'].map((text) => q(text));
+    const all = () => Promise.all(['rocket', 'launch', 'ready'].map((text) => q(text)));
+    const before = await all();
     search.rebuild();
-    expect(['rocket', 'launch', 'ready'].map((text) => q(text))).toEqual(before);
+    expect(await all()).toEqual(before);
   });
 });
 
-describe('messageMatches (messages.search over the index)', () => {
-  it('matches every token as a word prefix within one conversation, with snippet ranges', () => {
+describe('messageMatches (messages.search over the index)', async () => {
+  it('matches every token as a word prefix within one conversation, with snippet ranges', async () => {
     putConversation(cnv(1), 'A');
     putConversation(cnv(2), 'B');
     putMessage(msg(1), cnv(1), 'Deploying the Configurações page tomorrow');
     putMessage(msg(2), cnv(2), 'deploying elsewhere');
     putMessage(msg(3), cnv(1), 'redeploying is not a prefix match');
-    const hits = search.messageMatches(cnv(1), 'deploy configuracoes', 10);
+    const hits = await search.messageMatches(cnv(1), 'deploy configuracoes', 10);
     expect(hits.map((h) => h.messageId)).toEqual([msg(1)]);
     const [hit] = hits;
     expect(hit?.ranges.map(([s, e]) => hit.snippet.slice(s, e))).toEqual([
       'Deploy',
       'Configurações',
     ]);
-    expect(search.messageMatches(cnv(1), '"*', 10)).toEqual([]);
+    expect(await search.messageMatches(cnv(1), '"*', 10)).toEqual([]);
   });
 });
 
@@ -209,4 +210,17 @@ describe('snippetOf', () => {
     expect(ranges.map(([s, e]) => snippet.slice(s, e))).toEqual(['Ação', 'need']);
     expect(snippetOf('short text', 'missing')).toEqual({ snippet: 'short text', ranges: [] });
   });
+});
+
+it('L25 AC 3: keeps message snippet offsets separate from title offsets without splitting UTF-16', async () => {
+  putConversation(cnv(1), 'Review');
+  putMessage(msg(1), cnv(1), '🚀'.repeat(75) + ' Cafe\u0301 ' + '🚀'.repeat(75));
+  const hit = (await q('cafe')).groups[0]?.items[0];
+  expect(hit?.ranges).toEqual([]);
+  expect(hit?.snippet).toBeDefined();
+  expect(hit?.snippet).not.toMatch(/[\uD800-\uDFFF]/u);
+  expect(hit?.snippetRanges?.map(([from, to]) => hit.snippet?.slice(from, to))).toEqual([
+    'Cafe\u0301',
+  ]);
+  expect(hit?.subtitle).toEqual({ raw: hit?.snippet });
 });

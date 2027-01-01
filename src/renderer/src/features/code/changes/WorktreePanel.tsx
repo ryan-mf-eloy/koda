@@ -1,69 +1,49 @@
 import { GitPullRequest, MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { PullRequest, Repo, Worktree } from '@/domain';
+import type { Checkout, Project } from '@/services/code';
 import { AgentAvatar } from '@/design-system/mascots';
-import { KeyValue, StatusGlyph } from '@/design-system/primitives';
-import { services, useConversationViews, useResource } from '@/services';
+import { StatusGlyph } from '@/design-system/primitives';
+import { useConversationViews } from '@/services';
 import { useAgents } from '../hooks/use-agents';
 import { overallChecks } from '../lib/merge-state';
-import { worktreePull } from '../lib/worktree-pull';
+import { useWorktreePull } from '../hooks/use-worktree-pull';
+import { CodeQueryState } from '../shared/CodeQueryState';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { PanelSection } from '../shared/PanelSection';
 import { PullStateIcon } from '../pulls/PullStateIcon';
 
 export interface WorktreePanelProps {
-  repo: Repo;
-  worktree: Worktree;
-  /** Defaults to the PR linked to the worktree. */
-  pullRequest?: PullRequest;
-  /** A pull request opened from the commit panel in this session (not in the fixtures). */
-  openedPr?: { number: number; title: string };
+  repo: Project;
+  worktree: Checkout;
 }
 
 /** Right panel of the Changes view: who is working here, the branch's PR and its checks. */
-export function WorktreePanel({ repo, worktree, openedPr, ...props }: WorktreePanelProps) {
+export function WorktreePanel({ repo, worktree }: WorktreePanelProps) {
   const { t } = useTranslation('code');
-  const pulls = useResource(() => services.code.pullRequests(repo.id), [repo.id]);
-  const pullRequest = props.pullRequest ?? worktreePull(pulls.data, worktree);
+  const { pull: pullRequest, unresolved } = useWorktreePull(worktree);
   const { byId } = useAgents();
   const conversations = useConversationViews();
-  const sessions = (conversations.data ?? []).filter((c) => worktree.sessionIds.includes(c.id));
+  const sessions = (conversations.data ?? []).filter((c) => c.worktreeId === worktree.id);
   const checks = pullRequest ? overallChecks(pullRequest.checks) : 'none';
 
   return (
     <div className="flex flex-col gap-5 p-3">
       <PanelSection title={t('panel.worktree')}>
-        <KeyValue
-          className="px-1"
-          items={[
-            {
-              label: t('panel.status'),
-              value: (
-                <span className="inline-flex items-center gap-1.5">
-                  <StatusGlyph status={worktree.status} size={12} />
-                  {t(`worktreeStatus.${worktree.status}`)}
-                </span>
-              ),
-            },
-            {
-              label: t('panel.branch'),
-              value: <span className="font-mono text-xs">{worktree.branch}</span>,
-            },
-            {
-              label: t('panel.base'),
-              value: <span className="font-mono text-xs">{worktree.baseBranch}</span>,
-            },
-            {
-              label: t('panel.path'),
-              value: (
-                <span className="font-mono text-xs">
-                  ~/code/{repo.owner}/{repo.name}
-                </span>
-              ),
-            },
-          ]}
-        />
+        <div className="flex flex-col gap-1 px-1">
+          <span className="flex items-center gap-2 text-sm text-fg">
+            <StatusGlyph status={worktree.status} size={14} />
+            <span className="min-w-0 truncate">{worktree.name}</span>
+            <span className="ml-auto shrink-0 text-xs text-fg-muted">
+              {t(`worktreeStatus.${worktree.status}`)}
+            </span>
+          </span>
+          {worktree.displayPath ? (
+            <span className="pl-5.5 font-mono text-xs break-all text-fg-muted">
+              {worktree.displayPath}
+            </span>
+          ) : null}
+        </div>
       </PanelSection>
       <PanelSection title={t('panel.sessions', { count: sessions.length })}>
         <div className="flex flex-col">
@@ -96,7 +76,7 @@ export function WorktreePanel({ repo, worktree, openedPr, ...props }: WorktreePa
         {pullRequest ? (
           <Link
             to={`/code/${repo.id}/pulls/${pullRequest.number}`}
-            className="flex items-start gap-2 rounded-md border border-line bg-surface p-2.5 hover:bg-hover"
+            className="flex items-start gap-2 rounded-md px-1.5 py-1.5 hover:bg-hover"
           >
             <PullStateIcon state={pullRequest.state} />
             <span className="flex min-w-0 flex-col gap-0.5">
@@ -108,19 +88,8 @@ export function WorktreePanel({ repo, worktree, openedPr, ...props }: WorktreePa
               </span>
             </span>
           </Link>
-        ) : openedPr ? (
-          <Link
-            to={`/code/${repo.id}/pulls`}
-            className="flex items-start gap-2 rounded-md border border-line bg-surface p-2.5 hover:bg-hover"
-          >
-            <PullStateIcon state="open" />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-sm text-fg">{openedPr.title}</span>
-              <span className="text-xs text-fg-muted">
-                #{openedPr.number} · {t('panel.justOpened')}
-              </span>
-            </span>
-          </Link>
+        ) : unresolved ? (
+          <CodeQueryState query={unresolved} />
         ) : (
           <p className="flex items-center gap-1.5 px-1 text-xs text-fg-muted">
             <GitPullRequest strokeWidth={1.75} className="size-3.5" />

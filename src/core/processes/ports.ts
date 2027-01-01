@@ -20,6 +20,12 @@ export interface SpawnRequest {
   cwd: string;
   /** Allow-listed environment only (secrets `ChildEnv`); never the Core's own env. */
   env: Readonly<Record<string, string>>;
+  /** Names reviewed for this server only. Never extends an ordinary spawner's authority. */
+  mcpEnvKeys?: readonly string[];
+  /** Per-child keys from a verified runtime launch, never inherited across processes. */
+  runtimeEnvKeys?: readonly string[];
+  /** Names that a shell call, or the person for the shell of this machine, set (R4971). */
+  shellEnvKeys?: readonly string[];
   sandboxed: boolean;
   /**
    * Required when `sandboxed` (P): what the sandbox confines the command to (L09 §5.10). The
@@ -60,8 +66,30 @@ export interface OpenProcessRow {
   procStartTime: number | null;
 }
 
+/** A child in the table that the Core did not spawn itself. */
+export interface AdoptedProcess {
+  processId: string;
+  /**
+   * SIGTERM to the group, then SIGKILL after `graceMs` (default 3,000). Only the first call
+   * signals, and only while the pid still is the process that was adopted.
+   */
+  stop(graceMs?: number): Promise<{ escalated: boolean }>;
+  /** Closes the row. Afterwards `stop` signals nothing. */
+  ended(exitCode: number | null): void;
+}
+
 /** V's boot reaping (L06 §6.1): the rows a previous boot left open. */
 export interface ProcessRegistry {
+  /**
+   * M9: a child that a library of the Core started (the browser, L23 §5.1). It leads its own group
+   * on POSIX. A child that is gone already gets a closed row.
+   */
+  adopt(input: {
+    owner: ProcessOwner;
+    pid: number;
+    command: string;
+    args: readonly string[];
+  }): AdoptedProcess;
   liveFromOtherBoots(bootId: string): readonly OpenProcessRow[];
   markEnded(id: string, exitCode: number | null): void;
   /**
@@ -82,7 +110,13 @@ export interface ProbeResult {
 }
 
 export interface ProbeRunner {
-  run(command: string, args: readonly string[], timeoutMs: number): Promise<ProbeResult>;
+  /** An answer longer than `maxBytes` (default 64 KiB) counts as a failure. */
+  run(
+    command: string,
+    args: readonly string[],
+    timeoutMs: number,
+    maxBytes?: number,
+  ): Promise<ProbeResult>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -104,13 +138,16 @@ export interface Confiner {
     args: string[];
     env: Record<string, string>;
     /** Releases what the wrap holds (mount points); called once the child has exited. */
-    release(): void;
+    release(): void | Promise<void>;
   }>;
 }
 
 /** Secrets' child environment (L03 §5.5): whether a variable name may reach a child at all. */
 export interface ChildEnvPolicy {
-  isAllowedName(name: string): boolean;
+  isAllowedName(
+    name: string,
+    scope: Pick<SpawnRequest, 'owner' | 'runtimeEnvKeys' | 'shellEnvKeys'>,
+  ): boolean;
 }
 
 /** OS facts about a pid (`m3-verify` per OS, docs/testing/verify-log.md). */
@@ -120,4 +157,6 @@ export interface ProcInfo {
   /** Whether any member of the process group (POSIX) or the pid (Windows) is alive. */
   groupAlive(pgid: number): boolean;
   pidAlive(pid: number): boolean;
+  /** Captured before a supervisor can exit. Re-check each identity after reparenting. */
+  detachedChildren?(pgid: number): () => readonly number[];
 }

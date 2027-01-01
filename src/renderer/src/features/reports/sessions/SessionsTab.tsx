@@ -1,32 +1,37 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Agent, Model, SessionUsageRow, UsageReport } from '@/domain';
-import { Card, SearchInput, SegmentedControl } from '@/design-system/primitives';
-import { filterSessions } from '../lib/report-utils';
+import { Button, Card, SearchInput, SegmentedControl } from '@/design-system/primitives';
+import { usePagedQuery, type SessionUsageRow } from '@/services';
+import { ReportsState } from '../components/ReportsState';
+import { useReportsStore } from '../lib/reports-store';
+import type { Names } from '../lib/use-names';
 import { SessionDrawer } from './SessionDrawer';
 import { SessionsTable } from './SessionsTable';
 
 export interface SessionsTabProps {
-  report: UsageReport;
-  agents: Agent[];
-  models: Model[];
+  names: Names;
 }
 
 type StatusFilter = SessionUsageRow['status'] | 'all';
-const STATUSES: StatusFilter[] = ['all', 'running', 'completed', 'failed'];
+const STATUSES: StatusFilter[] = ['all', 'running', 'completed', 'failed', 'stopped'];
 
-/** Searchable list of sessions in the range; a row opens its per-step breakdown. */
-export function SessionsTab({ report, agents, models }: SessionsTabProps) {
+/** The sessions of the range, newest first and page by page; a row opens its steps. */
+export function SessionsTab({ names }: SessionsTabProps) {
   const { t } = useTranslation('reports');
+  const range = useReportsStore((s) => s.range);
+  const filters = useReportsStore((s) => s.filters);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
-  const [openId, setOpenId] = useState<string | undefined>();
+  const [opened, setOpened] = useState<SessionUsageRow | undefined>();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const rows = useMemo(
-    () => filterSessions(report.sessions, query, status),
-    [report.sessions, query, status],
-  );
-  const open = report.sessions.find((s) => s.id === openId);
+  const words = useDeferredValue(query.trim());
+  const sessions = usePagedQuery('reports.sessions', {
+    range,
+    ...filters,
+    ...(status === 'all' ? {} : { status }),
+    ...(words ? { query: words } : {}),
+  });
+  const { items } = sessions;
 
   return (
     <div className="flex flex-col gap-3">
@@ -34,6 +39,7 @@ export function SessionsTab({ report, agents, models }: SessionsTabProps) {
         <SearchInput
           value={query}
           onValueChange={setQuery}
+          maxLength={200}
           placeholder={t('sessions.search')}
           aria-label={t('sessions.search')}
           clearLabel={t('common:actions.clear')}
@@ -44,37 +50,48 @@ export function SessionsTab({ report, agents, models }: SessionsTabProps) {
           size="md"
           value={status}
           onValueChange={setStatus}
-          options={STATUSES.map((value) => ({
-            value,
-            label: `${t(`sessions.status.${value}`)} ${
-              value === 'all'
-                ? report.sessions.length
-                : report.sessions.filter((s) => s.status === value).length
-            }`,
-          }))}
+          options={STATUSES.map((value) => ({ value, label: t(`sessions.status.${value}`) }))}
           aria-label={t('sessions.statusLabel')}
         />
-        <span className="ml-auto text-xs text-fg-muted tabular">
-          {t('sessions.count', { count: rows.length })}
-        </span>
+        {sessions.status === 'ready' ? (
+          <span role="status" className="ml-auto text-xs text-fg-muted tabular">
+            {t(sessions.hasMore ? 'sessions.countMore' : 'sessions.count', {
+              count: items.length,
+            })}
+          </span>
+        ) : null}
       </div>
-      <Card className="overflow-hidden">
-        <SessionsTable
-          rows={rows}
-          agents={agents}
-          models={models}
-          selectedId={drawerOpen ? openId : undefined}
-          onOpen={(id) => {
-            setOpenId(id);
-            setDrawerOpen(true);
-          }}
-        />
-      </Card>
+      {sessions.status === 'ready' ? (
+        <>
+          <Card className="overflow-hidden">
+            <SessionsTable
+              rows={items}
+              names={names}
+              selectedId={drawerOpen ? opened?.id : undefined}
+              onOpen={(row) => {
+                setOpened(row);
+                setDrawerOpen(true);
+              }}
+            />
+          </Card>
+          {sessions.hasMore ? (
+            <Button
+              size="sm"
+              className="self-center"
+              loading={sessions.refetching}
+              onClick={() => void sessions.fetchNext()}
+            >
+              {t('common:actions.showMore')}
+            </Button>
+          ) : null}
+        </>
+      ) : (
+        <ReportsState query={sessions} />
+      )}
       <SessionDrawer
         open={drawerOpen}
-        session={open}
-        agent={agents.find((a) => a.id === open?.agentId)}
-        model={models.find((m) => m.id === open?.modelId)}
+        session={items.find((row) => row.id === opened?.id) ?? opened}
+        names={names}
         onOpenChange={setDrawerOpen}
       />
     </div>

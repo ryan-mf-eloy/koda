@@ -38,7 +38,17 @@ export interface EventRow {
 
 const COLUMNS = 'session_id, seq, type, v, at, principal, run_id, step_id, message_id, payload';
 
+/** An event of the log of a host. The number, the time and the author are the host's. */
+export type ForeignEvent = Omit<StoredEvent, 'sessionId' | 'v'>;
+
 export interface EngineLog extends SessionLog {
+  /**
+   * Writes an event of a host into its mirror (L24b §5.16). `append` refuses such a session: its
+   * numbers are the host's, so an event of this Core would take the place of one of them.
+   */
+  copy(tx: WriteTx, sessionId: string, event: ForeignEvent): StoredEvent;
+  /** The numbers up to here are known, though the last ones have no event. */
+  advance(tx: WriteTx, sessionId: string, seq: number): void;
   /** Rows with `seq > afterSeq` including tombstones (rebuild, fork copy). */
   readAll(sessionId: string, afterSeq: number, limit: number): StoredEvent[];
   deleteSnapshots(tx: WriteTx, messageId: string): void;
@@ -86,10 +96,12 @@ export function createSessionLog(deps: {
   clock: Clock;
   hub: LiveHub;
   project: Projector;
+  /** After the commit of an event. A host tells its desktop that there is more to read. */
+  logged?: ((sessionId: string) => void) | undefined;
 }): EngineLog {
   const { db, clock, hub } = deps;
   const sessionStmt = db.conn.prepare(
-    'select conversation_id, last_seq from sessions where id = ?',
+    'select conversation_id, last_seq, sync_state from sessions where id = ?',
   );
   const insert = db.conn.prepare(
     `insert into session_events (${COLUMNS}) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -100,13 +112,40 @@ export function createSessionLog(deps: {
   );
 
   const session = (id: string) => {
-    const row = sessionStmt.get(id) as { conversation_id: string; last_seq: number } | undefined;
+    const row = sessionStmt.get(id) as
+      { conversation_id: string; last_seq: number; sync_state: string | null } | undefined;
     if (!row) throw new KodaError('session.not_found', { params: { id } });
     return row;
   };
 
   const readAll = (sessionId: string, afterSeq: number, limit: number): StoredEvent[] =>
     (readStmt.all(sessionId, afterSeq, limit) as EventRow[]).flatMap((row) => toStored(row) ?? []);
+
+  function write(tx: WriteTx, event: StoredEvent, conversationId: string) {
+    const json = JSON.stringify(event.payload);
+    if (Buffer.byteLength(json, 'utf8') > PAYLOAD_MAX_BYTES) {
+      throw new KodaError('core.internal', { detail: `${event.type} payload over 64 KB` });
+    }
+    insert.run(
+      event.sessionId,
+      event.seq,
+      event.type,
+      event.v,
+      event.at,
+      event.principal,
+      event.runId,
+      event.stepId,
+      event.messageId,
+      json,
+    );
+    bump.run(event.seq, event.sessionId);
+    deps.project(tx, event, conversationId);
+    if (deps.logged) tx.afterCommit(() => deps.logged?.(event.sessionId));
+    // An unpublished import may contain gigabytes. A future subscriber reads the durable log.
+    if (!event.tombstone && hub.needsDelivery(conversationId))
+      tx.afterCommit(() => hub.publish(conversationId, toEventItem(event)));
+    return event;
+  }
 
   return {
     append(tx, sessionId, input) {
@@ -115,12 +154,9 @@ export function createSessionLog(deps: {
         const paths = parsed.error.issues.map((i) => i.path.join('.') || '(root)').join(', ');
         throw new KodaError('core.internal', { detail: `invalid ${input.type} at ${paths}` });
       }
-      const payload = parsed.data as Record<string, unknown>;
-      const json = JSON.stringify(payload);
-      if (Buffer.byteLength(json, 'utf8') > PAYLOAD_MAX_BYTES) {
-        throw new KodaError('core.internal', { detail: `${input.type} payload over 64 KB` });
-      }
-      const { conversation_id: conversationId, last_seq: lastSeq } = session(sessionId);
+      const { conversation_id: conversationId, last_seq: lastSeq, sync_state } = session(sessionId);
+      if (sync_state !== null && sync_state !== 'detached')
+        throw new KodaError('core.internal', { detail: `${input.type} in the log of a host` });
       const event: StoredEvent = {
         sessionId,
         seq: lastSeq + 1,
@@ -131,25 +167,19 @@ export function createSessionLog(deps: {
         runId: input.runId ?? null,
         stepId: input.stepId ?? null,
         messageId: input.messageId ?? null,
-        payload,
+        payload: parsed.data as Record<string, unknown>,
         tombstone: false,
       };
-      insert.run(
-        sessionId,
-        event.seq,
-        event.type,
-        event.v,
-        event.at,
-        event.principal,
-        event.runId,
-        event.stepId,
-        event.messageId,
-        json,
-      );
-      bump.run(event.seq, sessionId);
-      deps.project(tx, event, conversationId);
-      tx.afterCommit(() => hub.publish(conversationId, toEventItem(event)));
-      return event;
+      return write(tx, event, conversationId);
+    },
+    copy(tx, sessionId, event) {
+      const { conversation_id: conversationId, last_seq: lastSeq, sync_state } = session(sessionId);
+      if ((sync_state !== 'behind' && sync_state !== 'live') || event.seq <= lastSeq)
+        throw new KodaError('core.internal', { detail: `cannot copy ${event.type}` });
+      return write(tx, { ...event, sessionId, v: SESSION_EVENT_VERSION }, conversationId);
+    },
+    advance(_tx, sessionId, seq) {
+      if (session(sessionId).last_seq < seq) bump.run(seq, sessionId);
     },
     read: (sessionId, afterSeq, limit) =>
       readAll(sessionId, afterSeq, limit).filter((event) => !event.tombstone),
@@ -168,7 +198,8 @@ export function createSessionLog(deps: {
         .prepare(
           `select session_id, seq, type, payload from session_events
             where message_id = ? and type in ('message.created', 'message.block_snapshot',
-              'message.block_closed', 'message.block_updated')`,
+              'message.block_closed', 'message.block_updated', 'message.work_updated',
+              'message.blocks_discarded')`,
         )
         .all(messageId) as Pick<EventRow, 'session_id' | 'seq' | 'type' | 'payload'>[];
       const update = tx.conn.prepare(

@@ -11,28 +11,27 @@ import {
   PageHeader,
   Skeleton,
 } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { ProjectControls, ForgeNotice } from '../projects/ProjectControls';
+import { CodeQueryState } from './CodeQueryState';
 import { useRepo } from '../hooks/use-repo';
 import { CodeTabs, type CodeTab } from './CodeTabs';
 import { GitProfileButton } from './GitProfileButton';
-import { HostChip } from './HostChip';
+import { HostMark } from './HostMark';
 import { WorktreeSwitcher } from './WorktreeSwitcher';
 
 export interface CodeFrameProps {
   repoId: string;
   tab: CodeTab;
   worktreeId?: string;
-  /** Extra buttons in the header, before the Git profile and the host chip. */
-  actions?: ReactNode;
   children: ReactNode;
 }
 
-/** The project header every Code route shares: repo, Git profile, host, worktree switcher and tabs. */
-export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFrameProps) {
+/** The project header every Code route shares: host mark, name, Git profile, worktree and one menu. */
+export function CodeFrame({ repoId, tab, worktreeId, children }: CodeFrameProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const { status, repo, worktree, unavailable } = useRepo(repoId, worktreeId);
-  const hosts = useResource(() => services.code.hosts(), []);
+  const query = useRepo(repoId, worktreeId);
+  const { status, repo, worktree, unavailable } = query;
 
   if (unavailable) {
     return (
@@ -43,7 +42,15 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
     );
   }
 
-  if (status === 'ready' && !repo) {
+  const missing =
+    query.error?.code === 'code.repo_not_found' || query.error?.code === 'rpc.invalid_input';
+  if (status === 'error' && !missing && !repo)
+    return (
+      <Page>
+        <CodeQueryState query={query} />
+      </Page>
+    );
+  if (status !== 'loading' && (!repo || missing)) {
     return (
       <Page>
         <EmptyState
@@ -57,9 +64,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           }
           title={t('notFound.title')}
           description={t('notFound.description')}
-          action={
-            <Button onClick={() => navigate('/code/acme-web')}>{t('notFound.action')}</Button>
-          }
+          action={<Button onClick={() => navigate('/code')}>{t('notFound.action')}</Button>}
         />
       </Page>
     );
@@ -68,7 +73,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
   return (
     <Page className="@container/code">
       <PageHeader
-        icon={<FolderGit2 strokeWidth={1.75} />}
+        icon={repo ? <HostMark repo={repo} /> : <FolderGit2 strokeWidth={1.75} />}
         title={
           repo ? (
             <span>
@@ -80,22 +85,20 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           )
         }
         actions={
-          repo && worktree ? (
+          repo ? (
             <>
-              {actions}
-              <GitProfileButton repo={repo} />
-              <span className="hidden @3xl/code:flex">
-                <HostChip
-                  host={repo.host}
-                  machine={hosts.data?.find((h) => h.id === repo.hostId)}
-                />
+              <span className="flex min-w-0 max-md:hidden">
+                <GitProfileButton repo={repo} />
               </span>
-              <WorktreeSwitcher repo={repo} current={worktree} />
+              {worktree && <WorktreeSwitcher repo={repo} current={worktree} />}
+              <ProjectControls key={repo.id} repo={repo} />
             </>
           ) : null
         }
-        tabs={<CodeTabs repoId={repoId} worktreeId={worktree?.id} value={tab} />}
+        tabs={repo ? <CodeTabs repoId={repoId} worktreeId={worktree?.id} value={tab} /> : undefined}
       />
+      {repo && <ForgeNotice repo={repo} />}
+      {status === 'error' && <CodeQueryState query={query} />}
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </Page>
   );

@@ -52,6 +52,9 @@ export interface CacheEntry {
   error: KodaError | undefined;
   stale: boolean;
   fetchedAt: number;
+  expiresAt?: number;
+  /** Of a query that is dropped when nobody waits for it any more (`query-cache.ts`). */
+  controller?: AbortController | undefined;
   subscribers: number;
   releasedAt: number | null;
   pages: Page[];
@@ -59,6 +62,8 @@ export interface CacheEntry {
   /** Internal: request sequence (a stale response never overwrites a newer one). */
   requestSeq: number;
   inflight: boolean;
+  /** Internal: a change arrived while a request was on its way, so its answer may be old. */
+  overtaken: boolean;
   /** Internal: bumped on every value written from the server (rollback check). */
   serverVersion: number;
   /** Internal: last subscribe/read time, for "most recently used first" and the LRU. */
@@ -67,6 +72,8 @@ export interface CacheEntry {
   retryTimer: unknown;
   refetchTimer: unknown;
   listeners: Set<() => void>;
+  /** Internal: loaders to reject when the entry leaves the cache. */
+  onDrop: Set<() => void>;
   snapshot: QuerySnapshot;
 }
 

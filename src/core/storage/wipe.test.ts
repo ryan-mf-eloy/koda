@@ -1,5 +1,15 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import {
+  linkSync,
+  symlinkSync,
+  realpathSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
@@ -22,7 +32,7 @@ const participants = (): WipeParticipants => ({
   removeVendorHooks: () => {
     calls.push('removeVendorHooks');
     return Promise.resolve([
-      { step: 'revoke', target: 'hook:github', ok: false, errorKey: 'wipe.remove_by_hand' },
+      { step: 'revoke', target: 'hook:github', ok: false, errorKey: 'storage.wipe.hook_left' },
     ]);
   },
   mcpRevokeAll: () => {
@@ -31,7 +41,17 @@ const participants = (): WipeParticipants => ({
   },
   integrationsRevokeAll: () => {
     calls.push('integrationsRevokeAll');
-    return Promise.resolve([{ step: 'revoke', target: 'acc_1', ok: true }]);
+    return Promise.resolve([
+      { step: 'revoke', target: 'acc_1', ok: true },
+      {
+        step: 'integrations',
+        target: 'acc_2',
+        ok: false,
+        integrationId: 'github',
+        errorKey: 'storage.wipe.hook_left',
+        revokeUrl: 'https://github.com/settings/tokens',
+      },
+    ]);
   },
   devicesRevokeAll: () => {
     calls.push('devicesRevokeAll');
@@ -43,12 +63,16 @@ const participants = (): WipeParticipants => ({
   },
 });
 
-function boot(options: { fault?: FaultPoint; participants?: WipeParticipants } = {}) {
+type Handlers = Parameters<typeof fakeHostBridge>[0];
+function boot(
+  options: { fault?: FaultPoint; participants?: WipeParticipants; handlers?: Handlers } = {},
+) {
   const restarts: string[] = [];
   const bridge = fakeHostBridge({
     'os.confirm': () => ({ confirmed: true }),
     'loginItem.remove': () => ({ ok: true, method: 'test' }),
     'power.cancelAllWakes': () => ({ ok: true, removed: 2 }),
+    ...options.handlers,
   });
   const t = openTestCore({}, data.path, {
     ports: { clock: kernel.clock, ids: kernel.ids, hostBridge: bridge },
@@ -93,7 +117,12 @@ function populated() {
   const ws = join(tmp.path, 'ws');
   a.t.core.settings.set('workspaceFolder', ws, 'system');
   a.t.core.settings.set('theme', 'dark', 'system');
-  for (const dir of ['crash/outbox', 'mcp/runtime', 'cache/agents/agt_1']) {
+  for (const dir of [
+    'crash/outbox',
+    'mcp/runtime',
+    'runtimes/codex/isolated',
+    'cache/agents/agt_1',
+  ]) {
     mkdirSync(join(data.path, dir), { recursive: true });
     writeFileSync(join(data.path, dir, 'f'), 'x');
   }
@@ -130,7 +159,7 @@ describe('storage.wipe (L02 §5.11)', () => {
       step: 'revoke',
       target: 'hook:github',
       ok: false,
-      errorKey: 'wipe.remove_by_hand',
+      errorKey: 'storage.wipe.hook_left',
     });
     const left = readdirSync(data.path).filter((n) => !/^koda\.(db|lock)/.test(n));
     expect(left.sort()).toEqual(['koda.replace.json', 'logs']);
@@ -156,6 +185,14 @@ describe('storage.wipe (L02 §5.11)', () => {
       .get() as string;
     conn.close();
     expect(JSON.parse(event)).toEqual({ results: value.results });
+    expect(value.results).toContainEqual({
+      step: 'integrations',
+      target: 'acc_2',
+      ok: false,
+      integrationId: 'github',
+      errorKey: 'storage.wipe.hook_left',
+      revokeUrl: 'https://github.com/settings/tokens',
+    });
   });
 
   it('L26 AC 14: alsoWorkspaceFiles deletes <workspace>/agents; no confirm token fails', async () => {
@@ -178,8 +215,38 @@ describe('storage.wipe (L02 §5.11)', () => {
     expect(methods).toContain('power.cancelAllWakes');
     expect(existsSync(join(data.path, 'crash', 'outbox'))).toBe(false);
     expect(existsSync(join(data.path, 'mcp', 'runtime'))).toBe(false);
+    expect(existsSync(join(data.path, 'runtimes'))).toBe(false);
     expect(calls.indexOf('removeVendorHooks')).toBeLessThan(calls.indexOf('mcpRevokeAll'));
     expect(calls.indexOf('removeVendorHooks')).toBeLessThan(calls.indexOf('integrationsRevokeAll'));
+    t.close();
+  });
+
+  it.each([
+    ['is deleted', () => ({ ok: true as const }), { ok: true }],
+    [
+      'that stays is told',
+      () => {
+        throw new KodaError('rpc.timeout');
+      },
+      { ok: false, errorKey: 'rpc.timeout' },
+    ],
+    ['of another system is in the database', () => ({ unsupported: true as const }), undefined],
+  ])('L02 §5.11 step 7: the anchor in the Keychain %s', async (_, answer, outcome) => {
+    const asked: string[] = [];
+    const { t, client } = boot({
+      handlers: {
+        'vault.anchorDelete': ({ instanceId }) => {
+          asked.push(instanceId);
+          return answer();
+        },
+      },
+    });
+    const id = meta('instance.id');
+    const { value } = await client.storage.wipe({ confirm: 'delete-all' });
+    expect(asked).toEqual([id]);
+    expect(value.results.find(({ target }) => target === 'vault.anchorDelete')).toEqual(
+      outcome && { step: 'os', target: 'vault.anchorDelete', ...outcome },
+    );
     t.close();
   });
 
@@ -233,10 +300,12 @@ describe('wipe crash safety (L02 §5.11; review M1 #9, #10)', () => {
     a.t.close();
     // A path the killed wipe had not reached yet: the boot finishes the deletions.
     writeFileSync(join(data.path, 'late-file'), 'x');
+    mkdirSync(join(profile(), 'runtime'), { recursive: true });
     const b = boot();
     expect(b.t.core.settings.get('theme')).toBeUndefined();
     b.t.close();
     expect(existsSync(join(data.path, 'late-file'))).toBe(false);
+    expect(existsSync(profile())).toBe(false);
     expect(storedWiped()).toContainEqual(
       expect.objectContaining({ step: 'wipe', target: 'interrupted', ok: false }),
     );
@@ -289,4 +358,111 @@ describe('wipe crash safety (L02 §5.11; review M1 #9, #10)', () => {
     b.t.close();
     expect(storedWiped()).toEqual(value.results);
   });
+});
+
+it('L02 AC 32: measures the isolated profile and removes only that root after asynchronous shutdown', async () => {
+  const a = boot({
+    participants: {
+      async stopWork() {
+        await Promise.resolve();
+        calls.push('stopped');
+      },
+      mcpRevokeAll: async () => {
+        calls.push('revoke');
+        return [];
+      },
+    },
+  });
+  try {
+    const root = profile();
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({
+      mcpBytes: 0,
+      runtimeBytes: 0,
+    });
+    mkdirSync(join(root, 'runtime'), { recursive: true });
+    writeFileSync(join(root, 'runtime', 'node'), '123');
+    writeFileSync(join(root, 'package'), '45');
+    const sibling = join(root, '..', 'another-profile');
+    writeFileSync(sibling, 'keep');
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({
+      mcpBytes: 5,
+      runtimeBytes: 3,
+    });
+    await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(calls.slice(0, 2)).toEqual(['stopped', 'revoke']);
+    expect(existsSync(root)).toBe(false);
+    expect(readFileSync(sibling, 'utf8')).toBe('keep');
+  } finally {
+    a.t.close();
+  }
+});
+
+it('L02 AC 32: redirected MCP base cannot redirect measurement or a wipe', async () => {
+  const a = boot();
+  try {
+    const root = profile();
+    const victim = join(tmp.path, 'unrelated');
+    mkdirSync(join(victim, basename(root)), { recursive: true });
+    const sentinel = join(victim, basename(root), 'keep');
+    writeFileSync(sentinel, 'keep');
+    symlinkSync(victim, dirname(root), 'junction');
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({
+      mcpBytes: null,
+      runtimeBytes: null,
+    });
+    const { value } = await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(value.results).toContainEqual(
+      expect.objectContaining({ step: 'delete', target: 'mcp-root', ok: false }),
+    );
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep');
+  } finally {
+    a.t.close();
+  }
+});
+
+function profile() {
+  return join(
+    realpathSync.native(tmp.path),
+    'koda-mcp',
+    createHash('sha256').update(realpathSync.native(data.path)).digest('hex'),
+  );
+}
+
+it('L02 AC 32: rejected shutdown is reported before best-effort revocation', async () => {
+  const a = boot({
+    participants: {
+      stopWork: async () => {
+        throw new KodaError('core.no_host');
+      },
+      mcpRevokeAll: async () => {
+        calls.push('revoke');
+        return [];
+      },
+    },
+  });
+  try {
+    const { value } = await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(value.results).toContainEqual({
+      step: 'stop',
+      target: 'work',
+      ok: false,
+      errorKey: 'core.no_host',
+    });
+    expect(calls.filter((c) => c === 'revoke')).toHaveLength(1);
+  } finally {
+    a.t.close();
+  }
+});
+
+it('L02 AC 32: a linked log for today cannot truncate an external file during wipe', async () => {
+  const a = boot();
+  try {
+    const file = join(tmp.path, 'retained.log');
+    writeFileSync(file, 'keep');
+    linkSync(file, join(data.path, 'logs', 'mcp-2026-01-01.log'));
+    await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(readFileSync(file, 'utf8')).toBe('keep');
+  } finally {
+    a.t.close();
+  }
 });

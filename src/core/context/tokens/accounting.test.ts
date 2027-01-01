@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { migratedTestDb, seedSession, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
-import { seedSession, testProfile } from '../testing';
+import { testProfile } from '../testing';
 import { createTokenAccounting } from './accounting';
 import { calibrationStore } from './calibration';
 import { scaleToTotal } from './categories';

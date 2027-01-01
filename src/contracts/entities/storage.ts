@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { KodaErrorSchema } from '../schemas/error';
 import { KeyTextSchema } from '../text';
-import { AgentIdSchema } from './agent-parts';
+import { AgentIdSchema, IntegrationIdSchema } from './agent-parts';
 
 /** Re-exported for `rpc/storage.ts` (one definition, in `agent-parts.ts`). */
 export { AgentIdSchema };
@@ -26,6 +26,9 @@ export const JobIdSchema = idSchema('job');
  * own schema instead of `idSchema('blb')`.
  */
 export const BlobIdSchema = z.string().regex(/^blb_[0-9a-f]{64}$/);
+export function blobUrl(id: string, variant?: 'display-image' | 'thumbnail') {
+  return 'koda-blob://' + id + (variant ? '?derivative=' + variant : '');
+}
 
 /** A migration id, `YYYYMMDDHHmmss_<module>_<slug>` (L02 §2.2 `schema_migrations`). */
 export const SchemaHeadSchema = z
@@ -210,6 +213,15 @@ export const WipeStepResultSchema = z.object({
   target: z.string().max(256),
   ok: z.boolean(),
   errorKey: MessageKey.optional(),
+  integrationId: IntegrationIdSchema.optional(),
+  revokeUrl: z
+    .url({ protocol: /^https$/, hostname: z.regexes.domain })
+    .max(2048)
+    .refine((raw) => {
+      const url = new URL(raw);
+      return !url.username && !url.password && !url.port && !/[?#]/.test(raw);
+    })
+    .optional(),
 });
 
 /** Results of one wipe: one row per hook, grant, device, host and path group (§5.11). */
@@ -218,13 +230,14 @@ export const WIPE_RESULTS_MAX = 256;
 // ---------------------------------------------------------------------------------------------
 // Maintenance (L02 §2.4, §5.9)
 
-/** `storage.rebuildProjections { which }` (L02 §3); an owner not present yet does nothing. */
+/** `storage.rebuildProjections { which }` (L02 §2.4, §3): each name has an owner that answers. */
 export const ProjectionSchema = z.enum([
   'fts',
   'vectors',
   'messages',
   'inbox',
   'usage',
+  'development',
   'agent-storage',
 ]);
 

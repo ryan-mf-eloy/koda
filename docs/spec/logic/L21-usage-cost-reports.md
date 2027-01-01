@@ -39,6 +39,10 @@ through L09).
 
 ### 2.1 `usage_events` (the ledger; append-only facts)
 
+L07 assigns a distinct key to each summary attempt and each reduction call (R279).
+Each call has purpose `compaction` and keeps session attribution. The applied summary links
+the final successful event when one is available. Earlier calls stay in the ledger.
+
 | Column                                               | Type    | Null | Default | Notes                                                                                                                                    |
 | ---------------------------------------------------- | ------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                                                 | TEXT PK | no   |         | `use_…`; for mirrored rows, the id the host assigned (§5.12)                                                                             |
@@ -126,25 +130,36 @@ INTEGER, PRIMARY KEY (provider_id, credential_id, window_key))` — the period a
 for, so a restart neither re-fires nor forgets (§4.2). `period_key` = the window's `resets_at` as
 ms, or `'open'` when unknown.
 
-### 2.5 Tables owned elsewhere
+### 2.5 `usage_projection_state`
+
+One row: `(id INTEGER PK CHECK (id = 1), zone TEXT, target_zone TEXT, cursor TEXT, frozen_before
+TEXT)`. `zone` is the zone of the buckets that are not frozen. It is `null` while rows are in more
+than one zone: a move that another one replaced half way, or rows from before this table existed.
+`target_zone` and `cursor` are set while rows move to another zone (§5.6): `cursor` is the last
+ledger row moved. `frozen_before` is
+the first bucket that still has all of its raw rows (§5.7), `null` before the first deletion. An
+export and a restore keep the three tables: an old alert row names an old period, so it holds back
+nothing.
+
+### 2.6 Tables owned elsewhere
 
 Budgets: the single `budgets` table is L09's (§2.3 there; R3). Plans: `plan_periods` and the
 bundled plan list are L04's (§2.8 there). L21 defines no budget or plan table.
 
 ## 3. Contract
 
-| Name                   | Kind    | Input                                                                                                     | Output                                                                                                         | Principal      | Errors                 |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
-| `reports.usage`        | query   | `{ range: ReportRange, agentId?, modelId?, projectId? }`                                                  | `UsageReport`                                                                                                  | remote-allowed | `usage.invalid_filter` |
-| `reports.series`       | query   | `{ range, dimension: 'provider' \| 'model' \| 'agent' \| 'project', id, agentId?, modelId?, projectId? }` | `UsagePoint[]` for one breakdown row (§5.9.2 definitions)                                                      | remote-allowed | `usage.invalid_filter` |
-| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                          | page of `SessionUsageRow`                                                                                      | remote-allowed | —                      |
-| `reports.sessionSteps` | query   | `{ sessionId }`                                                                                           | `{ steps: SessionStep[], overhead: Usage }` (§5.9.8)                                                           | remote-allowed | `usage.not_found`      |
-| `reports.limits`       | query   | —                                                                                                         | `{ providerId, windows: UsageWindow[], history: Record<windowKey, number[]>, rule: { enabled, threshold } }[]` | remote-allowed | —                      |
-| `reports.export`       | query   | `{ range, filters, format: 'csv' }`                                                                       | `{ blobId, rows }` (raw events, one row per ledger row)                                                        | local-only     | —                      |
-| `usage.today`          | query   | —                                                                                                         | `TodayUsage` (§5.9.9)                                                                                          | remote-allowed | —                      |
-| `usage.agentStats`     | query   | `{ agentId }`                                                                                             | ledger fields of `AgentStats` (§5.9.10)                                                                        | remote-allowed | —                      |
-| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`                      | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                | remote-allowed | `usage.invalid_filter` |
-| `usage.setAlertRule`   | command | `{ providerId, enabled?, threshold? }`                                                                    | rule                                                                                                           | remote-allowed | `usage.invalid_filter` |
+| Name                   | Kind    | Input                                                                                                     | Output                                                                                                                                                          | Principal      | Errors                 |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- |
+| `reports.usage`        | query   | `{ range: ReportRange, agentId?, modelId?, projectId? }`                                                  | `UsageReport`                                                                                                                                                   | remote-allowed | `usage.invalid_filter` |
+| `reports.series`       | query   | `{ range, dimension: 'provider' \| 'model' \| 'agent' \| 'project', id, agentId?, modelId?, projectId? }` | `UsagePoint[]` for one breakdown row (§5.9.2 definitions)                                                                                                       | remote-allowed | `usage.invalid_filter` |
+| `reports.sessions`     | query   | `{ range, agentId?, modelId?, projectId?, status?, query?, cursor?, limit≤100 }`                          | page of `SessionUsageRow`                                                                                                                                       | remote-allowed | `usage.invalid_filter` |
+| `reports.sessionSteps` | query   | `{ sessionId }`                                                                                           | `{ steps: SessionStep[], overhead: Usage }` (§5.9.8)                                                                                                            | remote-allowed | `usage.not_found`      |
+| `reports.limits`       | query   | —                                                                                                         | `{ providerId, windows: UsageWindow[], history: Record<windowKey, number[]>, rule: { enabled, threshold } }[]`                                                  | remote-allowed | —                      |
+| `reports.export`       | command | `{ range, filters, format: 'csv' }`                                                                       | `{ blobId, rows, truncated }` (raw events, one row per ledger row; a command because it stores a file; `truncated` when rows of the range were already deleted) | local-only     | `usage.invalid_filter` |
+| `usage.today`          | query   | —                                                                                                         | `TodayUsage` (§5.9.9)                                                                                                                                           | remote-allowed | —                      |
+| `usage.agentStats`     | query   | `{ agentId }`                                                                                             | ledger fields of `AgentStats` (§5.9.10)                                                                                                                         | remote-allowed | `usage.invalid_filter` |
+| `usage.costOf`         | query   | exactly one of `{ rootRunId }`, `{ automationRunId }`, `{ taskId }`, `{ sessionId }`                      | `Usage & { truncated: boolean }` (raw; `truncated` when rows older than retention were deleted)                                                                 | remote-allowed | —                      |
+| `usage.setAlertRule`   | command | `{ providerId, enabled?, threshold? }`                                                                    | rule                                                                                                                                                            | remote-allowed | `usage.invalid_filter` |
 
 `Usage` is the shared aggregate shape: `{ tokens, inputTokens, outputTokens, cachedTokens, requests,
 cliTurns, billedUsd: number | null, equivalentUsd: number | null, unpricedRequests,
@@ -152,6 +167,10 @@ estimatedRequests }`. A money component is `null` when the aggregate contains ro
 and none of them is priced; it is `0` when the aggregate has no rows of that source (§5.3).
 
 PNG export of charts is rendered by the client from the same data; the Core has no image export.
+An id is a valid filter when its owner knows it or when a call was ever made with it, so the past of a
+deleted agent, model or project stays readable. Any other id is `usage.invalid_filter`. `usage.costOf` names
+work and not a filter: work without a call costs nothing yet, which is an answer (R4422).
+
 Budget limits are read and written through L09 (`guardrails.budgets`, `guardrails.setBudget`); L21
 has no budget command.
 
@@ -207,7 +226,7 @@ windows fire independently.
 | `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)                                        | lead agent, run, task                                                                |
 | `review`               | reviewer runs (L20)                                                                                   | as `chat`                                                                            |
 | `explain-failure`      | CI failure explanation (L20)                                                                          | as `chat`; project                                                                   |
-| `title`                | conversation and session titles (L06)                                                                 | conversation; agent if any; the triggering run                                       |
+| `title`                | conversation and session titles (L06)                                                                 | as `chat`, without a step; agent if any (R4672)                                      |
 | `handoff`              | handoff summaries on model switch (L06)                                                               | session; the triggering run                                                          |
 | `compaction`           | L07 summarise-and-continue, provider-native compaction calls                                          | session; the run that triggered it (null for a manual compaction outside a run)      |
 | `token-count`          | provider token-count calls (L07)                                                                      | session; the triggering run                                                          |
@@ -223,6 +242,15 @@ Not purposes: `precheck` (automation prechecks make no model call, R22), `summar
 run summaries are the first line of the final text, L18), `tool-model` (no model-backed tool exists
 in the specs). Rows of non-run purposes carry the `run_id` and `root_run_id` of the run that caused
 them, so per-run spend includes them (§5.4).
+
+**One-shot CLI jobs (R3382).** Once an adapter invocation starts, record one
+subscription row for its report with the chosen login and the triggering
+purpose (`title`, `handoff` or `memory-consolidation`). Use `calls = null`
+for the turn. Keep reported zeroes distinct from missing usage. Pass
+`usage = null` for the latter so §5.8 applies, including on a timeout.
+Retry a failed ledger write once with the same job key and timestamp.
+Rejecting a job before invocation creates no generation row. Provider-net
+remains the sole recorder of native one-shot calls.
 
 Rule: the engine's model-call wrapper takes `purpose` as a required argument; a call without one does
 not compile (contract type), and a CI test enumerates every call site through the wrapper's fake and
@@ -265,12 +293,20 @@ counted as one request each" whenever `cliTurns > 0`.
 | codex `tokenUsage`      | `inputTokens − cachedInputTokens`                                               | `cachedInputTokens`                 | 0                                                                                                                                  | `outputTokens` | `reasoningOutputTokens`              |
 | Copilot / ACP           | as reported; missing fields 0                                                   |                                     |                                                                                                                                    |                |                                      |
 
+For a CLI thread, derive the stored thread reference from the credential, session, agent and
+runtime thread id (R3083). An id reused by a different account or agent cannot inherit another
+thread's baseline. Replaying the same ledger key leaves the baseline unchanged.
+
 Every report is Zod-validated at the boundary; negative or non-integer values are clamped to 0 and
 logged (field names only). The same holds for tool-fee call counts; `<kind>_seconds` may be
 fractional and is dropped (logged the same way) above 10⁹ s. `startedAt` and `at` are refused past
 8.64 × 10¹⁵ ms, the last instant a `Date` holds, so no bound value can fail inside `record`.
 
 ### 5.3 Cost computation: billed and API-equivalent
+
+The Core and the scripted transport use the same pure calculation for steps 1–3 in
+`contracts/lib/usage-cost` (ADR 0023). Only the Core selects authoritative prices and
+writes ledger rows. A desktop projection must never reconstruct a billed amount.
 
 For one row with rule R (L04 §2.5, `priceRuleAt(model, started_at)`):
 
@@ -302,6 +338,18 @@ query, view, export column or event carries their sum. "Unknown stays unknown": 
 `null` when every row of its source in the aggregate is unpriced, and `unpricedRequests > 0` marks
 a partial figure otherwise.
 
+The direct Anthropic API lists [web search fees](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+separately from token charges. As verified on 2026-12-16, USD 10 per 1,000 searches yields
+10,000 micro-USD per search. Include this component in the catalogue rule for direct,
+tool-capable models with known input and output prices. A missing rule stays missing.
+Other providers and user-defined price rules never inherit that rate.
+
+For native search (R280), read the provider's cumulative
+`usage.server_tool_use.web_search_requests` from the stream. Use the highest valid count
+once in `toolFees.web_search` on the originating model attempt. Each retry has its own usage
+row. The receipt and citation counts never supply a missing measurement. A tool step for the
+same action adds no separate charge.
+
 ### 5.4 Spend for budgets (port for L09)
 
 L09 owns budgets (R3): the `budgets` table, scopes, defaults, `basis`, warn ratio, the
@@ -322,8 +370,9 @@ persisted evaluation state, the pre-call estimate formula and the hold, approval
 - External runtimes report after each turn; L09 calls `spend` on `usage.recorded` (L05 §5.9 hard
   kill).
 - As built (`core/usage/spend.ts`): no in-flight estimate is added to `spend`. A call that has not
-  reported has no row, and L09 prices the next call itself (`maxNextCallCost`); a call cut short is
-  an `estimated` row (§5.8) counted as soon as it is written. For `run`, `tokens` is exact from the
+  reported has no row. L09 prices the next call itself (`maxNextCallCost`) and keeps the estimates
+  of the calls that are on their way until `record` has written their rows (§5.13 there, R5755); a
+  call cut short is an `estimated` row (§5.8) counted as soon as it is written. For `run`, `tokens` is exact from the
   raw rows; `usage_hourly` keeps no per-row cost, so for `agent-day` and `workspace-month` a group
   with any unpriced row counts all of its input and output tokens (an upper bound: a token limit
   can trip earlier, never later). `unpricedRequests` counts ledger rows.
@@ -345,12 +394,25 @@ Components are never added.
 ### 5.6 Time and buckets
 
 - The workspace time zone is the setting `timezone` (L26; `auto` = the OS zone). `local_bucket`
-  and `local_weekday` are computed at insert with it.
-- Changing the zone rewrites the two derived columns and rebuilds `usage_hourly` in a background job
-  (batches of 10,000 rows) for buckets at or after the raw retention cut-off only; frozen rows
-  (§5.7) keep the zone they were written in. Reports show `MascotLoader` until it finishes.
+  and `local_weekday` are computed at insert with it. Agent-day and workspace-month budgets
+  use the same zone resolver and injected clock as the ledger and the Today view.
+- The Core compares the resolved zone with the stored one at start and when the setting or the zone
+  of the machine changes (R4402). The runtime keeps the zone it read first, so the Core makes it read
+  the zone again once a minute and when the computer wakes, and not on every read (R4673). On a difference, a background job moves the raw rows in batches. In
+  one transaction for each batch it writes the two derived columns, takes the contribution of each
+  row out of its old bucket and adds it to the new one. The projection equals the raw rows after
+  every batch, so no row is lost or counted twice. The newest rows move last. Until the move ends,
+  and also before it was noticed, budgets and `usage.today` do not read the stored buckets of a day or
+  a month. They read the ledger rows between its first and its last instant in the current zone, so
+  they never show less than was spent (R4665). A report can place a row in its old hour until the move
+  ends, and is then read again. New rows use the target zone. The
+  job resumes from `cursor` after a restart (R4401). Frozen rows (§5.7) keep their zone, and a row
+  that would move into a frozen bucket stays where it is.
 - A DST fall-back hour maps both clock hours to one bucket; spring-forward has no bucket for the
-  missing hour. Both are accepted and tested.
+  missing hour. Both are accepted and tested. The hourly series has one point for each distinct
+  bucket, so 24 hours that repeat one give 23 points (R4406). A clock that changes at a quarter to the
+  hour (Pacific/Chatham) also repeats two hours or cuts one to 15 minutes. Each of them is still one
+  point, dated at its first instant, and the points add up to the totals (R4674).
 - Ranges (now = clock time, `B(t)` = local bucket of t):
   - `24h`: buckets `B(now − 23 h) … B(now)` (24 hourly points).
   - `7d`, `30d`, `90d`: local days `today − (N−1) … today` (N daily points; today partial).
@@ -358,7 +420,9 @@ Components are never added.
 
 ### 5.7 Retention
 
-Raw `usage_events` older than 400 days (range 90–3650, setting `usage.retentionDays`, L26) are
+Rows are deleted by whole buckets, and `frozen_before` keeps the bound (R4403). That stored bound, not
+the setting, decides which buckets are frozen and when an answer is `truncated`: a user can raise the
+setting after a deletion. Raw `usage_events` older than 400 days (range 90–3650, setting `usage.retentionDays`, L26) are
 deleted after their `usage_hourly` rows are confirmed present; `usage_hourly` is kept forever
 (~100 bytes per row). `usage_hourly` rows whose bucket is older than the raw retention cut-off are
 **frozen**: the nightly drift check (invariant 6), the from-scratch rebuild and the time-zone
@@ -367,6 +431,12 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 `usage.costOf`, which state the cut-off (`truncated`).
 
 ### 5.8 Estimates
+
+When transport fails after generated content starts (text, reasoning or tool input), the stream
+was interrupted. Record `aborted` with the original error code. A provider's explicit `error`
+finish remains `error`, even after content. For each attempt use its own reported counts when
+available. A retry starts a new row, reusing the input count and counting only its own output.
+L04 §5.10 links every row to its step through `usage.recorded`.
 
 | Situation                                                                                               | Behaviour                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -377,6 +447,14 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 | Call failed (`error`) after the response began, no usage                                                | the estimate of row 2; `estimate_reason = no-usage`                                                                                                                                                                                  |
 | CLI reported only totals (no cache split)                                                               | all as input/output; `estimated = 1`, `partial`                                                                                                                                                                                      |
 | Cumulative counter went backwards (§5.2)                                                                | current totals taken as the delta; `estimated = 1`, `partial`                                                                                                                                                                        |
+
+If the usage write for a failed request throws, retry the same ledger event once with its original
+idempotency key. If storage is still unavailable, log the missing write without vendor details.
+The caller still receives the original provider error and reset hint. The stream emits a failed
+part with a null row ID. A malformed successful HTTP response can be billable, so a one-shot
+without reported counts records unknown usage rather than zero. A paid knowledge media attempt
+whose complete request left the Core and whose response was lost also has unknown usage (R438).
+A reboot never creates an additional ledger row from a recovery marker.
 
 The streamed step and the one-shot apply the same rule (`provider-net/failure-usage.ts`): reported
 usage wins (a cut after `finish-step` keeps it); an aborted one-shot has no step to estimate from, so
@@ -454,7 +532,8 @@ credentials (L04).
 
 `plan` reads L04 `plan_periods` of the connection overlapping the range:
 
-- `name`: names of the periods' credentials, latest first, joined by " + ";
+- `name`: names of the periods' credentials, latest first, joined by " + ", at most 700 characters;
+- the range counts each of its buckets whole, today included, so seven days cost seven days of the plan;
 - `monthlyUsd`: sum of the current periods' `monthly_micro` that are known; `null` when none is
   known (Koda never substitutes a list price);
 - `costUsd`: Σ over periods with a known price of `monthly × monthsOverlapped(range ∩ period)`,
@@ -477,6 +556,9 @@ Periods survive credential removal (L04 §2.8), so past ranges keep their plan c
 | `share`        | `{ billed, equivalent, tokens }` as in §5.9.3                                                 | same                                              | same                        |
 | `trend`        | `{ tokens, billed, equivalent }`: `(cur − prev)/prev`, each `null` when its base is 0 or null | same                                              | same                        |
 
+A repo name over 200 characters, or an `owner/name` over 256, keeps its end after "…": projects in nested
+groups differ there, and one long name must not fail the report (R4671).
+
 Rows sorted by `billed` desc, then `equivalent`, then `tokens`; zero rows are omitted. Σ of each
 list equals the totals (§5.10 invariants 1–4) because `system` and `none` rows are included.
 
@@ -487,7 +569,13 @@ cell = value ÷ max cell (0 when all zero). Row 0 = Monday (matches `ActivityHea
 
 #### 5.9.6 `sessions` (raw)
 
-The report embeds the 50 most recent; the Sessions tab pages through `reports.sessions`.
+The report embeds the 50 most recent; the Sessions tab pages through `reports.sessions`, newest first. The id
+of a session holds the time it began, so the order is the order of the ids and the cursor is the last id of
+the page. A session that starts between two pages moves nothing (R4423). The ledger answers in batches of 100
+and the engine names each batch. A session that the engine no longer has, because its conversation was
+deleted, is left out: its calls stay in every other part of the report. `query` finds a part of the title,
+whatever its case. `status` and `query` are read after the ledger, so a page can take several batches, all
+within the five seconds of one report.
 
 | Field                                  | Definition                                                                                                                                                                            |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -501,20 +589,22 @@ The report embeds the 50 most recent; the Sessions tab pages through `reports.se
 
 #### 5.9.7 `budget` (Reports budget card)
 
-| Field             | Definition                                                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                                |
-| `basis`           | that row's basis (L09 §5.13)                                                                                                                 |
-| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range** |
-| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                       |
+| Field             | Definition                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `monthlyLimitUsd` | L09 `budgets` row of scope `workspace-month`; `null` when off                                                                                                   |
+| `basis`           | that row's basis (L09 §5.13)                                                                                                                                    |
+| `spent`           | `{ billedUsd, equivalentUsd }` month-to-date from `spend({ scope: 'workspace-month' })`; **calendar month, independent of the report range and of its filters** |
+| `projected`       | `{ billedUsd, equivalentUsd }` by §5.5                                                                                                                          |
 
 The card shows the component(s) L09's basis uses, each with its own label; it writes the limit with
 `guardrails.setBudget` (L09).
 
 #### 5.9.8 `SessionStep` (Sessions drawer)
 
-`steps`: one row per L06 step with its ledger rows summed, plus one `context` row per `compaction`
-ledger row of the session:
+`steps`: one row per model step of L06 with its ledger rows summed, plus one `context` row per
+`compaction` ledger row of the session. The tool calls of one answer belong to its row and make no
+row of their own: they cost nothing, and a second row would repeat the kind (R4098). Rows go by the
+order of the runs and of their steps.
 
 | `kind`    | Rule (first match)                                                                                                                           |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -526,8 +616,11 @@ ledger row of the session:
 | `reply`   | no tool call                                                                                                                                 |
 
 `overhead`: the `Usage` of the session's other rows without a step (`title`, `handoff`,
-`token-count`, `embedding`). `durationSeconds` = step end − start; `failed` = the step ended the run
-with `failed`. `reports/lib/session-steps.ts` (synthetic split) is deleted.
+`token-count`, `embedding`). `durationSeconds` runs from the start of the model step to the end of
+its last tool call. `failed` marks the last row of a run that failed. The arguments of a runtime's own
+tools are not stored, so a test that a CLI ran shows as `tool`. `plan` and `edit` go by the name of the tool:
+Koda's own and those that Claude Code, Codex and ACP agents use (R4424). A call whose step was deleted counts
+as `overhead`. `reports/lib/session-steps.ts` (synthetic split) is deleted.
 
 #### 5.9.9 `TodayUsage` (for L22 and the Today popover)
 
@@ -535,7 +628,9 @@ Local day `today`, from `usage_hourly`: the `Usage` fields (`inputTokens`, `outp
 `cachedTokens`, `tokens`, `requests`, `cliTurns`, `billedMicro`, `equivalentMicro` with the same
 null rule, `unpricedRequests`, `estimatedRequests`) and `topModels: { modelId, label, tokens,
 billedMicro, equivalentMicro, share }[≤ 3]`, ordered and shared by `tokens` (the one measure every
-source has).
+source has). The Core invalidates `usage` once at the workspace day boundary, including when
+it first observes the change after sleep. Budgets (L09 §5.13) and status subscribers (L22 §5.7)
+share that invalidation even on the first day of a new month.
 
 #### 5.9.10 `AgentStats` ledger fields (agent overview)
 
@@ -544,7 +639,15 @@ From `usage_hourly` filtered by `agent_id` over the last 7 local days including 
 `costPartial` (`unpriced > 0`), `tokensByDay[7]` (oldest first). `messages` and `tasksDone` are
 defined in L10 §5.6.3; `usage.agentStats` returns only the ledger fields and L10 assembles the view.
 
+`usage.costOf` and `usage.agentStats` are M8 procedures. M7 adds the internal `UsageReader` they will
+use: `costOfTree(rootRunId)`, `costOfAutomationRun(id)` and `agentTotals(agentId, window)`. It
+answers unknown, never zero, for a missing price (R4124).
+
 ### 5.10 Reconciliation invariants
+
+The generated ledger uses the on-disk writer. Drain the pending usage notification on
+the injected clock and verify a complete WAL checkpoint after each population or replay.
+The projection and raw sums must still agree across these checkpoints.
 
 Each is a test over a generated ledger (≥ 10,000 random rows across all purposes, sources, runtimes,
 tiers, nulls, estimated rows, CLI per-turn rows, mirrored rows, two time zones, DST days):
@@ -573,6 +676,8 @@ WHERE source = 'subscription'` over the range (raw).
 
 - Evaluated on every `usage_window.updated` (L04) for each credential of the rule's connection, by
   §4.2. Thresholds: 0.5, 0.7, 0.8 or 0.9; default 0.8, enabled.
+- Reset times up to 60 seconds apart name the same period, here and in the window history (R4407): a
+  runtime may compute the reset from a relative delay, and each report would start a new period.
 - Fires at most once per (connection, credential, window, period); the period is the window's
   `resets_at`, or, when that is unknown, the span until `used` falls below the threshold or the
   window resets.
@@ -597,8 +702,8 @@ and calls `mirror(hostId, rows)`:
    `host_installs` row until a run sync and ledger pull started after the removal have completed,
    so the runs and spend of a removed install are never rejected, edge5#1). The run-header feed
    (`hostlink.runs.after`, L24b §5.16) is read before any ledger page (L24b §5.28 steps 4–5), so a
-   host run's mirror normally exists when its rows arrive. A row whose mirror does not exist yet is held in memory for the rest of that sync
-   and retried once after the mirrors step; still unknown, it is rejected. A host cannot add spend
+   host run's mirror normally exists when its rows arrive. A row whose mirror does not exist yet keeps its page: the list of runs is read
+   once more and the page is given again; still unknown, the row is rejected. A host cannot add spend
    to local runs or other hosts' runs.
    2a. **Model check.** The row's `model_id` must be in the model chain of that host run (L24b
    `host_runs` bundle `models`, built by L04 §5.9 "Host runs"). A row outside it is stored (the
@@ -622,6 +727,13 @@ and calls `mirror(hostId, rows)`:
    - `none`: `C` when a rule exists, else `null`.
      So a call that ran on a host shows the same billed amount as the same call run locally.
      `local_bucket`/`local_weekday` are computed by the desktop.
+     Everything that says who, when and who pays is the desktop's own (R4953): session, conversation,
+     agent, task, automation and project come from its copy of the run, source, connection and labels
+     from its model, and `at`/`started_at` lie between the dispatch of the run and now. A rule that
+     the row names counts only when it is a price of that model. One name is the host's: the firing
+     (`automation_run_id`) of a run that it began by itself, because the cost comes before the row of
+     that firing and a fact is never changed later (R5162). It is not taken when this desktop
+     already has a firing of that name that is another one.
 4. `INSERT … ON CONFLICT DO NOTHING` on both unique columns (`id` and `idempotency_key`) makes
    delivery at-least-once safe: a row pulled twice is stored once, and a key collision under a
    different id is ignored rather than raised.
@@ -647,7 +759,7 @@ of L24b §5.16's rule that every id in mirrored data belongs to that host's mirr
 | Report query > 5 s                                          | cancelled; `usage.report_timeout` (retryable); UI shows the error state with Retry                                                    |
 | Projection drift detected (invariant 6 run nightly at idle) | rebuild `usage_hourly` for buckets at or after the raw retention cut-off (frozen rows untouched, §5.7); log once                      |
 | Time-zone rebuild interrupted                               | resumes from the last committed batch at boot                                                                                         |
-| Alert state lost (DB restored from backup)                  | a window above its threshold fires once more for the current period                                                                   |
+| Older alert state (database restored from a backup)         | a window above its threshold fires once more for the current period                                                                   |
 
 Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usage.report_timeout`,
 `usage.mirror_invalid`.
@@ -655,7 +767,11 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
 ## 7. Security
 
 - The ledger holds no prompt or output text, only counts, ids and labels; Export contains the same.
-- `reports.export` is `local-only` (bulk data leaves the machine as a file chosen in an OS dialog).
+- The file of an export is a blob of the kind `export`, which only the desktop window reads. The next export
+  drops it after an hour, and so does every start of the Core (R4425).
+- `reports.export` is `local-only` (bulk data leaves the machine as a file chosen in an OS dialog). A
+  text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets an apostrophe in
+  front, because a spreadsheet would run it as a formula (R4408). The columns have fixed English names.
 - Budget limits are changed only through L09's `local-only` `guardrails.setBudget`: a paired device
   cannot raise a spending limit.
 - Mirrored rows are untrusted input from a host (edge#25): validated, restricted to that host's
@@ -667,23 +783,31 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
 - `record` ≤ 0.3 ms (one insert + one upsert, prepared); `mirror` ≤ 0.5 ms per row in batches of
   ≤ 500.
 - `reports.usage('90d')` over 1,000,000 raw events (≈ 60,000 hourly rows) ≤ 300 ms p95 on the
-  worker; `usage.today` ≤ 10 ms.
+  worker; `usage.today` ≤ 10 ms. Measured with `KODA_USAGE_BENCH=local` in
+  `src/core/usage/reports/workload.test.ts`: 60,480 hourly rows in the range and as many before it, median
+  240 ms and p95 281 ms on 4 shared Linux cores.
 - `spend`: `run` ≤ 2 ms (index `(root_run_id)`, a run tree has at most a few thousand rows);
   `agent-day` ≤ 2 ms and `workspace-month` ≤ 5 ms from `usage_hourly` (at most 744 buckets).
 - The `usage` change topic is coalesced to 1 per second; the Reports page refetches only when visible.
 
 ## 9. UI mapping
 
-- `features/reports`: `services.reports.usage(range)` gains filters; `applyFilters`, `rowSeries`'s
-  random wobble and `session-steps.ts` synthetic steps are replaced by Core queries (`rowSeries`
-  becomes `reports.series({ range, dimension, id })`).
-- `reports-store.ts`: `budgetUsd` → `guardrails.setBudget` (L09); `alerts` → `usage.setAlertRule`;
-  range, filters and metric stay UI state. The metric picks which `share` and `trend` field a table
-  shows.
+- `features/reports` reads `reports.usage`, `reports.series`, `reports.sessions` (by cursor),
+  `reports.sessionSteps` and `reports.limits`, each with a query key and the `usage` topic. The page
+  computes no share, trend, projection or step itself.
+- `reports-store.ts` keeps UI state only: range, filters, metric, kind of money and the open dialog.
+  The budget is written with `guardrails.setBudget` (L09) and an alert rule with
+  `usage.setAlertRule`. Both show their pending, failed and refused state.
+- A metric names one kind of money: Tokens, Billed, At API prices, Requests. The money metrics are
+  offered only when the report has that kind. The spend chart has a control for the kind when the
+  period has both, so no chart, total or share mixes them (R4500). The metric picks which `share`
+  and `trend` field a table shows.
 - Money display (work#10): the Overview headline and every table show **billed** money. The
   API-equivalent appears only in Reports and in popovers, as "≈ $x at API prices" with an
   "estimate" label, never added to billed. A subscription-only workspace shows "$0.00 billed" with
-  "≈ $x at API prices" beside it.
+  "≈ $x at API prices" beside it. In a table the two kinds have a column each. A sum with rows
+  without a price has "≥" before it, and an amount that nobody knows is "Unknown", never $0.00
+  (R4501).
 - Limits tab: `history()` random sparkline → `reports.limits().history` (last 7 windows from
   `usage_window_history`); unknown windows show "Usage not reported".
 - Overview plan tile: "Plan price you entered: $x/month" from `plan.monthlyUsd`; "Plan price not
@@ -691,10 +815,16 @@ Errors (catalogue entries, R17): `usage.invalid_filter`, `usage.not_found`, `usa
   price" when `unpricedRequests > 0`, "includes N estimated" when `estimatedRequests > 0`, and
   "includes N CLI turns, counted as one request each" when `cliTurns > 0`.
 - Budget card: `monthlyLimitUsd = null` shows "Set budget" only; the spent label names the
-  component ("billed this month" / "≈ at API prices this month").
+  component ("billed this month" / "≈ at API prices this month"). The limit covers the workspace,
+  so a filter does not change the card (R4502). A `null` projection shows "Not enough data".
 - Sessions: status filter gains `stopped`; the drawer shows `overhead` as its own line.
-- Agent overview stats from `usage.agentStats` (via L10).
+- Agent overview stats from `usage.agentStats`. `agents.get` carries no spend, so the agent
+  overview reads this query, and the team panel the totals of `reports.usage` for 7 days (R4506). Both kinds of money and the partial mark follow the rules
+  above.
+- CSV export: `reports.export`, then the blob is saved like any other download. The message says
+  how many rows it has, or that older rows are already deleted when `truncated` is true.
 - PNG export: rendered by the client from the chart's data.
+- `usage.report_timeout` shows the error with "Retry" in the place of the content.
 
 UI changes required: the items above, plus `TrendText` handling `null`.
 
@@ -715,7 +845,7 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 6. `SessionUsageRow`: `costUsd` → `billedUsd`, `equivalentUsd`; `status` adds `'stopped'`.
 7. `TodayUsage` and `AgentStats` as §5.9.9 and §5.9.10 (`costThisWeekUsd` → `billedThisWeekUsd`,
    `equivalentThisWeekUsd`).
-8. `KodaServices.reports.usage` takes `{ range, agentId?, modelId?, projectId? }`; new queries
+8. `reports.usage` takes `{ range, agentId?, modelId?, projectId? }`; new queries
    `reports.series`, `reports.sessions`, `reports.sessionSteps`, `reports.limits`, `reports.export`,
    `usage.today`, `usage.agentStats`, `usage.costOf`; command `usage.setAlertRule`. No budget
    commands here.
@@ -733,7 +863,13 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 7. A local row has `cost_micro = 0`; a model without a price has `cost_micro = null` and appears in
    `unpricedRequests`; an aggregate whose only API rows are unpriced has `billedUsd = null`.
 8. An aborted stream without usage writes `estimated = 1`, `estimate_reason = aborted`, and token
-   counts from the estimator fake.
+   counts from the estimator fake. Check `usage.today` across an accepted local request, a 401,
+   a successful retry of the held run after an explicit credential test (L04 AC 27), and a
+   stream cut with retries disabled. Only the interrupted call increases `estimatedRequests`.
+   On both contract transports, a disconnect before the first response costs zero even with
+   no price rule. After generation starts, the interrupted API stream contributes the price
+   of its estimated counts. An unpriced API call alongside it remains visible as unpriced without
+   replacing the known subtotal. An absent subscription source contributes zero.
 9. The claude `result` fixture with `modelUsage` for two models in one turn produces two rows with
    distinct idempotency keys, `calls = null`, and `requests = 2`, `cliTurns = 2` in the report;
    replaying the same `result` adds nothing.
@@ -807,6 +943,10 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
     `usage.mirror_flagged` is listed among L21's persisted events (§3).
 
 ## 11. Open contract additions
+
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
 
 Every request made of this document is applied: R1, R3, R5, R22, R29 (ledger part), the requests
 of L02, L05, L06, L07, L09 (including `budgets` and the §5.13 bases), L10, L11, L14, L17, L18, L19,

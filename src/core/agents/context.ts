@@ -4,6 +4,8 @@ import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
 import type { FolderDeps } from './folders';
 import type {
+  AgentBudgets,
+  AgentContent,
   AgentConversations,
   AgentCoveredWrites,
   AgentFs,
@@ -18,7 +20,7 @@ import type { AgentRow, AgentStore } from './store';
 import type { ViewDeps } from './view';
 
 /** What every operation of the module shares (built once by `createAgents`). */
-export interface AgentsContext {
+export interface AgentsContext extends AgentContent {
   db: Db;
   feed: ChangeFeed;
   events: EventStore;
@@ -30,6 +32,7 @@ export interface AgentsContext {
   folders: FolderDeps;
   conversations: AgentConversations;
   runs: RunControl;
+  budgets: AgentBudgets;
   catalog: ModelCatalog;
   trust: FolderTrust;
   skills: SkillsPort;
@@ -65,6 +68,22 @@ export function agentChange(id: string, op: ChangeEntry['op'] = 'upsert'): Chang
   return { topic: 'agents', entityId: id, op };
 }
 
+/** Library changes invalidate the same revision as edits to the agent's disabled names. */
+export function disabledSkillRevisions({ clock, feed }: Pick<AgentsContext, 'clock' | 'feed'>) {
+  return (tx: WriteTx, ids: readonly string[]) => {
+    const change = tx.conn.prepare(
+      "UPDATE agents SET rev=rev+1, updated_at=? WHERE id=? AND state!='deleting'",
+    );
+    const now = clock.now();
+    const changed = ids.filter((id) => change.run(now, id).changes);
+    if (changed.length)
+      feed.append(
+        tx,
+        changed.map((id) => agentChange(id)),
+      );
+  };
+}
+
 /** The stored agent, or `agent.not_found` (a `deleting` row is not found). */
 export function requireAgent(ctx: AgentsContext, id: string): AgentRow {
   const row = ctx.store.get(id);
@@ -94,6 +113,11 @@ export function isUniqueViolation(error: unknown): boolean {
 export function assertRoomForAgents(ctx: AgentsContext, adding = 1): void {
   const { live, total } = ctx.store.counts();
   if (live + adding > 200 || total + adding > 1_000) throw new KodaError('agent.limit_reached');
+}
+
+/** Held and queued work can start on the very next scheduler pass after a state change. */
+export function assertIdleForArchive(ctx: AgentsContext, id: string): void {
+  if (ctx.runs.activeRuns(id) > 0) throw new KodaError('agent.busy');
 }
 
 /** §5.11: the lead when it names a non-archived agent. */
@@ -146,10 +170,11 @@ export function otherAgentDirs(ctx: AgentsContext, exceptId?: string): string[] 
 }
 
 /** Creates an output folder after commit; a failure is logged and retried at the next boot. */
-export function ensureOutputDir(ctx: AgentsContext, path: string): void {
+export function ensureOutputDir(ctx: AgentsContext, path: string, agentId?: string): void {
   try {
     ctx.fs.mkdirp(path);
   } catch (error) {
     ctx.logger.warn('output folder not created', { error });
   }
+  if (agentId) ctx.artifacts?.outputChanged?.(agentId);
 }

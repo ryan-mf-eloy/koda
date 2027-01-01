@@ -93,6 +93,8 @@ export function isDirty(state: Pick<DraftState, 'original' | 'draft'>): boolean 
 }
 
 const modelExtras: (keyof AgentDraft)[] = [
+  'credentialId',
+  'fallbackAllowCrossing',
   'fallbackModelId',
   'temperature',
   'maxOutputTokens',
@@ -103,11 +105,24 @@ const modelExtras: (keyof AgentDraft)[] = [
 export function dirtySections(state: Pick<DraftState, 'original' | 'draft'>): Set<EditorSection> {
   const changed = new Set(changedKeys(state));
   const result = new Set<EditorSection>();
+  if (
+    changed.has('externalMemory') ||
+    changed.has('externalKnowledge') ||
+    changed.has('externalRuntimeAcks') ||
+    changed.has('browserProfile')
+  )
+    result.add('permissions');
+  if (changed.has('limits')) result.add('limits');
   for (const [section, fields] of Object.entries(sectionFields) as [
     EditorSection,
     (keyof AgentDraft)[],
   ][]) {
-    const all = section === 'model' ? [...fields, ...modelExtras] : fields;
+    const all =
+      section === 'knowledge'
+        ? [...fields, 'knowledgeAutoInject' as const]
+        : section === 'model'
+          ? [...fields, ...modelExtras]
+          : fields;
     if (all.some((field) => changed.has(field))) result.add(section);
   }
   return result;

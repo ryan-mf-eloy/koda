@@ -17,18 +17,22 @@ export function createModelTargets(
   selection: CredentialSelection,
 ): ModelTargets {
   return {
-    target(modelId): ModelTarget {
+    target(modelId, credentialId): ModelTarget {
       const row = ctx.store.model(modelId);
       if (!row) throw new KodaError('provider.model_not_found');
       if (row.enabled !== 1 || row.available !== 1) throw new KodaError('model.unavailable');
       const conn = requireConnection(ctx, row.connection_id);
       if (conn.enabled !== 1) throw new KodaError('model.unavailable');
       const base = targetOf(ctx, conn);
+      const preferred = credentialId ?? conn.default_credential_id;
       const chosen =
-        conn.default_credential_id === null
+        preferred === null
           ? null
-          : selection.selectCredential(conn.id, { credentialId: null });
-      if (conn.default_credential_id !== null && chosen === null)
+          : selection.selectCredential(conn.id, { credentialId: preferred });
+      // A routed chat has already selected its credential. Never rotate a second time.
+      if (credentialId !== undefined && chosen?.id !== credentialId)
+        throw new KodaError('provider.auth_failed');
+      if (preferred !== null && chosen === null)
         throw new KodaError('model.unavailable', { detail: 'no usable credential' });
       const net = chosen
         ? {

@@ -1,4 +1,31 @@
-import { isActive, type Activity } from '@koda/contracts/host-bridge';
+import {
+  isActive,
+  MAIN_TO_CORE_CALLS,
+  parseBridgeResult,
+  type Activity,
+} from '@koda/contracts/host-bridge';
+
+interface QuitActivitySource {
+  readonly activity: Activity | undefined;
+  callCore(
+    method: 'activity.read',
+    params: Record<string, never>,
+    timeoutMs: number,
+  ): Promise<unknown>;
+}
+
+/** A run can start or finish inside the tray notification's debounce period. */
+export async function readQuitActivity(source: QuitActivitySource): Promise<Activity | undefined> {
+  const method = 'activity.read';
+  try {
+    const raw = await source.callCore(method, {}, MAIN_TO_CORE_CALLS[method].timeoutMs);
+    const result = parseBridgeResult('main-to-core', method, raw);
+    if (result.success) return result.data;
+  } catch {
+    // The Core may have exited while main was waiting for its response.
+  }
+  return source.activity;
+}
 
 /** L01 §5.5 default drain deadlines. */
 export const QUIT_DEADLINE_MS = 15_000;
@@ -10,19 +37,36 @@ export type QuitDecision =
   | { kind: 'drain'; reason: 'quit' | 'os-shutdown'; deadlineMs: number }
   /** The three-button dialog: stop agents and quit · keep running in background · cancel. */
   | { kind: 'ask' }
-  /** Stay alive with no window (the tray arrives with L25). */
+  /** Stay alive with no window, in the tray. */
   | { kind: 'stay-alive' }
   /** macOS: closing the last window keeps the app in the dock. */
   | { kind: 'stay-in-dock' };
 
 /**
- * The stay-alive conditions of L01 §5.5 that M1 can know: `active`, or runs queued, held or
- * waiting. Enabled automations (L18), a listening remote server (L24) and host links (L24b) join
- * when those modules land. An unknown activity (Core not running) keeps nothing alive.
+ * The stay-alive conditions of L01 §5.5: `active`, runs queued, held or waiting, an automation that
+ * is on (L18), a remote server that listens (L24), or work on a host with a link (L24b). An unknown
+ * activity (Core not running) keeps nothing alive.
  */
 export function staysAlive(activity: Activity | undefined): boolean {
   if (!activity) return false;
-  return isActive(activity) || activity.queuedRuns + activity.heldRuns + activity.waitingRuns > 0;
+  return (
+    isActive(activity) ||
+    activity.queuedRuns + activity.heldRuns + activity.waitingRuns > 0 ||
+    activity.remoteListening === true ||
+    activity.automationsEnabled === true ||
+    (activity.hostRuns ?? 0) > 0
+  );
+}
+
+export async function requestQuitDecision(
+  trigger: QuitTrigger,
+  platform: NodeJS.Platform,
+  source: QuitActivitySource,
+  readConfirmation: () => Promise<boolean>,
+): Promise<QuitDecision> {
+  const confirmClose = trigger === 'quit' ? await readConfirmation() : true;
+  const activity = trigger === 'os-shutdown' ? undefined : await readQuitActivity(source);
+  return decideQuit({ trigger, activity, confirmClose, platform });
 }
 
 /** The quit gate of L01 §5.5. `confirmClose` defaults to true when it cannot be read. */

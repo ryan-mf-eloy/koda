@@ -2,27 +2,46 @@ import * as z from 'zod';
 import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 import { RuleFieldsSchema, type RuleFields } from '@koda/contracts/entities/guardrails';
 import { ToolClassSchema } from '@koda/contracts/entities/tool';
+import type { UserVerification } from '@koda/contracts/entities/remote';
 import { principalKind, type Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { ApprovalsContext } from './context';
+import { resolveProposal } from './resolve';
 import { DEVICE_ANSWERS } from './kinds';
 import type { AnswerEffect, PreparedRule } from './ports';
-import { kindOf, toApproval, type ApprovalRow } from './rows';
+import { provedByDevice, tellRemote } from './remote-call';
+import {
+  answerOf,
+  blockingRun,
+  currentOptions,
+  kindOf,
+  toApproval,
+  type ApprovalRow,
+} from './rows';
 
 /** Classes whose allowed call records first use (§5.2 step 26, §5.8.2 item 5). */
 const FIRST_USE_CLASSES = new Set(['send', 'delete', 'publish', 'computer']);
-const ALLOWS: ReadonlySet<ApprovalAnswer> = new Set(['allow-once', 'always-allow']);
+const ALLOWS: ReadonlySet<ApprovalAnswer> = new Set([
+  'allow-once',
+  'allow-session',
+  'always-allow',
+]);
 
 export interface AnswerInput {
   approvalId: string;
   answer: ApprovalAnswer;
   ruleEdit?: RuleFields | undefined;
+  /** The time of the pointer event, epoch ms. */
+  clickAt?: number | undefined;
+  /** The biometric proof of the device that made the call (L24 §5.9). */
+  userVerification?: UserVerification | undefined;
 }
 
 export interface AnswerOutcome {
   approval: Approval;
   ruleCreated: boolean;
+  warning?: 'memory.pin_limit';
   changeSeq: number;
 }
 
@@ -39,14 +58,20 @@ function settled(
   answer: ApprovalAnswer,
   now: number = ctx.clock.now(),
 ): AnswerOutcome {
-  if (row.state === 'answered' && row.answer === answer) {
+  if (row.state === 'answered' && answerOf(row) === answer) {
+    const approval = toApproval(ctx, row);
     return {
-      approval: toApproval(row),
+      approval,
+      ...(approval.details.warning ? { warning: approval.details.warning } : {}),
       ruleCreated: row.rule_id !== null,
       changeSeq: ctx.feed.head(),
     };
   }
-  const due = row.state === 'pending' && row.expires_at !== null && row.expires_at <= now;
+  const due =
+    row.host_id === null &&
+    row.state === 'pending' &&
+    row.expires_at !== null &&
+    row.expires_at <= now;
   if (row.state === 'expired' || due) {
     throw new KodaError('approval.expired', { params: { id: row.id } });
   }
@@ -54,9 +79,16 @@ function settled(
 }
 
 /** §5.8.3 and the option checks; throws before anything is prepared or written. */
-function validate(ctx: ApprovalsContext, row: ApprovalRow, input: AnswerInput, p: Principal) {
-  const local = principalKind(p) === 'local-desktop';
-  if (row.answerable_by === 'local-desktop' && !local) {
+function validate(
+  ctx: ApprovalsContext,
+  row: ApprovalRow,
+  input: AnswerInput,
+  p: Principal,
+  proved: boolean,
+  forwarded: boolean,
+) {
+  const local = forwarded || principalKind(p) === 'local-desktop';
+  if (row.answerable_by === 'local-desktop' && !local && !proved) {
     throw new KodaError('approval.forbidden_principal', { params: { id: row.id } });
   }
   if (!local && !DEVICE_ANSWERS.has(input.answer)) {
@@ -65,14 +97,18 @@ function validate(ctx: ApprovalsContext, row: ApprovalRow, input: AnswerInput, p
   if (input.answer === 'always-allow' && row.always_offered !== 1) {
     throw new KodaError('approval.always_not_offered', { params: { id: row.id } });
   }
-  const options = z.array(z.string()).parse(JSON.parse(row.options));
+  const options = currentOptions(ctx, row);
   if (!options.includes(input.answer)) {
     throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
   }
-  if (input.ruleEdit !== undefined && input.answer !== 'always-allow') {
+  // A rule of an automation is written in its editor, never from a card (§5.14).
+  if (input.ruleEdit?.automationId) {
     throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
   }
-  if (input.answer === 'run_again' && ctx.kill.isEngaged()) {
+  if (input.ruleEdit !== undefined && (input.answer !== 'always-allow' || row.host_id !== null)) {
+    throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
+  }
+  if (row.host_id === null && input.answer === 'run_again' && ctx.kill.isEngaged()) {
     throw new KodaError('guardrail.killed');
   }
 }
@@ -112,9 +148,10 @@ function apply(ctx: ApprovalsContext, row: ApprovalRow, answer: ApprovalAnswer, 
     default:
       break;
   }
-  if (row.blocking === 1 && row.run_id) {
+  const runId = blockingRun(ctx, row);
+  if (runId) {
     const effect: AnswerEffect = answer === 'stop' ? 'stop' : 'resume';
-    ctx.runs.answered(row.run_id, { id: row.id, kind: kindOf(row), answer }, effect, tx);
+    ctx.runs.answered(runId, { id: row.id, kind: kindOf(row), answer }, effect, tx);
   }
 }
 
@@ -130,6 +167,28 @@ function recordFirstUse(ctx: ApprovalsContext, row: ApprovalRow, at: number, tx:
   }
 }
 
+/** The first answer here goes to the host, and what the host makes of it comes back (L24b §4.7). */
+function answerCopy(
+  ctx: ApprovalsContext,
+  row: ApprovalRow,
+  answer: ApprovalAnswer,
+  by: Principal,
+): AnswerOutcome {
+  const at = ctx.clock.now();
+  const changeSeq = ctx.db.write((tx) => {
+    if (!ctx.copyAnswered || !ctx.store.answer(tx, row.id, answer, by, at, null)) return null;
+    ctx.copyAnswered(tx, row.id, answer, by, at);
+    ctx.emit(tx, 'approval.resolved', by, {
+      ...{ approvalId: row.id, kind: kindOf(row), answer, answeredBy: by },
+      resolutionReason: 'answered',
+    });
+    return ctx.touch(tx, row.id);
+  });
+  const now = requireRow(ctx, row.id);
+  if (changeSeq === null) return settled(ctx, now, answer);
+  return { approval: toApproval(ctx, now), ruleCreated: false, changeSeq };
+}
+
 /**
  * `approvals.answer` (§3.2, §4.1, §5.8.2 item 5). The answer is a compare-and-set on `pending`, so
  * exactly one of two concurrent answers wins (AC 15); the same answer again is an idempotent
@@ -141,13 +200,22 @@ export async function answerApproval(
   ctx: ApprovalsContext,
   input: AnswerInput,
   principal: Principal,
+  /** The desktop has checked who it was and passes the answer on (L24b §5.18). */
+  { forwarded = false }: { forwarded?: boolean } = {},
 ): Promise<AnswerOutcome> {
   const row = requireRow(ctx, input.approvalId);
+  const proved = provedByDevice(ctx, row, principal, input.userVerification);
   if (row.state !== 'pending') return settled(ctx, row, input.answer);
-  validate(ctx, row, input, principal);
+  validate(ctx, row, input, principal, proved, forwarded);
+  if (!forwarded && principalKind(principal) === 'local-desktop' && ctx.clickedByPerson) {
+    const byPerson = await ctx.clickedByPerson(input.clickAt);
+    if (!byPerson) throw new KodaError('approval.injected_input', { params: { id: row.id } });
+  }
+
+  if (row.host_id !== null) return answerCopy(ctx, row, input.answer, principal);
 
   let prepared: PreparedRule | null = null;
-  if (input.answer === 'always-allow' && ctx.vault.unlocked()) {
+  if (input.answer === 'always-allow' && !ctx.runScoped && ctx.vault.unlocked()) {
     const rule = ruleOf(row, input);
     if (rule) {
       prepared = await ctx.rules.prepare({
@@ -167,7 +235,10 @@ export async function answerApproval(
       ruleId = prepared.commit(tx);
       tx.conn.prepare('update approvals set rule_id = ? where id = ?').run(ruleId, row.id);
     }
-    if (ALLOWS.has(input.answer)) recordFirstUse(ctx, row, now, tx);
+    // A grant for one site says nothing about the tool on the next one (R4586).
+    if (ALLOWS.has(input.answer) && input.answer !== 'allow-session')
+      recordFirstUse(ctx, row, now, tx);
+    resolveProposal(ctx, row, tx);
     apply(ctx, row, input.answer, tx);
     if (row.session_id) {
       ctx.log.append(row.session_id, { type: 'approval.resolved', approvalId: row.id }, tx);
@@ -179,11 +250,14 @@ export async function answerApproval(
       answeredBy: principal,
       resolutionReason: 'answered',
     });
+    tellRemote(ctx, tx, row, { answer: input.answer, by: principal });
     return { ruleId, changeSeq: ctx.touch(tx, row.id) };
   });
   if (!committed) return settled(ctx, requireRow(ctx, row.id), input.answer);
+  const approval = toApproval(ctx, requireRow(ctx, row.id));
   return {
-    approval: toApproval(requireRow(ctx, row.id)),
+    approval,
+    ...(approval.details.warning ? { warning: approval.details.warning } : {}),
     ruleCreated: committed.ruleId !== null,
     changeSeq: committed.changeSeq,
   };

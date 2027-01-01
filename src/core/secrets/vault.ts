@@ -1,5 +1,5 @@
 import type { Buffer } from 'node:buffer';
-import type { VaultStatus } from '@koda/contracts/entities/vault';
+import type { VaultState, VaultStatus } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import { KodaError, toIso } from '../kernel';
@@ -28,6 +28,8 @@ export interface Vault extends VaultInfo {
   requireUnlocked(): void;
   /** As `requireUnlocked`, with the codes of a covered write (`folders.trust`, §3). */
   requireSigning(): void;
+  /** The row MAC waits for every signer of a pending rotation. */
+  signingState(): VaultState;
   /** The active key for new ciphertexts (vault unlocked). */
   activeKey(): { id: string; key: Buffer };
   /** The data key a row was sealed under, if this process holds it. */
@@ -48,7 +50,7 @@ export function createVault(deps: VaultDeps): Vault {
     if (!rowMac) throw unbound();
     return rowMac;
   };
-  const re = createReencrypt(ctx);
+  const re = createReencrypt(ctx, bound);
   const commands = createVaultCommands(ctx, re);
   const lifecycle = createVaultLifecycle(ctx, re);
 
@@ -89,8 +91,7 @@ export function createVault(deps: VaultDeps): Vault {
       serial(() => commands.setRecoveryPassphrase(input, principal)),
     rekey: (input, principal) => serial(() => lifecycle.rekey(input, principal)),
     // §5.2, §5.14: the reset seals the covered rows in its own transaction (never re-signed as found).
-    reset: (principal) =>
-      serial(() => lifecycle.reset(principal, (tx) => rowMac?.sealForReset(tx.conn))),
+    reset: (principal) => serial(() => lifecycle.reset(principal, () => rowMac?.sealForReset())),
 
     requireUnlocked() {
       switch (ctx.state) {
@@ -107,9 +108,11 @@ export function createVault(deps: VaultDeps): Vault {
           throw new KodaError(deps.keyWrapper ? 'vault.locked' : 'vault.unavailable');
       }
     },
+    signingState: re.signingState,
     requireSigning() {
-      if (ctx.state === 'unlocked') return;
-      const locked = ctx.state === 'locked' || ctx.state === 'unreadable';
+      const state = re.signingState();
+      if (state === 'unlocked') return;
+      const locked = state === 'locked' || state === 'unreadable';
       throw new KodaError(
         locked || (ctx.state === 'uninitialized' && deps.keyWrapper)
           ? 'vault.locked'
@@ -131,6 +134,7 @@ export function createVault(deps: VaultDeps): Vault {
     verifyRowMac: (table, key, canonical, mac) => bound().verifyRowMac(table, key, canonical, mac),
     effectiveCovered: (table, row) => bound().reader.effective(table, { ...row }),
     absentCovered: (table, row) => bound().reader.absent(table, { ...row }),
+    missingCovered: (table) => (rowMac ? rowMac.reader.missing(table) : []),
     applyCovered: (tx, ticket) => bound().applyCovered(tx, ticket),
     narrowCovered: (tx, table, key, column, value, by) =>
       bound().narrow(tx, table, key, column, value, by),

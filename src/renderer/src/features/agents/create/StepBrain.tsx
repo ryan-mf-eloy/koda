@@ -17,7 +17,7 @@ export function StepBrain({ form, errors, onChange }: StepBrainProps) {
   const { t } = useTranslation('agents');
   return (
     <div>
-      <StepHeading title={t('create.brain.title')} description={t('create.brain.description')} />
+      <StepHeading title={t('create.brain.title')} />
       <div className="flex flex-col gap-7">
         <Field
           label={t('model.model')}

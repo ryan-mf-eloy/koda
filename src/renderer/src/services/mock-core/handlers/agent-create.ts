@@ -1,4 +1,7 @@
-import type { Agent, AgentDraft } from '@koda/contracts/entities/agent';
+import { commitAgent } from '../connections/accounts';
+import { stageKnowledgeCopy } from '../context/library';
+import { stageCollections } from '../context/new-agent';
+import type { Agent, AgentDraft, CreationForm } from '@koda/contracts/entities/agent';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { newAgent } from '../seed';
 import { insertTemplate, templateValuesFromForm } from './agent-templates';
@@ -29,7 +32,7 @@ function slugOf(name: string): string {
 }
 
 /** `<workspace>/agents/<slug>`, numbered past the folders other agents own (L10 §5.2). */
-function outputDir(ctx: MockContext, name: string): string {
+export function outputDir(ctx: MockContext, name: string): string {
   const root = String(ctx.state.setting('workspaceFolder'));
   const base = `${root}/agents/${slugOf(name)}`;
   const owned = new Set(ctx.state.agents.map((agent) => agent.storage.outputDir));
@@ -38,7 +41,7 @@ function outputDir(ctx: MockContext, name: string): string {
   return candidate;
 }
 
-function assertRoom(ctx: MockContext): void {
+export function assertRoom(ctx: MockContext): void {
   const active = ctx.state.agents.filter((agent) => agent.state !== 'archived').length;
   if (active >= WORKSPACE_ACTIVE_MAX) fail('agent.limit_reached');
 }
@@ -80,7 +83,9 @@ function create(input: Record<string, unknown>, ctx: MockContext) {
         : { ...base.permissions, ...(permissions as Partial<Agent['permissions']>) },
     storage: { ...base.storage, outputDir: outputDir(ctx, name) },
   };
-  ctx.state.putAgent(agent);
+  const commitCollections = stageCollections(ctx, agent, form as unknown as CreationForm);
+  commitAgent(ctx, agent, agent.tools);
+  commitCollections();
   ctx.state.versions.set(id, [
     {
       version: 1,
@@ -125,7 +130,9 @@ function duplicate(input: Record<string, unknown>, ctx: MockContext) {
     createdAt: at,
     updatedAt: at,
   };
-  ctx.state.putAgent(copy);
+  const commitKnowledge = stageKnowledgeCopy(ctx.state, source.id, copy.id);
+  commitAgent(ctx, copy, copy.tools, source.id);
+  commitKnowledge();
   return result(ctx.state.agent(id), ctx.kernel.head);
 }
 

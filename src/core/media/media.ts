@@ -1,6 +1,9 @@
-import { domainToASCII } from 'node:url';
+import type { MediaHost } from '@koda/contracts/rpc/media';
+import { normaliseHost } from '@koda/contracts/security/media-host';
 import type { WriteTx } from '../db';
 import { KodaError, isKodaError } from '../kernel';
+import { createMediaAllowlist } from '../provider-net';
+import { createBlockedRedirects } from './blocked-redirects';
 import { createImageCache } from './image-cache';
 import type { FetchedImage, MediaDeps } from './ports';
 import { createAllowOnceTokens, remoteUrl } from './tokens';
@@ -15,32 +18,15 @@ import { createAllowOnceTokens, remoteUrl } from './tokens';
  * `render_block`), so only a click — a token — loads them.
  */
 
-/** Lowercase ASCII (punycode) host, or null when it is not a host name. */
-export function normaliseHost(raw: string): string | null {
-  const trimmed = raw.trim().replace(/\.$/, '');
-  if (trimmed === '' || /[/:@?#\s]/.test(trimmed)) return null;
-  const ascii = domainToASCII(trimmed.toLowerCase());
-  if (ascii === '' || !/^[a-z0-9.-]+$/.test(ascii) || ascii.split('.').some((l) => l === '')) {
-    return null;
-  }
-  return ascii;
-}
+export { normaliseHost };
+
+type Change = (tx: WriteTx, host: string, changed: boolean) => number;
 
 export function createMedia(deps: MediaDeps) {
   const tokens = createAllowOnceTokens(deps);
+  const redirects = createBlockedRedirects(deps.clock);
   const cache = createImageCache({ dir: deps.cacheDir, clock: deps.clock });
-  const rowOf = deps.db.conn.prepare(
-    'select source, path_prefix from media_allowlist where host = ?',
-  );
-
-  /** The allow-list row matching `url` (an `https` URL only, L03 §5.10). */
-  function matched(url: URL): { source: string } | null {
-    if (url.protocol !== 'https:') return null;
-    const row = rowOf.get(url.hostname.toLowerCase()) as
-      { source: string; path_prefix: string | null } | undefined;
-    if (!row) return null;
-    return row.path_prefix === null || url.pathname.startsWith(row.path_prefix) ? row : null;
-  }
+  const allowlist = createMediaAllowlist(deps.db);
 
   async function fetchImage(input: {
     url: string;
@@ -52,18 +38,31 @@ export function createMedia(deps: MediaDeps) {
     } catch {
       return { status: 'failed', code: 'net.blocked_scheme' };
     }
+    const remember = redirects.begin(input.url);
     const grant = tokens.check(input.token, input.url);
-    const row = matched(url);
-    if (!row && grant === null) return { status: 'blocked', host: url.hostname };
+    const source = allowlist.source(url);
+    if (!source && grant === null) return { status: 'blocked', host: url.hostname };
     const target = new URL(url);
-    if (row?.source === 'default' && grant === null) target.search = '';
+    if (source === 'default' && grant === null) target.search = '';
     const cached = cache.get(target.href);
     if (cached) return { status: 'ok', ...cached };
-    if (!row && grant === 'cached') return { status: 'blocked', host: url.hostname };
-    if (!row && input.token !== undefined) tokens.use(input.token);
+    if (!source && grant === 'cached') return { status: 'blocked', host: url.hostname };
+    if (grant === 'fresh' && input.token !== undefined) tokens.use(input.token);
+    return fetchRemote(target, grant === 'fresh', remember);
+  }
+
+  async function fetchRemote(
+    target: URL,
+    allowedOnce: boolean,
+    remember: (host: string) => void,
+  ): Promise<FetchedImage> {
+    let blockedHost: string | undefined;
     try {
       const response = await deps.guarded.fetch('image-proxy', target.href, {
-        ...(row ? {} : { allowedOnce: true }),
+        allowedOnce,
+        onBlockedMediaHost: (host) => {
+          blockedHost = host;
+        },
       });
       if (response.status !== 200 || response.contentType === null) {
         return { status: 'failed', code: 'provider.bad_response' };
@@ -72,13 +71,35 @@ export function createMedia(deps: MediaDeps) {
       return { status: 'ok', contentType: response.contentType, data: response.body };
     } catch (error) {
       if (isKodaError(error)) {
-        const blockedHost = /^not on the media allow-list: (.+)$/.exec(error.detail ?? '')?.[1];
-        if (blockedHost) return { status: 'blocked', host: blockedHost };
+        if (error.code === 'net.ssrf_blocked' && blockedHost) {
+          remember(blockedHost);
+          return { status: 'blocked', host: blockedHost };
+        }
         return { status: 'failed', code: error.code };
       }
       deps.logger.warn('image fetch failed', { error });
       return { status: 'failed', code: 'core.internal' };
     }
+  }
+
+  const grants = deps.db.conn.prepare(
+    'select host, source, path_prefix as pathPrefix from media_allowlist order by host',
+  );
+  const grant = deps.db.conn.prepare(
+    `insert into media_allowlist (host, source, path_prefix, added_at) values (?, 'user', null, ?)
+      on conflict (host) do update set source = 'user', path_prefix = null, added_at = excluded.added_at
+      where source <> 'user'`,
+  );
+  const revoke = deps.db.conn.prepare('delete from media_allowlist where host = ?');
+
+  function changeHost(raw: string, action: 'add' | 'remove', feed: Change) {
+    const host = normaliseHost(raw);
+    if (!host) throw new KodaError('rpc.invalid_input', { detail: 'host' });
+    const changeSeq = deps.db.write((tx) => {
+      const result = action === 'add' ? grant.run(host, deps.clock.now()) : revoke.run(host);
+      return feed(tx, host, result.changes > 0);
+    });
+    return { value: { ok: true as const }, changeSeq };
   }
 
   return {
@@ -87,21 +108,10 @@ export function createMedia(deps: MediaDeps) {
       remoteUrl(input.url);
       return { token: tokens.issue(input.url) };
     },
-    /** `media.addHost` (local-only): a host-wide `user` row (a `default` row becomes one). */
-    addHost(input: { host: string }, feed: (tx: WriteTx) => number) {
-      const host = normaliseHost(input.host);
-      if (!host) throw new KodaError('rpc.invalid_input', { detail: 'host' });
-      const changeSeq = deps.db.write((tx) => {
-        tx.conn
-          .prepare(
-            `insert into media_allowlist (host, source, path_prefix, added_at) values (?, 'user', null, ?)
-             on conflict (host) do update set source = 'user', path_prefix = null`,
-          )
-          .run(host, deps.clock.now());
-        return feed(tx);
-      });
-      return { value: { ok: true as const }, changeSeq };
-    },
+    blockedRedirect: ({ url }: { url: string }) => ({ host: redirects.lookup(url) }),
+    listHosts: () => ({ items: grants.all() as MediaHost[] }),
+    addHost: (input: { host: string }, feed: Change) => changeHost(input.host, 'add', feed),
+    removeHost: (input: { host: string }, feed: Change) => changeHost(input.host, 'remove', feed),
     fetchImage,
   };
 }

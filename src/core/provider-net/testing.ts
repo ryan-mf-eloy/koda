@@ -4,7 +4,7 @@ import type { SecretRef } from '@koda/contracts/entities/vault';
 import { FakeClock, KodaError, createTestIdGenerator } from '../kernel';
 import { createRedactor, type ResolveOptions, type SecretRedactor } from '../secrets';
 import { createEgress, type HostResolver } from './egress';
-import { createFunnel, type CallPolicy, type Funnel } from './funnel';
+import { createFunnel, type DesktopServer, type CallPolicy, type Funnel } from './funnel';
 import { createProviderNet, type ProviderNetDeps } from './index';
 import type { NetConnection, NetCredential, ProviderNet } from './ports';
 import { createTransport, type ProxyConfig, type Transport } from './transport';
@@ -48,6 +48,7 @@ export function testFunnel(
     compiledHosts?: string[];
     /** Extra trusted CA (the loopback TLS fixture). */
     ca?: string;
+    desktopServer?: DesktopServer;
   } = {},
 ): TestFunnel {
   const clock = options.clock ?? new FakeClock();
@@ -64,7 +65,10 @@ export function testFunnel(
   });
   const transport = createTransport(options.proxy ?? {}, options.ca ? { ca: options.ca } : {});
   return {
-    funnel: createFunnel({ egress, transport, secrets, clock }),
+    funnel: createFunnel({
+      ...{ egress, transport, secrets, clock },
+      desktopServer: options.desktopServer,
+    }),
     clock,
     secrets,
     transport,

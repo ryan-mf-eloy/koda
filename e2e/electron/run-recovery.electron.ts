@@ -1,27 +1,22 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { test } from './desktop';
 import {
   defaultRoutes,
-  startFakeProviderServer,
   type FakeProviderServer,
   type FakeReply,
   type FakeRoute,
 } from '../../test/fake-provider-http';
-import { launch, mainWindow, rpc, supervisor } from './launch';
+import { mainWindow, rpc, supervisor } from './launch';
 
 /**
  * M3 exit gate "Core killed mid-run → restart → resubscribe" (L06 §6.1, L01 §5.4, L28 §5.6) in
  * the packaged test build, against the fake provider server: an agent's reply is streaming when
  * the Core process is killed; the supervisor restarts it, boot recovery leaves the run
  * `interrupted` (resumable, not terminal) with its partial reply kept, the window's renderer
- * reaches the new Core, and resuming the run completes it. The renderer's chat does not read
- * runs from the Core yet (R-b), so the run is read and resumed through main's test-build RPC
- * port, which follows the restarted Core.
+ * reaches the new Core, and resuming the run completes it. Main's test-build RPC port follows
+ * the restarted Core, so the test can check its transcript independently of renderer state.
  */
 
-const PASS = 'run recovery pass phrase';
 const replies: FakeReply[] = [];
 const scripted: FakeRoute = (r) =>
   r.method === 'POST' && r.path.endsWith('/chat/completions') ? replies.shift() : undefined;
@@ -29,7 +24,6 @@ const scripted: FakeRoute = (r) =>
 let app: ElectronApplication;
 let page: Page;
 let server: FakeProviderServer;
-let dataDir: string;
 
 interface Run {
   state: string;
@@ -39,17 +33,10 @@ interface Message {
   blocks: unknown[];
 }
 
-test.beforeAll(async () => {
-  server = await startFakeProviderServer([scripted, ...defaultRoutes]);
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-recovery-'));
-  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
+test.beforeEach(async ({ desktop }) => {
+  server = await desktop.provider([scripted, ...defaultRoutes]);
+  app = await desktop.launch({ provider: server });
   page = await mainWindow(app);
-});
-
-test.afterAll(async () => {
-  await app?.close();
-  await server?.close();
-  rmSync(dataDir, { recursive: true, force: true });
 });
 
 /** A fake Ollama connection on the fake server, through public procedures (L04 §5.4). */
@@ -94,11 +81,13 @@ async function openAbout(): Promise<void> {
   });
 }
 
-test('a Core killed during a run restarts with the run interrupted; the window reconnects; resume completes it', async () => {
+test('a Core killed during a run restarts with the run interrupted; the window reconnects; resume completes it', async ({
+  desktop,
+}) => {
   test.setTimeout(120_000);
   const vault = await rpc<{ state: string }>(app, 'vault.status');
   if (vault.state !== 'unlocked') {
-    await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: PASS });
+    await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: desktop.passphrase });
   }
   const model = await connectModel();
   const agent = await rpc<{ value: { id: string } }>(app, 'agents.create', {
@@ -159,12 +148,25 @@ test('a Core killed during a run restarts with the run interrupted; the window r
   await expect.poll(async () => (await supervisor(app)).state, { timeout: 30_000 }).toBe('running');
 
   // Boot recovery ran before the new Core served anything (L06 §6.1, rows 33 and step 5).
-  await rpc(app, 'vault.unlock', { passphrase: PASS }).catch(() => undefined);
+  await rpc(app, 'vault.unlock', { passphrase: desktop.passphrase }).catch(() => undefined);
   expect((await rpc<Run>(app, 'runs.get', { id: runId })).state).toBe('interrupted');
   const page1 = await rpc<{ items: Message[] }>(app, 'messages.list', {
     conversationId: dm.value.id,
   });
-  expect(page1.items.map((m) => m.author.kind)).toEqual(['user', 'agent']);
+  // Ollama adjusts the requested effort. That routing notice belongs to the same
+  // transcript and must survive the crash with the original message and partial reply.
+  expect(page1.items).toMatchObject([
+    { author: { kind: 'user' }, blocks: [{ type: 'text', markdown: 'hello' }] },
+    {
+      author: { kind: 'agent' },
+      status: 'stopped',
+      blocks: [{ type: 'text', markdown: 'Half a rep' }],
+    },
+    {
+      author: { kind: 'system' },
+      notice: { kind: 'run', key: 'run.notice.model_effort_adjusted' },
+    },
+  ]);
 
   // The window's renderer reaches the restarted Core through its new port (L01 §5.4).
   await openAbout();

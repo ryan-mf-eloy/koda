@@ -211,13 +211,13 @@ export function bridgeAnchor(deps: {
  * Picks the anchor's home once (L03 §5.14): the Keychain bridge only on macOS when main answers
  * `vault.anchorRead` with something other than `unsupported`; otherwise `kernel_meta`.
  */
-export async function resolveAnchorStore(deps: {
+export async function resolveAnchorStore<T extends AnchorStore | undefined>(deps: {
   platform: string;
   bridge: SecretsHostBridge;
   clock: Clock;
-  meta: AnchorStore;
+  meta: T;
   instanceId: () => string;
-}): Promise<AnchorStore> {
+}): Promise<AnchorStore | T> {
   if (deps.platform !== 'darwin') return deps.meta;
   try {
     const answer = await withTimeout(

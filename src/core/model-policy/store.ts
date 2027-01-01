@@ -66,13 +66,21 @@ export function createDefaultsStore(deps: {
   const select = db.conn.prepare(`select ${COLUMNS} from model_defaults where id = 1`);
   const raw = () => {
     const row = select.get() as DefaultsRow | undefined;
-    // The migration inserts the row and nothing deletes it.
-    if (!row) throw new KodaError('core.internal', { detail: 'model_defaults row missing' });
+    if (!row) deps.crossingConsent?.(); // Also checks for a deleted signed singleton.
     return row;
   };
   return {
     read() {
       const row = raw();
+      if (!row)
+        return {
+          chat: null,
+          coding: null,
+          fast: null,
+          title: null,
+          fallback: { modelId: null, enabled: true, allowCrossing: false },
+          effort: 'medium',
+        };
       return {
         chat: modelId(row.chat_model_id),
         coding: modelId(row.coding_model_id),
@@ -88,6 +96,7 @@ export function createDefaultsStore(deps: {
     },
     write(tx, set) {
       const row = raw();
+      if (!row) throw new KodaError('db.conflict', { detail: 'model defaults awaiting repair' });
       const changed = (Object.keys(set) as DefaultsColumn[]).filter(
         (column) => set[column] !== undefined && set[column] !== row[column],
       );

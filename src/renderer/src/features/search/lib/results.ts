@@ -24,6 +24,7 @@ export interface SearchItem {
   group: GroupId;
   title: string;
   subtitle?: string;
+  subtitleRanges?: MatchRange[];
   /** Extra words that match but are not shown. */
   keywords?: string[];
   meta?: Meta;

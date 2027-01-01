@@ -1,11 +1,19 @@
+import type { ReactNode } from 'react';
 import type { MascotSpec, MessageBlock, MessageBlockType } from '@/domain';
 
 /** Where a block is rendered: lets cards link back to their conversation and agent. */
 export interface BlockContext {
   conversationId: string;
+  sessionId?: string;
+  /** A durable owner for local preview images when this block belongs to a transcript. */
+  messageId?: string;
   agentId?: string;
   /** The author's mascot: live rows (running tools, active plan steps) wait with its eyes. */
   mascot?: MascotSpec;
+  /** Runs this message again; only for the last answer of a chat where nothing works. */
+  retry?: () => Promise<boolean>;
+  /** What frees the context of a conversation that is too long for its model (L07 §6). */
+  freeContext?: ReactNode;
   /** Present in a conversation: decisions and forms answer through the Core. */
   answers?: BlockAnswers;
 }
@@ -16,13 +24,15 @@ export interface BlockContext {
  * resolved in the transcript. Absent, the blocks answer on their own (gallery, previews).
  */
 export interface BlockAnswers {
-  decide: (blockId: string, optionId: string) => Promise<boolean>;
+  decide: (blockId: string, optionId: string, clickAt?: number) => Promise<boolean>;
   /** `values` leave through this call only: nothing keeps them (Secure Forms, L03 §5.4). */
   submit: (
     blockId: string,
     values: Record<string, string | number | boolean | string[]>,
   ) => Promise<boolean>;
-  /** False for a request the Core cannot take an answer for yet (an MCP elicitation, L15). */
+  /** Ends a request without an answer. Undefined for one that only an answer or a stop ends. */
+  cancelOf?: (blockId: string) => (() => Promise<boolean>) | undefined;
+  /** False for a request the Core cannot take an answer for yet. */
   canAnswer: (blockId: string) => boolean;
   /** True when the answer may wait for the undo window; false for a Secure Form (no undo). */
   undoable: (blockId: string) => boolean;

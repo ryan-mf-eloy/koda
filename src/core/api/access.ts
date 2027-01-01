@@ -21,13 +21,15 @@ function forbidden(reason: ForbiddenReason): KodaError {
 const SYSTEM_PROCEDURES: ReadonlySet<string> = new Set(['feed.changes', 'settings.all']);
 
 /**
- * Applies an access tag to a remote (`device:`/`host:`) principal (L01 §5.9 table).
- * `remote-with-approval` parks the call behind a `remote_call` approval (L09), which does not exist
- * in M1, so it is refused.
+ * Applies an access tag to a remote (`device:`/`host:`) principal (L01 §5.9 table). True: the call
+ * waits behind a `remote_call` approval (L09, L24 §3.4). Only a device can ask for one, so a host is
+ * refused.
  */
-function applyTag(tag: ProcedureAccess): void {
+function applyTag(tag: ProcedureAccess, principal: Principal, guards: RpcGuards): boolean {
   if (tag === 'local-only') throw forbidden('local_only');
-  if (tag === 'remote-with-approval') throw forbidden('approval');
+  if (tag !== 'remote-with-approval') return false;
+  if (!guards.devices || principalKind(principal) !== 'device') throw forbidden('approval');
+  return true;
 }
 
 function requireScope(guards: RpcGuards, principal: Principal, scope: DeviceScope | null): void {
@@ -54,22 +56,27 @@ export function authorizeCall(
       if (!SYSTEM_PROCEDURES.has(path)) throw forbidden('principal');
       return false;
     case 'pairing':
-      if (!meta.principals.includes('pairing')) throw forbidden('principal');
+      if (!meta.principals.includes('pairing') || guards.room?.pairing(path) === false)
+        throw forbidden('principal');
       return false;
     case 'webhook':
     case 'agent':
       throw forbidden('principal');
     case 'device':
-    case 'host':
-      applyTag(meta.access);
-      requireScope(guards, principal, meta.scope);
-      return meta.accessFor !== null || meta.scopeFor !== null;
+    case 'host': {
+      const asks = applyTag(meta.access, principal, guards);
+      const scope = guards.room ? (guards.room.device(path) ?? null) : meta.scope;
+      if (guards.room && scope === null) throw forbidden('principal');
+      requireScope(guards, principal, scope);
+      return asks || meta.accessFor !== null || meta.scopeFor !== null;
+    }
   }
 }
 
 /**
  * The checks on parsed input for a remote principal (L01 §3.2, §5.9): `scopeFor` (devices only)
- * replaces the static scope; `accessFor` tightens the tag with the owner's stored row. A
+ * replaces the static scope; `accessFor` tightens the tag with the owner's stored row. True: the
+ * person has to be asked first. A
  * `scopeFor` or `accessFor` result weaker than the static one is a contract bug and fails closed.
  */
 export async function authorizeInput(
@@ -78,16 +85,15 @@ export async function authorizeInput(
   principal: Principal,
   input: unknown,
   guards: RpcGuards,
-): Promise<void> {
-  if (meta.scopeFor && meta.scope && principalKind(principal) === 'device') {
+): Promise<boolean> {
+  if (!guards.room && meta.scopeFor && meta.scope && principalKind(principal) === 'device') {
     const scope = meta.scopeFor(input, principal);
     if (!isScopeAtLeast(scope, meta.scope)) throw forbidden('contract');
     requireScope(guards, principal, scope);
   }
-  if (meta.accessFor) {
-    const stored = await guards.accessLoader.load(path, input, principal);
-    const tag = meta.accessFor(input, stored, principal);
-    if (!isAtLeastAsStrict(tag, meta.access)) throw forbidden('contract');
-    applyTag(tag);
-  }
+  if (!meta.accessFor) return applyTag(meta.access, principal, guards);
+  const stored = await guards.accessLoader.load(path, input, principal);
+  const tag = meta.accessFor(input, stored, principal);
+  if (!isAtLeastAsStrict(tag, meta.access)) throw forbidden('contract');
+  return applyTag(tag, principal, guards);
 }

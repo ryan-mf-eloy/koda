@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { WriteTx } from '../../db';
+import { toIso } from '../../kernel';
 import type { Kernel } from './types';
 
 /**
@@ -28,10 +29,12 @@ const RowSchema = z.object({
   kind: z.string(),
   run_id: z.string().nullable(),
   session_id: z.string().nullable(),
+  expires_at: z.number().nullable(),
   details: z.string(),
   options: z.string(),
   state: z.string(),
   answer: z.string().nullable(),
+  session_grant: z.number().optional(),
   resolution_reason: z.string().nullable(),
 });
 const Details = z.array(z.object({ labelKey: z.string(), value: z.string() }));
@@ -63,6 +66,7 @@ export function blockOf(row: z.infer<typeof RowSchema>): DecisionBlock {
   return {
     type: 'decision',
     id: row.id,
+    expiresAt: row.expires_at === null ? null : toIso(row.expires_at),
     title: `pending.approval.${row.kind}`,
     ...(details.length > 0 ? { details } : {}),
     options,
@@ -76,6 +80,7 @@ export function blockOf(row: z.infer<typeof RowSchema>): DecisionBlock {
  */
 export function resolvedOf(row: z.infer<typeof RowSchema>): string | undefined {
   if (row.state === 'pending') return undefined;
+  if (row.session_grant === 1) return 'allow-session';
   if (row.answer !== null) return row.answer;
   const reason = row.resolution_reason;
   return reason !== null && reason !== 'answered' ? reason : row.state;
@@ -84,7 +89,8 @@ export function resolvedOf(row: z.infer<typeof RowSchema>): string | undefined {
 export function createApprovalBlocks(k: Pick<Kernel, 'db' | 'logger'>) {
   let ui: ApprovalBlockUi | undefined;
   const select = k.db.conn.prepare(
-    `select id, kind, run_id, session_id, details, options, state, answer, resolution_reason
+    `select id, kind, run_id, session_id, expires_at, details, options, state, answer, session_grant,
+       resolution_reason
        from approvals where id = ?`,
   );
   const locate = k.db.conn.prepare(

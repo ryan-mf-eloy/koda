@@ -46,6 +46,11 @@ export function createUnsandboxedTargets(deps: {
    * row narrowed to its default until the vault is unlocked and verified. Absent in unit tests.
    */
   effective?: (row: Row & { target_key: string }) => Row | null;
+  /**
+   * M's read of a target with no row (its default): overlay narrowings applied, and a row this
+   * process verified and that was deleted since read at its last verified values (round 2 N9).
+   */
+  absent?: (row: Row & { target_key: string }) => Row | null;
 }): UnsandboxedTargets {
   const read = (target: TargetKey): Row | undefined => {
     const row = deps.db.conn
@@ -54,7 +59,17 @@ export function createUnsandboxedTargets(deps: {
           WHERE target_key = ?`,
       )
       .get(target) as (Row & { target_key: string }) | undefined;
-    if (!row || !deps.effective) return row;
+    if (!row) {
+      if (!deps.absent) return undefined;
+      const dflt = {
+        target_key: target,
+        allow_unsandboxed: target === 'local' && deps.platform === 'win32' ? 1 : 0,
+        ack_at: null,
+        ack_source: null,
+      };
+      return deps.absent(dflt) ?? undefined;
+    }
+    if (!deps.effective) return row;
     return deps.effective(row) ?? undefined;
   };
 
@@ -76,6 +91,9 @@ export function createUnsandboxedTargets(deps: {
 
   const statusOf = (target: TargetKey): SandboxStatus =>
     target === 'local' ? deps.sandbox.status() : (deps.hosts.status(target) ?? 'unavailable');
+
+  const reasonOf = (target: TargetKey) =>
+    target === 'local' ? deps.sandbox.reasonKey() : deps.hosts.reasonKey(target);
 
   const write = (
     target: TargetKey,
@@ -138,26 +156,21 @@ export function createUnsandboxedTargets(deps: {
       return statusOf(target) !== 'active' && !get(target).acknowledged ? 'auto-edit' : null;
     },
     admitExecute(target): ExecuteAdmission {
-      if (statusOf(target) === 'active') return { kind: 'sandboxed' };
-      if (get(target).allowUnsandboxed) return { kind: 'unsandboxed' };
+      const status = statusOf(target);
+      if (status === 'active') return { kind: 'sandboxed' };
+      const free = target !== 'local' && status === 'unsandboxed';
+      if (free || get(target).allowUnsandboxed) return { kind: 'unsandboxed' };
       return {
         kind: 'denied',
         reason: 'sandbox_unavailable',
-        reasonKey: target === 'local' ? deps.sandbox.reasonKey() : null,
+        reasonKey: reasonOf(target),
       };
     },
     rows() {
-      const hosts = (
-        deps.db.conn
-          .prepare(
-            "SELECT target_key FROM unsandboxed_targets WHERE target_key <> 'local' ORDER BY target_key",
-          )
-          .all() as { target_key: string }[]
-      ).filter((r) => deps.hosts.status(r.target_key) !== null);
-      return ['local', ...hosts.map((r) => r.target_key)].map((target) => ({
+      return ['local', ...deps.hosts.ids()].map((target) => ({
         ...get(target),
         status: statusOf(target),
-        reasonKey: target === 'local' ? deps.sandbox.reasonKey() : null,
+        reasonKey: reasonOf(target),
       }));
     },
   };

@@ -18,6 +18,7 @@ import { nodeAgentFs } from './node-fs';
 import type {
   AgentConversations,
   AgentsService,
+  AgentBudgets,
   CallContext,
   IntegrationGrants,
   ModelCatalog,
@@ -76,6 +77,7 @@ export function fakeConversations() {
       dms.delete(agentId);
       deleted.push(agentId);
     },
+    renamed: () => undefined,
   };
   return { port, dms, deleted };
 }
@@ -86,13 +88,16 @@ export function memoryGrants(): IntegrationGrants & { stored: Map<string, ToolGr
   return {
     stored,
     list: (id) => stored.get(id) ?? [],
-    set(_tx, id, grants) {
-      const next = new Map((stored.get(id) ?? []).map((g) => [g.integrationId, g]));
-      for (const g of grants) next.set(g.integrationId, g);
-      stored.set(id, [...next.values()]);
-    },
-    copy(_tx, from, to) {
-      stored.set(to, [...(stored.get(from) ?? [])]);
+    plan(id, grants) {
+      return {
+        changes: [],
+        prepare: async () => null,
+        apply() {
+          const next = new Map((stored.get(id) ?? []).map((g) => [g.integrationId, g]));
+          for (const g of grants) next.set(g.integrationId, g);
+          stored.set(id, [...next.values()]);
+        },
+      };
     },
   };
 }
@@ -173,8 +178,17 @@ export function agentsHarness(options: HarnessOptions = {}) {
     conversations: conversations.port,
     runs,
     catalog: options.catalog ?? unknownModels,
-    trust: { isTrusted: (path: string) => trusted.has(path) },
+    trust: {
+      isTrusted: (path: string) => trusted.has(path),
+      configFiles: () => ['AGENTS.md', '.mcp.json'],
+    },
     skills: noSkills,
+    budgets: {
+      copyAgentDay: async (_id, companion) => (_target, tx) => {
+        companion?.apply(tx, null);
+        return null;
+      },
+    } satisfies AgentBudgets,
     grants: options.grants ?? noGrants,
   };
   const agents = createAgents(deps);

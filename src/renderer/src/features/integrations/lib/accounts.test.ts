@@ -1,8 +1,8 @@
 import type { Integration, IntegrationAccount } from '@/domain';
+import { accountSummaryFixture } from '../../../../../../test/fixtures/integration-catalogue/account-summary';
 import {
   addAccount,
   grantAgent,
-  nextAccount,
   reconnectAccount,
   removeAccount,
   revokeAgent,
@@ -40,6 +40,22 @@ const ids = (item: Integration) => item.accounts.map((a) => a.id);
 const defaultId = (item: Integration) => item.accounts.find((a) => a.isDefault)?.id;
 
 describe('summarize', () => {
+  it('L16 AC 2: summarize matches the Core list for the same GitHub accounts', () => {
+    const { accounts, expected } = accountSummaryFixture('rune', 'nova');
+    expect(integration(accounts)).toMatchObject(expected);
+  });
+
+  it('promotes the oldest healthy account even when rows arrived newest first', () => {
+    const accounts = [
+      account('new'),
+      account('oldest', { connectedAt: '2026-09-01T10:00:00.000Z', status: 'expired' }),
+      account('healthy', { connectedAt: '2026-10-01T10:00:00.000Z' }),
+    ];
+    const item = integration(accounts);
+    expect(ids(item)).toEqual(['healthy', 'oldest', 'new']);
+    expect(item.connectedAt).toBe(accounts[1]?.connectedAt);
+    expect(accounts.every((a) => !a.isDefault)).toBe(true);
+  });
   it('is available with no accounts', () => {
     expect(integration()).toMatchObject({ status: 'available', account: undefined, agentIds: [] });
   });
@@ -165,15 +181,5 @@ describe('rowAction', () => {
       kind: 'connected',
       accounts: 2,
     });
-  });
-});
-
-describe('nextAccount', () => {
-  it('returns a sample not already connected', () => {
-    const first = nextAccount(integration(), 'now');
-    expect(first).toMatchObject({ name: 'Acme', isDefault: true, status: 'connected' });
-    const second = nextAccount(addAccount(integration(), first), 'later');
-    expect(second.handle).not.toBe(first.handle);
-    expect(second.isDefault).toBe(false);
   });
 });

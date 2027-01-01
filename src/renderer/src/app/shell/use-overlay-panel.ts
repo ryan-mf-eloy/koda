@@ -8,12 +8,12 @@ import { useLayout } from '@/shared/layout';
 export function useOverlayPanel(overlay: boolean): void {
   const restore = useRef<boolean | null>(null);
   useEffect(() => {
-    const { rightPanelOpen, setRightPanelOpen } = useLayout.getState();
+    const { rightPanelOpen } = useLayout.getState();
     if (overlay) {
       restore.current = rightPanelOpen;
-      if (rightPanelOpen) setRightPanelOpen(false);
+      useLayout.setState({ rightPanelOpen: false, overviewPanelOpen: false });
     } else if (restore.current !== null) {
-      setRightPanelOpen(restore.current);
+      useLayout.setState({ rightPanelOpen: restore.current });
       restore.current = null;
     }
   }, [overlay]);

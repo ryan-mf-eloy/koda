@@ -1,5 +1,5 @@
-import type Database from 'better-sqlite3';
 import type { Buffer } from 'node:buffer';
+import type Database from 'better-sqlite3';
 import type { VaultState } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
@@ -7,18 +7,28 @@ import { KodaError, type CancelTimer, type Clock, type Logger } from '../../kern
 import { noFaults, type FaultPoints } from '../../kernel/faults';
 import type { RandomBytes } from '../crypto';
 import { canonicalRow, keyOf, type CoveredRows } from '../covered-rows';
-import type { SecretRedactor, SecretsHostBridge } from '../ports';
-import { instanceIdOf, metaAnchor, resolveAnchorStore, type AnchorStore } from './anchor';
+import type { RestoredGrant, SecretRedactor, SecretsHostBridge } from '../ports';
+import {
+  anchorUnavailable,
+  bridgeAnchor,
+  instanceIdOf,
+  metaAnchor,
+  resolveAnchorStore,
+  type AnchorStore,
+} from './anchor';
 import { createIntegrity, type ReviewInput } from './integrity';
 import { createOverlay } from './overlay';
 import { createProtocol, type CoveredTicket, type PrepareOptions } from './protocol';
 import { createCoveredReader } from './reader';
+import { rotateCovered, type RekeyRows, type RekeyTarget } from './rekey';
+import { replacementSeal } from './replacement';
 import { createReporter } from './report';
+import { reviewSameMachine } from './same-machine';
 import { createCoveredSanitizer } from './sanitizer';
-import { dataEpochOf, sealCovered } from './seal';
 import { sealOnce } from './seal-legacy';
 import { createTrusted } from './trusted';
 import type { CoveredChangeInput, CoveredValue, Row } from './types';
+import { sealReset, type ResetSeal } from './vault-reset';
 
 /**
  * Wires the row MAC (L03 §5.14): the anchor, the write protocol, the overlay, the one-time seal,
@@ -71,18 +81,28 @@ export function createRowMac(deps: RowMacDeps) {
   // reports it (L03 §5.14 item 2 "whenever verification fails later"; adv-m3 tools #2). At most
   // one load is queued at a time, and not more than once per second.
   let reloadQueued = false;
+  let reloadTimer: CancelTimer | undefined;
   let suspect = false;
   let lastReload = Number.NEGATIVE_INFINITY;
   const reverify = () => {
     if (keys.state() !== 'unlocked' || !isStarted) return;
     // Every mode is capped at `ask` until the load has reset and reported what failed.
     suspect = true;
-    if (reloadQueued || clock.now() - lastReload < 1_000) return;
+    if (reloadQueued || reloadTimer) return;
+    const delay = lastReload + 1_000 - clock.now();
+    if (delay > 0) {
+      reloadTimer = clock.setTimer(delay, () => {
+        reloadTimer = undefined;
+        reverify();
+      });
+      return;
+    }
     reloadQueued = true;
     lastReload = clock.now();
-    void loadNow().finally(() => {
+    void loadNow().then((status) => {
       reloadQueued = false;
-      suspect = false;
+      if (status === 'pending') reverify();
+      else suspect = false;
     });
   };
   const protocol = createProtocol({
@@ -114,6 +134,7 @@ export function createRowMac(deps: RowMacDeps) {
   };
   const integrity = createIntegrity({
     ...loadDeps,
+    onUnverified: reverify,
     vaultState: keys.state,
     requireSigning: keys.requireSigning,
     confirm: async (titleKey, detailKey, params) =>
@@ -132,6 +153,10 @@ export function createRowMac(deps: RowMacDeps) {
       (error: unknown) => logger.error('covered-row seal failed', { error }),
     );
   const loadNow = () => ready.then(() => integrity.load());
+  let unlockLoad = Promise.resolve();
+  function verifyUnlock() {
+    unlockLoad = loadNow().then(() => undefined);
+  }
 
   let retry: CancelTimer | undefined;
 
@@ -141,14 +166,15 @@ export function createRowMac(deps: RowMacDeps) {
     start(): Promise<void> {
       if (!isStarted) {
         isStarted = true;
-        keys.onUnlocked(() => void loadNow());
-        if (keys.state() === 'unlocked') void loadNow();
+        keys.onUnlocked(verifyUnlock);
+        if (keys.state() === 'unlocked') verifyUnlock();
         begin();
       }
       return ready;
     },
     /** Resolves once the one-time seal has run (after `start`). */
     ready: () => ready,
+    unlockLoad: () => unlockLoad,
     integrity,
     reader: createCoveredReader({
       db,
@@ -161,7 +187,45 @@ export function createRowMac(deps: RowMacDeps) {
       suspect: () => suspect,
     }),
     sanitizer: createCoveredSanitizer({ registry, now: () => clock.now() }),
+    /** What `backup` allows and this database does not. Undefined: a foreign restore (AC 39). */
+    reviewRestore(backup: Database.Database): RestoredGrant[] | undefined {
+      if (keys.state() !== 'unlocked' || integrity.capped()) return undefined;
+      return reviewSameMachine(db.conn, backup, registry, keys.activeKey());
+    },
+    async prepareReplacement(instanceId: string, confirmed?: readonly RestoredGrant[]) {
+      await ready;
+      const store = await anchor();
+      const external = store.kind === 'bridge';
+      return replacementSeal({
+        registry,
+        now: () => clock.now(),
+        readCurrent: (fn) => fn(db.conn),
+        // Bind both bridge calls to the id written to the new database.
+        store: external
+          ? bridgeAnchor({ bridge: deps.bridge, clock, instanceId: () => instanceId })
+          : store,
+        same: confirmed && {
+          confirmed,
+          signing() {
+            keys.requireSigning();
+            return keys.activeKey();
+          },
+        },
+        finish: external ? await protocol.reserveReplacement() : () => undefined,
+      });
+    },
     load: loadNow,
+    async rekey(target: RekeyTarget, work: (rows: RekeyRows) => number) {
+      // Repair tampering under the previous key using the ordinary reset and review policy.
+      const status = await loadNow();
+      if (status === 'pending' || status === 'anchor_unconfirmed') throw anchorUnavailable();
+      try {
+        return await rotateCovered(loadDeps, target, work);
+      } catch (error) {
+        if (error instanceof KodaError && error.code === 'db.conflict') reverify();
+        throw error;
+      }
+    },
 
     /** Waits for the boot seal, then write-protocol step 1 (L03 §3.1). */
     prepareCovered: (changes: readonly CoveredChangeInput[], options?: PrepareOptions) =>
@@ -209,14 +273,21 @@ export function createRowMac(deps: RowMacDeps) {
 
     review: (input: ReviewInput) => integrity.review(input),
 
-    /** The sealing step of `vault.reset`, in its transaction (L03 §5.2, §5.14). */
-    sealForReset(conn: Database.Database): void {
-      const dataEpoch = dataEpochOf(conn);
-      if (dataEpoch === undefined) return;
-      sealCovered(conn, registry, { dataEpoch, anchor: 'meta', at: clock.now() });
-      trusted.clear();
+    /** The sealing step of `vault.reset` (L03 §5.2, §5.14). */
+    async sealForReset(): Promise<ResetSeal> {
+      const reserve = () => protocol.reserveRekey();
+      const seal = await sealReset({ db, clock, logger, faults, registry, anchor, reserve });
+      return {
+        apply(conn) {
+          seal.apply(conn);
+          trusted.clear();
+        },
+        done: seal.done,
+      };
     },
     close() {
+      isStarted = false;
+      reloadTimer?.();
       retry?.();
     },
   };

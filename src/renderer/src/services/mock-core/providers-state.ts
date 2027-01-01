@@ -1,3 +1,5 @@
+import type { Destination } from './connections/postgres';
+import type { InstallKind } from '@koda/contracts/entities/runtime-access';
 import type { EffortLevel } from '@koda/contracts/entities/common';
 import type { ModelDefaults, ModelProfile, Role } from '@koda/contracts/entities/model';
 import type { PriceRule } from '@koda/contracts/entities/price';
@@ -54,6 +56,13 @@ export interface MockCredential {
   rotateOnLimit: boolean;
   plan: CredentialView['plan'] | null;
   outcome: ScriptedOutcome;
+  /** Of a CLI. Without a host it belongs to this computer. */
+  login?: {
+    kind: InstallKind;
+    isolated: boolean;
+    hostId?: `hst_${string}`;
+    observedAccount?: string;
+  };
 }
 
 export interface MockModel {
@@ -69,13 +78,21 @@ export interface MockModel {
 
 export interface MockSecureForm {
   id: `sfm_${string}`;
+  clientId: string;
+  kind: string;
+  targetId?: string;
+  purpose: string;
+  secretFields: string[];
   fieldNames: string[];
   state: 'pending' | 'submitted' | 'cancelled';
   expiresAt: number;
   /** After submit: the `masked` hint and the scripted outcome. The value itself is dropped. */
   hint: string | null;
   outcome: ScriptedOutcome | null;
+  postgres?: Destination;
   claimed: boolean;
+  /** A question of a host waits for this one. */
+  onSubmit?: () => void;
 }
 
 export interface MockProvidersSeed {
@@ -101,7 +118,10 @@ export class MockProviders {
   /** User overrides per catalogue key (`setModelOverride`). */
   readonly overrides = new Map<string, Partial<ModelProfile>>();
   /** The newest user price rule written by `setPriceOverride`, per catalogue key. */
-  readonly priceVersions = new Map<string, { id: string; version: number; rule: PriceRule }>();
+  readonly priceVersions = new Map<
+    string,
+    { id: string; version: number; rule: PriceRule | null }
+  >();
   localServers: MockLocalServer[] = [];
 
   constructor(
@@ -112,6 +132,25 @@ export class MockProviders {
     this.credentials = seed.credentials;
     this.models = seed.models;
     this.defaults = seed.defaults;
+  }
+
+  private readonly originals = new WeakMap<
+    MockModel,
+    Pick<MockModel, 'profile' | 'profileSource'>
+  >();
+
+  applyOverride(row: MockModel) {
+    const patch = row.catalogueKey && this.overrides.get(row.catalogueKey);
+    const original = this.originals.get(row);
+    if (!patch) {
+      if (original) Object.assign(row, original);
+      this.originals.delete(row);
+      return;
+    }
+    if (!original)
+      this.originals.set(row, { profile: row.profile, profileSource: row.profileSource });
+    row.profile = { ...(original?.profile ?? row.profile), ...patch };
+    row.profileSource = 'override';
   }
 
   connection(id: unknown): MockConnection {
@@ -154,8 +193,19 @@ export class MockProviders {
     return this.kernel.change('providers', entityId);
   }
 
+  /** A user price can predate both the connection and its first model sync. */
+  currentPrice(row: MockModel): PriceRule | null {
+    if (row.profile.tier === 'local') return null;
+    return this.userPrice(row) ?? row.price;
+  }
+
+  userPrice(row: MockModel): PriceRule | null {
+    return (row.catalogueKey && this.priceVersions.get(row.catalogueKey)?.rule) || null;
+  }
+
   modelView(row: MockModel): ModelView {
     const { profile } = row;
+    const price = this.currentPrice(row);
     const local = profile.tier === 'local';
     const perMTok = (micro: number | undefined) => (micro === undefined ? null : micro / 1e6);
     const capabilities: ModelView['capabilities'] = [];
@@ -172,8 +222,9 @@ export class MockProviders {
       name: profile.name,
       slug: profile.slug,
       contextWindow: profile.contextWindow,
-      inputPricePerMTok: local ? 0 : perMTok(row.price?.base.input),
-      outputPricePerMTok: local ? 0 : perMTok(row.price?.base.output),
+      runtime: profile.runtime,
+      inputPricePerMTok: local ? 0 : perMTok(price?.base.input),
+      outputPricePerMTok: local ? 0 : perMTok(price?.base.output),
       capabilities,
       enabled: row.enabled,
       tier: profile.tier,

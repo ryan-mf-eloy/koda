@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { pullSearchTarget, SEARCH_TITLE_MAX } from '../lib/pull-query';
+export { SEARCH_TITLE_MAX };
 import { idSchema } from '../schemas/ids';
 import { TextSchema } from '../text';
 
@@ -13,8 +15,6 @@ export const SEARCH_QUERY_MAX = 200;
 /** Hits per group without a scope, and the most a scoped query returns (L25 §5.1 rule 6). */
 export const SEARCH_GROUP_DEFAULT_LIMIT = 5;
 export const SEARCH_LIMIT_MAX = 50;
-/** `search_docs.title` is ≤ 300 chars (L25 §2.1); highlight ranges index into it. */
-export const SEARCH_TITLE_MAX = 300;
 
 /**
  * Groups the Core answers, in the palette's order (L25 §5.1 rule 6): Agents · Conversations ·
@@ -59,6 +59,8 @@ const SearchHitBase = {
   subtitle: TextSchema.optional(),
   /** Highlight ranges in `title`, from the shared fuzzy scorer (`contracts/lib/fuzzy.ts`). */
   ranges: z.array(MatchRangeSchema).max(SEARCH_TITLE_MAX),
+  snippet: z.string().max(512).optional(),
+  snippetRanges: z.array(MatchRangeSchema).max(512).optional(),
   /** The entity's `updated_at`. */
   at: z.iso.datetime().optional(),
   href: InAppRouteSchema,
@@ -66,16 +68,34 @@ const SearchHitBase = {
   score: z.number().finite(),
 };
 
-/**
- * `SearchHit` (L25 §3.1) for the M1 kinds. `snippet` (message hits folded into their conversation,
- * §5.1 rule 4) arrives with message indexing at M3 and is not part of the M1 shape.
- */
+/** L25 §3.1. Excerpt offsets are relative to the excerpt, independent of title offsets. */
 export const SearchHitSchema = z.discriminatedUnion('kind', [
+  z.object({ ...SearchHitBase, kind: z.literal('repo'), entityId: idSchema('rep') }),
+  z.object({
+    ...SearchHitBase,
+    kind: z.literal('pull'),
+    entityId: z
+      .string()
+      .max(64)
+      .refine((id) => !!pullSearchTarget(id)),
+  }),
+  z.object({ ...SearchHitBase, kind: z.literal('artifact'), entityId: idSchema('art') }),
   z.object({ ...SearchHitBase, kind: z.literal('agent'), entityId: idSchema('agt') }),
   z.object({ ...SearchHitBase, kind: z.literal('conversation'), entityId: idSchema('cnv') }),
+  z.object({ ...SearchHitBase, kind: z.literal('task'), entityId: idSchema('tsk') }),
+  /** Routines are not indexed (L18 §3.4). */
+  z.object({ ...SearchHitBase, kind: z.literal('automation'), entityId: idSchema('aut') }),
 ]);
 
-export const SearchHitKindSchema = z.enum(['agent', 'conversation']);
+export const SearchHitKindSchema = z.enum([
+  'agent',
+  'conversation',
+  'artifact',
+  'repo',
+  'pull',
+  'task',
+  'automation',
+]);
 
 /** One result group: `total` counts every match, `items` the returned ones (≤ `limit`). */
 export const SearchGroupSchema = z.object({
@@ -89,6 +109,23 @@ export const SearchResultSchema = z.object({
   groups: z.array(SearchGroupSchema).max(SEARCH_GROUP_IDS.length),
 });
 
+/** `search.home`: rows that wait for the user, most urgent first (L25 §3.1). */
+export const SEARCH_HOME_MAX = 4;
+export const SearchHomeSchema = z.strictObject({
+  needsYou: z.array(SearchHitSchema).max(SEARCH_HOME_MAX),
+});
+
+/** One message found inside a conversation. `ranges` index into `snippet`. */
+export const MESSAGE_MATCH_MAX = 100;
+export const MessageMatchSchema = z.strictObject({
+  messageId: idSchema('msg'),
+  snippet: z.string().max(512),
+  ranges: z.array(MatchRangeSchema).max(512),
+  at: z.iso.datetime(),
+});
+
+export type SearchHome = z.infer<typeof SearchHomeSchema>;
+export type MessageMatch = z.infer<typeof MessageMatchSchema>;
 export type SearchGroupId = z.infer<typeof SearchGroupIdSchema>;
 export type SearchScope = z.infer<typeof SearchScopeSchema>;
 export type MatchRange = z.infer<typeof MatchRangeSchema>;

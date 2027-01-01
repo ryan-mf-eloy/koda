@@ -72,6 +72,7 @@ async function call(
   try {
     if (signal?.aborted) throw new KodaError('rpc.cancelled');
     await delay(options.timers, options.latencyMs, signal);
+    if (options.context.state.crashed) throw new KodaError('core.unavailable');
     if (options.failPaths.has(path))
       throw new KodaError('core.unavailable', { detail: `?fail=${path}` });
     const handler = options.handlers[path];

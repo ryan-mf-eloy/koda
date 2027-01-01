@@ -1,4 +1,5 @@
 import type { MessageBlock, MessageRef } from '@/domain';
+import { approvalAbout, detailRow } from '@/services';
 
 type DecisionBlock = Extract<MessageBlock, { type: 'decision' }>;
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -25,8 +26,19 @@ export function localizeDecision(
   t: Translate,
   translate: (ref: MessageRef) => string,
 ): DecisionBlock {
+  if (block.id.startsWith('eli_'))
+    return {
+      ...block,
+      title: translate({ key: block.title }),
+      options: block.options.map((option) => ({
+        ...option,
+        label: translate({ key: option.label }),
+      })),
+    };
   if (!block.id.startsWith('apr_') || !block.title.startsWith('pending.approval.')) return block;
   const tool = block.details?.find((row) => row.label === 'guardrails.detail.tool')?.value ?? '';
+  const rows = (block.details ?? []).map(({ label, value }) => ({ labelKey: label, value }));
+  const about = approvalAbout(rows, tool);
   const options = block.options.map((option) =>
     option.label.startsWith('pending.option.') ? { ...option, label: t(option.label) } : option,
   );
@@ -36,13 +48,14 @@ export function localizeDecision(
   }
   return {
     ...block,
-    title: t(block.title, { tool }),
+    title: t(about ? `pending.approval.${about}` : block.title, { tool }),
     ...(block.details
       ? {
-          details: block.details.map((row) => ({
-            ...row,
-            label: row.label.includes('.') ? translate({ key: row.label }) || row.label : row.label,
-          })),
+          details: block.details.map((row) =>
+            row.label.includes('.')
+              ? detailRow({ labelKey: row.label, value: row.value }, translate)
+              : row,
+          ),
         }
       : {}),
     options,

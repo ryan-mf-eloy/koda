@@ -1,13 +1,16 @@
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
+import { CodeLabelSchema } from '../entities/code';
 import { NeedsYouCountSchema, NeedsYouItemSchema } from '../entities/inbox';
 import {
   AgentLiveItemSchema,
   StatusSnapshotSchema,
+  SYNC_JOB_KINDS,
   StatusWatchItemSchema,
 } from '../entities/status';
 import { TodayUsageSchema } from '../entities/usage';
 import type { ProcedureMeta } from '../procedure-meta';
+import { ProcessRowSchema } from '../entities/reports';
 import { idSchema } from '../schemas/ids';
 import {
   CursorSchema,
@@ -20,12 +23,22 @@ import {
 
 /**
  * Live facts at M3: `agents.live` (L10 §3.3), `usage.today` (L21 §3), `status.*` (L22 §3.2) and
- * `needsYou.*` (L25 §3.1, pulled into M3 with the projection; Q5). Deferred: `status.syncNow`,
- * `status.openPort`, `status.processes`, `usage.costOf`, `usage.agentStats` (M8).
+ * `needsYou.*` (L25 §3.1, pulled into M3 with the projection; Q5). M8 adds `status.syncNow`,
+ * `status.openPort` and `status.processes`; the rest of `usage.*` is in `reports.ts`.
+ * Their metadata is in `report-meta.ts`.
  */
 
 const ClientId = z.string().min(1).max(64);
+const ProjectFocusSchema = z
+  .strictObject({
+    repoId: idSchema('rep'),
+    number: z.int().positive().optional(),
+    pipelineId: CodeLabelSchema.regex(/^[^\p{Cc}]+$/u).optional(),
+  })
+  .refine((target) => target.number === undefined || target.pipelineId === undefined);
+export type ProjectFocus = z.infer<typeof ProjectFocusSchema>;
 const Focus = z.strictObject({
+  project: ProjectFocusSchema.optional(),
   conversationId: idSchema('cnv').optional(),
   worktreeId: z.string().max(64).optional(),
 });
@@ -79,6 +92,30 @@ export const setVisibility = oc
   )
   .output(commandResult(OkSchema));
 
+/**
+ * `status.syncNow`: every job, or the jobs of these kinds. A job that ran in the last 30 seconds
+ * does not start again. Errors: none.
+ */
+export const syncNow = oc
+  .input(commandInput({ kinds: z.array(z.enum(SYNC_JOB_KINDS)).min(1).max(7).optional() }))
+  .output(commandResult(z.strictObject({ started: z.int().min(0) })));
+
+/**
+ * `status.openPort` in the browser. A port of a host is brought to this computer first (L24b §5.9)
+ * — errors: `status.port_not_listed`, and those of `hosts.forwards.open`.
+ */
+export const openPort = oc
+  .input(
+    commandInput({
+      port: z.int().min(1).max(65_535),
+      hostId: z.string().min(1).max(64).optional(),
+    }),
+  )
+  .output(commandResult(OkSchema));
+
+/** `status.processes`, the 50 that use most memory — errors: none. */
+export const processes = oc.input(z.strictObject({})).output(z.array(ProcessRowSchema).max(50));
+
 /** `needsYou.list` (oldest `pendingSince` first) — errors: none. */
 export const needsYouList = oc
   .input(
@@ -94,7 +131,7 @@ export const needsYouCount = oc.input(z.strictObject({})).output(NeedsYouCountSc
 
 export const liveContract = {
   usage: { today },
-  status: { snapshot, watch, setFocus, setVisibility },
+  status: { snapshot, watch, setFocus, setVisibility, syncNow, openPort, processes },
   needsYou: { list: needsYouList, count: needsYouCount },
 };
 

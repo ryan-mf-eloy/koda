@@ -1,12 +1,12 @@
 # 06b — Task workflow settings
 
 How a team shapes its tasks: the states they move through, the labels they carry and the events
-that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkflowStore`
-(states, labels, rules), seeded by `useTaskData()`; task counts come from `useTasksStore`.
+that move them by themselves. Owner: `features/tasks/workflow`. Data: `workflow.get`
+and the workflow commands (L17 §3.3); task counts come from `tasks.counts`.
 
 ## Page (`/tasks/workflow`)
 
-- Header: back arrow to `/tasks`, title **Workflow**, one-line description. Tabs **Statuses ·
+- Header: back arrow to `/tasks`, title **Workflow**. Tabs **Statuses ·
   Labels · Automations**; the open tab lives in the URL (`?tab=labels`, `?tab=automations`;
   Statuses is the default and has no parameter).
 - One centred column (max 760px), like the settings pages. No right panel.
@@ -15,12 +15,11 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
 
 ## Statuses
 
-- **Set by agents**: the fixed _Needs you_ state in its own section with an explanation. Agents
-  put a task there when they are blocked on the user; it has no menu and cannot be edited, moved
-  or removed.
-- Then one section per kind in board order: **Backlog · Unstarted · Started · In review ·
-  Completed · Cancelled**. Each has a quiet heading, a one-line hint of what the kind means and a
-  `+` that adds a state to that kind.
+- One line runs from the top to the bottom, through every kind in order: **Set by agents · Backlog ·
+  Unstarted · Started · In review · Completed · Cancelled**. On the line stands the kind with an info
+  tip on what it means and a `+` that adds a state to it; beside it (under it on a phone), the states.
+- **Set by agents** has the fixed _Needs you_ state. Agents put a task there when they are blocked on
+  the user; it has no menu and no `+`, and cannot be edited, moved or removed.
 - Row (44px, hairline-divided card): drag handle (in the gutter left of the card, on hover or
   focus), `StateGlyph` in the state's colour, name, description (muted, truncated), task count
   ("3 tasks", hidden at zero) and `⋯` (Edit, Move up, Move down, Delete). Double-click also edits.
@@ -32,8 +31,8 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
   slot; Esc cancels), arrow keys on the focused handle, or Move up / down in the menu. Moves are
   announced to screen readers. No animation besides the pointer itself.
 - **Delete**: disabled for the last state of a kind (the menu says why). Otherwise a dialog names
-  the state, says how many tasks are in it and lets the user pick the state of the same kind they
-  move to. Rules that pointed at it are switched off. A toast confirms.
+  the state, says how many tasks are in it and always asks which state of the same kind they move
+  to, also when it is empty, because a task can arrive while the dialog is open. Rules that pointed at it are switched off. A toast confirms.
 
 ## Labels
 
@@ -48,22 +47,23 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
 
 ## Automations
 
-- "When this happens → move the task to". Rules save as soon as they change (a "Saved" tick
-  shows for a moment); there is no Save button.
+- Rules save as soon as they change (a "Saved" tick shows for a moment once the Core stored it); there
+  is no Save button.
 - **At a glance**: every state in board order as a chain of glyph + name with thin arrows, and
   under each one the triggers that lead to it. Wraps onto more lines in narrow columns.
 - **Agent updates** (Koda mascot): agent starts working · needs your answer · finishes the work ·
   run fails.
-- **GitHub** (GitHub mark, "Manage in Integrations" link to `/integrations`; one quiet line says
-  it also applies to GitLab when connected): branch created · draft PR opened · PR opened ·
+- **GitHub** (GitHub mark, "Manage in Integrations" link to `/integrations`; an info tip
+  says it also applies to GitLab when connected): branch created · draft PR opened · PR opened ·
   review requested · changes requested · PR approved (ready to merge) · checks fail · PR merged ·
   PR closed without merging.
-- Each row: trigger name + one-line explanation; on the right a Select of states with glyphs,
-  first option "Do nothing" with a neutral dash glyph, so every row starts at the same left edge.
+- Each row reads from left to right: the icon of the trigger, its name (an info tip says exactly when
+  it happens), an arrow and a Select of states with glyphs. The first option, "Do nothing", has a
+  neutral dash glyph and no arrow.
 
 ## Acceptance
 
 - `/tasks/workflow` is not captured by `/tasks/:taskId`.
-- Editing a state or label updates the board, pickers and drawer (same stores).
+- Editing a state or label updates the board, pickers and drawer (same data).
 - Deleting a state moves its tasks to the chosen state; deleting a label removes it from tasks.
 - Every control is keyboard reachable; axe passes on all three tabs in both themes.

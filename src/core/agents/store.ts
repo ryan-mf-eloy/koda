@@ -1,3 +1,4 @@
+import type { AgentCoveredWrites } from './ports';
 import type { Db } from '../db';
 
 /** Row access for the `agents` tables (L10 §2). Every statement is prepared once. */
@@ -144,7 +145,14 @@ export type AgentColumns = Partial<Omit<AgentRow, 'id' | 'created_at'>>;
 
 export type AgentStore = ReturnType<typeof createAgentStore>;
 
-export function createAgentStore(db: Db) {
+interface ContentCounts {
+  memory: number;
+  knowledge: number;
+  artifacts: number;
+  routines: number;
+}
+
+export function createAgentStore(db: Db, covered?: AgentCoveredWrites) {
   const c = db.conn;
   const byId = c.prepare("select * from agents where id = ? and state != 'deleting'");
   const anyById = c.prepare('select * from agents where id = ?');
@@ -168,9 +176,9 @@ export function createAgentStore(db: Db) {
       "select id from agents where state in ('active', 'paused') order by created_at, id limit 1",
     )
     .pluck();
-  const outputDirs = c
-    .prepare("select output_dir from agents where state != 'deleting' order by sort_key, id")
-    .pluck();
+  const outputDirs = c.prepare(
+    "select id,output_dir from agents where state != 'deleting' order by sort_key,id",
+  );
   const dirs = c.prepare(
     `select id as agent_id, output_dir as path from agents
      union all select agent_id, path from agent_extra_dirs`,
@@ -198,7 +206,19 @@ export function createAgentStore(db: Db) {
     'insert into agent_extra_dirs (agent_id, path, access, added_at) values (?, ?, ?, ?)',
   );
 
+  const counts = c.prepare(`select a.value id,
+    (select count(*) from memories where agent_id=a.value and status='active') memory,
+    (select count(*) from knowledge_items where agent_id=a.value and status<>'deleting') knowledge,
+    (select coalesce(sum(json_array_length(manifest,'$.routines')),0)
+       from agent_imports where state='committed' and json_extract(manifest,'$.agentId')=a.value)
+     + (select count(*) from automations where agent_id=a.value and owner_kind='agent') routines,
+    (select count(*) from artifacts where agent_id=a.value and state='present') artifacts
+    from json_each(?) a`);
   return {
+    contentCountsOf(ids: readonly string[]) {
+      const rows = counts.all(JSON.stringify(ids)) as ({ id: string } & ContentCounts)[];
+      return new Map(rows.map(({ id, ...count }) => [id, count as ContentCounts]));
+    },
     get: (id: string) => byId.get(id) as AgentRow | undefined,
     getAny: (id: string) => anyById.get(id) as AgentRow | undefined,
     insert(row: AgentInsert): void {
@@ -219,7 +239,13 @@ export function createAgentStore(db: Db) {
     counts: () => countsStmt.get() as { live: number; total: number },
     names: () => names.all() as { id: string; name: string }[],
     firstCreated: () => firstCreated.get() as string | undefined,
-    outputDirs: () => outputDirs.all() as string[],
+    outputDirs: () =>
+      (outputDirs.all() as Pick<AgentRow, 'id' | 'output_dir'>[]).map(
+        (a) => covered?.storage(a.id).outputDir ?? a.output_dir,
+      ),
+    // Reserving a stored folder prevents configuration overlap but never grants file access.
+    reservedOutputs: () =>
+      (outputDirs.all() as Pick<AgentRow, 'output_dir'>[]).map((a) => a.output_dir).filter(Boolean),
     /** Every output folder and extra folder, with its agent (§5.2 slug ownership, §5.5). */
     dirs: () => dirs.all() as { agent_id: string; path: string }[],
     nextSortKey: () => (maxSort.get() as number) + 1,

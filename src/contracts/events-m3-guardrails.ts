@@ -36,6 +36,7 @@ const ApprovalKind = z.enum([
 ]);
 const ApprovalOption = z.enum([
   'allow-once',
+  'allow-session',
   'always-allow',
   'deny',
   'continue',

@@ -1,6 +1,7 @@
 import {
   EVENT_CATALOGUE,
   parseEventPayload,
+  shouldStoreEvent,
   type EventName,
   type EventPayload,
 } from '@koda/contracts/events';
@@ -9,7 +10,7 @@ import { createEventBus, type EventBus } from './event-bus';
 
 /**
  * The typed domain bus (L00 §4.6, M2 breakdown §2.3): the in-process channel for the catalogue's
- * bus-only events (`stored: false`), emitted after the producing transaction commits. Stored
+ * bus-only payloads, emitted after the producing transaction commits. Stored
  * events go through `events.emit` (L18), which writes the row; this bus never persists anything.
  * Every payload is parsed against its catalogue schema before delivery, so a producer cannot hand
  * a consumer an unchecked shape.
@@ -19,16 +20,16 @@ type Catalogue = typeof EVENT_CATALOGUE;
 
 /** Names of the catalogue's bus-only events. */
 export type BusEventName = {
-  [N in EventName]: Catalogue[N]['stored'] extends false ? N : never;
+  [N in EventName]: Catalogue[N]['stored'] extends true ? never : N;
 }[EventName];
 
 export type DomainEvents = { [N in BusEventName]: EventPayload<N> };
 
 export type DomainBus = EventBus<DomainEvents>;
 
-/** True for a catalogue name whose `stored` is false. */
+/** True for a catalogue name that can have bus-only payloads. */
 export function isBusEventName(name: string): name is BusEventName {
-  return Object.hasOwn(EVENT_CATALOGUE, name) && !EVENT_CATALOGUE[name as EventName].stored;
+  return Object.hasOwn(EVENT_CATALOGUE, name) && EVENT_CATALOGUE[name as EventName].stored !== true;
 }
 
 /**
@@ -49,6 +50,8 @@ export function createDomainBus(
         const paths = parsed.error.issues.map((i) => i.path.join('.') || '(root)').join(', ');
         throw new KodaError('core.internal', { detail: `invalid ${name} payload at ${paths}` });
       }
+      if (shouldStoreEvent(name, parsed.data))
+        throw new KodaError('core.internal', { detail: `durable event ${name} on bus` });
       inner.emit(name, parsed.data as DomainEvents[typeof name]);
     },
   };

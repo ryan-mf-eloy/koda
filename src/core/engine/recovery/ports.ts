@@ -59,10 +59,11 @@ export interface OpenCalls {
 
 /** A: the open requests of a run whose CLI died with the Core (row 34). */
 export interface RecoveryRequests {
+  takeLostRetries(tx: WriteTx): string[];
   cancelForRun(runId: string, tx: WriteTx): void;
   /**
    * U: the pending agent inputs of a native run the dead Core left (rows 33, 35): no call waits on
-   * them any more (the `ask_user` / `request_decision` call failed `run.interrupted` at step 4), so
+   * them any more (the question or Secure Form call failed `run.interrupted` at step 4), so
    * they are closed and the model asks again when the run resumes.
    */
   cancelInputs?(runId: string, tx: WriteTx): void;
@@ -82,6 +83,8 @@ export interface CallRunner {
 export interface DriverHandle {
   start(runId: string): Promise<void> | void;
   abort(runId: string, reason: 'stop' | 'kill' | 'quit'): void;
+  /** The kill switch and quit: every driven run is cut. */
+  abortAll?(reason: 'kill' | 'quit'): void;
   driving(): readonly string[];
   quit(): Promise<void>;
   /** Rows 16, 16a: a steer that arrived while no driver watched the run closes its requests. */

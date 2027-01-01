@@ -1,7 +1,7 @@
 import { createContext, use } from 'react';
+import type { QueryResult } from '@/services';
 import type {
   Agent,
-  ContextUsage,
   Conversation,
   Provider,
   Repo,
@@ -9,9 +9,13 @@ import type {
   SourceControlState,
   Worktree,
 } from '@/domain';
+import type { HostLinkInfo } from '../lib/use-host-link';
 
 export interface ChatContextValue {
   conversation: Conversation;
+  readOnly?: boolean;
+  /** Set for a conversation that is the copy of one on a host (L24b §9). */
+  hostLink?: HostLinkInfo;
   /** Every agent in the workspace. */
   agents: Agent[];
   /** Agents taking part in this conversation. */
@@ -23,9 +27,8 @@ export interface ChatContextValue {
   providers: Provider[];
   repo?: Repo;
   worktree?: Worktree;
-  sourceControl?: SourceControlState;
-  /** Context-window snapshot of the lead agent, as loaded. Use `useConversationContext` for live values. */
-  contextUsage?: ContextUsage;
+  sourceControl?: Pick<SourceControlState, 'changes'> & { truncated?: boolean };
+  sourceQuery?: Pick<QueryResult<unknown>, 'status' | 'error' | 'refetch'>;
   /** Paths offered by the @ menu in sessions. */
   files: string[];
   /** Where an agent's avatar or name leads (its direct chat); undefined in its own chat. */

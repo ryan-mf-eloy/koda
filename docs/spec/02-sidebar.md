@@ -10,6 +10,7 @@ Bottom: workspace utilities. Owner: `features/sidebar`.
    project.
 2. **Destinations** — fixed rows with icon, label and optional count:
    Inbox (unread count) · Tasks (needs-you count; a small amber dot marks it, the number stays neutral) · Automations · Agents · Reports.
+   The counts are `inbox.counts.all` and `tasks.counts.needsYou`; there is none until the Core answers.
 3. **Sections** — from `services.sidebar.sections()`. Built-in kinds `agents`, `channels`,
    `projects`, plus any number of `custom` sections (e.g. "Launch").
    - Header: name in `text-2xs font-medium text-fg-muted`; chevron and actions (`+`, `⋯`) appear on
@@ -39,6 +40,8 @@ is prefixed with `#`.
 - Worktree row: status glyph (working/needs-you/done/failed/idle), name, `primary` tag, and on the
   second line the branch in mono. Right: `+36 −3` and a red dot when checks fail.
 - Under a worktree: its sessions (indented, 28px): status glyph, title, model slug in mono, time.
+  The glyph comes from the open runs of the session (`runs.listActive`, R5587): working, needs you,
+  waiting, or idle without one.
 
 **Selected** row: `bg-selected`. **Hover**: `bg-hover` and a trailing `⋯` button (Pin, Mark as
 read/unread, Mute, Move to section ▸, Open in new tab, Archive).
@@ -56,7 +59,7 @@ as the code header (see 11 — Code).
 
 - Only icons: search, the five destinations (with dot badges), then one avatar per pinned/unread
   conversation (max 8, then `+N`), then the user avatar (same account menu).
-- Every icon has a tooltip on the right. Hovering the rail for 400ms does **not** auto-expand.
+- Every icon has a tooltip on the right. With a dot, the tooltip says the count ("Inbox · 7 unread"). Hovering the rail for 400ms does **not** auto-expand.
 - Toggle with `mod+B` or the title-bar button.
 
 ## States

@@ -1,3 +1,7 @@
+import { MemoryEntrySchema } from './memory';
+import { KnowledgeItemSchema } from './knowledge';
+import { SkillSchema } from './skills';
+import { ArtifactSchema } from './artifacts';
 import * as z from 'zod';
 import { KeyTextSchema } from '../text';
 import {
@@ -86,11 +90,26 @@ export const AgentSummarySchema = z.object({
 });
 export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 
+/**
+ * The two figures of the overview that are not in the usage ledger, for the last seven local days
+ * (L10 §5.6.3). Tokens and money come from `usage.agentStats` (R4506).
+ */
+export const AgentStatsSchema = z.strictObject({
+  messages: z.int().min(0),
+  tasksDone: z.int().min(0),
+});
+export type AgentStats = z.infer<typeof AgentStatsSchema>;
+
 /** `agents.get`: the summary plus current instructions and the newest 20 activity rows. */
 export const AgentSchema = AgentSummarySchema.extend({
   instructions: z.string().max(AGENT_LIMITS.instructionsMax),
   instructionsVersion: z.number().int().min(1),
+  memory: z.array(MemoryEntrySchema).optional(),
+  knowledge: z.array(KnowledgeItemSchema).optional(),
+  skills: z.array(SkillSchema).optional(),
+  artifacts: z.array(ArtifactSchema).optional(),
   recentActivity: z.array(AgentActivitySchema).max(AGENT_LIMITS.recentActivityMax),
+  stats: AgentStatsSchema.optional(),
 });
 export type Agent = z.infer<typeof AgentSchema>;
 

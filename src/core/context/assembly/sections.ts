@@ -1,3 +1,4 @@
+import { runtimeRoot } from '../compaction/runtime';
 import type { DeferredContext } from '@koda/contracts/entities/context';
 import type {
   AgentPromptInfo,
@@ -8,13 +9,9 @@ import type {
 import { fill, renderKodaPrompt } from '../prompts/koda-prompt';
 import * as T from '../prompts/templates';
 import { o200kCount, truncateToTokens } from '../tokens/tokenizer';
-import type { FrozenSystem, FrozenTool } from './frozen';
+import type { FrozenDoc, FrozenSystem, FrozenTool } from './frozen';
 
-/**
- * Sections 1–9 of L07 §5.1, built once per run at its first model call. At M3 sections 7
- * (integration and MCP instructions, L15/L16), 8 (skills index, L12) and 9 (sub-agents, L19) have
- * no producer yet and are empty; they keep their slots so the order never changes.
- */
+/** The stable prefix is frozen once per run. Optional sections 7–9 come from the resource owners. */
 
 export const PROJECT_INSTRUCTIONS_MAX_TOKENS = 8_000;
 
@@ -48,6 +45,30 @@ export function toolSections(defs: readonly ContextToolDefinition[]): {
   return { tools, deferred };
 }
 
+// Keep the original built-ins and instruction snapshot. Search loads and external
+// grants change between model calls, including a resume from a stored turn.
+export function refreshTools(
+  doc: FrozenDoc,
+  definitions: readonly ContextToolDefinition[],
+): FrozenDoc {
+  const initial = new Map(doc.tools.filter((t) => t.category === 'tools').map((t) => [t.name, t]));
+  const eligible = definitions.filter(
+    (d) =>
+      d.origin === 'mcp' ||
+      d.origin === 'integration' ||
+      d.onDemand ||
+      d.deferred ||
+      d.name === 'tool_search' ||
+      initial.has(d.name),
+  );
+  const { tools, deferred } = toolSections(eligible);
+  return {
+    ...doc,
+    tools: tools.map((t) => (t.category === 'tools' ? (initial.get(t.name) ?? t) : t)),
+    deferred: [...deferred, ...doc.deferred.filter((d) => d.id === 'skills')],
+  };
+}
+
 function frozenTool(
   d: ContextToolDefinition,
   category: FrozenTool['category'],
@@ -73,6 +94,8 @@ export interface SystemSectionsInput {
   env: EnvironmentFacts;
   /** Whether any file tool is among the sent definitions (Files section, L07 §5.2). */
   fileTools: boolean;
+  skills?: boolean;
+  knowledge?: boolean;
 }
 
 /** Sections 3–9 (L07 §5.1), with the external-instruction reductions of §5.1. */
@@ -80,6 +103,7 @@ export function systemSections(input: SystemSectionsInput): FrozenSystem[] {
   const { run, agent, env } = input;
   const external = run.instructionSource === 'external';
   const out: FrozenSystem[] = [];
+  const outputDir = env.outputDir ?? agent.outputDir;
   out.push({
     section: 3,
     category: 'system',
@@ -90,9 +114,9 @@ export function systemSections(input: SystemSectionsInput): FrozenSystem[] {
       user: agent.userName,
       mode: run.permissionMode,
       agentLocale: agent.locale,
-      memoryOrSkills: agent.memoryEnabled,
-      knowledge: false,
-      outputDir: input.fileTools ? outputDirOf(run, agent) : null,
+      memoryOrSkills: agent.memoryEnabled || !!input.skills,
+      knowledge: !!input.knowledge,
+      outputDir: input.fileTools ? runtimeRoot(outputDir, run) : null,
       coding: run.conversationKind === 'session',
       channel: run.conversationKind === 'channel',
       unattended: run.unattended,
@@ -106,8 +130,8 @@ export function systemSections(input: SystemSectionsInput): FrozenSystem[] {
       os: env.os,
       shell: env.shell,
       hostAlias: env.hostAlias,
-      cwd: env.workingDirectory ?? 'none',
-      branch: env.branch ?? 'none',
+      cwd: external ? runtimeRoot(outputDir, run) : (env.workingDirectory ?? 'none'),
+      branch: external ? 'none' : (env.branch ?? 'none'),
       mode: run.permissionMode,
     }),
   });
@@ -132,11 +156,4 @@ export function systemSections(input: SystemSectionsInput): FrozenSystem[] {
     });
   }
   return out;
-}
-
-/** `{outputDir}`: the per-conversation folder for an external-instruction run (L07 §5.2). */
-function outputDirOf(run: ContextRun, agent: AgentPromptInfo): string {
-  if (run.instructionSource !== 'external') return agent.outputDir;
-  const base = agent.outputDir.replace(/[\\/]+$/, '');
-  return `${base}/external/${run.conversationId}/`;
 }

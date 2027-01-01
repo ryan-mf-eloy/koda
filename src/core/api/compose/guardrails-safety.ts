@@ -1,15 +1,19 @@
+import type { Principal } from '@koda/contracts/principal';
 import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
 import type { Activity } from '@koda/contracts/host-bridge';
-import type { EngineRuns } from '../../engine';
+import { OWN_RUNS_SQL, type EngineRuns } from '../../engine';
 import {
   createApprovals,
   createBudgets,
   createKillSwitch,
   createKillSwitchHost,
   createLimits,
+  type ApprovalsDeps,
   type ApprovalCalls,
   type ApprovalsService,
+  type BudgetsDeps,
   type BudgetsService,
+  type CapsOf,
   type CallCost,
   type GuardrailsPolicy,
   type InFlightWork,
@@ -19,7 +23,7 @@ import {
   type KillSwitchService,
   type LimitsService,
 } from '../../guardrails';
-import type { Spend } from '../../usage';
+import { resolveZone, type Spend } from '../../usage';
 import type { SafetyFacade } from '../routes/approvals';
 import type { ApprovalBlocks } from './approval-blocks';
 import { approvalLogOf, approvalRulesOf, approvalRunsOf, safetyCovered } from './safety-adapters';
@@ -47,6 +51,7 @@ export interface SafetyArea {
 }
 
 export interface SafetyDeps {
+  onResolved: NonNullable<ApprovalsDeps['onResolved']>;
   signing: CoveredSigning;
   policy: GuardrailsPolicy;
   engineRuns: Late<EngineRuns>;
@@ -59,8 +64,27 @@ export interface SafetyDeps {
   bridge: KillSwitchBridge | undefined;
   /** The decision blocks of approvals on the agent message (L09 §5.8.2 step 2). */
   blocks?: Pick<ApprovalBlocks, 'onLine'>;
+  /** M9's check of a click while an agent has the screen (L23 §5.7). */
+  clickedByPerson: NonNullable<ApprovalsDeps['clickedByPerson']>;
+  /** L24, which is composed later. */
+  remoteCalls?: NonNullable<ApprovalsDeps['remoteCalls']>;
   /** L's `Spend` (L21 §5.4): without it budget levels stay unknown. */
   spend: Spend | undefined;
+  /** On a host: the amounts that came with a run. */
+  capsOf?: CapsOf;
+  /** The approvals of hosts here, or of the desktop on a host (L24b §5.18). */
+  linkedApprovals?: Pick<ApprovalsDeps, 'copyAnswered' | 'onChanged' | 'runScoped'> & {
+    /** Undefined for an approval of this computer. */
+    again?(
+      approvalId: string,
+      action: 'retry' | 'continueWithout',
+      by: Principal,
+    ): Promise<void> | undefined;
+  };
+  /** Settles once the folders of an agent were measured in this start (L09 §5.2 step 8). */
+  measured(agentId: string): Promise<void>;
+  /** What the runs on hosts may still spend (L24b §5.17). */
+  committed?: NonNullable<BudgetsDeps['committed']>;
   /** L's L01 §5.5 counts for the tray. */
   activity: (() => Activity) | undefined;
 }
@@ -92,18 +116,23 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     vault,
     cost: deps.cost,
     spend: deps.spend,
+    ...(deps.capsOf ? { capsOf: deps.capsOf } : {}),
+    ...(deps.committed ? { committed: deps.committed } : {}),
     verified: (id) => deps.signing.effective('budgets', id),
+    missing: () => deps.signing.missing('budgets'),
     zone: {
       zone: () => {
         const value = k.settings.get('timezone');
-        return typeof value === 'string' && value !== 'auto'
-          ? value
-          : Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return resolveZone(typeof value === 'string' ? value : 'auto', k.clock.zone());
       },
     },
   });
   const killRef: { current?: KillSwitchService } = {};
   const approvals = createApprovals({
+    ...deps.linkedApprovals,
+    onResolved: deps.onResolved,
+    clickedByPerson: deps.clickedByPerson,
+    ...(deps.remoteCalls ? { remoteCalls: deps.remoteCalls } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,
@@ -129,9 +158,10 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     vault,
     runs: {
       pauseAll(tx) {
+        // The run of a host is its Core's: that hears of the switch over its link (L24b §5.26).
         const ids = tx.conn
           .prepare(
-            `select id from runs where status in
+            `select r.id from runs r where ${OWN_RUNS_SQL} and r.status in
                ('queued', 'held', 'running', 'waiting_approval', 'waiting_input')`,
           )
           .pluck()
@@ -158,11 +188,34 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     : undefined;
   // Budget levels move with recorded usage (§5.13); with no `Spend` they stay unknown.
   const offUsage = k.domainBus.on('usage.recorded', (event) => budgets.onUsageRecorded(event));
-  if (!k.config.safeMode) {
-    approvals.start();
-    budgets.start();
+  const offResume = k.bus.on('power.resumed', () => budgets.resume());
+  if (!k.config.safeMode) budgets.start();
+  /** An expired approval of a host is tried again there, so it takes as long as the link does. */
+  async function onHost(work: Promise<void>) {
+    await work;
+    return { value: { ok: true } as const, changeSeq: k.feed.head() };
   }
-  const facade: SafetyFacade = { approvals, budgets, limits, killSwitch: engaged };
+  /** The call is decided again, and a folder that nobody measured yet counts as full (R5672). */
+  async function here(id: string, by: Principal) {
+    const { agentId } = approvals.get(id, by);
+    if (agentId) await deps.measured(agentId).catch(() => undefined);
+    return approvals.retry(id, by);
+  }
+  const again = deps.linkedApprovals?.again;
+  const facade: SafetyFacade = {
+    ...{ budgets, limits, killSwitch: engaged },
+    approvals: {
+      ...approvals,
+      retry(id, by) {
+        const there = again?.(id, 'retry', by);
+        return there ? onHost(there) : here(id, by);
+      },
+      continueWithout(id, by) {
+        const there = again?.(id, 'continueWithout', by);
+        return there ? onHost(there) : approvals.continueWithout(id);
+      },
+    },
+  };
   return {
     approvals,
     budgets,
@@ -172,18 +225,10 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     host,
     stop() {
       offUsage();
+      offResume();
       host?.stop();
       approvals.stop();
       budgets.stop();
     },
   };
-}
-
-/** The shortcut keys of the kill switch: the user's override, else the catalogue's (L26 §5.4). */
-export function killSwitchKeys(overrides: unknown, fallback: readonly string[]): readonly string[] {
-  if (typeof overrides === 'object' && overrides !== null && 'kill-switch' in overrides) {
-    const keys = (overrides as Record<string, unknown>)['kill-switch'];
-    if (Array.isArray(keys) && keys.every((key) => typeof key === 'string')) return keys;
-  }
-  return fallback;
 }

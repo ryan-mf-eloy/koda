@@ -12,7 +12,7 @@ import type {
   PolicyModelCatalog,
   PolicyModelCheck,
 } from './ports';
-import { isCrossingHop, isReachable } from './reach';
+import { isCrossingHop, isReachable, pinnedCredential } from './reach';
 import { resolveRole, type ResolveDeps } from './resolve';
 import { createService } from './service';
 import { createDefaultsStore } from './store';
@@ -37,6 +37,9 @@ export interface ModelPolicyDeps {
 }
 
 export interface ModelPolicyModule {
+  pin(agentId: string, modelId: string): string | null;
+  /** Ordered L04 §5.9 proposals with the signed consent read now. */
+  fallbacks(agentId: string, runId?: string): { modelId: string; allowCrossing: boolean }[];
   service: ModelPolicyService;
   policy: ModelPolicy;
   hooks: DefaultsHooks;
@@ -63,6 +66,7 @@ export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
   const resolveDeps = (agentId: string | null): ResolveDeps => ({
     dir,
     defaults,
+    pin: (modelId) => (agentId === null ? null : pinnedCredential(agents.get(agentId), modelId)),
     reachable: (from, to) => reach(from, to, agentId),
   });
   const policy: ModelPolicy = {
@@ -76,6 +80,22 @@ export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
     isCrossingHop: (from, to) => isCrossingHop(dir, from, to),
   };
   return {
+    pin: (agentId, modelId) => pinnedCredential(agents.get(agentId), modelId),
+    fallbacks(agentId) {
+      const agent = agents.get(agentId);
+      const { fallback } = defaults();
+      const targets = [];
+      if (agent?.fallbackModelId) {
+        targets.push({
+          modelId: agent.fallbackModelId,
+          allowCrossing: agent.fallbackAllowCrossing,
+        });
+      }
+      if (fallback.enabled && fallback.modelId) {
+        targets.push({ modelId: fallback.modelId, allowCrossing: fallback.allowCrossing });
+      }
+      return targets;
+    },
     service: createService({ db, feed, store, dir, agents }),
     policy,
     hooks: createHooks({ ...resolveDeps(null), store }),

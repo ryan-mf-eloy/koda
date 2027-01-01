@@ -10,7 +10,7 @@ let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
 describe('jobs of an archived conversation (adv-m3 tools #14)', () => {
-  it('L08 AC 12: archive kills the background jobs of the sessions of that conversation only', async () => {
+  it('L08 AC 12: archive and delete kill the background jobs of the sessions of that conversation only', async () => {
     t = migratedTestDb();
     const conn = t.db.conn;
     conn
@@ -46,6 +46,7 @@ describe('jobs of an archived conversation (adv-m3 tools #14)', () => {
         archived.push(input.id);
         return Promise.resolve({ value: {}, changeSeq: 1 });
       },
+      remove: () => Promise.resolve({ value: { ok: true }, changeSeq: 2 }),
     } as unknown as ConversationsFacade;
     const wrapped = killJobsOnArchive(
       { db: t.db, logger: { warn: () => undefined } } as unknown as Kernel,
@@ -55,6 +56,8 @@ describe('jobs of an archived conversation (adv-m3 tools #14)', () => {
     await wrapped.archive({ id: 'cnv_1' } as never, 'local-desktop');
     expect(archived).toEqual(['cnv_1']);
     expect(killed).toEqual(['ses_1']);
+    await wrapped.remove('cnv_2', 'local-desktop');
+    expect(killed).toEqual(['ses_1', 'ses_3']);
   });
 
   it('a failed archive kills nothing', async () => {

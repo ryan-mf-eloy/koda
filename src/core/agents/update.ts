@@ -8,6 +8,7 @@ import {
 } from '@koda/contracts/entities/agent';
 import { isWideningPatch, type AgentAccessRow } from '@koda/contracts/rpc/agents';
 import type { UpdateInputSchema } from '@koda/contracts/rpc/agents';
+import type { WriteTx } from '../db';
 import { KodaError, isKodaError } from '../kernel';
 import {
   agentChange,
@@ -20,7 +21,7 @@ import {
 import { validationContext } from './create';
 import { assertApart, checkDir } from './folders';
 import { writeInstructions } from './instructions';
-import type { AgentCoveredWrites, CallContext } from './ports';
+import type { AgentGrantBatch, AgentCoveredWrites, CallContext } from './ports';
 import type { AgentColumns, AgentRow } from './store';
 import { agentOf, permissionsOf } from './view';
 
@@ -211,27 +212,23 @@ export async function update(
   if (fields.length === 1 && errors.name === 'nameTaken') throw new KodaError('agent.name_taken');
   if (fields.length > 0) throw new KodaError('agent.invalid', { params: errors });
   const folders = await checkFolders(ctx, id, patch);
-  const covered = await coveredPlan(ctx, stored, patch, folders.extraDirs);
+  const batch = patch.tools ? ctx.grants.plan(id, patch.tools, call.principal) : undefined;
+  const covered = await coveredPlan(
+    ctx,
+    stored,
+    patch,
+    folders.extraDirs,
+    folders.outputDir,
+    batch,
+  );
+  if (covered.kind === 'none') await batch?.prepare(false);
 
   const changeSeq = ctx.db.write((tx) => {
     // Re-read under the write lock: the folder checks above awaited.
     const row = requireAgent(ctx, id);
     if (row.rev !== input.rev) throw new KodaError('db.conflict');
-    // The folder checks awaited: another agent may have taken an overlapping folder since.
-    const others = otherAgentDirs(ctx, id);
-    if (folders.outputDir !== undefined) {
-      assertApart(ctx.folders, folders.outputDir, others, 'outputDir');
-    }
-    for (const dir of folders.extraDirs ?? [])
-      assertApart(ctx.folders, dir.path, others, 'extraDirs');
-    const columns = columnsOf(patch);
-    if (folders.outputDir !== undefined) columns.output_dir = folders.outputDir;
-    // Extra folders are covered (`agents.extra_dirs`, adv-m3 tools #13): while locked a narrowing
-    // goes to the overlay like any covered column and the rows stay as signed.
-    const dirsInOverlay = covered.kind === 'overlay' && covered.columns.includes('extra_dirs');
-    if (folders.extraDirs && !dirsInOverlay) {
-      ctx.store.replaceExtraDirs(id, folders.extraDirs, ctx.clock.now());
-    }
+    if (covered.kind === 'signed') covered.port.assertVerified(id);
+    const columns = prepareColumns(ctx, id, patch, folders, covered);
     if (patch.instructions !== undefined) {
       columns.instructions_version = writeInstructions(
         ctx,
@@ -242,34 +239,90 @@ export async function update(
         call.principal,
       );
     }
-    if (patch.tools) ctx.grants.set(tx, id, patch.tools);
+    batch?.apply(tx, null);
     if (patch.disabledSkills) ctx.skills.setDisabled(tx, id, patch.disabledSkills);
     columns.rev = row.rev + 1;
     columns.updated_at = ctx.clock.now();
-    if (covered.kind === 'overlay') {
-      // Locked vault: the narrowing goes to the overlay, the signed row is left as it is.
-      const narrowed: Record<string, unknown> = {};
-      for (const column of covered.columns) {
-        if (column === 'extra_dirs') {
-          narrowed[column] = dirsJson(folders.extraDirs ?? []);
-          continue;
-        }
-        narrowed[column] = columns[column as keyof typeof columns];
-        delete columns[column as keyof typeof columns];
-      }
-      covered.port.narrow(tx, id, narrowed, call.principal);
-    }
-    try {
-      ctx.store.update(id, columns);
-    } catch (error) {
-      if (isUniqueViolation(error)) throw new KodaError('agent.name_taken');
-      throw error;
-    }
-    if (covered.kind === 'signed') covered.port.sign(tx, id, covered.ticket);
+    saveChanges(ctx, tx, row, columns, folders, covered, call);
     emit(ctx, tx, 'agent.updated', call.principal, { agentId: id, fields: Object.keys(patch) });
     return ctx.feed.append(tx, [agentChange(id)]);
   });
   return { value: agentOf(requireAgent(ctx, id), ctx.views), changeSeq };
+}
+
+type CheckedFolders = Awaited<ReturnType<typeof checkFolders>>;
+
+function prepareColumns(
+  ctx: AgentsContext,
+  id: string,
+  patch: AgentPatch,
+  folders: CheckedFolders,
+  covered: CoveredPlan,
+) {
+  // The folder checks awaited: another agent may have taken an overlapping folder since.
+  const others = otherAgentDirs(ctx, id);
+  if (folders.outputDir !== undefined) {
+    assertApart(ctx.folders, folders.outputDir, others, 'outputDir');
+  }
+  for (const dir of folders.extraDirs ?? [])
+    assertApart(ctx.folders, dir.path, others, 'extraDirs');
+  const columns = columnsOf(patch);
+  if (folders.outputDir !== undefined) columns.output_dir = folders.outputDir;
+  // Extra folders are covered (`agents.extra_dirs`, adv-m3 tools #13): while locked a narrowing
+  // goes to the overlay like any covered column and the rows stay as signed.
+  const dirsInOverlay = covered.kind === 'overlay' && covered.columns.includes('extra_dirs');
+  if (folders.extraDirs && !dirsInOverlay) {
+    ctx.store.replaceExtraDirs(id, folders.extraDirs, ctx.clock.now());
+  }
+  return columns;
+}
+
+function saveChanges(
+  ctx: AgentsContext,
+  tx: WriteTx,
+  row: AgentRow,
+  columns: AgentColumns,
+  folders: CheckedFolders,
+  covered: CoveredPlan,
+  call: CallContext,
+) {
+  const { id } = row;
+  if (covered.kind === 'overlay') {
+    // Locked vault: the narrowing goes to the overlay, the signed row is left as it is.
+    const narrowed: Record<string, unknown> = {};
+    for (const column of covered.columns) {
+      if (column === 'extra_dirs') {
+        narrowed[column] = dirsJson(folders.extraDirs ?? []);
+        continue;
+      }
+      narrowed[column] = columns[column as keyof typeof columns];
+      delete columns[column as keyof typeof columns];
+    }
+    covered.port.narrow(tx, id, narrowed, call.principal);
+  }
+  try {
+    ctx.store.update(id, columns);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new KodaError('agent.name_taken');
+    throw error;
+  }
+  if (columns.name !== undefined && columns.name !== row.name)
+    ctx.conversations.renamed(tx, { id, from: row.name, to: columns.name });
+  if (covered.kind === 'signed') covered.port.sign(tx, id, covered.ticket);
+  refreshStorage(ctx, tx, row, columns);
+}
+
+function refreshStorage(ctx: AgentsContext, tx: WriteTx, row: AgentRow, columns: AgentColumns) {
+  const { id } = row;
+  if (columns.output_dir !== undefined && columns.output_dir !== row.output_dir) {
+    ctx.accounting?.invalidate(tx, id);
+    tx.afterCommit(() => ctx.artifacts?.outputChanged?.(id));
+  }
+  if (
+    columns.storage_limit_bytes !== undefined &&
+    columns.storage_limit_bytes !== row.storage_limit_bytes
+  )
+    ctx.accounting?.onLimitChanged(tx, id);
 }
 
 type CoveredPlan =
@@ -307,21 +360,44 @@ async function coveredPlan(
   stored: AgentRow,
   patch: AgentPatch,
   extraDirs?: readonly { path: string; access: string }[],
+  outputDir?: string,
+  batch?: AgentGrantBatch,
 ): Promise<CoveredPlan> {
   const port = ctx.covered;
   if (!port) return { kind: 'none' };
   const columns = Object.keys(columnsOf(patch)).filter((c) => port.columns.includes(c));
   if (extraDirs !== undefined && port.columns.includes('extra_dirs')) columns.push('extra_dirs');
+  if (outputDir !== undefined && outputDir !== stored.output_dir) columns.push('output_dir');
   if (columns.length === 0) return { kind: 'none' };
+  const signed = await preparePolicy(port, stored.id, columns, batch);
+  if (signed) return signed;
+  checkLockedPermissions(ctx, patch, stored);
+  checkLockedFolders(port, stored, columns, patch, extraDirs);
+  return { kind: 'overlay', port, columns };
+}
+async function preparePolicy(
+  port: AgentCoveredWrites,
+  id: string,
+  columns: string[],
+  batch?: AgentGrantBatch,
+): Promise<CoveredPlan | undefined> {
   if (port.unlocked()) {
+    port.assertVerified(id);
     try {
-      return { kind: 'signed', port, ticket: await port.prepare([stored.id]) };
+      return {
+        kind: 'signed',
+        port,
+        ticket: batch?.changes.length ? await batch.prepare(true) : await port.prepare([id]),
+      };
     } catch (error) {
       if (!(isKodaError(error) && error.code === 'vault.locked')) throw error;
     }
-  } else if (!port.locked()) {
+  } else if (!port.locked() && !columns.includes('output_dir')) {
     return { kind: 'none' };
   }
+  return undefined;
+}
+function checkLockedPermissions(ctx: AgentsContext, patch: AgentPatch, stored: AgentRow) {
   const coveredOnly: AgentPatch = {
     ...(patch.permissions ? { permissions: patch.permissions } : {}),
     ...(patch.fallbackAllowCrossing !== undefined
@@ -332,18 +408,25 @@ async function coveredPlan(
   if (isWideningPatch(coveredOnly, accessRowOf(ctx, stored, coveredOnly))) {
     throw new KodaError('vault.locked');
   }
-  // The file scope widens when the output-folder restriction is lifted or a folder is added.
+}
+function checkLockedFolders(
+  port: AgentCoveredWrites,
+  stored: AgentRow,
+  columns: string[],
+  patch: AgentPatch,
+  extraDirs?: readonly { path: string; access: string }[],
+) {
   const lifted =
     columns.includes('restrict_to_output_dir') &&
     patch.storage?.restrictToOutputDir === false &&
-    stored.restrict_to_output_dir === 1;
+    port.storage(stored.id).restrictToOutputDir;
   if (
+    columns.includes('output_dir') ||
     lifted ||
-    (extraDirs !== undefined && widensDirs(ctx.store.extraDirs(stored.id), extraDirs))
+    (extraDirs !== undefined && widensDirs(port.storage(stored.id).extraDirs, extraDirs))
   ) {
     throw new KodaError('vault.locked');
   }
-  return { kind: 'overlay', port, columns };
 }
 
 /** `agents.restoreInstructions`: the chosen version's text becomes the newest version. */

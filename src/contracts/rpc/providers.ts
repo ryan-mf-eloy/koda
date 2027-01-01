@@ -1,5 +1,6 @@
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
+import { SubscriptionOptionSchema } from '../entities/runtime-access';
 import { AgentIdSchema } from '../entities/agent';
 import { EffortLevelSchema } from '../entities/common';
 import {
@@ -13,7 +14,7 @@ import {
   ModelSlugSchema,
   RoleSchema,
 } from '../entities/model';
-import { PriceRuleRefSchema, PriceRuleSchema } from '../entities/price';
+import { PriceRuleRefSchema, PriceRuleSchema, PriceRuleSourceSchema } from '../entities/price';
 import {
   AcpAgentInputSchema,
   BaseUrlSchema,
@@ -37,8 +38,7 @@ import { KodaErrorSchema } from '../schemas/error';
 import { StreamIdSchema, commandInput, commandResult, snapshotStreamFrame } from './common';
 
 /**
- * `providers.*`, the 27 M2 procedures of L04 §3 (breakdown §2.2). Deferred: `providers.
- * subscriptionOptions` (L05 detection, M6). Every command publishes `providers`. No input carries a
+ * `providers.*` (L04 §3), including subscription detection (L05, M6). Every command publishes `providers`. No input carries a
  * secret value: keys travel through the Secure Form (`secretFormId`, L03) and come back `masked`.
  * Error codes in the comments are L04 §6's; every procedure may also fail with the L01 transport
  * codes (`rpc.invalid_input`, `rpc.forbidden`, …).
@@ -74,7 +74,11 @@ export const catalogue = oc.input(z.strictObject({ brand: ProviderBrandSchema })
  * (L04 §5.3, the Models drawer) — errors: `provider.model_not_found`.
  */
 export const ProfileResultSchema = ModelProfileObjectSchema.extend({
+  /** What an override of this model names; null when the catalogue does not know the model. */
+  catalogueKey: CatalogueKeySchema.nullable(),
   price: PriceRuleSchema.nullable(),
+  /** `user` when the person entered the price; null when no price is known. */
+  priceSource: PriceRuleSourceSchema.nullable(),
   sources: z.partialRecord(z.enum(Object.keys(ModelProfileObjectSchema.shape)), FieldSourceSchema),
 });
 export const profile = oc
@@ -118,9 +122,8 @@ const RemovedResult = commandResult(
 );
 
 /**
- * `providers.addConnection`. `acp` is refused with `provider.subscription_unsupported` until M6
- * (breakdown §6 Q10) — errors: `provider.name_taken`, `provider.invalid_url`,
- * `provider.insecure_url`, `provider.limit_reached`.
+ * `providers.addConnection` requires an executable definition for ACP. A reviewed definition
+ * has a separate trust decision. Other connection kinds use the provider URL rules (L04 §3).
  */
 export const AddConnectionInputSchema = commandInput({
   kind: ConnectionKindSchema,
@@ -161,7 +164,8 @@ export const removeConnection = oc
 /**
  * `providers.addCredential`. `secretFormId` is required for `api-key` — errors:
  * `provider.not_found`, `provider.label_taken`, `provider.limit_reached`,
- * `provider.subscription_unsupported` (`cli` until M6), `secret.not_found`.
+ * `provider.subscription_unsupported`, `secret.not_found`. A CLI login uses an isolated runtime
+ * account and rejects an attached API key form.
  */
 export const AddCredentialInputSchema = commandInput({
   connectionId: ConnectionIdSchema,
@@ -314,9 +318,12 @@ export const setModelOverride = oc
   .input(commandInput({ catalogueKey: CatalogueKeySchema, patch: ModelProfilePatchSchema }))
   .output(commandResult(ModelProfileSchema));
 
-/** `providers.setPriceOverride`: a new `user` version from now — errors: `provider.override_invalid`. */
+/**
+ * `providers.setPriceOverride`: a new `user` version from now; `rule: null` takes the person's price
+ * back, and the published one counts again — errors: `provider.override_invalid`.
+ */
 export const setPriceOverride = oc
-  .input(commandInput({ catalogueKey: CatalogueKeySchema, rule: PriceRuleSchema }))
+  .input(commandInput({ catalogueKey: CatalogueKeySchema, rule: PriceRuleSchema.nullable() }))
   .output(commandResult(PriceRuleRefSchema));
 
 /** `providers.refreshCatalogue` (models.dev, L03 §5.11 row) — errors: `provider.catalogue_invalid`. */
@@ -325,6 +332,7 @@ export const refreshCatalogue = oc
   .output(commandResult(z.strictObject({ changedModels: Count, newPriceVersions: Count })));
 
 export const providersContract = {
+  subscriptionOptions: oc.input(NoInput).output(z.array(SubscriptionOptionSchema).max(500)),
   list,
   models,
   catalogue,

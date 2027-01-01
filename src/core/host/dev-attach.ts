@@ -19,7 +19,14 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import type { IncomingMessage } from 'node:http';
 import { basename, join } from 'node:path';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
-import type { CancelTimer, Clock, DataDirLayout, Logger, ServeOptions } from '../kernel';
+import {
+  ownListener,
+  type CancelTimer,
+  type Clock,
+  type DataDirLayout,
+  type Logger,
+  type ServeOptions,
+} from '../kernel';
 
 /** Close code of every refused dev-attach socket. */
 export const DEV_ATTACH_REFUSED = 4403;
@@ -114,7 +121,9 @@ export async function startDevAttach(deps: DevAttachDeps): Promise<DevAttachServ
     ws.close(DEV_ATTACH_REFUSED, 'refused');
   };
 
-  const wss = new WebSocketServer({ host: serve.listen.host, port: serve.listen.port });
+  const wss = ownListener(
+    new WebSocketServer({ host: serve.listen.host, port: serve.listen.port }),
+  );
   await new Promise<void>((resolve, reject) => {
     wss.once('listening', resolve);
     wss.once('error', reject);
@@ -150,10 +159,11 @@ export async function startDevAttach(deps: DevAttachDeps): Promise<DevAttachServ
   });
 
   writeToken(layout, token);
-  markLockInfo(layout, serve.listen);
   const address = wss.address();
   const port = address !== null && typeof address === 'object' ? address.port : serve.listen.port;
-  logger.info('devattach.listening', { host: serve.listen.host, port });
+  const listen = { host: serve.listen.host, port };
+  markLockInfo(layout, listen);
+  logger.info('devattach.listening', listen);
 
   return {
     port,

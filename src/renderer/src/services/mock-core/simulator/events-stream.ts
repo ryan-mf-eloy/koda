@@ -5,6 +5,7 @@ import type { MockApprovals } from './approvals';
 import { isTerminal } from './runs';
 import type { ConversationLog, MockSessions } from './sessions';
 import { StreamQueue } from './stream-queue';
+import { replay } from './session-replay';
 import type { Timers } from '../../transport/types';
 
 /** L01 §5.12: session streams coalesce adjacent deltas within 16 ms. */
@@ -78,36 +79,17 @@ export async function* sessionEvents(
   const listener = (item: SessionStreamItem) => queue.push(item);
   log.listeners.add(listener);
   try {
-    let from = 0;
-    if (after && after.sessionId !== log.sessionId) {
-      yield {
-        kind: 'session.switched',
-        fromSessionId: after.sessionId,
-        toSessionId: log.sessionId,
-        reason: 'clear',
-      };
-    } else if (after) {
-      if (after.seq > log.events.length) {
-        yield { kind: 'resync', head: { sessionId: log.sessionId, seq: log.events.length } };
-        return;
-      }
-      from = after.seq;
-    }
-    const replay = log.events.filter((item) => item.seq > from);
-    yield* replay;
-    let sent = replay[replay.length - 1]?.seq ?? from;
-    const snapshotAt = new Map<string, number>();
-    const open = log.runs.filter((run) => !isTerminal(run));
-    if (open.length > 0 || log.streaming.size > 0) {
-      const streaming = [...log.streaming.values()];
-      for (const block of streaming) snapshotAt.set(block.messageId, block.text.length);
-      yield {
-        kind: 'live.snapshot',
-        asOf: { sessionId: log.sessionId, seq: sent },
-        runs: open.slice(0, 32).map((run) => liveFacts(log, run, approvals)),
-        streaming: streaming.slice(0, 32),
-      };
-    }
+    const asOf = { sessionId: log.sessionId, seq: log.events.length };
+    const streaming = [...log.streaming.values()].slice(0, 32);
+    const snapshotAt = new Map(streaming.map((block) => [block.messageId, block.text.length]));
+    const runs = log.runs
+      .filter((run) => !isTerminal(run))
+      .slice(0, 32)
+      .map((run) => liveFacts(log, run, approvals));
+    yield* replay(log, asOf, after);
+    yield { kind: 'live.snapshot', asOf, runs, streaming };
+    let sent = asOf.seq;
+    let active = asOf.sessionId;
     for (;;) {
       const items = await queue.next(SESSION_COALESCE_MS);
       if (items === undefined) return;
@@ -117,10 +99,14 @@ export async function* sessionEvents(
       }
       for (const item of coalesceDeltas(items)) {
         if (item.kind === 'event') {
-          if (item.seq <= sent && item.sessionId === log.sessionId) continue;
+          if (item.sessionId !== active || item.seq <= sent || item.payload.tombstone === true)
+            continue;
           sent = item.seq;
         }
-        if (item.kind === 'session.switched') sent = 0;
+        if (item.kind === 'session.switched') {
+          active = item.toSessionId;
+          sent = 0;
+        }
         if (item.kind === 'delta' && covered(item, snapshotAt)) continue;
         yield item;
       }

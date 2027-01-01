@@ -30,12 +30,30 @@ afterEach(() => {
 });
 
 describe('user menu reads profile.get (L26 §5.3, §11)', () => {
-  it('shows the profile name and email', async () => {
+  it('shows the profile name, and the email in the menu', async () => {
     const profile = await harness.core.client.profile.get({});
     renderFooter();
     await flush();
     expect(screen.getByText(profile.name)).toBeInTheDocument();
-    if (profile.email) expect(screen.getByText(profile.email)).toBeInTheDocument();
+    if (!profile.email) return;
+    // The address is in the menu, not on screen all day.
+    expect(screen.queryByText(profile.email)).toBeNull();
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole('button'));
+    expect(await screen.findByText(profile.email)).toBeInTheDocument();
+  });
+
+  it('L26 AC 26: shows the current local avatar and drops it on device lock', async () => {
+    const core = createMockCore();
+    const ref = 'koda-blob://blb_' + 'a'.repeat(64);
+    core.state.profile = { ...core.state.profile, avatarUrl: ref };
+    harness = createHarness({ target: 'desktop', core });
+    const { container } = renderFooter();
+    await flush();
+    expect(container.querySelector('img')?.getAttribute('src')).toContain(ref);
+    act(() => harness.layer.connection.setState('locked'));
+    expect(container.querySelector('img')).toBeNull();
   });
 
   it('leaves the email line out when the profile has none', async () => {
@@ -46,6 +64,10 @@ describe('user menu reads profile.get (L26 §5.3, §11)', () => {
     renderFooter();
     await flush();
     expect(screen.getByText(profile.name)).toBeInTheDocument();
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole('button'));
+    await screen.findByRole('menuitem', { name: /footer\.quit/ });
     expect(screen.queryByText(/@/)).not.toBeInTheDocument();
   });
 

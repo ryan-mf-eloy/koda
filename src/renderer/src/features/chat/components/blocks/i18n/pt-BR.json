@@ -1,4 +1,5 @@
 {
+  "largestParts": "As maiores partes: {{list}}.",
   "markdown": {
     "taskDone": "Feito",
     "taskOpen": "A fazer"
@@ -35,13 +36,12 @@
     "seek": "Posição da reprodução",
     "speed": "Velocidade {{speed}}×",
     "showTranscript": "Ver transcrição",
-    "hideTranscript": "Ocultar transcrição"
+    "hideTranscript": "Ocultar transcrição",
+    "unavailable": "Esta gravação não está disponível."
   },
   "file": {
     "open": "Abrir",
-    "download": "Baixar",
-    "opening": "Abrindo {{name}}",
-    "downloaded": "{{name}} baixado",
+    "openName": "Abrir {{name}}",
     "kind": {
       "pdf": "PDF",
       "image": "Imagem",
@@ -57,15 +57,28 @@
   },
   "sources": {
     "count_one": "{{count}} fonte",
-    "count_other": "{{count}} fontes"
+    "count_other": "{{count}} fontes",
+    "unavailable": "Fonte indisponível"
   },
   "memory": {
     "saved": "Salvo na memória",
     "removed": "Removido da memória",
-    "saveAgain": "Salvar de novo"
-  },
-  "error": {
-    "recovered": "Resolvido ao tentar de novo: {{title}}"
+    "saveAgain": "Salvar de novo",
+    "updated": "Memória atualizada",
+    "pending": "Aprovação necessária",
+    "rejected": "Memória recusada",
+    "pinLimit": "Não foi possível fixar. As 20 vagas estão ocupadas.",
+    "loading": "Verificando memória…",
+    "unavailable": "Memória indisponível",
+    "review": "Revisar aprovação",
+    "open": "Ver memória",
+    "redo": "Refazer",
+    "restoreTitle": "Desfazer a última alteração em “{{title}}”?",
+    "forgetTitle": "Esquecer “{{title}}”?",
+    "previous": "Restaurar “{{title}}” com este texto?\n{{content}}",
+    "restore": "Restaurar versão anterior",
+    "forget": "Esquecer memória",
+    "redoTitle": "Refazer a alteração em “{{title}}”?"
   },
   "plan": {
     "progress": "{{done}} de {{total}}",
@@ -91,6 +104,7 @@
     "yes": "Sim",
     "no": "Não",
     "secretSent": "Enviado com segurança",
+    "onComputer": "Digite isto no Koda do seu computador. Um segredo nunca é digitado em outro dispositivo.",
     "secureTo": "Enviado somente para",
     "requestedBy": "pedido por {{name}}",
     "requestedByUnknown": "pedido por um agente"
@@ -157,10 +171,7 @@
     },
     "jobs": "Jobs",
     "jobFailed": "falhou",
-    "viewLog": "Ver log",
-    "askBolt": "Pedir ao Bolt para corrigir",
-    "boltAsked": "Bolt já está vendo",
-    "boltOnIt": "Bolt está investigando o job com falha"
+    "viewLog": "Ver log"
   },
   "issue": {
     "state": {
@@ -169,6 +180,7 @@
     }
   },
   "artifact": {
+    "onHost": "em {{host}}",
     "kind": {
       "document": "Documento",
       "page": "Página",
@@ -192,16 +204,37 @@
       "started": "Subagente iniciado",
       "update": "Novidade do subagente",
       "finished": "Subagente concluído",
-      "failed": "Subagente falhou"
+      "failed": "Subagente falhou",
+      "stopped": "Subagente parado",
+      "cancelled": "Subagente cancelado"
     },
     "state": {
       "started": "Trabalhando",
       "update": "Novidade",
       "finished": "Concluído",
-      "failed": "Falhou"
-    }
+      "failed": "Falhou",
+      "stopped": "Parado",
+      "cancelled": "Cancelado"
+    },
+    "actions": "Ações para {{name}}",
+    "stop": "Parar",
+    "continue": "Continuar",
+    "reassign": "Reatribuir",
+    "cancel": "Cancelar este trabalho",
+    "keep": "Manter",
+    "cancelTitle": "Cancelar o trabalho de {{name}}?",
+    "cancelDescription": "Não dá para continuar depois. O que já foi escrito fica na conversa.",
+    "continueTitle": "Continuar {{name}}",
+    "note": "Nota (opcional)",
+    "noteHint": "Vai para o trabalhador antes de ele continuar.",
+    "reassignTitle": "Reatribuir o trabalho de {{name}}",
+    "reassignDescription": "Este trabalhador termina. O outro agente começa com um resumo do que foi feito.",
+    "reassignTo": "Agente que assume",
+    "nobodyElse": "Ninguém mais nesta conversa pode assumir o trabalho."
   },
   "links": {
+    "showPreview": "Mostrar prévia",
+    "previewFailed": "Não foi possível carregar a prévia.",
     "title": "Links",
     "count_one": "{{count}} link",
     "count_other": "{{count}} links",
@@ -233,9 +266,7 @@
     "total": "Total"
   },
   "video": {
-    "play": "Reproduzir vídeo: {{title}}",
-    "pause": "Pausar",
-    "replay": "Reproduzir de novo"
+    "still": "Vídeo, duração"
   },
   "remoteImage": {
     "load": "Carregar imagem de {{host}}",
@@ -244,8 +275,39 @@
     "alwaysShort": "Sempre carregar deste site",
     "failed": "Não foi possível carregar a imagem de {{host}}.",
     "alwaysTitle": "Sempre carregar imagens de {{host}}?",
-    "alwaysBody": "Isso permite todas as imagens de {{host}}, não só esta. O Koda busca as imagens por você; o site nunca vê o seu endereço.",
+    "alwaysBody": "Isso permite todas as imagens de {{host}}. O site pode ver o endereço IP da sua conexão.",
     "alwaysConfirm": "Sempre carregar",
     "cancel": "Cancelar"
+  },
+  "call": {
+    "details": "Detalhes",
+    "detailsOf": "Detalhes de {{label}}",
+    "tool": "Ferramenta",
+    "state": "Estado",
+    "decision": "Decisão",
+    "asked": "Pedido em",
+    "took": "Durou",
+    "exitCode": "Código de saída",
+    "input": "Entrada",
+    "output": "Saída",
+    "more": "Mostrar mais da saída",
+    "noOutput": "Esta chamada não deixou saída.",
+    "outputLater": "A saída aparece quando a chamada terminar.",
+    "status": {
+      "pending": "Não começou",
+      "awaiting_approval": "Aguarda uma resposta",
+      "running": "Em execução",
+      "done": "Concluído",
+      "failed": "Falhou",
+      "denied": "Não permitido",
+      "cancelled": "Parado",
+      "unknown": "Não se sabe",
+      "skipped": "Não executado"
+    },
+    "decided": {
+      "allow": "Permitido",
+      "ask": "Perguntou antes",
+      "deny": "Bloqueado"
+    }
   }
 }

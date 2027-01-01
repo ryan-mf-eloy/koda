@@ -4,6 +4,8 @@ import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { WriteTx } from '../../db';
 import type { ToolSessionLog } from '../../tools';
 import type { EngineCtx } from '../runs/context';
+import { stepRow } from './step-row';
+import { toolCards } from './tool-cards';
 
 /**
  * `steps` rows (L06 §2.3): one per model call or tool call, `ord` in run order, the message whose
@@ -121,15 +123,22 @@ export function finishModelStep(
       ...(step.usageEventId === null ? {} : { usageEventId: step.usageEventId }),
     },
   });
-  if (step.usageEventId !== null) {
-    ctx.log.append(tx, step.sessionId, {
-      type: 'usage.recorded',
-      principal: 'system',
-      runId: step.runId,
-      stepId: step.stepId,
-      payload: { usageEventId: step.usageEventId },
-    });
-  }
+  linkUsage(ctx, tx, step);
+}
+
+export function linkUsage(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  step: { runId: string; sessionId: string; stepId: string; usageEventId: string | null },
+) {
+  if (!isId('use', step.usageEventId)) return;
+  ctx.log.append(tx, step.sessionId, {
+    type: 'usage.recorded',
+    principal: 'system',
+    runId: step.runId,
+    stepId: step.stepId,
+    payload: { usageEventId: step.usageEventId },
+  });
 }
 
 /** S's side of L08's pipeline: step rows, their status copy and the session log. */
@@ -149,13 +158,19 @@ export function toolSessionLog(
     }
   };
   return {
+    recordBlocks: toolCards(ctx, messageOf),
     openToolStep(tx, step) {
-      insertStep(ctx, tx, { ...step, kind: 'tool', messageId: messageOf(step.runId) });
+      insertStep(ctx, tx, {
+        ...step,
+        kind: 'tool',
+        messageId: step.mcpApp ? null : messageOf(step.runId),
+      });
     },
     setStepStatus(tx, stepId, status: ToolCallState, endedAt) {
       tx.conn
         .prepare('update steps set status = ?, ended_at = ? where id = ?')
         .run(status, endedAt, stepId);
+      stepRow(ctx, tx, stepId, status === 'pending');
     },
     append(
       tx,

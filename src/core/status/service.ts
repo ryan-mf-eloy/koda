@@ -1,19 +1,28 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { StatusSnapshotEntity, StatusWatchItem } from '@koda/contracts/entities/status';
 import { isRemotePrincipal, type Principal } from '@koda/contracts/principal';
 import type { TodayUsage } from '@koda/contracts/entities/usage';
 import type { ChangeFeed } from '../db';
 import {
   KodaError,
-  Waker,
   type CancelTimer,
   type DomainBus,
   type EventBus,
   type KernelEvents,
   type Logger,
 } from '../kernel';
+import { change, changedFields } from './changes';
+import {
+  clientStates,
+  type Focus,
+  type Viewer,
+  type Visibility,
+  type VisibleProject,
+} from './clients';
+import { createDayRollover } from './day';
+import { createMailbox } from './mailbox';
+import type { FocusedCode, StatusStream } from './ports';
+import type { Sampler } from './sampler';
 import { assembleSnapshot, forPrincipal, type SnapshotSources } from './snapshot';
-import type { StatusStream } from './ports';
 
 /**
  * The status stream (L22 §3.2, §5.7): `status.snapshot`, `status.watch`, `setFocus` and
@@ -25,7 +34,7 @@ import type { StatusStream } from './ports';
  * over on an idle Core (adv-m3 renderer #10).
  *
  * Idle Core: the feed and usage handlers exist only while a stream is open, no timer runs without
- * a pending change, and nothing is sampled (the process probe is M8; those fields are `null`).
+ * a pending change, and nothing is sampled without a visible window.
  */
 
 export const STATUS_COALESCE_MS = 250;
@@ -35,21 +44,10 @@ export const MAX_PER_PRINCIPAL = 8;
 /** Slots only this computer's windows (and the tray) can take. */
 export const LOCAL_RESERVED = 4;
 const TODAY_MAX_AGE_MS = 1_000;
-const MAX_CLIENT_STATES = 64;
+
 const URGENT: readonly (keyof StatusSnapshotEntity)[] = ['needsYou', 'guardrails'];
 
-export interface Focus {
-  conversationId?: string | undefined;
-  worktreeId?: string | undefined;
-}
-
-interface ClientState {
-  visible: boolean;
-  focused: boolean;
-  focus: Focus;
-  /** The Memory popover (local clients only); the process sampler that reads it is M8's. */
-  detail: 'memory' | null;
-}
+export type { Focus } from './clients';
 
 interface Sub {
   clientId: string;
@@ -62,6 +60,9 @@ interface Sub {
 }
 
 export interface StatusDeps extends SnapshotSources {
+  visibleProject?: VisibleProject | undefined;
+  code?: FocusedCode | undefined;
+  metrics?: Pick<Sampler, 'current' | 'sampledAt' | 'setMode'> | undefined;
   feed: ChangeFeed;
   bus: EventBus<KernelEvents>;
   domainBus: DomainBus;
@@ -72,7 +73,9 @@ export interface StatusDeps extends SnapshotSources {
 
 export interface Status extends StatusStream {
   /** `status.snapshot` for a principal. */
-  view(principal: Principal): StatusSnapshotEntity;
+  view(principal: Principal, focus?: Focus): StatusSnapshotEntity;
+  /** A value without an event of its own is another one now (the sampler). */
+  changed(): void;
   /** `status.watch`: `full` first, then patches; ends when `signal` aborts. */
   watch(options: {
     clientId: string;
@@ -82,7 +85,7 @@ export interface Status extends StatusStream {
     focused: boolean;
     signal: AbortSignal;
   }): AsyncGenerator<StatusWatchItem>;
-  setFocus(clientId: string, focus: Focus): void;
+  setFocus(clientId: string, focus: Focus, principal: Principal): void;
   setVisibility(
     clientId: string,
     principal: Principal,
@@ -93,32 +96,21 @@ export interface Status extends StatusStream {
 }
 
 export function createStatus(deps: StatusDeps): Status {
-  const { clock } = deps;
+  const { clock, code } = deps;
   const subs = new Set<Sub>();
-  const clients = new Map<string, ClientState>();
+  const clients = clientStates({
+    visibleProject: deps.visibleProject,
+    code,
+    onMode: deps.metrics && ((mode) => deps.metrics?.setMode(mode)),
+  });
   let offHandlers: (() => void)[] = [];
   let timer: CancelTimer | undefined;
   /** The 5 s flush of a hidden client's held changes; separate so a new change is not blocked. */
   let heldTimer: CancelTimer | undefined;
-  /** The next local midnight (only while a stream is open). */
-  let dayTimer: CancelTimer | undefined;
   let lastDispatchAt = Number.NEGATIVE_INFINITY;
   let usageDirty = true;
   let cached: { at: number; value: TodayUsage } | undefined;
   let internal = 0;
-
-  const state = (clientId: string): ClientState => {
-    let found = clients.get(clientId);
-    if (!found) {
-      if (clients.size >= MAX_CLIENT_STATES) {
-        const oldest = clients.keys().next();
-        if (!oldest.done) clients.delete(oldest.value);
-      }
-      found = { visible: true, focused: true, focus: {}, detail: null };
-      clients.set(clientId, found);
-    }
-    return found;
-  };
 
   // `usage.today` at most once per second (L22 §8), and at once after `usage.recorded`.
   const sources: SnapshotSources = {
@@ -135,7 +127,33 @@ export function createStatus(deps: StatusDeps): Status {
       },
     },
   };
+  const day = createDayRollover({
+    clock,
+    logger: deps.logger,
+    today: deps.today,
+    onDayChanged() {
+      usageDirty = true;
+      deps.onDayChanged?.();
+    },
+    wake() {
+      // A coalescing timer armed before sleep can also be overdue.
+      timer?.();
+      timer = undefined;
+      dirty();
+    },
+  });
   const base = () => assembleSnapshot(sources);
+
+  /** What this client may see, with the branch and checks of its own focus (R4416). */
+  function viewOf(
+    snapshot: StatusSnapshotEntity,
+    principal: Principal,
+    worktreeId: string | null,
+  ): StatusSnapshotEntity {
+    const view = forPrincipal(snapshot, principal);
+    const focused = worktreeId === null ? null : (code?.worktree(worktreeId) ?? null);
+    return focused ? { ...view, ...focused } : view;
+  }
 
   function dispatch(): void {
     timer?.();
@@ -145,22 +163,21 @@ export function createStatus(deps: StatusDeps): Status {
     if (subs.size === 0) return;
     const now = clock.now();
     lastDispatchAt = now;
+    day.roll();
     const snapshot = base();
     let heldUntil: number | null = null;
     for (const sub of subs) {
-      const view = forPrincipal(snapshot, sub.principal);
+      const view = viewOf(snapshot, sub.principal, clients.worktree(sub));
       if (!sub.sent) {
         sub.sent = view;
         sub.push({ seq: ++sub.seq, full: view });
         continue;
       }
       const sent = sub.sent;
-      const changed = (Object.keys(view) as (keyof StatusSnapshotEntity)[]).filter(
-        (key) => !isDeepStrictEqual(view[key], sent[key]),
-      );
+      const changed = changedFields(view, sent);
       if (changed.length === 0) continue;
       let send = changed;
-      if (!state(sub.clientId).visible) {
+      if (!clients.visible(sub)) {
         const due = sub.hiddenSentAt + HIDDEN_PATCH_MS;
         if (now < due) {
           send = changed.filter((key) => URGENT.includes(key));
@@ -170,15 +187,9 @@ export function createStatus(deps: StatusDeps): Status {
         }
       }
       if (send.length === 0) continue;
-      const next: StatusSnapshotEntity = { ...sent };
-      const patch: Partial<StatusSnapshotEntity> = {};
-      const copy = <K extends keyof StatusSnapshotEntity>(key: K): void => {
-        next[key] = view[key];
-        patch[key] = view[key];
-      };
-      for (const key of send) copy(key);
-      sub.sent = next;
-      sub.push({ seq: ++sub.seq, patch });
+      const { item, holds } = change(view, sent, send);
+      sub.sent = holds;
+      sub.push({ seq: ++sub.seq, ...item });
     }
     if (heldUntil !== null) heldTimer = clock.setTimer(Math.max(0, heldUntil - now), dispatch);
   }
@@ -204,31 +215,16 @@ export function createStatus(deps: StatusDeps): Status {
     }
   }
 
-  /** At the next local midnight: today's numbers are another day's (L21 §5.9.9). */
-  function armDay(): void {
-    dayTimer?.();
-    dayTimer = undefined;
-    const endsAt = deps.today.dayEndsAt?.();
-    if (endsAt === undefined) return;
-    dayTimer = clock.setTimer(Math.max(1, endsAt - clock.now()), () => {
-      dayTimer = undefined;
-      usageDirty = true;
-      try {
-        deps.onDayChanged?.();
-      } catch (error) {
-        deps.logger.warn('day change not published', { error });
-      }
-      dirty();
-      if (subs.size > 0) armDay();
-    });
-  }
-
   function attach(): void {
-    armDay();
+    day.start();
     offHandlers = [
       // Every module that changes a source (runs, approvals, inbox, kill switch) appends to the
       // feed in the same transaction.
       deps.bus.on('feed.appended', dirty),
+      ...(deps.terminals ? [deps.terminals.onPortsChanged(dirty)] : []),
+      ...(code ? [code.onChanged(dirty)] : []),
+      deps.bus.on('power.resumed', () => day.check()),
+      deps.domainBus.on('sync_job.changed', dirty),
       deps.domainBus.on('usage.recorded', () => {
         usageDirty = true;
         dirty();
@@ -247,18 +243,23 @@ export function createStatus(deps: StatusDeps): Status {
     if (full) throw new KodaError('status.too_many_subscribers');
   }
 
-  function open(sub: Sub): () => void {
+  function open(sub: Sub, input?: Visibility & { focus?: Focus | undefined }): () => void {
     admit(sub.principal);
+    const release = clients.watch(sub, input);
     if (subs.size === 0) attach();
     subs.add(sub);
-    dispatch();
-    return () => {
-      subs.delete(sub);
-      // A client's window state goes with its last stream (adv-m3 renderer #20).
-      if (![...subs].some((s) => s.clientId === sub.clientId)) clients.delete(sub.clientId);
+    try {
+      dispatch();
+    } catch (error) {
+      close();
+      throw error;
+    }
+    return close;
+    function close() {
+      if (!subs.delete(sub)) return;
+      release();
       if (subs.size > 0) return;
-      dayTimer?.();
-      dayTimer = undefined;
+      day.stop();
       for (const off of offHandlers) off();
       offHandlers = [];
       timer?.();
@@ -267,12 +268,13 @@ export function createStatus(deps: StatusDeps): Status {
       heldTimer = undefined;
       cached = undefined;
       usageDirty = true;
-    };
+    }
   }
 
   return {
     snapshot: () => base(),
-    view: (principal) => forPrincipal(base(), principal),
+    view: (principal, focus) => viewOf(base(), principal, focus ? clients.worktreeOf(focus) : null),
+    changed: dirty,
     subscribe(onItem) {
       internal += 1;
       const clientId = `internal:${internal}`;
@@ -289,70 +291,43 @@ export function createStatus(deps: StatusDeps): Status {
     },
     async *watch(options) {
       if (options.signal.aborted) return;
-      const known = state(options.clientId);
-      known.visible = options.visible;
-      known.focused = options.focused;
-      if (options.focus) known.focus = options.focus;
-      const waker = new Waker<'item'>(clock);
-      let mailbox: { seq: number; full?: StatusSnapshotEntity; patch: Record<string, unknown> } = {
-        seq: 0,
-        patch: {},
-      };
-      let ready = false;
-      const sub: Sub = {
-        clientId: options.clientId,
-        principal: options.principal,
-        push(item) {
-          ready = true;
-          mailbox.seq = item.seq;
-          if ('full' in item) mailbox = { seq: item.seq, full: item.full, patch: {} };
-          else if (mailbox.full) mailbox.full = Object.assign({}, mailbox.full, item.patch);
-          else mailbox.patch = { ...mailbox.patch, ...item.patch };
-          waker.notify('item');
+      const mailbox = createMailbox(clock);
+      const close = open(
+        {
+          clientId: options.clientId,
+          principal: options.principal,
+          push: mailbox.push,
+          sent: null,
+          seq: 0,
+          hiddenSentAt: clock.now(),
         },
-        sent: null,
-        seq: 0,
-        hiddenSentAt: clock.now(),
-      };
-      const close = open(sub);
+        options,
+      );
       try {
-        while (!options.signal.aborted) {
-          if (!ready) {
-            if ((await waker.wait(null, options.signal)) === 'abort') break;
-            continue;
-          }
-          const { seq, full, patch } = mailbox;
-          mailbox = { seq, patch: {} };
-          ready = false;
-          if (full) yield { seq, full };
-          else yield { seq, patch: patch as Partial<StatusSnapshotEntity> };
-        }
+        yield* mailbox.items(options.signal);
       } finally {
         close();
       }
     },
-    setFocus(clientId, focus) {
-      state(clientId).focus = focus;
+    setFocus(clientId, focus, principal) {
+      const viewer: Viewer = { clientId, principal };
+      const before = clients.worktree(viewer);
+      clients.focus(viewer, focus);
+      if (clients.worktree(viewer) !== before) dirty();
     },
     setVisibility(clientId, principal, next) {
-      const known = state(clientId);
-      const becameVisible = next.visible && !known.visible;
-      known.visible = next.visible;
-      known.focused = next.focused;
-      // `detail` is honoured for local clients only (L22 §3.2).
-      if (next.detail !== undefined && principal === 'local-desktop') known.detail = next.detail;
-      if (becameVisible) dirty();
+      if (clients.visibility({ clientId, principal }, next)) dirty();
     },
     subscribers: () => subs.size,
     stop() {
-      dayTimer?.();
-      dayTimer = undefined;
+      day.stop();
       for (const off of offHandlers) off();
       offHandlers = [];
       timer?.();
       timer = undefined;
       heldTimer?.();
       heldTimer = undefined;
+      clients.close();
       subs.clear();
     },
   };

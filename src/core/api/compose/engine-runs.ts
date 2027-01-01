@@ -2,18 +2,24 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EffortLevelSchema } from '@koda/contracts/entities/common';
+import type { SkillsModule } from '../../skills';
+import { isSkillCommand } from '../../context';
 import type { Agents } from '../../agents';
+import type { WriteTx } from '../../db';
 import {
   createEngineRuns,
   localRewindFiles,
   type ConversationsModule,
+  type ChannelsDeps,
   type EngineRuns,
+  type EngineRunsDeps,
   type MessageIndex,
   type ModelCheck,
   type RunAgent,
   type TaintSeed,
 } from '../../engine';
 import type { SettingsService } from '../../settings';
+import type { Attachments } from '../../uploads';
 import type { Storage } from '../../storage';
 import type { SessionsFacade } from '../routes/sessions';
 import { machineDenylist } from './guardrails';
@@ -32,6 +38,16 @@ export function buildEngineRuns(
   k: Kernel,
   deps: {
     agents: Agents;
+    skills: SkillsModule['commands'];
+    attachments: Attachments;
+    citations: NonNullable<EngineRunsDeps['citations']>;
+    onFinished(runId: string): void;
+    /** M10 (L24b §5.14, §5.15): the runs that live on a host, or on this one. */
+    link?: Pick<
+      EngineRunsDeps,
+      'hosts' | 'mirrorFiles' | 'mirrorArtifacts' | 'onQueued' | 'onLogged'
+    >;
+    onCancelled(runId: string, tx: WriteTx): void;
     engine: ConversationsModule;
     settings: SettingsService;
     modelCheck: ModelCheck | undefined;
@@ -45,6 +61,9 @@ export function buildEngineRuns(
     messageIndex?: MessageIndex;
     /** L02 blobs: the preimages a rewind restores (S2). */
     storage?: Storage;
+    hostFiles?: EngineRunsDeps['hostFiles'];
+    /** L19: settings, model policy and automations behind channels and workers. */
+    channels?: ChannelsDeps;
   },
 ): { runs: EngineRuns; facade: SessionsFacade } {
   const agentRow = k.db.conn.prepare('select task_limit, effort from agents where id = ?');
@@ -54,6 +73,7 @@ export function buildEngineRuns(
   const connectionRow = k.db.conn
     .prepare('select max_concurrent_runs from provider_connections where id = ?')
     .pluck();
+  const hostRow = k.db.conn.prepare('select concurrency from hosts where id = ?').pluck();
   const agent = (id: string): RunAgent | undefined => {
     const ref = deps.agents.directory.get(id);
     if (!ref) return undefined;
@@ -84,6 +104,7 @@ export function buildEngineRuns(
   const exportsDir = join(k.opened.layout.root, 'exports');
   const runs = createEngineRuns({
     db: k.db,
+    attachments: deps.attachments,
     feed: k.feed,
     events: k.events,
     clock: k.clock,
@@ -99,12 +120,22 @@ export function buildEngineRuns(
       },
     },
     killSwitch: deps.killSwitch,
+    citations: deps.citations,
+    ...deps.link,
+    // The one of the link is called by it.
+    onFinished: deps.onFinished,
+    onCancelled: deps.onCancelled,
     taint: deps.taint,
     messageFits: deps.messageFits,
+    invocable(agentId, name) {
+      if (!isSkillCommand(name)) return;
+      return deps.skills(agentId).find((skill) => skill.name === name);
+    },
     ...(deps.messageIndex ? { messageIndex: deps.messageIndex } : {}),
     limits: {
       maxConcurrentRuns: (id) =>
         (connectionRow.get(id) as number | null | undefined) ?? DEFAULT_CONNECTION_LIMIT,
+      maxOnHost: (id) => (hostRow.get(id) as number | undefined) ?? 1,
     },
     settings: {
       globalLimit: () => globalLimit,
@@ -118,12 +149,13 @@ export function buildEngineRuns(
         return path;
       },
     },
+    ...(deps.channels ? { channels: deps.channels } : {}),
     ...(deps.modelCheck ? { models: deps.modelCheck } : {}),
     ...(deps.storage ? { rewindFiles: rewindFilesOf(k, deps.storage) } : {}),
+    ...(deps.hostFiles ? { hostFiles: deps.hostFiles } : {}),
     readConversation: (id) => deps.engine.service.get(id),
   });
   deps.engine.attachRuns(runs.conversationRuns);
-  if (!k.config.safeMode) runs.scheduler.start();
   return { runs, facade: runs.service };
 }
 
@@ -139,13 +171,18 @@ function rewindFilesOf(k: Kernel, storage: Storage) {
     trashDir: join(k.opened.layout.root, 'trash'),
     denylist: machineDenylist(k),
     caseInsensitive: process.platform !== 'linux',
-    async readBlob(blobId) {
-      if (!storage.blobs.info(blobId)) return null;
-      try {
-        return await readFile(storage.blobs.pathOf(blobId));
-      } catch {
-        return null;
-      }
-    },
+    readBlob: blobReader(storage),
   });
+}
+
+/** The bytes of a stored preimage, or null when they are gone. */
+export function blobReader({ blobs }: Pick<Storage, 'blobs'>) {
+  return async (blobId: string): Promise<Uint8Array | null> => {
+    if (!blobs.info(blobId)) return null;
+    try {
+      return await readFile(blobs.pathOf(blobId));
+    } catch {
+      return null;
+    }
+  };
 }

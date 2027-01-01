@@ -8,8 +8,7 @@ import { LEGS, type ContractBackend } from './transport';
  * backend: it is advertised, and a request that is not pending answers `tool.input_not_pending`.
  * Every call goes through the validating client, which parses inputs and outputs with the contract
  * (input with both or neither of `optionId` and `values` is refused there; the Core's own refusal
- * is `src/core/api/routes/tool-inputs.test.ts`). The mock leg runs a case only once the mock Core
- * implements the procedure (`MOCK_IMPLEMENTED`).
+ * is `src/core/api/routes/tool-inputs.test.ts`).
  */
 
 const PATH = 'toolInputs.answer';
@@ -42,8 +41,7 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('advertises toolInputs.answer', async (ctx) => {
-      if (!ready().inScope(PATH)) ctx.skip();
+    it('advertises toolInputs.answer', async () => {
       const hello = await client().system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
@@ -51,8 +49,7 @@ for (const leg of LEGS) {
       expect(hello.capabilities).toContain(`${PATH}@0.4`);
     });
 
-    it('answers tool.input_not_pending for a decision or form that is not pending', async (ctx) => {
-      if (!ready().inScope(PATH)) ctx.skip();
+    it('answers tool.input_not_pending for a decision or form that is not pending', async () => {
       expect(await codeOf(client().toolInputs.answer({ requestId: DEC, optionId: 'a' }))).toBe(
         'tool.input_not_pending',
       );

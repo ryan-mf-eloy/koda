@@ -36,7 +36,7 @@ export function SeriesChart({
     s.values.map((v, i) =>
       stacked
         ? series.slice(0, k + 1).reduce((sum, t) => sum + Math.max(0, t.values[i] ?? 0), 0)
-        : v,
+        : (v ?? 0),
     ),
   );
   const all = tops.flat();
@@ -62,7 +62,7 @@ export function SeriesChart({
         const total = tops[tops.length - 1]?.[i] ?? 0;
         const rows = series.map((s, k) => ({
           name: s.name,
-          value: formatValue(s.values[i] ?? 0),
+          value: s.values[i] === null ? '—' : formatValue(s.values[i] ?? 0),
           color: colors[k]!,
           detail: stacked ? formatShare(s.values[i] ?? 0, total) : undefined,
         }));

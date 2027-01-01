@@ -1,7 +1,7 @@
 import { Plus, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
-import { Button, EmptyState, toast } from '@/design-system/primitives';
+import { Button, EmptyState } from '@/design-system/primitives';
 import { useIntegrations } from '../store';
 
 export interface NoResultsProps {
@@ -32,18 +32,14 @@ export function NoResults({ query }: NoResultsProps) {
       description={t('noResults.description')}
       action={
         <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            icon={<Send strokeWidth={1.75} />}
-            onClick={() =>
-              toast({
-                tone: 'success',
-                title: t('noResults.requested', { query: name }),
-                description: t('noResults.requestedHint'),
-              })
-            }
-          >
-            {t('noResults.request')}
+          <Button variant="secondary" icon={<Send strokeWidth={1.75} />} asChild>
+            <a
+              href="https://github.com/ryan-mf-eloy/koda/issues/new"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('noResults.request')}
+            </a>
           </Button>
           <Button
             variant="primary"

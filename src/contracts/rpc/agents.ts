@@ -15,6 +15,7 @@ import {
   CreationStepSchema,
   DraftIdSchema,
   InstructionVersionSchema,
+  ModelRefSchema,
   StarterAgentSchema,
   StarterIdSchema,
   StepErrorsSchema,
@@ -259,7 +260,7 @@ export const CreateTeamInputSchema = commandInput({
     .max(6)
     .refine((list) => new Set(list.map((s) => s.id)).size === list.length, 'duplicate starter'),
   providerId: idSchema('prv').optional(),
-  modelId: z.string().min(1).max(128).optional(),
+  modelId: ModelRefSchema.optional(),
 }).extend({ idempotencyKey: IdempotencyKeySchema });
 export const createTeam = oc
   .input(CreateTeamInputSchema)

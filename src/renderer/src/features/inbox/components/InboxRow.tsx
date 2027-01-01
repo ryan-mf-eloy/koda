@@ -1,13 +1,14 @@
 import { AgentAvatar, type AvatarAgent } from '@/design-system/mascots';
 import { Timestamp } from '@/design-system/primitives';
-import type { InboxItem } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useTranslation } from 'react-i18next';
+import type { InboxEntry } from '../lib/inbox-view';
+import { ItemCount } from './ItemCount';
 import { KindGlyph } from './KindGlyph';
 import { RowActions } from './RowActions';
 
 export interface InboxRowProps {
-  item: InboxItem;
+  item: InboxEntry;
   agent?: AvatarAgent;
   selected: boolean;
   onSelect: () => void;
@@ -18,7 +19,8 @@ export interface InboxRowProps {
 
 /**
  * 60px row: the agent's avatar (or the kind glyph when no agent is involved), title (bold when
- * unread), the kind icon and one line of body, time; actions on hover.
+ * unread, two lines when there is no body), the kind icon and one line of body, time; actions on
+ * hover.
  */
 export function InboxRow({
   item,
@@ -30,6 +32,7 @@ export function InboxRow({
   onOpen,
 }: InboxRowProps) {
   const { t } = useTranslation('inbox');
+  const kind = t(`kinds.${item.kind}`);
   return (
     <li className="group relative" data-inbox-id={item.id}>
       <button
@@ -64,17 +67,24 @@ export function InboxRow({
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               className={cn(
-                'truncate text-sm',
+                'text-sm',
+                // Nothing under it: the title takes both lines instead of being cut.
+                item.body ? 'truncate' : 'line-clamp-2 leading-snug',
                 item.read ? 'text-fg-secondary' : 'font-semibold text-fg',
               )}
             >
               {item.title}
             </span>
+            <ItemCount count={item.count} />
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
-            <KindGlyph kind={item.kind} size="sm" label={t(`kinds.${item.kind}`)} />
-            <span className="truncate">{item.body}</span>
-          </span>
+          {item.body ? (
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
+              <KindGlyph kind={item.kind} size="sm" label={kind} />
+              <span className="truncate">{item.body}</span>
+            </span>
+          ) : (
+            <span className="sr-only">{kind}</span>
+          )}
         </span>
         <Timestamp
           date={item.at}

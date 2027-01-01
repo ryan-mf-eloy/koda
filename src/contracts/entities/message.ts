@@ -1,12 +1,14 @@
+import { UploadFlagsSchema } from './uploads';
+import { BlobIdSchema } from './storage';
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { MessageBlockSchema } from './message-blocks';
-import { MessageIdSchema, SessionIdSchema } from './session';
+import { MessageIdSchema, RunIdSchema, SessionIdSchema } from './session';
 
 /**
  * Stored messages (L06 §2.5, §3.1 `messages.*`) as they cross the contract. The view type is
  * `views/chat.ts` `Message` (the view mapper converts; `m3-entities.test.ts` covers the shape).
- * Attachments are L14's (M4): the field exists and is always absent at M3 (Q8).
+ * L14 attachments. Older transcripts need not have metadata from the M4 upload service.
  */
 
 const IsoTime = z.iso.datetime();
@@ -43,6 +45,7 @@ export const ConversationNoticeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent-joined'), agentId: idSchema('agt') }),
   z.object({
     kind: z.literal('run'),
+    compactionId: idSchema('cmp').optional(),
     key: z.string().min(1).max(200),
     params: z.record(z.string().max(64), z.union([z.string().max(512), z.number()])).optional(),
   }),
@@ -55,11 +58,27 @@ export const MessageAttachmentSchema = z.object({
   url: z.string().max(2_048).optional(),
   width: Count.optional(),
   height: Count.optional(),
+  blobId: BlobIdSchema.optional(),
+  durationMs: Count.optional(),
+  pageCount: Count.optional(),
+  flags: UploadFlagsSchema.optional(),
+});
+
+/**
+ * A message that the host of its conversation has not shown so far (L24b §5.25): on its way,
+ * waiting for the host, or refused by it with a code. The run is the one it starts.
+ */
+export const MessagePendingSchema = z.object({
+  state: z.enum(['sending', 'waiting', 'failed']),
+  hostId: idSchema('hst'),
+  runId: RunIdSchema,
+  code: z.string().max(128).optional(),
 });
 
 export const MessageSchema = z.object({
   id: MessageIdSchema,
   conversationId: idSchema('cnv'),
+  sessionId: SessionIdSchema.optional(),
   author: MessageAuthorSchema,
   createdAt: IsoTime,
   blocks: z.array(MessageBlockSchema).max(200),
@@ -71,6 +90,7 @@ export const MessageSchema = z.object({
   status: MessageStatusSchema.optional(),
   versionOf: MessageIdSchema.optional(),
   branch: MessageBranchSchema.optional(),
+  pending: MessagePendingSchema.optional(),
 });
 
 /** The read point of a page (L06 §5.2): `sessions.events` resumes with `after: asOf`. */
@@ -93,6 +113,7 @@ export const MessageSearchHitSchema = z.object({
 });
 
 export type MessageAuthor = z.infer<typeof MessageAuthorSchema>;
+export type MessagePending = z.infer<typeof MessagePendingSchema>;
 export type MessageStatus = z.infer<typeof MessageStatusSchema>;
 export type MessageEntity = z.infer<typeof MessageSchema>;
 export type MessagesPage = z.infer<typeof MessagesPageSchema>;

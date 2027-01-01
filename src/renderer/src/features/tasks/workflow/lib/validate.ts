@@ -24,9 +24,3 @@ export function checkLabelName(labels: TaskLabel[], name: string, exceptId?: str
   const taken = labels.some((label) => label.id !== exceptId && label.name === clean);
   return taken ? { error: 'taken' } : { name: clean };
 }
-
-/** Trimmed optional text: `undefined` when blank, so empty descriptions and groups are not stored. */
-export function optionalText(value: string): string | undefined {
-  const clean = value.trim().replace(/\s+/g, ' ');
-  return clean || undefined;
-}

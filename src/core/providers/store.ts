@@ -83,6 +83,8 @@ const ORDER = `case when removable = 0 then 0 else 1 end,
 /** Prepared reads over the provider tables; writes are done by each command inside its `tx`. */
 export function createStore(db: Db) {
   const c = db.conn;
+  // Routing hints have no reported usage (L04 §5.9). Only reported windows reach the UI or history.
+  const reported = "not (source='none' and window_key glob 'retry:*')";
   const s = {
     connections: c.prepare(`select * from provider_connections order by ${ORDER}`),
     connection: c.prepare('select * from provider_connections where id = ?'),
@@ -99,8 +101,12 @@ export function createStore(db: Db) {
     enabledCount: c
       .prepare('select count(*) from models where connection_id = ? and enabled = 1')
       .pluck(),
-    windows: c.prepare('select * from usage_windows where credential_id = ? order by window_key'),
-    allWindows: c.prepare('select * from usage_windows order by credential_id, window_key'),
+    windows: c.prepare(
+      `select * from usage_windows where credential_id = ? and ${reported} order by window_key`,
+    ),
+    allWindows: c.prepare(
+      `select * from usage_windows where ${reported} order by credential_id, window_key`,
+    ),
   };
   const all = <T>(stmt: Database.Statement, ...args: unknown[]) => stmt.all(...args) as T[];
   const one = <T>(stmt: Database.Statement, ...args: unknown[]) =>

@@ -4,6 +4,7 @@ import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import {
   agentChange,
+  assertIdleForArchive,
   assertRoomForAgents,
   currentLead,
   emit,
@@ -66,6 +67,7 @@ function setState(
 ): void {
   const row = requireAgent(ctx, id);
   if (archive === (row.state === 'archived')) return;
+  if (archive) assertIdleForArchive(ctx, id);
   ctx.store.update(id, {
     state: archive ? 'archived' : (row.state_before_archive ?? 'active'),
     state_before_archive: archive ? (row.state as 'active' | 'paused') : null,
@@ -145,11 +147,14 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
     return { changeSeq: ctx.feed.head(), planned, existing };
   });
 
-  for (const p of planned) ensureOutputDir(ctx, p.outputDir);
   await signNewAgents(
     ctx,
     planned.flatMap((p) => existing.get(p.starterId) ?? []),
   );
+  for (const p of planned) {
+    const id = existing.get(p.starterId);
+    if (id) ensureOutputDir(ctx, ctx.covered?.storage(id).outputDir ?? p.outputDir, id);
+  }
   const agents = input.starters.map((s) => {
     const id = existing.get(s.id);
     if (!id) throw new KodaError('core.internal', { detail: `starter ${s.id} has no agent` });

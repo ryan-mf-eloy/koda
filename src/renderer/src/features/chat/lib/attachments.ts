@@ -1,8 +1,27 @@
 import type { MessageAttachment } from '@/domain';
+import { parseBlobRef } from '@/services';
+
+/** Only display a raster derivative of a committed upload, even when the original is SVG. */
+export function attachmentImageRef(file: MessageAttachment) {
+  if (!file.mime.startsWith('image/')) return undefined;
+  if (file.blobId || file.url?.startsWith('koda-blob://')) {
+    try {
+      const { blobId } = parseBlobRef(
+        file.blobId ? 'koda-blob://' + file.blobId : (file.url ?? ''),
+      );
+      return 'koda-blob://' + blobId + '?derivative=display-image';
+    } catch {
+      return undefined;
+    }
+  }
+  if (file.url && /^(?:blob:|data:image\/(?:png|gif|jpeg|webp|avif);base64,)/.test(file.url))
+    return file.url;
+  return undefined;
+}
 
 /** An attachment that can be previewed as an image (has pixels to show). */
 export function isImageAttachment(attachment: MessageAttachment): boolean {
-  return attachment.mime.startsWith('image/') && Boolean(attachment.url);
+  return !!attachmentImageRef(attachment);
 }
 
 /** Images first (as thumbnails), then the other files (as chips), each in their original order. */

@@ -1,149 +1,100 @@
-import type { Id } from '@koda/contracts/ids';
 import { isKnownErrorCode } from '@koda/contracts/errors';
-import type { PermissionMode } from '@koda/contracts/entities/common';
-import type { Principal } from '@koda/contracts/principal';
-import { KodaError } from '../../kernel';
+import type { Id } from '@koda/contracts/ids';
 import type { WriteTx } from '../../db';
+import { invalidateProject } from '../project-activity';
 import type { EngineCtx } from '../runs/context';
-import type { RunAgent } from '../runs/ports';
 import { NON_TERMINAL_SQL } from '../runs/rows';
-import { decide } from '../runs/table';
+import { checkRun, type EnqueueInput } from './check-run';
 
-/**
- * Inserting a run (row 1, `enqueue`): the run row snapshots model, provider, effort and permission
- * mode from the conversation, else the agent (L06 §2.3); at most 20 `queued` runs per session
- * (`queue.full`, §5.3 rule 2); refused while the kill switch is engaged (row 1, `guardrail.killed`).
- */
-
-export const QUEUE_MAX = 20;
-
-const MODES: readonly PermissionMode[] = ['plan', 'ask', 'auto-edit', 'full-access'];
-
-/** Device principals are capped at `auto-edit` (L09 §5.1). */
-export function capForPrincipal(mode: PermissionMode, principal: Principal): PermissionMode {
-  if (!principal.startsWith('device:')) return mode;
-  return MODES.indexOf(mode) > MODES.indexOf('auto-edit') ? 'auto-edit' : mode;
-}
-
-export interface EnqueueInput {
-  sessionId: string;
-  conversationId: string;
-  agent: RunAgent;
-  principal: Principal;
-  trigger:
-    'user' | 'retry' | 'task' | 'automation' | 'routine' | 'channel' | 'delegate' | 'recovery';
-  inputMessageId?: string;
-  unattended?: boolean;
-  retryOfRunId?: string;
-  parentRunId?: string;
-  rootRunId?: string;
-}
-
-interface ConversationModel {
-  model_id: string | null;
-  provider_connection_id: string | null;
-  effort: string | null;
-  permission_mode: string | null;
-}
+/** Writing a run: its row, `run.queued` in the log and in the event table, and the feed. */
 
 export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id<'run'> {
-  const decision = decide(
-    {
-      state: 'new',
-      holdReason: null,
-      resumeTo: null,
-      pauseRequested: false,
-      runtime: 'native',
-      hasUnknownStep: false,
-    },
-    'enqueue',
-    { killEngaged: ctx.killSwitch.isEngaged() },
-  );
-  if (decision.kind === 'refuse') throw new KodaError(decision.code);
-  if (ctx.maintenance.has(input.conversationId)) throw new KodaError('conversation.busy');
-  // §5.3 rule 2 (adv-m3 engine #14): every run waiting behind the head counts, whether it is
-  // `queued` or was parked in place (`paused` with `resume_to = queued`, `held`, `interrupted`).
-  const queued = tx.conn
-    .prepare(
-      `select count(*) from runs where session_id = ? and status in ${NON_TERMINAL_SQL}
-          and queue_ord > (select min(queue_ord) from runs
-                            where session_id = ? and status in ${NON_TERMINAL_SQL})`,
-    )
-    .pluck()
-    .get(input.sessionId, input.sessionId) as number;
-  if (queued >= QUEUE_MAX) {
-    throw new KodaError('queue.full', { params: { max: QUEUE_MAX } });
-  }
-  const conv = tx.conn
-    .prepare(
-      'select model_id, provider_connection_id, effort, permission_mode from conversations where id = ?',
-    )
-    .get(input.conversationId) as ConversationModel | undefined;
-  const modelId = conv?.model_id ?? input.agent.modelId;
-  const connectionId = conv?.provider_connection_id ?? input.agent.providerConnectionId;
-  if (!modelId || !connectionId) {
-    throw new KodaError('agent.no_model', { params: { agentId: input.agent.id } });
-  }
-  const stored = (conv?.permission_mode ?? input.agent.permissionMode) as PermissionMode;
-  const mode = capForPrincipal(MODES.includes(stored) ? stored : 'ask', input.principal);
+  return insertRun(ctx, tx, input, checkRun(ctx, tx, input));
+}
+
+export function insertRun(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  input: EnqueueInput,
+  { conv, modelId, connectionId, command, mode, runtime }: ReturnType<typeof checkRun>,
+): Id<'run'> {
+  const from = input.provenance;
   const ord = tx.conn
     .prepare('select coalesce(max(queue_ord), -1) + 1 from runs where session_id = ?')
     .pluck()
     .get(input.sessionId) as number;
-  const id = ctx.ids.next('run');
+  const id = input.runId ?? ctx.ids.next('run');
   const now = ctx.clock.now();
   tx.conn
     .prepare(
       `insert into runs (id, session_id, conversation_id, agent_id, status, trigger,
-         initiating_principal, unattended, input_message_id, queue_ord, runtime, model_id,
-         provider_connection_id, effort, permission_mode, retry_of_run_id, parent_run_id,
-         root_run_id, queued_at, updated_at)
-       values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 'native', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         initiating_principal,instruction_source, unattended, input_message_id, queue_ord, runtime, model_id,
+         provider_connection_id, effort, permission_mode, mode_cap, mode_cap_from, retry_of_run_id,
+         parent_run_id, root_run_id, depth, chain_depth, task_id, automation_run_id, lender_run_id,
+         start_key, purpose, queued_at, updated_at, host_id)
+       values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         ?, ?, ?, ?, (select host_id from sessions where id = ?))`,
     )
     .run(
       id,
       input.sessionId,
       input.conversationId,
       input.agent.id,
-      input.trigger,
-      input.principal,
-      input.unattended ? 1 : 0,
+      from.trigger,
+      from.principal,
+      from.instructionSource,
+      from.unattended ? 1 : 0,
       input.inputMessageId ?? null,
       ord,
+      runtime,
       modelId,
       connectionId,
       conv?.effort ?? input.agent.effort,
       mode,
-      input.retryOfRunId ?? null,
-      input.parentRunId ?? null,
-      input.rootRunId ?? id,
+      from.modeCap?.mode ?? null,
+      from.modeCap?.from ?? null,
+      from.retryOfRunId,
+      from.parentRunId,
+      from.rootRunId ?? id,
+      from.depth,
+      from.chainDepth,
+      from.taskId,
+      from.automationRunId,
+      from.lenderRunId,
+      input.startKey ?? null,
+      from.purpose,
       now,
       now,
+      input.sessionId,
     );
-  ctx.log.append(tx, input.sessionId, {
-    type: 'run.queued',
-    principal: input.principal,
-    runId: id,
-    payload: {
+  if (!input.mirror)
+    ctx.log.append(tx, input.sessionId, {
+      type: 'run.queued',
+      principal: from.principal,
       runId: id,
-      trigger: input.trigger,
-      queueOrd: ord,
-      ...(input.inputMessageId ? { inputMessageId: input.inputMessageId } : {}),
-    },
-  });
+      payload: {
+        runId: id,
+        trigger: from.trigger,
+        queueOrd: ord,
+        ...command.payload,
+        ...(input.inputMessageId ? { inputMessageId: input.inputMessageId } : {}),
+      },
+    });
   ctx.record(
     tx,
     'run.queued',
     {
       runId: id,
       sessionId: input.sessionId,
-      trigger: input.trigger,
-      rootRunId: input.rootRunId ?? id,
-      ...(input.parentRunId ? { parentRunId: input.parentRunId } : {}),
+      trigger: from.trigger,
+      rootRunId: from.rootRunId ?? id,
+      ...(from.parentRunId ? { parentRunId: from.parentRunId } : {}),
     },
-    input.principal,
+    from.principal,
     { kind: 'run', id },
   );
+  ctx.onQueued?.(tx, id);
+  invalidateProject(ctx.feed, tx, input.conversationId);
   ctx.touch(tx, input.conversationId, input.agent.id);
   ctx.poke(tx);
   return id;
@@ -153,11 +104,12 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
 export function headRun(tx: Pick<WriteTx, 'conn'>, sessionId: string) {
   return tx.conn
     .prepare(
-      `select id, status, agent_id, permission_mode from runs
+      `select id, status, agent_id, permission_mode,runtime from runs
         where session_id = ? and status in ${NON_TERMINAL_SQL} order by queue_ord limit 1`,
     )
     .get(sessionId) as
-    { id: Id<'run'>; status: string; agent_id: string; permission_mode: string } | undefined;
+    | { id: Id<'run'>; status: string; agent_id: string; permission_mode: string; runtime: string }
+    | undefined;
 }
 
 /** A failure code stored on a run is a catalogued code, or `core.internal`. */

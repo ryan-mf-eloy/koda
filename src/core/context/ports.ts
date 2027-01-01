@@ -1,3 +1,5 @@
+import type { Principal } from '@koda/contracts/principal';
+import type { AttachmentPart } from '../uploads';
 import type { ContextCategoryId, ContextUsageEntity } from '@koda/contracts/entities/context';
 import type { SlashCommandEntity, TurnContextRef } from '@koda/contracts/entities/context';
 import type {
@@ -68,10 +70,12 @@ export interface AssembledTool {
 }
 
 export interface ContextAssembler {
-  assemble(runId: string, stepId: string): Promise<AssembledTurn>;
+  assemble(runId: string, stepId: string, signal?: AbortSignal): Promise<AssembledTurn>;
+  overflow?(runId: string, stepId: string, signal: AbortSignal): Promise<AssembledTurn>;
 }
 
 export interface TokenAccounting {
+  onSnapshot?(observer: (sessionId: string) => void): void;
   estimate(text: string): number;
   /** Feeds reported usage back into `token_calibration` (L07 AC 6). */
   calibrate(modelSlug: string, estimated: number, reported: number, family?: ProviderFamily): void;
@@ -133,6 +137,7 @@ export interface ContextRun {
   conversationId: string;
   conversationKind: ConversationKind;
   agentId: string;
+  initiatingPrincipal: Principal;
   trigger: RunTrigger;
   instructionSource: InstructionSource;
   unattended: boolean;
@@ -183,6 +188,8 @@ export interface EnvironmentFacts {
   shell: string;
   hostAlias: string;
   workingDirectory: string | null;
+  /** Where the agent leaves its files, when that is not on this computer. */
+  outputDir?: string;
   branch: string | null;
   /** `AGENTS.md` (else `CLAUDE.md`) of a trusted worktree root, untruncated; null when none. */
   projectInstructions: { file: 'AGENTS.md' | 'CLAUDE.md'; text: string } | null;
@@ -201,12 +208,18 @@ export interface ContextToolDefinition {
   origin: ToolOrigin;
   originRef: string | null;
   effectiveClasses: readonly ToolClass[];
+  /** An eligible definition loaded through search or under the token threshold. */
+  onDemand?: boolean;
   deferred: boolean;
 }
 
 /** T: `ToolRegistry.definitionsFor` with the input schema (adapted in compose). */
 export interface ContextTools {
-  definitionsFor(runId: string, visible: readonly ToolClass[]): readonly ContextToolDefinition[];
+  definitionsFor(
+    runId: string,
+    visible: readonly ToolClass[],
+    contextWindow?: number | null,
+  ): readonly ContextToolDefinition[];
 }
 
 /** G: `Guardrails.visibleClasses` (L08 AC 6). */
@@ -216,11 +229,15 @@ export interface VisibleClasses {
 
 /** The model profile of a model id (catalogue / providers directory, L04). */
 export interface ModelProfiles {
+  identity?(id: string): Pick<ContextRun, 'modelSlug' | 'providerBrand'> | undefined;
   profileOf(modelId: string): ModelProfile | undefined;
 }
 
 /** One model-visible tool call of the history (S steps with T's `tool_calls` row). */
 export interface HistoryToolCall {
+  /** Restricted result page. A broken reference chain is never portable. */
+  searchOrigin?:
+    (Pick<ContextRun, 'sessionId' | 'agentId' | 'modelId'> & { stepId: string }) | null | undefined;
   stepId: string;
   /** Provider id; null = keyed by `stepId` (re-keyed per provider, L07 §5.1). */
   providerCallId: string | null;
@@ -238,6 +255,7 @@ export interface HistoryToolCall {
     | 'awaiting_approval';
   /** What the model was sent (enveloped, truncated, redacted by T), when the call ended. */
   modelResult: string | null;
+  image?: { bytes: Uint8Array; mediaType: string; tokens: number } | undefined;
   /** The resolution of an `unknown` call (L06 §6.2). */
   resolution: 'happened' | 'run_again' | 'skip' | null;
 }
@@ -251,8 +269,15 @@ export type HistoryEntry =
   | {
       kind: 'user';
       messageId: string;
+      /** Sender from message.created. A steer can come from another principal. */
+      principal?: Principal;
       /** The run this message triggered (its frozen turn context is replayed with it). */
       triggeredRunId: string | null;
+      attachments?: readonly {
+        name: string;
+        tokens: number;
+        part: AttachmentPart;
+      }[];
       text: string;
       /** `[Name]:` prefix for other agents' and people's posts in a channel (L19). */
       authorLabel: string | null;
@@ -273,8 +298,15 @@ export type HistoryEntry =
     };
 
 export interface MessagesRead {
-  /** The session's model-visible history in order (own events, at M3 seed `empty` or `copy`). */
-  history(sessionId: string): readonly HistoryEntry[];
+  /**
+   * The session's model-visible history in order (own events, at M3 seed `empty` or `copy`).
+   * `forAgent`: whose request it is for. In a channel the other agents' messages are attributed
+   * text to that agent (§5.1, L19 §5.8).
+   */
+  history(
+    sessionId: string,
+    forAgent?: string,
+  ): readonly HistoryEntry[] | Promise<readonly HistoryEntry[]>;
   /** The text of one message (the triggering message of a run, the reply-to quote). */
   text(messageId: string): string | undefined;
   /** The reply-to target of a message, if any. */
@@ -311,6 +343,9 @@ export interface Envelope {
 
 /** The conversation as `chat.slashCommands` reads it (engine `Conversations.get`). */
 export interface SlashConversation {
+  sessionId?: string;
+  skillsSynced?: boolean;
+  skills?: readonly { id: string; name: string; description: string }[];
   id: string;
   runtime: RuntimeKind;
 }
@@ -318,3 +353,4 @@ export interface SlashConversation {
 export interface ConversationsRead {
   get(conversationId: string): SlashConversation | undefined;
 }
+export type * from './compaction-ports';

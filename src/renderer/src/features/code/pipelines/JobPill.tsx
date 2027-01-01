@@ -27,9 +27,7 @@ export function JobPill({ job, selected, linkLeft, linkRight, onSelect }: JobPil
         !linkRight && 'after:hidden',
         selected
           ? 'border-line-strong bg-raised shadow-sm ring-2 ring-line'
-          : job.status === 'failure'
-            ? 'border-danger-line hover:bg-hover'
-            : 'border-line hover:bg-hover',
+          : 'border-line hover:bg-hover',
       )}
     >
       <CheckGlyph status={job.status} size={14} />

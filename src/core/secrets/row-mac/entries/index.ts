@@ -1,3 +1,5 @@
+import { integrationGrantsEntry } from './integrations';
+import { runtimeAcksEntry, runtimeInstallEntry, postgresEntry } from './execution';
 import type { CoveredEntry } from '../types';
 import {
   budgetsEntry,
@@ -20,18 +22,21 @@ export { AGENT_DEFAULTS, narrowerSetting, settingDefault } from './others';
 /**
  * Every covered table of the M3 schema except `trusted_folders` (L03's own, registered by
  * `createSecrets`) (L03 §5.14 table, L09 §5.19), registered in compose's
- * step 2 before anything reads a covered row. `runtime_full_access_acks` (L05, M6) and
- * `integration_grants` (L16, M5) do not exist yet; their owners register them when they land.
+ * step 2 before anything reads a covered row. Integration and execution grants join these in liveCoveredEntries.
  */
-export function m3CoveredEntries(platform: string): CoveredEntry[] {
+export function m3CoveredEntries(
+  platform: string,
+  defaultDir?: (id: string) => string,
+): CoveredEntry[] {
   return [
     guardrailStateEntry,
     guardrailRulesEntry,
     egressHostsEntry,
     budgetsEntry,
     unsandboxedTargetsEntry(platform),
-    agentsEntry,
-    toolDefinitionsEntry,
+    agentsEntry(defaultDir),
+    // Compose binds recovery to this Core's native registry.
+    { ...toolDefinitionsEntry },
     guardrailSettingsEntry,
     modelDefaultsEntry,
     providerCredentialsEntry,
@@ -46,7 +51,16 @@ export function m3CoveredEntries(platform: string): CoveredEntry[] {
  */
 export const AWAITING_OWNER_SIGNING: ReadonlySet<string> = new Set<string>();
 
-/** The entries compose registers today: every M3 entry whose writers sign. */
-export function liveCoveredEntries(platform: string): CoveredEntry[] {
-  return m3CoveredEntries(platform).filter((e) => !AWAITING_OWNER_SIGNING.has(e.table));
+/** Tables with an active writer and a recovery policy in the current schema. */
+export function liveCoveredEntries(
+  platform: string,
+  defaultDir?: (id: string) => string,
+): CoveredEntry[] {
+  return [
+    ...m3CoveredEntries(platform, defaultDir),
+    integrationGrantsEntry,
+    runtimeAcksEntry,
+    runtimeInstallEntry,
+    postgresEntry,
+  ].filter((e) => !AWAITING_OWNER_SIGNING.has(e.table));
 }

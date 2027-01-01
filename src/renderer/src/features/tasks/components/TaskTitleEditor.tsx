@@ -1,28 +1,22 @@
-import { useState, type KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TaskView } from '@/services';
 import { cn } from '@/shared/lib/cn';
+import { useTextEdit } from './use-text-edit';
 
 export interface TaskTitleEditorProps {
-  value: string;
-  onCommit: (value: string) => void;
+  task: TaskView;
   className?: string;
 }
 
-/** Title that edits in place; Enter or blur saves, Esc reverts. */
-export function TaskTitleEditor({ value, onCommit, className }: TaskTitleEditorProps) {
-  const { t } = useTranslation('tasks');
-  const [draft, setDraft] = useState(value);
-  const [source, setSource] = useState(value);
-  if (source !== value) {
-    setSource(value);
-    setDraft(value);
-  }
+const TITLE_MAX = 200;
 
-  const commit = () => {
-    const next = draft.trim();
-    if (next && next !== value) onCommit(next);
-    else setDraft(value);
-  };
+/** Title that edits in place; Enter or blur saves, Esc reverts. */
+export function TaskTitleEditor({ task, className }: TaskTitleEditorProps) {
+  const { t } = useTranslation('tasks');
+  const edit = useTextEdit(task, 'title');
+  const reverted = useRef(false);
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter') {
@@ -30,24 +24,35 @@ export function TaskTitleEditor({ value, onCommit, className }: TaskTitleEditorP
       event.currentTarget.blur();
     } else if (event.key === 'Escape') {
       event.stopPropagation();
-      setDraft(value);
+      reverted.current = true;
+      edit.cancel();
       event.currentTarget.blur();
     }
   };
 
   return (
-    <textarea
-      aria-label={t('fields.title')}
-      value={draft}
-      rows={1}
-      onChange={(event) => setDraft(event.target.value.replace(/\n/g, ' '))}
-      onBlur={commit}
-      onKeyDown={onKeyDown}
-      className={cn(
-        'field-sizing-content w-full resize-none rounded-md bg-transparent px-1.5 py-1 text-lg leading-6 font-medium text-fg outline-none',
-        'transition-colors duration-(--duration-fast) hover:bg-hover focus:bg-hover',
-        className,
-      )}
-    />
+    <div className={cn('flex flex-col', className)}>
+      <textarea
+        aria-label={t('fields.title')}
+        value={edit.draft ?? task.title}
+        rows={1}
+        maxLength={TITLE_MAX}
+        onChange={(event) => edit.change(event.target.value.replace(/\n/g, ' '))}
+        onBlur={() => {
+          if (!reverted.current) void edit.save();
+          reverted.current = false;
+        }}
+        onKeyDown={onKeyDown}
+        className={cn(
+          'field-sizing-content w-full resize-none rounded-md bg-transparent px-1.5 py-1 text-lg leading-6 font-medium text-fg outline-none',
+          'transition-colors duration-(--duration-fast) hover:bg-hover focus:bg-hover',
+        )}
+      />
+      {edit.changed ? (
+        <p role="alert" className="px-1.5 text-xs text-warning">
+          {t('drawer.changedElsewhere', { value: task.title })}
+        </p>
+      ) : null}
+    </div>
   );
 }

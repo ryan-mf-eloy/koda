@@ -23,6 +23,11 @@ export class PortBroker<P> {
     if (serving) this.hand(entry, serving, coreEpoch);
   }
 
+  clientForWindow(id: number): string | undefined {
+    const entry = this.clients.get(id);
+    return entry && !entry.target.isGone() ? entry.clientId : undefined;
+  }
+
   forget(id: number, child: CoreChild<P> | undefined): void {
     const entry = this.clients.get(id);
     this.clients.delete(id);
@@ -40,7 +45,7 @@ export class PortBroker<P> {
     const clientId = this.deps.newClientId();
     entry.clientId = clientId;
     const { core, client } = this.deps.channel();
-    const windowId = entry.target.id;
+    const windowId = entry.target.windowless ? null : entry.target.id;
     child.post({ type: 'attachClient', clientId, windowId, principal: 'local-desktop' }, [core]);
     entry.target.deliver(client, { type: CORE_PORT_CHANNEL, clientId, coreEpoch });
   }

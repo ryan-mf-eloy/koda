@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import type { Locale } from '@/domain';
 import { SegmentedControl, Select } from '@/design-system/primitives';
-import { usePreferences } from '@/shared/preferences';
+import { createDates, zoneOfThisComputer } from '@/shared/lib/dates';
+import { usePreferences, type AppPreferences } from '@/shared/preferences';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
-import { useSettingsStore, type SettingsValues } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
 
-const DATE_FORMATS: SettingsValues['dateFormat'][] = ['auto', 'dmy', 'mdy', 'ymd'];
+const DATE_FORMATS: AppPreferences['dateFormat'][] = ['auto', 'dmy', 'mdy', 'ymd'];
 const ZONES = [
   'auto',
   'America/Sao_Paulo',
@@ -18,32 +18,22 @@ const ZONES = [
   'Europe/Berlin',
   'Asia/Tokyo',
 ];
-// A fixed sample date keeps the examples stable: 24 Dec 2026.
-const SAMPLE = new Date(2026, 11, 24, 15, 30);
-
-function sampleDate(format: SettingsValues['dateFormat'], locale: string): string {
-  const d = String(SAMPLE.getDate()).padStart(2, '0');
-  const m = String(SAMPLE.getMonth() + 1).padStart(2, '0');
-  const y = SAMPLE.getFullYear();
-  if (format === 'dmy') return `${d}/${m}/${y}`;
-  if (format === 'mdy') return `${m}/${d}/${y}`;
-  if (format === 'ymd') return `${y}-${m}-${d}`;
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(SAMPLE);
-}
+/** A fixed sample keeps the examples stable. */
+const SAMPLE = '2026-12-24T15:30:00Z';
 
 export function LanguageSection() {
   const { t, i18n } = useTranslation('settings');
   const save = useSave();
-  const locale = usePreferences((s) => s.locale);
-  const s = useSettingsStore();
+  const s = usePreferences();
+  const sample = { locale: i18n.language, timezone: 'UTC' };
 
   return (
     <>
-      <SettingGroup id="language">
+      <SettingGroup untitled id="language">
         <SettingRow id="language">
           <Select<Locale>
             className="w-52"
-            value={locale}
+            value={s.locale}
             onValueChange={(value) => save.preferences('language', { locale: value })}
             options={[
               { value: 'en', label: 'English' },
@@ -52,33 +42,26 @@ export function LanguageSection() {
             aria-label={t('rows.language.label')}
           />
         </SettingRow>
-      </SettingGroup>
-
-      <SettingGroup id="formats">
         <SettingRow id="dateFormat">
-          <Select<SettingsValues['dateFormat']>
+          <Select<AppPreferences['dateFormat']>
             className="w-52"
             value={s.dateFormat}
-            onValueChange={(dateFormat) => save.settings('dateFormat', { dateFormat })}
+            onValueChange={(dateFormat) => save.preferences('dateFormat', { dateFormat })}
             options={DATE_FORMATS.map((value) => ({
               value,
-              label: sampleDate(value, i18n.language),
+              label: createDates({ ...sample, dateFormat: value }).date(SAMPLE),
               description: t(`options.dateFormat.${value}`),
             }))}
             aria-label={t('rows.dateFormat.label')}
           />
         </SettingRow>
         <SettingRow id="timeFormat">
-          <SegmentedControl<SettingsValues['timeFormat']>
+          <SegmentedControl<AppPreferences['timeFormat']>
             value={s.timeFormat}
-            onValueChange={(timeFormat) => save.settings('timeFormat', { timeFormat })}
+            onValueChange={(timeFormat) => save.preferences('timeFormat', { timeFormat })}
             options={(['12h', '24h'] as const).map((value) => ({
               value,
-              label: new Intl.DateTimeFormat(i18n.language, {
-                hour: 'numeric',
-                minute: '2-digit',
-                hour12: value === '12h',
-              }).format(SAMPLE),
+              label: createDates({ ...sample, timeFormat: value }).time(SAMPLE),
             }))}
             aria-label={t('rows.timeFormat.label')}
           />
@@ -87,13 +70,13 @@ export function LanguageSection() {
           <Select
             className="w-52"
             value={s.timezone}
-            onValueChange={(timezone) => save.settings('timezone', { timezone })}
+            onValueChange={(timezone) => save.preferences('timezone', { timezone })}
             options={ZONES.map((zone) => ({
               value: zone,
               label:
                 zone === 'auto'
                   ? t('options.timezoneAuto', {
-                      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                      zone: zoneOfThisComputer(),
                     })
                   : zone.replace('_', ' ').split('/')[1]!,
               description: zone === 'auto' ? undefined : zone,

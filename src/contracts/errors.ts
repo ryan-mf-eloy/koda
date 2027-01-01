@@ -1,9 +1,17 @@
+import { M6_ERROR_CATALOGUE } from './errors-m6';
+import { M7_ERROR_CATALOGUE } from './errors-m7';
+import { M8_ERROR_CATALOGUE } from './errors-m8';
+import { M9_ERROR_CATALOGUE } from './errors-m9';
+import { M10_ERROR_CATALOGUE } from './errors-m10';
+import { M11_ERROR_CATALOGUE } from './errors-m11';
+import { M5_ERROR_CATALOGUE } from './errors-m5';
 /**
  * The error model (L00 §4.4). Every failure crossing the contract is a `KodaError`. Codes are
  * `<module>.<reason>` and defined once by the owning document (RECONCILIATION R17); this file is
  * the catalogue. Zod-free: the renderer may import it as a value. Schema: `schemas/error.ts`.
  */
 
+import { M4_ERROR_CATALOGUE } from './errors-m4';
 import { M3_ERROR_CATALOGUE } from './errors-m3';
 
 /**
@@ -17,7 +25,6 @@ export const ERROR_CATALOGUE = {
   'core.unavailable': { retryable: true },
   'core.starting': { retryable: true },
   'core.shutting_down': { retryable: true },
-  'core.safe_mode': { retryable: false },
   'core.internal': { retryable: true },
   'core.no_host': { retryable: false },
   'core.host_timeout': { retryable: true },
@@ -129,7 +136,6 @@ export const ERROR_CATALOGUE = {
   'agent.confirm_mismatch': { retryable: false },
   'agent.busy': { retryable: false },
   'agent.version_not_found': { retryable: false },
-  'agent.output_dir_unavailable': { retryable: false },
   'agent.no_model': { retryable: false },
   'template.not_found': { retryable: false },
   'template.name_taken': { retryable: false },
@@ -150,6 +156,14 @@ export const ERROR_CATALOGUE = {
   'profile.invalid_email': { retryable: false },
   // M3: L06, L07, L08, L09, L03 (net, row MAC), L22
   ...M3_ERROR_CATALOGUE,
+  ...M4_ERROR_CATALOGUE,
+  ...M5_ERROR_CATALOGUE,
+  ...M6_ERROR_CATALOGUE,
+  ...M7_ERROR_CATALOGUE,
+  ...M8_ERROR_CATALOGUE,
+  ...M9_ERROR_CATALOGUE,
+  ...M10_ERROR_CATALOGUE,
+  ...M11_ERROR_CATALOGUE,
 } as const satisfies Record<string, { retryable: boolean }>;
 
 export type KodaErrorCode = keyof typeof ERROR_CATALOGUE;

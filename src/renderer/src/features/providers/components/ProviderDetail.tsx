@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { Button, PageBody } from '@/design-system/primitives';
 import { useProviders } from '../store';
+import { cliOnly } from './SubscriptionAccount';
+import { ConcurrencyCard } from './ConcurrencyCard';
 import { ConnectionCard } from './ConnectionCard';
 import { LocalConnectionCard } from './LocalConnectionCard';
 import { ModelsSection } from './ModelsSection';
@@ -36,7 +38,12 @@ export function ProviderDetail({ provider }: ProviderDetailProps) {
   const awaitingTest = provider.credentials.some(
     (credential) => credential.isDefault && credential.status === 'untested',
   );
-  if (provider.status === 'disconnected' && !awaitingTest) {
+  if (
+    provider.status === 'disconnected' &&
+    !awaitingTest &&
+    !cliOnly(provider) &&
+    !provider.credentials.some((c) => c.kind === 'cli')
+  ) {
     return (
       <PageBody maxWidth="md" className="flex flex-col gap-2 px-8 pt-6">
         {back}
@@ -57,6 +64,7 @@ export function ProviderDetail({ provider }: ProviderDetailProps) {
         <ConnectionCard key={provider.id} provider={provider} />
       )}
       <UsageCard provider={provider} />
+      <ConcurrencyCard key={`limits-${provider.id}`} provider={provider} />
       <ModelsSection key={`models-${provider.id}`} provider={provider} />
     </PageBody>
   );

@@ -1,62 +1,60 @@
 import { GitMerge } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { PullRequest } from '@/domain';
-import { AgentAvatar } from '@/design-system/mascots';
-import { Button, toast } from '@/design-system/primitives';
-import { useAgents } from '../hooks/use-agents';
-import { prKey, useReviewStore } from '../store/review-store';
+import type { PullRequestView as PullRequest } from '@/services/code';
+import { prKey } from '../store/review-store';
+import type { PagedQueryResult } from '@/services';
+import { pullInput } from '@/services/code';
+import { MoreRows } from '../shared/CodeQueryState';
+import { CommentHandoff, CommentPicks } from './CommentHandoff';
 import { CommentBox } from './CommentBox';
 import { ReviewThread } from './ReviewThread';
 import { TimelineEvent } from './TimelineEvent';
+import { useCommentHandoff } from './use-comment-handoff';
 
 export interface ConversationTabProps {
   pr: PullRequest;
+  timeline: PagedQueryResult<unknown>;
   userName: string;
 }
 
 /** Description, timeline of reviews and threads, and the comment box. */
-export function ConversationTab({ pr, userName }: ConversationTabProps) {
+export function ConversationTab({ pr, userName, timeline: page }: ConversationTabProps) {
   const { t } = useTranslation('code');
-  const { byId } = useAgents();
-  const requestReview = useReviewStore((s) => s.requestReview);
-  const juno = byId.get('juno');
+  const handoff = useCommentHandoff(pr);
+  const input = pullInput(pr.repoId, pr.number);
   const key = prKey(pr.repoId, pr.number);
   const timeline = [...pr.comments].sort((a, b) => a.at.localeCompare(b.at));
+  const shown = timeline.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
   const description = { id: 'description', author: pr.author, at: pr.createdAt, body: pr.body };
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-5">
       <TimelineEvent comment={{ ...description, review: undefined }} />
-      {pr.state !== 'merged' && pr.state !== 'closed' && juno ? (
-        <div className="flex items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 pl-12 text-sm text-fg-muted">
-          <AgentAvatar agent={juno} size="sm" showStatus={false} className="-ml-9" />
-          <span className="flex-1">{t('review.askJunoHint')}</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              requestReview(key, juno.name);
-              toast({ title: t('review.askedJuno'), tone: 'info', duration: 2500 });
-            }}
-          >
-            {t('review.askJuno')}
-          </Button>
+      {timeline.map((comment) => (
+        <div className="space-y-2" key={comment.id}>
+          {comment.path || comment.threadId ? (
+            <div className="pl-11.5">
+              <ReviewThread
+                thread={comment}
+                subject={input}
+                context
+                cacheKey={`${key}:${comment.path}`}
+                userName={userName}
+              />
+            </div>
+          ) : (
+            <TimelineEvent comment={comment} />
+          )}
+          <CommentPicks handoff={handoff} comment={comment} />
         </div>
-      ) : null}
-      {timeline.map((comment) =>
-        comment.path ? (
-          <div key={comment.id} className="pl-10">
-            <ReviewThread
-              thread={comment}
-              file={pr.files.find((file) => file.path === comment.path)}
-              cacheKey={`${key}:${comment.path}`}
-              userName={userName}
-            />
-          </div>
-        ) : (
-          <TimelineEvent key={comment.id} comment={comment} />
-        ),
+      ))}
+      {pr.commentCount != null && pr.commentCount > shown && (
+        <p className="text-xs text-fg-muted">
+          {t('issues.partial', { shown, total: pr.commentCount })}
+        </p>
       )}
+      <MoreRows query={page} />
+      {timeline.length > 0 && <CommentHandoff handoff={handoff} />}
       {pr.state === 'merged' ? (
         <div className="flex items-center gap-2 pl-2 text-sm text-fg-secondary">
           <span className="flex size-6 items-center justify-center rounded-full bg-ai-soft text-ai">
@@ -66,7 +64,12 @@ export function ConversationTab({ pr, userName }: ConversationTabProps) {
         </div>
       ) : null}
       <div className="mt-2 border-t border-line pt-5">
-        <CommentBox repoId={pr.repoId} number={pr.number} userName={userName} />
+        <CommentBox
+          headSha={pr.headSha}
+          repoId={pr.repoId}
+          number={pr.number}
+          userName={userName}
+        />
       </div>
     </div>
   );

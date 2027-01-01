@@ -2,22 +2,28 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WipeStepResult } from '@koda/contracts/entities/storage';
-import type { ChangeFeed, Db, EventStore, KernelMeta, Migration } from '../db';
+import type { ChangeFeed, Db, EventStore, KernelMeta, Migration, ReaderPool } from '../db';
 import { KodaError, type Clock, type IdGenerator, type Logger, type RandomSource } from '../kernel';
+import { createAccounting, type AccountingPorts } from './accounting';
+import { workspaceUsage } from './stats';
 import { createBlobMaintenance } from './blob-gc';
 import { createBlobStore } from './blob-store';
 import { createBackups } from './backups';
 import { createDiskGuard, createDiskMonitor } from './disk';
 import { emitEvent } from './emit';
 import { createArchiveRegistry, type ImportDeps } from './imports';
+import { installAgentImport, type ImportAgents, type AgentImportTarget } from './import-agents';
 import { createJobs } from './jobs';
 import { createKeyedMutex } from './keyed-mutex';
 import { storageLayout } from './layout';
 import type {
+  AgentAccounting,
   Blobs,
   CoreRestart,
   FaultPoint,
   ImportSanitizer,
+  DeviceSeal,
+  PrepareSeal,
   JobRunner,
   Jobs,
   PathGrants,
@@ -26,17 +32,22 @@ import type {
   StorageBridge,
   StorageService,
   StorageSettings,
+  WipeOutcome,
   WipeParticipants,
+  ReviewRestore,
 } from './ports';
-import { registerHandlers } from './handlers';
+import { registerHandlers, type ContentMaintenance } from './handlers';
 import { createReplacementGuard } from './replace-guard';
+import { createRunTemp, type RunTemp } from './run-temp';
 import { createJobRunner } from './runner';
 import { keepRecurringChains, scheduleRecurring } from './schedule';
 import { createKnownSchemas } from './schema-hash';
 import { createStorageService } from './service';
-import { truncateResults } from './wipe';
+import { createWholeFile } from './whole-file';
+import { revokeAll, runWipe, truncateResults, wipeHosts, type WipeDeps } from './wipe';
 
-export interface StorageDeps {
+export interface StorageDeps extends AccountingPorts {
+  content?: ContentMaintenance;
   db: Db;
   feed: ChangeFeed;
   meta: KernelMeta;
@@ -55,22 +66,45 @@ export interface StorageDeps {
   paths?: PathGrants | undefined;
   secrets?: SecretsForStorage | undefined;
   settings: StorageSettings;
+  mcpRoot?: () => string;
   participants?: WipeParticipants;
   sanitizers?: readonly ImportSanitizer[];
+  /** Temporary owners cleared on detached copies only, including exports. */
+  temporary?: ImportSanitizer;
+  prepareSeal?: PrepareSeal;
+  /** What a same-machine restore brings back (L03 AC 39). Absent: every restore is foreign. */
+  reviewRestore?: ReviewRestore;
+  /** Which devices of a backup stay (L24 §5.13). Absent: a build without remote access. */
+  devices?: DeviceSeal;
   projections?: ProjectionRebuilders;
   restart: CoreRestart;
   /** OS temp dir; default `os.tmpdir()` (L02 §5.1 run temp root). */
   osTmpDir?: string;
+  /** The run temp root when the runner has one already. */
+  runTemp?: RunTemp;
   fault?: FaultPoint;
+  /** Without a pool, as in the tests of this module, the Core thread reads the whole file. */
+  readers?: Pick<ReaderPool, 'read'> | undefined;
 }
 
 export interface Storage {
   service: StorageService;
+  installAgentImport(target: AgentImportTarget): ImportAgents;
+  accounting: AgentAccounting;
+  /** The parts of the wipe for `app.prepareRemoval` (L29 §5.11), which has asked already. */
+  removal: {
+    revokeAll(): Promise<WipeOutcome>;
+    /** Absent: nobody here can reach a host. */
+    hosts: (() => Promise<WipeOutcome>) | undefined;
+    wipe(revoked: WipeOutcome): Promise<WipeOutcome>;
+  };
   jobs: Jobs;
   runner: JobRunner;
   blobs: Blobs;
   /** The interceptor's `DiskGuard` (`api/ports.ts`). */
   diskGuard: { state(): 'ok' | 'low' | 'critical' };
+  /** Somebody met a damaged page: the file is checked now, at most once an hour (§5.9, R5656). */
+  damaged(): void;
   /** Boot steps once the database is open and migrated (L02 §2.2, §5.1, §5.9, §5.11 step 8). */
   /** `safeMode` (L01 §5.3): no recurring maintenance is scheduled. */
   boot(args: {
@@ -80,7 +114,7 @@ export interface Storage {
   }): void;
   /** `safeMode`: the runner drains only on manual commands (no poll timer). */
   start(options?: { safeMode?: boolean }): void;
-  stop(): void;
+  stop(): Promise<void>;
 }
 
 /** Builds the storage module (L02 M1): jobs, blobs, backups, export/import, wipe, stats. */
@@ -101,8 +135,11 @@ export function createStorage(deps: StorageDeps): Storage {
     disk,
     ...opt('fault', deps.fault),
   });
+  const stopping = new AbortController();
+  const wholeFile = createWholeFile(db, deps.readers, stopping.signal);
   const backups = createBackups({
     db,
+    wholeFile,
     clock,
     layout,
     disk,
@@ -117,6 +154,7 @@ export function createStorage(deps: StorageDeps): Storage {
     layout,
     mutex,
     backups,
+    verify: blobs.verify,
     ...opt('fault', deps.fault),
   });
   const schemas = createKnownSchemas(deps.migrations, clock);
@@ -128,6 +166,45 @@ export function createStorage(deps: StorageDeps): Storage {
   };
   const workspaceFolder = () => deps.settings.workspaceFolder();
   let workspaceAgents = '';
+  const loadWorkspace = () =>
+    void workspaceFolder().then(
+      (folder) => (workspaceAgents = join(folder, 'agents')),
+      () => undefined,
+    );
+  function workspaceAgentsDirSync() {
+    if (!deps.settings.workspaceFolderSync) return workspaceAgents;
+    const folder = deps.settings.workspaceFolderSync();
+    if (folder) return join(folder, 'agents');
+    loadWorkspace();
+    return '';
+  }
+  function outputDirs() {
+    const { agentFolders } = deps;
+    if (!agentFolders) return [];
+    const owners = db.conn
+      .prepare("select id from agents where state<>'deleting'")
+      .pluck()
+      .all() as string[];
+    return owners.map((id) => agentFolders(id).outputDir);
+  }
+  const usage = createAccounting({
+    ...deps,
+    layout,
+    disk,
+    jobs,
+    runner,
+    workspaceLimit: () => deps.settings.workspaceLimitBytes?.() ?? null,
+    workspaceBytes() {
+      const root = workspaceAgentsDirSync();
+      if (!root) throw new KodaError('db.busy');
+      return workspaceUsage(layout, [root, ...outputDirs()]).workspaceBytes;
+    },
+  });
+  const { accounting } = usage;
+  const stopStorage = async () => {
+    stopping.abort();
+    await Promise.all([runner.stop(), usage.stop()]);
+  };
   const importDeps: ImportDeps = {
     clock,
     ids,
@@ -135,17 +212,42 @@ export function createStorage(deps: StorageDeps): Storage {
     disk,
     backups,
     blobs,
-    sanitizers: () => deps.sanitizers ?? [],
+    sanitizers: (branch) => [
+      ...(deps.temporary ? [deps.temporary] : []),
+      ...(branch === 'foreign' ? (deps.sanitizers ?? []) : []),
+    ],
+    ...opt('prepareSeal', deps.prepareSeal),
     instanceId,
     workspaceFolder,
     restart: deps.restart,
+    stopping: stopping.signal,
     guard,
     ...opt('fault', deps.fault),
   };
   const exportGrants = new Set<string>();
-  const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
+  const runTemp =
+    deps.runTemp ??
+    createRunTemp({
+      ...{ temp: deps.osTmpDir ?? tmpdir(), dataDir: deps.dataDir },
+      ...{ instanceId, clock },
+    });
 
+  let nextCheck = 0;
+  const checkSoon = () => {
+    jobs.enqueue({
+      kind: 'storage.checkIntegrity',
+      payload: { full: false },
+      dedupKey: 'quick_check',
+    });
+    runner.poke();
+  };
   registerHandlers({
+    wholeFile,
+    stopped: stopping.signal,
+    random: deps.random,
+    content: deps.content,
+    runTemp,
+    logs: layout.logs,
     runner,
     jobs,
     db,
@@ -155,13 +257,15 @@ export function createStorage(deps: StorageDeps): Storage {
     events,
     backups,
     maint,
+    disk,
     registry,
     importDeps,
     settings: deps.settings,
-    projections: deps.projections ?? {},
+    projections: { ...deps.projections, 'agent-storage': accounting.rebuild },
     exportGrants,
     exportDeps: {
-      db,
+      ...opt('temporary', deps.temporary),
+      wholeFile,
       clock,
       ids,
       layout,
@@ -169,11 +273,31 @@ export function createStorage(deps: StorageDeps): Storage {
       schemaHead: () => schemas.current(),
       extraExcludedTables: () => deps.secrets?.exportExcludedTables() ?? [],
       workspaceFolder,
+      blobs,
     },
   });
 
   keepRecurringChains(jobs, clock);
 
+  const wipeDeps: WipeDeps = {
+    clock,
+    logger,
+    layout,
+    bridge: deps.bridge,
+    ...opt('mcpRoot', deps.mcpRoot),
+    participants: deps.participants ?? {},
+    vault: deps.secrets,
+    workspaceFolder,
+    runTemp,
+    stopStorage,
+    guard,
+    ...opt('fault', deps.fault),
+    restart: deps.restart,
+    instanceId() {
+      const id = deps.meta.get('instance.id');
+      return typeof id === 'string' ? id : undefined;
+    },
+  };
   const service = createStorageService({
     layout,
     db,
@@ -187,37 +311,47 @@ export function createStorage(deps: StorageDeps): Storage {
     schemas,
     bridge: deps.bridge,
     paths: deps.paths,
+    devices: deps.devices,
+    reviewRestore: deps.reviewRestore,
     importDeps,
-    wipeDeps: {
-      clock,
-      logger,
-      layout,
-      bridge: deps.bridge,
-      participants: deps.participants ?? {},
-      vault: deps.secrets,
-      workspaceFolder,
-      runTempRoot,
-      stopStorage: () => runner.stop(),
-      guard,
-      ...opt('fault', deps.fault),
-      restart: deps.restart,
-    },
+    wipeDeps,
     exportGrants,
-    workspaceAgentsDirSync: () => workspaceAgents,
+    workspaceAgentsDirSync,
+    outputDirs,
+    accounting,
   });
 
   return {
     service,
+    installAgentImport: (target) =>
+      installAgentImport({ registry, ids, disk, layout, schemas, jobs, runner }, target),
+    accounting,
+    removal: {
+      revokeAll: () => revokeAll(wipeDeps),
+      hosts: wipeDeps.participants.hostsWipeRemoteData && (() => wipeHosts(wipeDeps)),
+      wipe: (revoked) => runWipe(wipeDeps, { alsoWorkspaceFiles: false, revoked }),
+    },
     jobs,
     runner,
     blobs,
     diskGuard: createDiskGuard(disk, clock),
+    damaged() {
+      if (clock.now() < nextCheck) return;
+      nextCheck = clock.now() + 3_600_000;
+      logger.warn('storage.damaged_page');
+      try {
+        checkSoon();
+      } catch (error) {
+        // A file that is badly broken takes no job any more.
+        logger.error('storage.check_failed', { error });
+      }
+    },
     boot({ wiped, uncleanShutdown, safeMode = false }) {
       for (const dir of [layout.blobsSha, layout.daily, layout.manual, layout.cache]) {
         mkdirSync(dir, { recursive: true, mode: 0o700 });
       }
       maint.sweepAtBoot();
-      mkdirSync(runTempRoot(), { recursive: true, mode: 0o700 });
+      runTemp.root();
       db.write((tx) => {
         if (meta.get('data.epoch') === undefined) meta.set(tx, 'data.epoch', ids.ulid());
         if (wiped) {
@@ -232,20 +366,14 @@ export function createStorage(deps: StorageDeps): Storage {
       });
       jobs.recoverLeased();
       if (!safeMode) scheduleRecurring(jobs, clock);
+      usage.boot(safeMode);
       if (uncleanShutdown) {
-        jobs.enqueue({
-          kind: 'storage.checkIntegrity',
-          payload: { full: false },
-          dedupKey: 'quick_check',
-        });
+        checkSoon();
       }
-      void workspaceFolder().then(
-        (folder) => (workspaceAgents = join(folder, 'agents')),
-        () => undefined,
-      );
+      loadWorkspace();
     },
     start: (options = {}) => runner.start({ poll: !(options.safeMode ?? false) }),
-    stop: () => void runner.stop(),
+    stop: stopStorage,
   };
 }
 

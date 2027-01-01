@@ -24,10 +24,7 @@ export function StepIdentity({ form, errors, onChange, fresh = false }: StepIden
     errors[key] ? t(`create.errors.${errors[key]}`) : undefined;
   return (
     <div>
-      <StepHeading
-        title={t('create.identity.title')}
-        description={t('create.identity.description')}
-      />
+      <StepHeading title={t('create.identity.title')} />
       <motion.div
         className="flex flex-col gap-5"
         variants={parent}

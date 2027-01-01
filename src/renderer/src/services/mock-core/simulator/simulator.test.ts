@@ -199,6 +199,45 @@ describe('mock Core simulator: sessions.send (L30 §5.2)', () => {
     expect((await mock.client.runs.get({ id: second.runId })).state).toBe('completed');
   });
 
+  it.for([true, false])(
+    'L07 AC 20: a scheduled CLI compaction keeps usage unknown (stop %s)',
+    async (stop) => {
+      const mock = core();
+      const { context, runs } = mock.client;
+      const query = { conversationId: dm };
+      const model = mock.state.providers.models[0];
+      if (!model) throw new Error('Missing demo model');
+      mock.state.conversation(dm).modelId = model.id;
+      model.profile.runtime = 'codex';
+      const { runId } = await send(mock, 'fixture:longReply');
+      await vi.advanceTimersByTimeAsync(1_500);
+      const log = mock.sim.sessions.log(dm);
+      const notices = () =>
+        log.messages.filter(
+          ({ message }) =>
+            message.notice?.kind === 'run' && message.notice.key === 'run.notice.context_compacted',
+        );
+      const previous = notices().length;
+      expect((await context.compact(query)).value.status).toBe('scheduled');
+      expect((await context.usage(query)).pendingCompaction).toBe(true);
+      expect((await context.compactions(query)).items).toEqual([]);
+      await expect(context.compact(query)).rejects.toMatchObject({
+        code: 'context.compaction_running',
+      });
+      if (stop) await runs.stop({ runId });
+      else await vi.advanceTimersByTimeAsync(120_000);
+      expect((await runs.get({ id: runId })).state).toBe(stop ? 'cancelled' : 'completed');
+      expect(await context.usage(query)).toMatchObject({
+        pendingCompaction: false,
+        source: 'unknown',
+        usedTokens: null,
+      });
+      expect((await context.compactions(query)).items).toEqual([]);
+      expect(notices()).toHaveLength(previous + (stop ? 0 : 1));
+      expect(log.events.some((e) => e.type === 'context.compacted')).toBe(false);
+    },
+  );
+
   it('runs.stop cancels the open run with run.user_stopped', async () => {
     const mock = core();
     const sent = await send(mock, 'fixture:longReply');
@@ -237,6 +276,23 @@ describe('mock Core simulator: sessions.send (L30 §5.2)', () => {
 });
 
 describe('mock Core simulator: approvals and the kill switch (L09)', () => {
+  it('L08 §3.2: fixture forms validate choices and keep the first submission', async () => {
+    const { client } = core();
+    const conversationId = fixtureId('cnv', 'dm-juno');
+    const requestId = fixtureId('frm', 'dm-juno:juno-fallback');
+    const list = async () =>
+      (await client.messages.list({ conversationId })).items.flatMap((row) => row.blocks);
+    expect(await list()).toContainEqual(expect.objectContaining({ type: 'form', id: requestId }));
+    const submit = (behavior: string) =>
+      client.toolInputs.answer({ requestId, values: { behavior } });
+    await expect(submit('other')).rejects.toMatchObject({ code: 'tool.input_invalid' });
+    expect((await submit('cached')).value).toEqual({ ok: true });
+    await expect(submit('static')).rejects.toMatchObject({ code: 'tool.input_already_answered' });
+    expect(await list()).toContainEqual(
+      expect.objectContaining({ id: requestId, submitted: true }),
+    );
+  });
+
   it('the approval fixture waits for an answer, then completes on allow', async () => {
     const mock = core();
     const sent = await send(mock, 'fixture:writeNeedsApproval');
@@ -245,7 +301,10 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     const pending = await mock.client.approvals.list({ state: 'pending' });
     const approval = pending.items[0];
     expect(approval?.runId).toBe(sent.runId);
-    expect((await mock.client.needsYou.count({})).count).toBe(1);
+    const { count } = await mock.client.needsYou.count({});
+    expect((await mock.client.needsYou.list({})).items.map((row) => row.runId)).toContain(
+      sent.runId,
+    );
     if (!approval) return;
     const answered = await mock.client.approvals.answer({
       approvalId: approval.id,
@@ -256,7 +315,77 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     expect(answered.value.answer).toBe('allow-once');
     await vi.advanceTimersByTimeAsync(30_000);
     expect((await mock.client.runs.get({ id: sent.runId })).state).toBe('completed');
-    expect((await mock.client.needsYou.count({})).count).toBe(0);
+    expect((await mock.client.needsYou.count({})).count).toBe(count - 1);
+  });
+
+  it('L23 §5.5: the mock takes a grant for the session only where the question offers it', async () => {
+    const mock = core();
+    const sent = await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [plain] = (await mock.client.approvals.list({ state: 'pending' })).items;
+    if (!plain?.stepId) throw new Error('missing approval');
+    const answer = (approvalId: typeof plain.id) =>
+      mock.client.approvals.answer({ approvalId, answer: 'allow-session' });
+    await expect(answer(plain.id)).rejects.toMatchObject({ code: 'approval.invalid_answer' });
+    const offered = mock.sim.approvals.create(
+      {
+        run: await mock.client.runs.get({ id: sent.runId }),
+        decision: { decision: 'ask', reasons: ['first_use'], alwaysOffered: false },
+        classes: ['computer'],
+        messageId: plain.messageId,
+        stepId: plain.stepId,
+        toolName: 'browser_click',
+        target: null,
+        sessionOffered: true,
+      },
+      () => undefined,
+    );
+    expect(offered.options).toEqual(['allow-once', 'allow-session', 'deny']);
+    const said = (await answer(offered.id)).value;
+    expect(said).toMatchObject({ answer: 'allow-session', ruleCreated: false, ruleId: null });
+  });
+
+  it('L09 AC 15: always-allow stores one rule and the next matching write uses it', async () => {
+    const mock = core();
+    const seeded = (await mock.client.guardrails.rules({})).items.map((rule) => rule.id);
+    const stored = async () =>
+      (await mock.client.guardrails.rules({})).items.filter((rule) => !seeded.includes(rule.id));
+    await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [approval] = (await mock.client.approvals.list({ state: 'pending' })).items;
+    if (!approval) throw new Error('the fixture asks for its first write');
+    const input = { approvalId: approval.id, answer: 'always-allow' } as const;
+    expect((await mock.client.approvals.answer(input)).value.ruleCreated).toBe(true);
+    await mock.client.approvals.answer(input);
+    expect(await stored()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const again = await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await mock.client.runs.get({ id: again.runId })).state).toBe('completed');
+    const decisions = await mock.client.guardrails.audit({ runId: again.runId });
+    expect(decisions.items[0]).toMatchObject({ decision: 'allow', reasonCodes: ['rule_allow'] });
+    expect((await stored())[0]?.matchCount).toBe(1);
+  });
+
+  it('L08 §3: a background fixture streams from a byte offset until the job is killed', async () => {
+    const mock = core();
+    const log = mock.sim.sessions.log(dm);
+    const toolCall = { name: 'shell', args: { command: 'echo hi', background: true } };
+    mock.sim.runs.enqueue(
+      log,
+      { agentId: fixtureId('agt', 'nova'), script: { turns: [{ stream: [{ toolCall }] }] } },
+      { inputMessageId: null },
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    const [job] = (await mock.client.shellJobs.list({ sessionId: log.sessionId })).items;
+    if (!job) throw new Error('the shell script opens a job');
+    const stream = await mock.client.shellJobs.output({ jobId: job.id, after: 2 });
+    expect((await stream.next()).value).toEqual({ kind: 'chunk', offset: 2, text: 'echo hi\n' });
+    const end = stream.next();
+    await mock.client.shellJobs.kill({ jobId: job.id });
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await end).value).toMatchObject({ kind: 'exited', status: 'killed' });
+    expect((await stream.next()).done).toBe(true);
   });
 
   it('a shell call streams an ephemeral tool.output item (L08 §3.4)', async () => {
@@ -353,6 +482,26 @@ describe('mock Core simulator: the idle workers of the web demo (status bar, L22
     expect(resumed.running.some((item) => item.runId === row.runId)).toBe(true);
   });
 
+  it('L06 §5.7, R5760: a second runs.retry of an answer finds the first one', async () => {
+    const mock = core();
+    await send(mock, 'fixture:textReply');
+    await vi.advanceTimersByTimeAsync(20_000);
+    const last = async () =>
+      (await mock.client.messages.list({ conversationId: dm, limit: 50 })).items
+        .filter(({ author, status }) => author.kind === 'agent' && status !== 'superseded')
+        .at(-1);
+    const old = await last();
+    if (!old) throw new Error('no answer');
+    const first = await mock.client.runs.retry({ messageId: old.id, idempotencyKey: key() });
+    const second = await mock.client.runs.retry({ messageId: old.id, idempotencyKey: key() });
+    expect(second.value).toEqual(first.value);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await last()).toMatchObject({ versionOf: old.id });
+    await expect(
+      mock.client.runs.retry({ messageId: old.id, idempotencyKey: key() }),
+    ).rejects.toMatchObject({ code: 'message.not_retryable' });
+  });
+
   it('status.watch patches the running list when a worker stops', async () => {
     const mock = core();
     const row = (await mock.client.status.snapshot({})).running[0];
@@ -367,6 +516,18 @@ describe('mock Core simulator: the idle workers of the web demo (status bar, L22
     );
     const patched = items.flatMap((item) => ('patch' in item ? [item.patch] : []));
     expect(patched.some((patch) => patch.runningAgents === 1)).toBe(true);
+  });
+
+  it('an agent that just finished is not a worker while its last mood waits to be sent', async () => {
+    const mock = core();
+    const agentId = fixtureId('agt', 'sage');
+    const listed = async () =>
+      (await mock.client.status.snapshot({})).running.some((row) => row.agentId === agentId);
+    mock.sim.live.set(agentId, { mood: 'thinking', activity: null, workingCount: 1 });
+    expect(await listed()).toBe(true);
+    // Inside the 250 ms window: the stream still has `thinking`.
+    mock.sim.live.set(agentId, { mood: 'success', activity: null, workingCount: 0 });
+    expect(await listed()).toBe(false);
   });
 
   it('the idle simulator leaves a stopped worker alone while it rests', async () => {
@@ -447,8 +608,12 @@ describe('mock Core simulator: fork and rewind (L06 §5.6)', () => {
     });
     expect(out.value.composerText).toBe('fixture:textReply');
     const after = await mock.client.messages.list({ conversationId: dmSage });
-    expect(after.items.length).toBe(before - 2);
-    expect(after.items.some((m) => m.id === user.id)).toBe(false);
+    const current = after.items.filter((row) => row.branch !== 'rewound');
+    expect(current).toHaveLength(before - 2);
+    expect(current.some((m) => m.id === user.id)).toBe(false);
+    expect(after.items.filter((row) => row.branch === 'rewound').map((row) => row.id)).toEqual(
+      items.slice(-2).map((row) => row.id),
+    );
     expect(after.asOf.sessionId).toBe(out.value.sessionId);
     const sessions = await mock.client.sessions.list({ conversationId: dmSage });
     expect(sessions).toHaveLength(2);

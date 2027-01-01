@@ -21,6 +21,14 @@ export interface ScriptedChild {
 /** P: a scripted spawner (no `child_process` in Core tests, M3 breakdown §4.1 rule 1). */
 export function scriptedSpawner(script: (child: ScriptedChild) => void = (c) => c.exit(0)) {
   const children: ScriptedChild[] = [];
+  let consumed!: () => void;
+  let signalled!: () => void;
+  const firstOutput = new Promise<void>((resolve) => {
+    consumed = resolve;
+  });
+  const firstSignal = new Promise<void>((resolve) => {
+    signalled = resolve;
+  });
   let pid = 7000;
   const spawner: StreamingSpawner = {
     spawn(request) {
@@ -53,8 +61,11 @@ export function scriptedSpawner(script: (child: ScriptedChild) => void = (c) => 
       async function* output(): AsyncGenerator<Uint8Array> {
         for (;;) {
           const chunk = queue.shift();
-          if (chunk) yield chunk;
-          else if (ended) return;
+          if (chunk) {
+            yield chunk;
+            // The consumer has recorded the chunk before a test advances its virtual clock.
+            consumed();
+          } else if (ended) return;
           else await new Promise<void>((r) => (wake = r));
         }
       }
@@ -67,6 +78,7 @@ export function scriptedSpawner(script: (child: ScriptedChild) => void = (c) => 
         stderr: null,
         stop() {
           child.signals.push('SIGTERM');
+          signalled();
           child.exit(null, 'SIGTERM');
           return Promise.resolve({ escalated: false });
         },
@@ -74,6 +86,7 @@ export function scriptedSpawner(script: (child: ScriptedChild) => void = (c) => 
         exited,
         kill(signal = 'SIGTERM') {
           child.signals.push(signal);
+          signalled();
           if (signal === 'SIGKILL') child.exit(null, 'SIGKILL');
         },
         write: (data) => child.stdin.push(new TextDecoder().decode(data)),
@@ -87,7 +100,7 @@ export function scriptedSpawner(script: (child: ScriptedChild) => void = (c) => 
       return Promise.resolve(proc);
     },
   };
-  return { spawner, children };
+  return { spawner, children, firstOutput, firstSignal };
 }
 
 /** A scope rooted at `<dir>/work` on a real `LocalWorkspace` (writes inside the root only). */

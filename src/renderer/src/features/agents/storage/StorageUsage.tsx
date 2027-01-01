@@ -1,8 +1,8 @@
-import { Eraser, Package, TriangleAlert } from 'lucide-react';
+import { Eraser, Package, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AgentStorage } from '@/domain';
 import { ChartLegend } from '@/design-system/charts';
-import { Button } from '@/design-system/primitives';
+import { Button, IconButton } from '@/design-system/primitives';
 import { chartSeries } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
 import { formatBytes, formatPercent } from '@/shared/lib/format';
@@ -12,6 +12,9 @@ import { storageCategories, storageStatus, usageRatio } from '../lib/storage';
 export interface StorageUsageProps {
   storage: AgentStorage;
   agentName: string;
+  /** When Koda last counted the files. The numbers are as old as that when a count fails. */
+  countedAt: string | null;
+  onRecount: () => void;
   onClearCache: () => void;
   onManageArtifacts: () => void;
 }
@@ -20,6 +23,8 @@ export interface StorageUsageProps {
 export function StorageUsage({
   storage,
   agentName,
+  countedAt,
+  onRecount,
   onClearCache,
   onManageArtifacts,
 }: StorageUsageProps) {
@@ -65,7 +70,11 @@ export function StorageUsage({
           limit:
             storage.limitBytes === null ? t('storage.unlimited') : formatBytes(storage.limitBytes),
         })}
-        className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-track"
+        className={cn(
+          'flex h-3 w-full gap-0.5 overflow-hidden rounded-full',
+          // The track of an empty bar would read as a full one.
+          storage.usedBytes > 0 ? 'bg-track' : 'bg-inset',
+        )}
       >
         {storageCategories.map((category, i) => {
           const bytes = storage.breakdown[category];
@@ -79,15 +88,16 @@ export function StorageUsage({
         })}
       </div>
 
-      <ChartLegend
-        layout="list"
-        items={storageCategories.map((category, i) => ({
-          name: t(`storage.categories.${category}`),
-          color: colors[i],
-          value: formatBytes(storage.breakdown[category]),
-          detail: t(`storage.categoryHints.${category}`),
-        }))}
-      />
+      {storage.usedBytes > 0 ? (
+        <ChartLegend
+          className="gap-x-6 gap-y-2"
+          items={storageCategories.map((category, i) => ({
+            name: t(`storage.categories.${category}`),
+            color: colors[i],
+            value: formatBytes(storage.breakdown[category]),
+          }))}
+        />
+      ) : null}
 
       {status === 'full' ? (
         <p className="rounded-md bg-danger-soft px-3 py-2.5 text-sm text-fg">
@@ -100,22 +110,32 @@ export function StorageUsage({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto text-xs text-fg-muted">
-          {storage.lastCleanedAt
-            ? t('storage.lastCleaned', {
-                when: formatFromNow(storage.lastCleanedAt, i18n.language),
-              })
-            : t('storage.neverCleaned')}
-        </span>
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Eraser strokeWidth={1.75} />}
-          disabled={storage.breakdown.cache === 0}
-          onClick={onClearCache}
-        >
-          {t('storage.clearCache')}
-        </Button>
+        <div className="mr-auto flex items-center gap-1 text-xs text-fg-muted">
+          <IconButton size="xs" label={t('indexing.recount')} onClick={onRecount} className="-ml-1">
+            <RefreshCw strokeWidth={1.75} />
+          </IconButton>
+          <span>
+            {[
+              countedAt && t('storage.counted', { when: formatFromNow(countedAt, i18n.language) }),
+              storage.lastCleanedAt &&
+                t('storage.lastCleaned', {
+                  when: formatFromNow(storage.lastCleanedAt, i18n.language),
+                }),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </div>
+        {storage.breakdown.cache > 0 ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Eraser strokeWidth={1.75} />}
+            onClick={onClearCache}
+          >
+            {t('storage.clearCache')}
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="ghost"

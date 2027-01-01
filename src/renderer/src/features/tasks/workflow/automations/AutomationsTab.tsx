@@ -8,7 +8,7 @@ import { Link, type SelectOption } from '@/design-system/primitives';
 import { StateGlyph } from '../../components/StateGlyph';
 import { useStateName } from '../../lib/use-state-name';
 import { orderedStates, triggerGroups } from '../../lib/workflow';
-import { useWorkflowStore } from '../../store/workflow-store';
+import { useStates } from '../../store/use-team-workflow';
 import { FlowPreview } from './FlowPreview';
 import { NOTHING } from './RuleRow';
 import { TriggerSection } from './TriggerSection';
@@ -17,7 +17,7 @@ import { TriggerSection } from './TriggerSection';
 export function AutomationsTab() {
   const { t } = useTranslation('tasks');
   const stateName = useStateName();
-  const states = useWorkflowStore((store) => store.states);
+  const states = useStates();
   const options = useMemo<SelectOption[]>(
     () => [
       {
@@ -37,7 +37,6 @@ export function AutomationsTab() {
 
   return (
     <div className="flex flex-col gap-7">
-      <p className="px-1 text-sm text-fg-secondary">{t('workflow.automations.intro')}</p>
       <FlowPreview />
       {triggerGroups.map((group) =>
         group.source === 'agent' ? (

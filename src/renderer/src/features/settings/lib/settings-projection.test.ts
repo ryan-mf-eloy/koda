@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHarness, type Harness } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { LEGACY_KEYS, importLegacySettings, runCommand } from '@/services';
-import { BOOT_KEY, preferenceDefaults, usePreferences } from '@/shared/preferences';
+import { BOOT_KEY, preferenceDefaults, useDates, usePreferences } from '@/shared/preferences';
+import { act, renderHook } from '@testing-library/react';
 import { connectSettingsProjection } from './connect';
 import { settingsDefaults, useSettingsStore } from './settings-store';
+import { useSave } from './use-save';
 
 let harness: Harness;
 let disconnect: () => void;
@@ -49,6 +51,31 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     });
   });
 
+  it('projects persisted backup policy and writes only the changed keys', async () => {
+    await start();
+    await runCommand('settings.set', { key: 'backup.keep', value: 13 });
+    await vi.advanceTimersByTimeAsync(250);
+    const settings = useSettingsStore.getState();
+    expect(settings.backupRetention).toBe(13);
+    settings.update('automaticBackups', { automaticBackups: false });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(harness.core.state.settings.get('backup.auto')).toBe(false);
+    expect(harness.core.state.settings.get('backup.keep')).toBe(13);
+  });
+
+  it('R5400: changes the times on the screens with the settings', async () => {
+    await start();
+    const { result } = renderHook(() => useDates());
+    const at = '2026-12-24T23:30:00Z';
+    await act(async () => {
+      await runCommand('settings.set', { key: 'timezone', value: 'Asia/Tokyo' });
+      await runCommand('settings.set', { key: 'timeFormat', value: '24h' });
+      await runCommand('settings.set', { key: 'dateFormat', value: 'dmy' });
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(result.current.dateTime(at)).toBe('25/12/2026, 08:30');
+  });
+
   it('makes no settings command just by loading', async () => {
     await start();
     expect(settingsWrites()).toEqual([]);
@@ -90,12 +117,29 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     expect(harness.toasts).toHaveLength(1);
   });
 
+  it.each([
+    ['live=off&fail=settings.set', undefined],
+    ['live=off', 'row'],
+  ])('R4747: "Saved" shows once the Core has stored the value (%s)', async (params, saved) => {
+    await start(params);
+    const { result } = renderHook(() => useSave());
+    const { notifications } = usePreferences.getState();
+    const ticks: (string | undefined)[] = [];
+    const stop = useSettingsStore.subscribe((state) => ticks.push(state.lastSaved?.id));
+    result.current.preferences('row', { notifications: { ...notifications, sounds: true } });
+    result.current.settings('row', { badge: false });
+    expect(ticks.filter(Boolean)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    stop();
+    expect([...new Set(ticks.filter(Boolean))]).toEqual(saved ? [saved] : []);
+  });
+
   it('writes Do Not Disturb as one value and the git keys under git.*', async () => {
     await start();
     useSettingsStore.getState().update('dnd', { doNotDisturb: true });
     useSettingsStore.getState().update('git', { branchPrefix: 'wip/' });
-    expect(useSettingsStore.getState().lastSaved?.id).toBe('git');
     await vi.advanceTimersByTimeAsync(0);
+    expect(useSettingsStore.getState().lastSaved?.id).toBe('git');
     expect(settingsWrites().map((call) => call.input)).toEqual([
       expect.objectContaining({
         key: 'notifications.doNotDisturb',
@@ -139,4 +183,13 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     expect(usePreferences.getState().theme).toBe('light');
     expect(useSettingsStore.getState().branchPrefix).toBe('feat/');
   });
+});
+
+it('L15 AC 18: Labs defaults off and only writes the explicit MCP Apps toggle', async () => {
+  await start();
+  expect(useSettingsStore.getState().mcpApps).toBe(false);
+  useSettingsStore.getState().update('mcpApps', { mcpApps: true });
+  await vi.advanceTimersByTimeAsync(250);
+  expect(harness.core.state.settings.get('labs.mcpApps')).toBe(true);
+  expect(settingsWrites()).toHaveLength(1);
 });

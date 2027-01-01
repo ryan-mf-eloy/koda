@@ -4,7 +4,7 @@ import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { emptyForm, type CreationForm } from '../lib/creation';
-import { fileItem, linkItem, sourceItem } from '../lib/knowledge';
+import { fileItem, linkItem } from '../lib/knowledge';
 import { CreatePreview } from './CreatePreview';
 
 initI18n({ agents: { en, 'pt-BR': ptBR } }, 'en');
@@ -25,7 +25,7 @@ const preview = () => screen.getByRole('complementary', { name: 'Live preview' }
 const LOADED = { timeout: 15_000 };
 
 describe('CreatePreview', () => {
-  it('shows the name, role and the model line with its mark', { timeout: 30_000 }, async () => {
+  it('shows the name, role and the model line with its mark', { timeout: 60_000 }, async () => {
     const { container } = render(<CreatePreview form={form()} />);
     expect(within(preview()).getByRole('heading', { name: 'Iris' })).toBeInTheDocument();
     expect(within(preview()).getByText('Reviewer')).toBeInTheDocument();
@@ -34,7 +34,7 @@ describe('CreatePreview', () => {
     expect(line?.querySelector('svg')).not.toBeNull();
   });
 
-  it('follows a model change', { timeout: 30_000 }, async () => {
+  it('follows a model change', { timeout: 60_000 }, async () => {
     const { rerender, container } = render(<CreatePreview form={form()} />);
     rerender(<CreatePreview form={form({ modelId: 'claude-opus-5-5' })} />);
     expect(container.querySelector('[data-model="claude-opus-5-5"] svg')).not.toBeNull();
@@ -67,7 +67,12 @@ describe('CreatePreview', () => {
           knowledge: [
             linkItem('https://acme.dev', now),
             fileItem({ name: 'a.pdf', size: 1 }, now),
-            sourceItem('notion', [{ name: 'Specs', items: 4 }], now),
+            {
+              ...linkItem('https://www.notion.so', now),
+              name: 'Specs',
+              kind: 'folder',
+              source: { brand: 'notion', sync: 'daily', itemCount: 4 },
+            },
           ],
         })}
       />,

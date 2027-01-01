@@ -3,10 +3,8 @@ import { KodaErrorSchema } from '../schemas/error';
 import { EffortLevelSchema, PermissionModeSchema } from './common';
 
 /**
- * The runtime interface types (L05 §3.1, §3.2, §5.9), frozen at M3 although L05 §11 lists them for
- * M6 (Q1, RECONCILIATION R103): the native runtime fills them (`notEnforced = []`), L09's
- * `guardrails.enforcement` reads the matrix, and M6 adds adapters without a contract bump. Only the
- * `native` column of the matrix is defined here at M3; M6 adds the CLI columns.
+ * Runtime declarations are shared across transports (L05 §§3.1, 3.2 and 5.9, R103). The Core
+ * derives CLI enforcement rows from the selected installation and its effective policy.
  */
 
 export const RUNTIME_KINDS = ['native', 'claude-cli', 'codex', 'copilot', 'acp'] as const;
@@ -69,6 +67,31 @@ export const RuntimeCapabilitiesSchema = z.object({
 const BlockId = z.string().min(1).max(64);
 const CallId = z.string().min(1).max(128);
 
+export const RuntimeUsageSchema = z.object({
+  type: z.literal('usage.reported'),
+  modelSlug: z.string().max(256),
+  usage: z.record(z.string().max(64), z.number()),
+  costMicro: z.number().int().min(0).optional(),
+  estimated: z.boolean(),
+  reportKind: z.enum(['per-call', 'per-turn', 'cumulative']),
+  threadRef: z.string().max(128).optional(),
+  calls: z.number().int().min(0).optional(),
+  reportSeq: z.number().int().min(0),
+});
+
+export const RuntimeRateLimitSchema = z.object({
+  type: z.literal('rate_limit.reported'),
+  windows: z
+    .array(
+      z.object({
+        key: z.string().max(32),
+        used: z.number(),
+        resetsAt: z.string().max(64).nullable(),
+      }),
+    )
+    .max(16),
+});
+
 /** L05 §3.2: the 18 normalised events every runtime emits (`compaction.*` counts as two). */
 export const RuntimeEventSchema = z.discriminatedUnion('type', [
   z.object({
@@ -105,29 +128,8 @@ export const RuntimeEventSchema = z.discriminatedUnion('type', [
     requestId: z.string().max(64),
     schema: z.unknown(),
   }),
-  z.object({
-    type: z.literal('usage.reported'),
-    modelSlug: z.string().max(256),
-    usage: z.record(z.string().max(64), z.number()),
-    costMicro: z.number().int().min(0).optional(),
-    estimated: z.boolean(),
-    reportKind: z.enum(['per-call', 'per-turn', 'cumulative']),
-    threadRef: z.string().max(128).optional(),
-    calls: z.number().int().min(0).optional(),
-    reportSeq: z.number().int().min(0),
-  }),
-  z.object({
-    type: z.literal('rate_limit.reported'),
-    windows: z
-      .array(
-        z.object({
-          key: z.string().max(32),
-          used: z.number(),
-          resetsAt: z.string().max(64).nullable(),
-        }),
-      )
-      .max(16),
-  }),
+  RuntimeUsageSchema,
+  RuntimeRateLimitSchema,
   z.object({
     type: z.literal('context.reported'),
     usedTokens: z.number().int().min(0),
@@ -170,8 +172,8 @@ const native = (guardrail: EnforcementRowKey): EnforcementRow => ({
 });
 
 /**
- * The letters table of L05 §5.9. `native` mediates every row (`cli_sandbox` does not apply to it
- * and is absent). The CLI columns are added with their adapters at M6.
+ * Only native mediation is independent of the installation. The CLI sandbox row applies to
+ * external processes alone (L05 §5.9).
  */
 export const ENFORCEMENT_MATRIX: Readonly<Partial<Record<RuntimeKind, readonly EnforcementRow[]>>> =
   {

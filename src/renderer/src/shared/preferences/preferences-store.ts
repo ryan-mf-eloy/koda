@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Locale, Preferences, ThemePreference } from '@/domain';
+import type { DateChoice } from '@/shared/lib/dates';
 import { startupParam } from '@/shared/lib/platform';
 import { readBoot, writeBoot } from './boot-cache';
 import { preferencesFromSettings, preferencesToSettings } from './preferences-map';
@@ -8,10 +9,10 @@ import { localOnlyWriter, type SettingsWriter, type SettingValues } from './valu
 export type ChatWidth = 'narrow' | 'comfortable' | 'wide';
 
 /**
- * Domain preferences plus two presentation values owned by the shell:
- * the interface font size (root scale) and the chat column width.
+ * Domain preferences plus the presentation values owned by the shell: the interface font size (root
+ * scale), the chat column width, and how dates and times are written (L26 §5.5).
  */
-export interface AppPreferences extends Preferences {
+export interface AppPreferences extends Preferences, Required<Omit<DateChoice, 'locale'>> {
   /** Interface font size in px, 12–15. 13 is the design baseline. */
   fontSize: number;
   chatWidth: ChatWidth;
@@ -33,11 +34,17 @@ export const preferenceDefaults: AppPreferences = {
   telemetry: false,
   fontSize: fontSizeRange.base,
   chatWidth: 'comfortable',
+  dateFormat: 'auto',
+  timeFormat: 'auto',
+  timezone: 'auto',
 };
 
 interface PreferencesState extends AppPreferences {
-  /** Shows `patch` at once and writes it through `settings.set`; a failed write snaps back. */
-  set: (patch: Partial<AppPreferences>) => void;
+  /**
+   * Shows `patch` at once and writes it through `settings.set`; a failed write snaps back.
+   * `onSaved` runs once it is stored.
+   */
+  set: (patch: Partial<AppPreferences>, onSaved?: () => void) => void;
   /** Back to the registry defaults (`settings.reset` of every key this store projects). */
   reset: () => void;
 }
@@ -72,12 +79,12 @@ export const usePreferences = create<PreferencesState>()((set, get) => ({
   ...preferenceDefaults,
   ...readBoot(),
   ...startupOverrides(),
-  set: (patch) => {
+  set: (patch, onSaved) => {
     const before = get();
     const changes = preferencesToSettings(patch, before);
     set(patch);
-    if (Object.keys(changes).length === 0) return;
-    writer.write(changes).catch(() => {
+    if (Object.keys(changes).length === 0) return onSaved?.();
+    writer.write(changes).then(onSaved, () => {
       // The data layer rolled `settings.all` back (and the projection with it) when the entry was
       // loaded; otherwise put back the fields this call changed, unless something newer did.
       const now = get();

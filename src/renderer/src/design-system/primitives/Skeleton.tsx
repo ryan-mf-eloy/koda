@@ -14,7 +14,7 @@ const block =
 export function Skeleton({ lines, className, ...props }: SkeletonProps) {
   if (lines !== undefined) {
     return (
-      <div aria-hidden className={cn('flex flex-col gap-2.5', className)} {...props}>
+      <div aria-hidden data-skeleton className={cn('flex flex-col gap-2.5', className)} {...props}>
         {Array.from({ length: lines }, (_, index) => (
           <div
             key={index}
@@ -28,5 +28,5 @@ export function Skeleton({ lines, className, ...props }: SkeletonProps) {
       </div>
     );
   }
-  return <div aria-hidden className={cn(block, 'h-4', className)} {...props} />;
+  return <div aria-hidden data-skeleton className={cn(block, 'h-4', className)} {...props} />;
 }

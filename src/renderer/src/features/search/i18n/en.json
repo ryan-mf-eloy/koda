@@ -9,7 +9,6 @@
   "tabToFilter": "to filter",
   "showAll": "Show all {{count}}",
   "settingsSubtitle": "Settings",
-  "needsYouFrom": "{{name}} is waiting on you",
   "scopes": {
     "agents": "Agents",
     "channels": "Channels",
@@ -18,7 +17,8 @@
     "automations": "Automations",
     "projects": "Projects",
     "commands": "Commands",
-    "settings": "Settings"
+    "settings": "Settings",
+    "artifacts": "Artifacts"
   },
   "groups": {
     "agents": "Agents",
@@ -30,7 +30,8 @@
     "settings": "Settings",
     "needsYou": "Needs you",
     "recent": "Recent",
-    "suggested": "Suggested actions"
+    "suggested": "Suggested actions",
+    "artifacts": "Artifacts"
   },
   "footer": {
     "navigate": "navigate",
@@ -44,7 +45,9 @@
   "noResults": {
     "title": "Nothing found for “{{query}}”",
     "hint": "Try fewer letters, or ask your team lead.",
-    "askNova": "Ask Nova instead"
+    "askLead": "Ask {{name}} instead",
+    "newChat": "Ask an agent",
+    "hintNoLead": "Try fewer letters, or ask an agent."
   },
   "commandGroups": {
     "navigation": "Go to",
@@ -85,5 +88,7 @@
     "connected": "Model provider · Connected",
     "disconnected": "Model provider · Not connected",
     "error": "Model provider · Needs attention"
-  }
+  },
+  "unavailable": "Could not search the workspace.",
+  "typeToSearch": "Type to search {{scope}}."
 }

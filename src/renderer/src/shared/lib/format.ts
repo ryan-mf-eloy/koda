@@ -1,4 +1,4 @@
-/** Locale-aware formatters. Keep every number/date shown in the UI going through here. */
+/** Locale-aware formatters. Every number of the UI goes through here, and every date through `dates.ts`. */
 import { i18n } from '@/shared/i18n';
 
 /** 950 → "950", 1799 → "1.8k" ("1,8k" in pt-BR), 2_400_000 → "2.4M". */
@@ -16,6 +16,38 @@ export function formatCost(usd: number, locale = 'en'): string {
     // Two decimals everywhere so columns line up; a third only for sub-cent amounts.
     maximumFractionDigits: usd > 0 && usd < 0.01 ? 3 : 2,
   }).format(usd);
+}
+
+/**
+ * An amount that may be unknown or a part of the cost (L21 §5.3): "—" when nothing has a price,
+ * `≥` when some calls have none, `~` when some usage is an estimate. Never zero for unknown.
+ */
+export function formatMoney(
+  usd: number | null | undefined,
+  { partial = false, estimated = false }: { partial?: boolean; estimated?: boolean } = {},
+  locale = 'en',
+): string {
+  if (usd === null || usd === undefined) return '—';
+  return `${partial ? '≥ ' : estimated ? '~' : ''}${formatCost(usd, locale)}`;
+}
+
+/** Digits without grouping, for a field: 1500.5 → "1500.5", "1500,5" in pt-BR. */
+export function formatAmount(value: number, locale = 'en'): string {
+  return new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 6 }).format(
+    value,
+  );
+}
+
+/**
+ * An amount as a person types it in their language: "1,500.50" in English and "1.500,50" in
+ * Portuguese are 1500.5. Anything else is NaN, because a wrong guess changes the amount.
+ */
+export function parseAmount(text: string, locale = 'en'): number {
+  const comma = formatAmount(0.5, locale).includes(',');
+  const [group, decimal] = comma ? ['.', ','] : [',', '.'];
+  const typed = new RegExp(`^(\\d+|\\d{1,3}(\\${group}\\d{3})+)(\\${decimal}\\d*)?$`);
+  if (!typed.test(text.trim())) return Number.NaN;
+  return Number(text.trim().replaceAll(group, '').replace(decimal, '.'));
 }
 
 /** Axis labels for money: whole amounts drop the cents ("$50"), the rest keep two ("$0.50"). */
@@ -45,33 +77,9 @@ export function formatDuration(totalSeconds: number): string {
   return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
 }
 
-/**
- * Compact relative time for lists: "now", "6m", "3h", "2d", then a short date. Portuguese spells
- * it "há 6 min", "há 3 h", "há 2 d", because a bare "15h" reads as a time of day there.
- */
-export function formatRelative(iso: string, now: Date = new Date(), locale = 'en'): string {
-  const seconds = (now.getTime() - new Date(iso).getTime()) / 1000;
-  const pt = locale.startsWith('pt');
-  if (seconds < 45) return pt ? 'agora' : 'now';
-  if (seconds < 3600) {
-    const minutes = Math.round(seconds / 60);
-    return pt ? `há ${minutes} min` : `${minutes}m`;
-  }
-  if (seconds < 86_400) {
-    const hours = Math.round(seconds / 3600);
-    return pt ? `há ${hours} h` : `${hours}h`;
-  }
-  if (seconds < 7 * 86_400) {
-    const days = Math.round(seconds / 86_400);
-    return pt ? `há ${days} d` : `${days}d`;
-  }
-  return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(new Date(iso));
-}
-
-export function formatTime(iso: string, locale = 'en'): string {
-  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
-    new Date(iso),
-  );
+/** A count or an exact amount with the separators of the language: 1234.5 → "1,234.5". */
+export function formatNumber(value: number, locale = 'en'): string {
+  return new Intl.NumberFormat(locale).format(value);
 }
 
 export function formatBytes(bytes: number, locale: string = i18n.language ?? 'en'): string {

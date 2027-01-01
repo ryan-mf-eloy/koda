@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { expect, test, type Page } from './fixtures';
 
 /**
@@ -7,6 +8,16 @@ import { expect, test, type Page } from './fixtures';
 
 /** The page landmark. */
 const main = (page: Page) => page.getByRole('main').first();
+
+/** Scrolls up to something that was said earlier. A row far from the view is not drawn (R5508). */
+async function scrollTo(page: Page, target: Locator) {
+  await expect(main(page).getByRole('log')).toBeVisible();
+  await expect(async () => {
+    await main(page).getByRole('log').hover();
+    await page.mouse.wheel(0, -500);
+    await expect(target).toBeInViewport({ timeout: 250 });
+  }).toPass();
+}
 
 test.describe('shell', () => {
   test('collapses and expands the sidebar and one of its sections', async ({ page }) => {
@@ -110,12 +121,14 @@ test.describe('agents', () => {
     await main(page).getByRole('button', { name: 'Next', exact: true }).click();
     const name = main(page).getByRole('textbox', { name: 'Name', exact: true });
     await name.fill('Drafty');
-    // The draft is saved after 1 s of idle (L30 §5.9 row 7); leave once it has been.
-    await page.waitForTimeout(1_600);
+    await expect(main(page).getByText('Draft saved', { exact: true })).toBeVisible();
     await page.evaluate(() => {
       window.location.hash = '#/agents';
     });
     await expect(page).toHaveURL(/#\/agents$/);
+    await expect(
+      main(page).getByRole('heading', { level: 1, name: 'Agents', exact: true }),
+    ).toBeVisible();
     await page.evaluate(() => {
       window.location.hash = '#/agents/new';
     });
@@ -345,6 +358,7 @@ test.describe('chat blocks', () => {
     const decision = main(page)
       .getByRole('group', { name: 'Delete the legacy /plans page?' })
       .first();
+    await scrollTo(page, decision);
     await decision.getByRole('button', { name: /Keep a redirect/ }).click();
     await expect(main(page).getByText('You chose').first()).toBeVisible();
     await expect(
@@ -355,6 +369,7 @@ test.describe('chat blocks', () => {
   test('submits a form block', async ({ page }) => {
     await page.goto('/#/chat/dm-rune');
     const form = main(page).getByRole('form', { name: 'Launch details for the pricing page' });
+    await scrollTo(page, form);
     await form.getByRole('textbox', { name: 'Headline' }).fill('Pricing for every team');
     await form.getByRole('textbox', { name: 'Launch date' }).fill('2026-12-12');
     await form.getByRole('button', { name: 'Send details' }).click();
@@ -450,7 +465,9 @@ test.describe('closing round', () => {
     await expect(field).not.toHaveValue(/@Ech/);
   });
 
-  test('connects a knowledge source while creating an agent', async ({ page }) => {
+  test('stages files and links while creating an agent and explains deferred connections', async ({
+    page,
+  }) => {
     await page.goto('/#/agents/new');
     const next = main(page).getByRole('button', { name: 'Next', exact: true });
     await next.click();
@@ -463,11 +480,52 @@ test.describe('closing round', () => {
     await main(page)
       .getByRole('button', { name: /^Notion/ })
       .click();
-    const dialog = page.getByRole('dialog', { name: 'Connect Notion' });
-    await dialog.getByRole('checkbox').first().check();
-    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    // Account selection needs a saved agent and an integration connection (L16).
+    const dialog = page.getByRole('dialog', { name: 'Notion' });
+    await expect(dialog).toContainText('Connect this source after creating the agent.');
+    await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(main(page).getByRole('list', { name: 'Knowledge' })).toContainText('Notion');
+    const link = main(page).getByRole('textbox', { name: 'Link to a page or doc' });
+    await link.fill('https://example.test/reference');
+    await main(page).getByRole('button', { name: 'Add link', exact: true }).click();
+    const files = main(page).locator('input[type=file]').last();
+    const selection = page.getByRole('dialog', { name: 'Read files' });
+    await files.setInputFiles(
+      Array.from({ length: 201 }, (_, i) => ({
+        name: 'note' + i + '.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('note'),
+      })),
+    );
+    await expect(selection.getByRole('alert')).toHaveText('Choose up to 200 files at a time.');
+    await selection.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await files.setInputFiles({
+      name: 'notes.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('Review guide'),
+    });
+    await selection.getByRole('button', { name: 'Add files' }).click();
+    const list = main(page).getByRole('list', { name: 'Knowledge', exact: true });
+    await expect(list).toContainText('notes.md');
+    await expect(list).toContainText('example.test/reference');
+    await next.click();
+    await main(page).getByRole('button', { name: 'Create agent', exact: true }).click();
+    await expect(page).toHaveURL(/agents\/[^/?]+\?section=overview/);
+    await page.evaluate(() => {
+      window.location.hash = window.location.hash.replace('section=overview', 'section=knowledge');
+    });
+    const expectKnowledge = async () => {
+      await expect(list).toContainText('notes.md');
+      await expect(list).toContainText('example.test/reference');
+    };
+    await expectKnowledge();
+    const original = page.url();
+    await main(page).getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await expect(page).toHaveURL(/agents\/[^/?]+\?section=identity/);
+    const nav = main(page).getByRole('navigation', { name: 'Agent settings' });
+    await nav.getByRole('button', { name: 'Knowledge' }).click();
+    await expectKnowledge();
+    expect(page.url()).not.toBe(original);
   });
 
   test('picks a model and the maximum effort in the composer', async ({ page }) => {

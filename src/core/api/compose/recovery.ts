@@ -10,7 +10,6 @@ import {
   type EngineRuns,
   type RecoveryReport,
 } from '../../engine';
-import { faultsFromEnv, noFaults, type FaultPoints } from '../../kernel/faults';
 import type { RecoveryFacade } from '../routes/recovery';
 import type { M3Area } from './m3';
 import type { RunnerArea } from './runner';
@@ -29,12 +28,6 @@ export interface RecoveryArea {
   /** L01 §5.5: interrupt the runs in flight and wait for them, at most `budgetMs`. */
   drain(budgetMs: number): Promise<void>;
   close(): void;
-}
-
-/** Test builds read `KODA_FAULTS` so a real Core process can be crashed at a named point. */
-export function coreFaults(): FaultPoints {
-  if (!__KODA_TEST_HOOKS__) return noFaults;
-  return faultsFromEnv(process.env['KODA_FAULTS'], (code) => process.exit(code));
 }
 
 const PendingSchema = z.array(
@@ -84,23 +77,31 @@ export function buildRecovery(
     transitions: engineRuns.transitions,
     waits: runner.waits,
     calls: {
-      async run(call, signal) {
-        const outcome = await runner.pipeline().run(call, signal);
-        runner.recordSent(call.stepId, outcome);
-        return outcome;
-      },
+      run: (call, signal) => runner.pipeline().run(call, signal),
     },
     driver: runner.driver,
     logger,
   });
   // The scheduler starts runs through the wrapper, so a run first finishes its parked calls.
   engineRuns.attachDriver(rehydration);
+  // Row 19 (adv-m3 r2 N2): the kill switch also cuts the calls the wrapper resumes.
+  m3.runner.abortAll.set(() => {
+    runner.compactions.kill();
+    rehydration.abortAll('kill');
+  });
   const boot = createBootRecovery({
     ctx: engineRuns.ctx,
     transitions: engineRuns.transitions,
-    reaper: { reapOrphans: (bootId) => m3.procs.processes.registry.reapOrphans(bootId) },
+    reaper: {
+      async reapOrphans(bootId) {
+        const reaped = await m3.procs.processes.registry.reapOrphans(bootId);
+        await m3.procs.files.recover();
+        return reaped;
+      },
+    },
     calls: openCallsOf(k, runner),
     requests: {
+      takeLostRetries: (tx) => m3.safety.approvals.takeLostRetries(tx),
       cancelForRun(runId, tx) {
         m3.safety.approvals.cancel({ runId }, 'core_restart', tx);
         m3.toolInputs.inputs.cancelForRun(runId, tx);
@@ -123,7 +124,10 @@ export function buildRecovery(
     ? createCrash({ clock: k.clock, kill: () => process.kill(process.pid, 'SIGKILL') })
     : undefined;
   return {
-    recover: (args) => boot.recover(args),
+    recover(args) {
+      runner.compactions.start();
+      return boot.recover(args);
+    },
     facade: {
       listRuns: (states) => v1.listRuns(states),
       stopRuns: (runIds, principal) => v1.stopRuns(runIds, principal),
@@ -136,11 +140,14 @@ export function buildRecovery(
           }
         : {}),
     },
-    drain: (budgetMs) => {
+    async drain(budgetMs) {
       // L01 §5.5 (adv-m3 engine #19): nothing is dispatched once the drain starts, so no queued
       // or held run is started only to be interrupted.
       engineRuns.scheduler.stop();
-      return drainRuns({ clock: k.clock, driver: runner.driver, rehydration }, budgetMs);
+      await Promise.all([
+        runner.compactions.close(),
+        drainRuns({ clock: k.clock, driver: runner.driver, rehydration }, budgetMs),
+      ]);
     },
     close: () => rehydration.close(),
   };

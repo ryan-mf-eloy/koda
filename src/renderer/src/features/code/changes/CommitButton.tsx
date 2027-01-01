@@ -15,6 +15,7 @@ export type CommitAlternative = 'commit-push' | 'amend' | 'stash';
 export interface CommitButtonProps {
   stage: CommitStage;
   busy: boolean;
+  fork: boolean;
   stagedCount: number;
   ahead: number;
   prNumber?: number;
@@ -36,6 +37,7 @@ const icons = {
 export function CommitButton({
   stage,
   busy,
+  fork,
   stagedCount,
   ahead,
   prNumber,
@@ -81,7 +83,11 @@ export function CommitButton({
           description: t('commit.stashHint'),
           icon: <Archive strokeWidth={1.75} />,
         },
-      ]}
+      ].filter(
+        (option) =>
+          option.value === 'stash' ||
+          (stage === 'commit' && (!fork || option.value !== 'commit-push')),
+      )}
     >
       <span key={stage} className="animate-fade-up">
         {label}

@@ -1,87 +1,34 @@
 import { useState } from 'react';
-import { EffortPill, EffortSlider, Field, ModelSelect, Skeleton } from '@/design-system/primitives';
+import {
+  EffortPill,
+  EffortSlider,
+  Field,
+  isMaximumEffort,
+  ModelSelect,
+  Skeleton,
+} from '@/design-system/primitives';
 import type { ReasoningEffort } from '@/domain';
 import { useProviderViews } from '@/services';
-import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
+import { useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
 
 const levels: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
 
 function EffortModels() {
-  const [effort, setEffort] = useState<ReasoningEffort>('high');
   const [compact, setCompact] = useState<ReasoningEffort>('medium');
   const [modelId, setModelId] = useState<string | null>(null);
   const [override, setOverride] = useState<string | null>(null);
   const providers = useProviderViews();
   // The app's own labels, so the specimens read exactly like the screens.
   const effortLabels = useEffortLabels();
-  const ends = useEffortEnds();
   const modelLabels = useModelSelectLabels();
 
   return (
     <div className="flex flex-col gap-6">
       <Specimen
-        title="EffortSlider"
-        description="Low → Max. The dither gets denser and the tint stronger with each level; at Max the pattern flows and the thumb glows. Drag, click, arrows, Home/End."
-        column
-      >
-        <div className="grid grid-cols-2 gap-8">
-          <Field label="Reasoning effort · md">
-            <EffortSlider
-              aria-label="Reasoning effort"
-              value={effort}
-              onValueChange={setEffort}
-              labels={effortLabels}
-              startLabel={ends.start}
-              endLabel={ends.end}
-            />
-          </Field>
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-fg-secondary">sm · popovers</span>
-            <div className="w-72 rounded-lg bg-overlay p-3 shadow-md">
-              <EffortSlider
-                size="sm"
-                aria-label="Reasoning effort (compact)"
-                value={compact}
-                onValueChange={setCompact}
-                labels={effortLabels}
-              />
-            </div>
-          </div>
-        </div>
-        <div className="grid grid-cols-4 gap-6 border-t border-line pt-4">
-          {levels.map((level) => (
-            <div key={level} className="flex flex-col gap-2">
-              <EffortSlider
-                aria-label={`Effort, fixed at ${effortLabels[level]}`}
-                value={level}
-                onValueChange={() => undefined}
-                labels={effortLabels}
-              />
-              <EffortSlider
-                size="sm"
-                aria-label={`Compact effort, fixed at ${effortLabels[level]}`}
-                value={level}
-                onValueChange={() => undefined}
-                labels={effortLabels}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="w-80">
-          <EffortSlider
-            disabled
-            aria-label="Effort (disabled)"
-            value="medium"
-            onValueChange={() => undefined}
-            labels={effortLabels}
-          />
-        </div>
-      </Specimen>
-      <Specimen
         title="EffortPill"
-        description="Uppercase; the higher the level, the stronger the pill. For summaries (review, previews, headers)."
+        description="Uppercase; the higher the level, the stronger the pill, without a colour. For summaries (review, previews, headers)."
         column
       >
         {(['sm', 'md'] as const).map((size) => (
@@ -93,7 +40,7 @@ function EffortModels() {
           </div>
         ))}
         <p className="flex items-center gap-2 text-sm text-fg-secondary">
-          Opus 5.5 <EffortPill effort={effort} label={effortLabels[effort]} />
+          Opus 5.5 <EffortPill effort="max" label={effortLabels.max} />
         </p>
       </Specimen>
       <Specimen
@@ -139,10 +86,11 @@ function EffortModels() {
                     value={modelId ?? providers.data[0]?.models[0]?.id ?? null}
                     onValueChange={setModelId}
                     labels={modelLabels}
-                    triggerAddon={<EffortPill effort={compact} label={effortLabels[compact]} />}
+                    triggerAddon={<span className="font-normal">{effortLabels[compact]}</span>}
+                    atMaximumEffort={isMaximumEffort(compact, levels)}
                     footer={
                       <EffortSlider
-                        size="sm"
+                        levels={levels}
                         aria-label="Reasoning effort"
                         value={compact}
                         onValueChange={setCompact}

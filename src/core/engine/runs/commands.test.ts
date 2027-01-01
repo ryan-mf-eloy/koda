@@ -56,6 +56,21 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     expect(h.core.store.view(device)?.error?.code).toBe('run.user_stopped');
   });
 
+  it('L17 §5.3: a stop inside another transaction ends the run only when that one commits', () => {
+    const { runId } = h.send(conversationId, 'write');
+    const stop = (fail: boolean) =>
+      h.db.write((tx) => {
+        h.core.commands.stop({ runId }, 'local-desktop', tx);
+        if (fail) throw new Error('the caller failed');
+      });
+    expect(() => stop(true)).toThrow('the caller failed');
+    expect(h.status(runId)).toBe('running');
+    expect(h.driverCalls.filter((c) => c.kind === 'abort')).toEqual([]);
+    stop(false);
+    expect(h.status(runId)).toBe('cancelled');
+    expect(h.driverCalls.filter((c) => c.kind === 'abort')).toHaveLength(1);
+  });
+
   it('stop completes the streaming agent message as stopped and keeps its text', () => {
     const { runId } = h.send(conversationId, 'write');
     const messageId = h.core.writer.startAgentMessage(runId, agentId);
@@ -108,6 +123,22 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     );
   });
 
+  it('L06 §5.3: a plan steer or promotion cannot join a wider run', () => {
+    const head = h.send(conversationId, 'first').runId;
+    const next = h.send(conversationId, '/plan only read', 'local-desktop', { delivery: 'steer' });
+    expect(next.disposition).toBe('queued_no_steer');
+    expect(next.runId).not.toBe(head);
+    expect(h.core.commands.promote(next.runId, 'local-desktop').value).toMatchObject({
+      id: next.runId,
+      permissionMode: 'plan',
+      state: 'queued',
+    });
+    expect(h.status(head)).toBe('running');
+    expect(
+      h.send(conversationId, '/planet', 'local-desktop', { delivery: 'steer' }).disposition,
+    ).toBe('steered');
+  });
+
   it('adv-m3 engine #14 / §5.3 rule 7: promote into a running head steers it; the queued run ends', () => {
     const head = h.send(conversationId, 'head').runId;
     const queued = h.send(conversationId, 'also do this');
@@ -145,6 +176,34 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     expect(() => h.send(conversationId, 'one more')).toThrow(
       expect.objectContaining({ code: 'queue.full' }),
     );
+  });
+
+  it('L10 §4.1: RunControl includes all unfinished work and aborts drivers only after archive commits', () => {
+    const paused = h.send(conversationId, 'pause').runId;
+    h.core.commands.pause(paused, 'local-desktop');
+    h.core.transitions.apply(paused, 'step_boundary', 'system');
+    const queued = h.send(conversationId, 'next').runId;
+    h.hold(agentId, 'agent-paused');
+    const held = h.send(h.extraConversation(agentId), 'later').runId;
+    const ids = [paused, queued, held];
+    const before = ['paused', 'queued', 'held'];
+    expect(ids.map(h.status)).toEqual(before);
+    const { runControl } = h.core;
+    const aborted = () => h.driverCalls.filter((c) => c.kind === 'abort').map((c) => c.runId);
+    expect(runControl.activeRuns(agentId)).toBe(3);
+    expect(() =>
+      h.db.write((tx) => {
+        runControl.cancelRuns(agentId, tx);
+        expect(runControl.activeRuns(agentId)).toBe(0);
+        expect(aborted()).toEqual([]);
+        throw new Error('archive rolled back');
+      }),
+    ).toThrow('archive rolled back');
+    expect(ids.map(h.status)).toEqual(before);
+    expect(aborted()).toEqual([]);
+    h.db.write((tx) => runControl.cancelRuns(agentId, tx));
+    expect(ids.map(h.status)).toEqual(['cancelled', 'cancelled', 'cancelled']);
+    expect(aborted().sort()).toEqual([...ids].sort());
   });
 
   it('RunControl counts active runs and cancels them', () => {

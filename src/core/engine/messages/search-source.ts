@@ -9,9 +9,10 @@ import type { Db } from '../../db';
  * is no `messages` collection, L01 §5.8), so the source has no topic of its own: a `conversations`
  * row re-reads, as `dependents`, the messages of that conversation changed since the last row it
  * answered: every projected change of a message moves its `last_seq` (the log's per-session seq),
- * so a mark per session kept in memory says what is new; after a restart the first row of a
- * conversation re-reads all of it. A deleted conversation's documents go with it
- * (search removes the children of a removed parent).
+ * so a mark per session kept in memory says what is new. The first row of a conversation after a
+ * restart asks the index which messages it has, because a long conversation would be read and
+ * written whole otherwise (R5505). A deleted conversation's documents go with it (search removes
+ * the children of a removed parent).
  */
 export interface MessageSearchDocument {
   title: string;
@@ -20,6 +21,16 @@ export interface MessageSearchDocument {
   parentId: string | null;
   hidden: boolean;
   updatedAt: number;
+}
+
+/** The times of the documents that the index has below a parent (`IndexedTimes` of L25). */
+type IndexedTimes = (parentId: string) => ReadonlyMap<string, number>;
+
+interface ChangedRow {
+  id: string;
+  at: number;
+  /** It has no document any more. */
+  gone: number;
 }
 
 export function messageSearchSource(db: Pick<Db, 'conn'>) {
@@ -35,28 +46,31 @@ export function messageSearchSource(db: Pick<Db, 'conn'>) {
           and m.author_kind <> 'system' order by m.id`,
     )
     .pluck();
+  const sessions = db.conn.prepare('select id, last_seq from sessions where conversation_id = ?');
   const changed = db.conn.prepare(
-    `select m.id, m.session_id, m.last_seq from messages m
-      where m.conversation_id = ? and m.author_kind <> 'system'
-        and m.last_seq > coalesce((select j.value from json_each(?) j where j.key = m.session_id), 0)`,
+    `select id, updated_at as at, status in ('deleted', 'superseded') or text = '' as gone
+       from messages where session_id = ? and last_seq > ? and author_kind <> 'system'`,
   );
-  /** Per conversation: the highest `last_seq` answered in each of its sessions. */
-  const marks = new Map<string, Record<string, number>>();
+  /** For each session, the seq up to which its messages were answered. */
+  const marks = new Map<string, number>();
   return {
     kind: 'message' as const,
     topic: null,
-    dependents(topic: string, conversationId: string): string[] {
+    dependents(topic: string, conversationId: string, indexed?: IndexedTimes): string[] {
       if (topic !== 'conversations') return [];
-      const mark = marks.get(conversationId) ?? {};
-      const rows = changed.all(conversationId, JSON.stringify(mark)) as {
-        id: string;
-        session_id: string;
-        last_seq: number;
-      }[];
-      for (const row of rows)
-        mark[row.session_id] = Math.max(mark[row.session_id] ?? 0, row.last_seq);
-      marks.set(conversationId, mark);
-      return rows.map((row) => row.id);
+      let known: ReturnType<IndexedTimes> | undefined;
+      const found: string[] = [];
+      for (const session of sessions.all(conversationId) as { id: string; last_seq: number }[]) {
+        const mark = marks.get(session.id);
+        if (mark === session.last_seq) continue;
+        marks.set(session.id, session.last_seq);
+        const rows = changed.all(session.id, mark ?? 0) as ChangedRow[];
+        if (mark === undefined && indexed && rows.length > 0) known ??= indexed(conversationId);
+        for (const { id, at, gone } of rows)
+          if (mark !== undefined || !known || (known.has(id) ? known.get(id) !== at : !gone))
+            found.push(id);
+      }
+      return found;
     },
     document(entityId: string): MessageSearchDocument | null {
       const found = row.get(entityId) as

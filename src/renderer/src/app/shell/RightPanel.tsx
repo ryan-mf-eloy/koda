@@ -7,11 +7,13 @@ import {
   RIGHT_PANEL_MAX,
   RIGHT_PANEL_MIN,
   RightPanelSlot,
+  isPanelOpen,
   useHasRightPanel,
   useLayout,
 } from '@/shared/layout';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
+import { useWindowWidth } from './use-window-width';
 
 const DEFAULT_WIDTH = 360;
 const GAP = 4;
@@ -29,8 +31,13 @@ export function RightPanel({ overlay }: RightPanelProps) {
   const { t } = useTranslation('sidebar');
   const reduced = useReducedMotion();
   const has = useHasRightPanel();
-  const open = useLayout((state) => state.rightPanelOpen);
-  const width = useLayout((state) => state.rightPanelWidth);
+  const open = useLayout(isPanelOpen);
+  const windowWidth = useWindowWidth();
+  // A phone has no room for the width that somebody chose at a desk.
+  const width = Math.min(
+    useLayout((state) => state.rightPanelWidth),
+    windowWidth - 24,
+  );
   const setWidth = useLayout((state) => state.setRightPanelWidth);
   const setOpen = useLayout((state) => state.setRightPanelOpen);
   const [resizing, setResizing] = useState(false);

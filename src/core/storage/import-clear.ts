@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { ImportReport } from '@koda/contracts/entities/storage';
-import { EXPORT_EMPTIED_TABLES, EXPORT_REMOVED_META_KEYS } from './export';
+import { EXPORT_EMPTIED_TABLES } from './export';
 
 type Item = ImportReport['disabled'][number];
 
@@ -10,8 +10,8 @@ type Item = ImportReport['disabled'][number];
  * be one Koda wrote, so nothing an export leaves out is taken from it as found (review M1 #3, #4):
  *
  * - every trust is cleared (L03 §5.13): `trusted_folders` and the user rows of `media_allowlist`;
- * - the tables and `kernel_meta` keys an export empties are emptied again (a crafted archive can
- *   carry `vault_keys`, `secrets`, `idempotency_keys`, … rows);
+ * - the tables an export empties are emptied again (a crafted archive can carry `vault_keys`,
+ *   `secrets` or `idempotency_keys` rows). `sealNext` already removed the archive's metadata.
  * - every `jobs` row is deleted: nothing queued in an archive runs (M1 has no portable job kind;
  *   the first one brings an allow-list with re-validated payloads).
  *
@@ -55,7 +55,5 @@ export function clearImported(conn: Database.Database, has: (table: string) => b
       items.push({ kind: 'table', id: table, labelKey: 'storage.import.table_emptied' });
     }
   }
-  const del = conn.prepare('delete from kernel_meta where key = ?');
-  for (const key of EXPORT_REMOVED_META_KEYS) del.run(key);
   return items;
 }

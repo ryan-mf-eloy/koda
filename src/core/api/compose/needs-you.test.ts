@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEventStore, createKernelMeta, type Db } from '../../db';
+import { createEventStore, createEventCursors, type Db } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createInbox, createNeedsYou, type InboxService, type NeedsYouService } from '../../inbox';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
@@ -104,7 +104,7 @@ beforeEach(() => {
   ny = createNeedsYou({
     db: t.db,
     feed: t.feed,
-    meta: createKernelMeta({ db: t.db, clock: t.clock }),
+    cursors: createEventCursors({ db: t.db, clock: t.clock }),
     clock: t.clock,
     inbox,
     sources: inboxSourcesOf(t.db),
@@ -147,7 +147,7 @@ function insertApproval(id: string, runId: string, kind: string, blocking: numbe
 }
 
 describe('inboxSourcesOf over the real tables', () => {
-  it('a run waiting on a blocking approval is one run: row with the agent name and the card title', () => {
+  function requestTool() {
     seedRun(t.db, RUN, [STEP]);
     insertApproval(APR, RUN, 'tool', 1);
     set("update runs set status = 'waiting_approval' where id = ?", RUN);
@@ -157,6 +157,10 @@ describe('inboxSourcesOf over the real tables', () => {
       runId: RUN,
       answerableBy: 'any',
     });
+  }
+
+  it('a run waiting on a blocking approval is one run: row with the agent name and the card title', () => {
+    requestTool();
     expect(ny.list({}).items).toMatchObject([
       {
         key: `run:${RUN}`,
@@ -170,6 +174,68 @@ describe('inboxSourcesOf over the real tables', () => {
     expect(inbox.counts().needsYou).toBe(1);
   });
 
+  it.each([
+    [
+      { tool_name: 'browser_fill_secret', target: 'https://shop.test', subject_ref: null },
+      { key: 'inbox.decision.fill', params: { agent: 'Ada', title: 'https://shop.test' } },
+    ],
+    [
+      { tool_name: 'computer', target: null, subject_ref: 'computer:csn_1' },
+      { key: 'inbox.decision.screen', params: { agent: 'Ada', title: 'computer' } },
+    ],
+    [
+      { tool_name: 'computer', target: null, subject_ref: null },
+      { key: 'inbox.decision.tool', params: { agent: 'Ada', title: 'computer' } },
+    ],
+  ])('R5404: says what is asked for and not the name of the tool: %o', (row, title) => {
+    seedRun(t.db, RUN, [STEP]);
+    insertApproval(APR, RUN, 'tool', 1);
+    set(
+      'update approvals set tool_name = ?, target = ?, subject_ref = ? where id = ?',
+      row.tool_name,
+      row.target,
+      row.subject_ref,
+      APR,
+    );
+    set("update runs set status = 'waiting_approval' where id = ?", RUN);
+    record('approval.requested', { approvalId: APR, kind: 'tool', answerableBy: 'any' });
+    expect(ny.list({}).items).toMatchObject([{ title }]);
+    expect(inbox.list({ filter: 'all', limit: 5 }).items).toMatchObject([{ title }]);
+  });
+
+  it('L25 AC 13 and 14: a pause and projection rebuild preserve the original unread tool request and expiry', () => {
+    requestTool();
+    const before = ny.list({}).items;
+    const [row] = before;
+    if (!row?.inboxItemId || !row.expiresAt) throw new Error('missing pending item');
+    const id = row.inboxItemId;
+    t.clock.advance(1_000);
+    set(
+      "update runs set status='paused',resume_to='waiting_approval',updated_at=? where id=?",
+      t.clock.now(),
+      RUN,
+    );
+    record('run.paused', runPayload(RUN));
+    expect(ny.list({}).items).toEqual(before);
+    expect(inbox.list({ filter: 'needs-you', showRead: false }).items).toMatchObject([
+      { id, read: false },
+    ]);
+    const until = new Date(t.clock.now() + 7 * 86_400_000).toISOString();
+    expect(inbox.snooze(id, until).value.until).toBe(row.expiresAt);
+    set("delete from event_cursors where consumer = 'needs-you'");
+    set('delete from needs_you');
+    ny.rebuild();
+    expect(ny.list({}).items).toEqual(before);
+    expect(inbox.counts()).toMatchObject({ all: 0, needsYou: 1 });
+    set("update runs set status='waiting_approval',resume_to=null where id=?", RUN);
+    record('run.waiting', runPayload(RUN, { wait: 'approval', waitSeq: 1 }));
+    inbox.unsnooze(id);
+    expect(inbox.list({ filter: 'needs-you', showRead: false }).items).toMatchObject([
+      { id, read: false },
+    ]);
+    expect(ny.list({}).items).toEqual(before);
+  });
+
   it('a held run and a run with an unknown tool call are rows; a task-limit hold is not', () => {
     seedRun(t.db, RUN, [STEP]);
     seedRun(t.db, RUN2);
@@ -178,8 +244,36 @@ describe('inboxSourcesOf over the real tables', () => {
     expect(ny.list({}).items).toEqual([]);
     set("update tool_calls set status = 'unknown' where step_id = ?", STEP);
     set("update runs set status = 'paused' where id = ?", RUN);
-    record('step.outcome_unknown', { runId: RUN, stepId: STEP });
+    record('run.paused', runPayload(RUN));
     expect(ny.list({}).items).toMatchObject([{ key: `run:${RUN}`, reason: 'unknown' }]);
+  });
+
+  it('L18 §2.6: a failed run of an automation leaves its item to automation.run_failed', () => {
+    seedRun(t.db, RUN);
+    seedRun(t.db, RUN2);
+    set(
+      "update runs set status = 'failed', automation_run_id = ? where id = ?",
+      tid('arn', 1),
+      RUN,
+    );
+    set(
+      `update runs set status = 'failed', error_code = 'provider.timeout',
+         error_params = '{"provider":"OpenAI"}' where id = ?`,
+      RUN2,
+    );
+    const failed = () =>
+      t.db.conn.prepare("select run_id from inbox_items where kind = 'failed'").pluck().all();
+    record('run.failed', runPayload(RUN, { trigger: 'automation', error: 'provider.unavailable' }));
+    expect(failed()).toEqual([]);
+    record('run.failed', runPayload(RUN2, { error: 'provider.unavailable' }));
+    expect(failed()).toEqual([RUN2]);
+    // L25 §5.2: the body is the text of the error, with what it names.
+    expect(inbox.list({ filter: 'all', showRead: true }).items).toMatchObject([
+      { body: { key: 'provider.timeout', params: { provider: 'OpenAI' } } },
+    ]);
+    set("delete from event_cursors where consumer = 'needs-you'");
+    ny.rebuild();
+    expect(failed()).toEqual([RUN2]);
   });
 
   it('rebuilds the same rows from the tables after the cursor is lost', () => {
@@ -210,7 +304,7 @@ describe('inboxSourcesOf over the real tables', () => {
         .sort();
     const before = shape();
     expect(before).toHaveLength(3);
-    set("delete from kernel_meta where key = 'consumer.needs-you'");
+    set("delete from event_cursors where consumer = 'needs-you'");
     set('delete from needs_you');
     ny.rebuild();
     expect(shape()).toEqual(before);

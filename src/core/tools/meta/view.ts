@@ -1,4 +1,6 @@
-import type { ToolCallKind } from '@koda/contracts/entities/message-blocks';
+import * as z from 'zod';
+import type { ToolCallKind, ToolCallRowEntity } from '@koda/contracts/entities/message-blocks';
+import { WORK_ROWS } from '@koda/contracts/work-rows';
 import type { ToolCallState } from '@koda/contracts/entities/tool';
 
 /**
@@ -17,20 +19,13 @@ export interface ToolCallRowInput {
   errorCode: string | null;
   added: number | null;
   removed: number | null;
+  /** Of an action in the browser or on the screen (L23 §9). */
+  actionClass?: ToolCallRowEntity['actionClass'];
+  frame?: string | undefined;
 }
 
-export interface ToolCallRowView {
-  id: string;
-  kind: ToolCallKind;
-  /** The tool name; the renderer shows the translation of `labelKey` instead. */
-  label: string;
-  labelKey?: string;
-  target?: string;
-  status: 'running' | 'done' | 'failed';
-  added?: number;
-  removed?: number;
-  output?: string;
-}
+/** `label` is the name of the tool; the renderer shows the translation of `labelKey` instead. */
+export type ToolCallRowView = ToolCallRowEntity;
 
 const KINDS: ReadonlySet<string> = new Set([
   'read',
@@ -43,6 +38,8 @@ const KINDS: ReadonlySet<string> = new Set([
   'think',
   'tool',
 ]);
+
+const DeferredSchema = z.object({ status: z.literal('deferred'), callId: z.string() });
 
 const LABEL_KEYS: Record<ToolCallKind, string> = {
   read: 'tool.label.read',
@@ -63,6 +60,16 @@ export function rowStatus(status: ToolCallState): ToolCallRowView['status'] {
   return status === 'done' ? 'done' : 'failed';
 }
 
+/** What a write for the desktop answers while it is away. No server knows the id of the step. */
+function isDeferred({ stepId, preview }: ToolCallRowInput): boolean {
+  if (!preview?.includes('"deferred"')) return false;
+  try {
+    return DeferredSchema.safeParse(JSON.parse(preview)).data?.callId === stepId;
+  } catch {
+    return false;
+  }
+}
+
 /** `null` for `view_kind` `block` and `none` (they produce a block or nothing, §9.1). */
 export function toolCallRow(input: ToolCallRowInput): ToolCallRowView | null {
   if (!KINDS.has(input.viewKind)) return null;
@@ -71,6 +78,7 @@ export function toolCallRow(input: ToolCallRowInput): ToolCallRowView | null {
   let labelKey = LABEL_KEYS[kind];
   if (kind === 'run' && status === 'running') labelKey = 'tool.label.running';
   if (kind === 'web' && /search/.test(input.toolName)) labelKey = 'tool.label.searched_web';
+  if (kind === 'tool' && status === 'done' && isDeferred(input)) labelKey = 'tool.label.deferred';
   const output =
     status === 'failed'
       ? (input.errorCode ?? `tool.state.${input.status}`)
@@ -89,6 +97,8 @@ export function toolCallRow(input: ToolCallRowInput): ToolCallRowView | null {
       : {}),
     ...(input.removed !== null && kind === 'edit' ? { removed: input.removed } : {}),
     ...(output !== undefined ? { output: output.slice(0, 2000) } : {}),
+    ...(input.actionClass ? { actionClass: input.actionClass } : {}),
+    ...(input.frame ? { frame: input.frame } : {}),
   };
 }
 
@@ -128,7 +138,7 @@ export function workBlocks(
       durationSeconds:
         first === null || last === null ? 0 : Math.max(0, Math.round((last - first) / 1000)),
       status: 'done',
-      calls: group.map((g) => g.row).slice(0, 500),
+      calls: group.map((g) => g.row).slice(0, WORK_ROWS),
     });
     group = [];
   };

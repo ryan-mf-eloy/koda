@@ -11,7 +11,7 @@ export interface GitProfileOption {
 
 export interface GitProfileChoice {
   options: GitProfileOption[];
-  /** Id of the checked option, or '' when there are no profiles. */
+  /** Id of the checked option, or '' when no profile applies to the project. */
   value: ID | '';
   /** True when the project follows the default instead of a pick of its own. */
   inherited: boolean;
@@ -23,7 +23,7 @@ export function gitProfileChoice(
   host: GitHost,
   assigned: ID | null,
 ): GitProfileChoice {
-  const { profile: current, inherited } = resolveRepoProfile(profiles, assigned);
+  const { profile: current, inherited } = resolveRepoProfile(profiles, assigned, host);
   const options = profilesForHost(profiles, host).map((profile) => ({
     profile,
     checked: profile.id === current?.id,

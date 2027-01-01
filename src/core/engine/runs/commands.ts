@@ -4,7 +4,12 @@ import { principalKind } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { PermissionMode } from '@koda/contracts/entities/common';
-import { capForPrincipal, headRun } from '../queue/enqueue';
+import { inputDirective } from '../queue/directive';
+import { capForPrincipal } from '../queue/check-run';
+import { headRun } from '../queue/enqueue';
+import { moveAhead } from '../queue/order';
+import { stopOnHost } from '../mirror/commands';
+import { readMirror } from '../mirror/rows';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
 import type { RunTransitions } from './ports';
@@ -63,13 +68,19 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
   const stopTree = (tx: WriteTx, runId: string, principal: Principal) => {
     const ids = tree(tx, runId);
     const person = PERSON.has(principalKind(principal));
+    ctx.channels()?.stopping(tx, runId);
     for (const id of ids) {
+      const by = {
+        principal: id === runId ? principal : ('system' as const),
+        ...(id === runId && person ? { errorCode: 'run.user_stopped' } : {}),
+      };
+      if (stopOnHost(ctx, tx, id, by)) continue;
       completeRun(id, 'stopped', tx);
       transitions.apply(
         id,
         'stop',
-        id === runId ? principal : 'system',
-        id === runId && person ? { errorCode: 'run.user_stopped' } : {},
+        by.principal,
+        by.errorCode ? { errorCode: by.errorCode } : {},
         tx,
       );
       tx.afterCommit(() => ctx.driver()?.abort(id, 'stop'));
@@ -82,9 +93,22 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     if (!head || head.id === row.id || !STEERABLE.has(head.status) || !row.input_message_id) {
       return null;
     }
+    if (
+      inputDirective(tx, row.session_id, row.input_message_id)?.kind === 'plan' ||
+      tx.conn
+        .prepare(
+          "select 1 from session_events where run_id=? and type='run.queued' and payload->'$.directive' is not null",
+        )
+        .get(row.id)
+    )
+      return null;
     const runtime = requireRun(tx, head.id).runtime;
     const mode = head.permission_mode as PermissionMode;
-    if (runtime !== 'native' || capForPrincipal(mode, principal) !== mode) return null;
+    if (
+      (runtime !== 'native' && !ctx.cli?.canSteer(head.id)) ||
+      capForPrincipal(mode, principal) !== mode
+    )
+      return null;
     transitions.apply(
       head.id,
       'steer',
@@ -105,9 +129,19 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
   };
 
   return {
-    stop(input: { runId: string } | { conversationId: string }, principal: Principal) {
-      return ctx.db.write((tx): Committed<{ ok: true }> => {
+    stop(
+      input: { runId: string } | { conversationId: string },
+      principal: Principal,
+      outer?: WriteTx,
+    ) {
+      return ctx.inTx(outer, (tx): Committed<{ ok: true }> => {
         let runId: string | undefined;
+        // In a channel the button stops everything the message set off (L19 §4.2).
+        if (
+          'conversationId' in input &&
+          ctx.channels()?.stopConversation(tx, input.conversationId, principal)
+        )
+          return { value: { ok: true }, changeSeq: ctx.feed.head() };
         if ('runId' in input) {
           const row = requireRun(tx, input.runId);
           if (!TERMINAL.has(row.status)) runId = row.id;
@@ -165,23 +199,7 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
         }
         const steered = steerInto(tx, row, principal);
         if (steered) return { value: view(tx, steered), changeSeq: ctx.feed.head() };
-        const queue = tx.conn
-          .prepare(
-            `select id, queue_ord from runs where session_id = ? and status in ${NON_TERMINAL_SQL}
-              order by queue_ord`,
-          )
-          .all(row.session_id) as Pick<RunRow, 'id' | 'queue_ord'>[];
-        const head = queue[0];
-        if (head && head.id !== runId && queue[1]?.id !== runId) {
-          const others = queue.slice(1).filter((r) => r.id !== runId);
-          const order = [runId, ...others.map((r) => r.id)];
-          const base = head.queue_ord + 1;
-          // Shift the tail past every stored ord first so the renumbering never collides.
-          const top = (queue.at(-1)?.queue_ord ?? 0) + order.length + 1;
-          const set = tx.conn.prepare('update runs set queue_ord = ?, updated_at = ? where id = ?');
-          order.forEach((id, i) => set.run(top + i, ctx.clock.now(), id));
-          order.forEach((id, i) => set.run(base + i, ctx.clock.now(), id));
-        }
+        moveAhead(ctx, tx, { id: runId, sessionId: row.session_id }, 'second');
         ctx.touch(tx, row.conversation_id, row.agent_id);
         return { value: view(tx, runId), changeSeq: ctx.feed.head() };
       });
@@ -190,11 +208,15 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     removeQueued(runId: string, principal: Principal): Committed<{ ok: true }> {
       return ctx.db.write((tx) => {
         const row = requireRun(tx, runId);
-        if (row.status !== 'queued') {
+        const mirrored = readMirror(tx, row.session_id) !== undefined;
+        const waits = mirrored && row.status === 'held' && row.hold_reason === 'offline';
+        if (row.status !== 'queued' && !waits) {
           throw new KodaError('run.invalid_transition', {
             params: { state: row.status, event: 'remove' },
           });
         }
+        if (stopOnHost(ctx, tx, runId, { principal }))
+          return { value: { ok: true }, changeSeq: ctx.feed.head() };
         transitions.apply(runId, 'stop', principal, {}, tx);
         return { value: { ok: true }, changeSeq: ctx.feed.head() };
       });

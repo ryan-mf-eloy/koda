@@ -116,6 +116,14 @@ export function fieldsOf(provider: string, model: ModelsDevModel): Partial<Model
   return fields;
 }
 
+// The direct API charges USD 10 per 1,000 server searches, separately from token rates (L21 §5.3).
+const SEARCH_MICRO = 10_000;
+function cataloguePrice(provider: string, model: ModelsDevModel) {
+  const rule = priceOf(model.cost);
+  if (!rule || provider !== 'anthropic' || !model.tool_call) return rule;
+  return { ...rule, toolFees: { web_search: { perCallMicro: SEARCH_MICRO } } };
+}
+
 /** Every entry of a parsed body, keyed `<provider>/<model id>` (L04 §2.3 `catalogue_key`). */
 export function entriesOf(providers: readonly ParsedProvider[]): Map<string, CatalogueEntry> {
   const entries = new Map<string, CatalogueEntry>();
@@ -127,7 +135,7 @@ export function entriesOf(providers: readonly ParsedProvider[]): Map<string, Cat
         provider: provider.id,
         slug: model.id,
         fields: fieldsOf(provider.id, model),
-        price: priceOf(model.cost),
+        price: cataloguePrice(provider.id, model),
       });
     }
   }

@@ -46,6 +46,22 @@ describe('boot recovery (L06 §6.1)', () => {
     await expect(report.reaped).resolves.toEqual({ reaped: [], skipped: [] });
   });
 
+  it('R5500: a start finds what still streams without a look at the other messages', () => {
+    const plans: string[] = [];
+    h.db.observe({
+      elapsed: () => 0,
+      statement: (sql) => {
+        if (sql.includes("r.status = 'streaming'")) plans.push(sql);
+      },
+      transaction: () => {},
+    });
+    r.boot.recover(BOOT);
+    h.db.observe(undefined);
+    expect(plans).toHaveLength(1);
+    const plan = h.db.conn.prepare('explain query plan ' + plans[0]).all() as { detail: string }[];
+    expect(plan[0]?.detail).toContain('messages_streaming');
+  });
+
   it('step 2 (row 33): a running run of another boot is interrupted, recovery_count + 1', () => {
     const runId = r.runIn(dm, 'running');
     r.setAutoResume('off');
@@ -90,6 +106,41 @@ describe('boot recovery (L06 §6.1)', () => {
     expect(report.rehydrated).toEqual([untouched]);
   });
 
+  it('step 5: a retry boundary prevents an older snapshot from reappearing after a crash', () => {
+    const runId = r.runIn(dm, 'running');
+    const session = (h.run(runId) as { session_id: string }).session_id;
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    h.db.write((tx) => {
+      const base = { principal: 'system' as const, runId, messageId };
+      for (const [index, markdown] of ['preserved', 'failed', 'discarded'].entries()) {
+        h.ctx.log.append(tx, session, {
+          ...base,
+          type: 'message.block_snapshot',
+          payload: { messageId, index, block: { type: 'text', markdown } },
+        });
+      }
+      h.ctx.log.append(tx, session, {
+        ...base,
+        type: 'message.blocks_discarded',
+        payload: { messageId, fromIndex: 1, reason: 'retry' },
+      });
+      h.ctx.log.append(tx, session, {
+        ...base,
+        type: 'message.block_snapshot',
+        payload: { messageId, index: 1, block: { type: 'text', markdown: 'new' } },
+      });
+    });
+    r.setAutoResume('off');
+    r.boot.recover(BOOT);
+    const stored = h.db.conn
+      .prepare('select blocks from messages where id = ?')
+      .pluck()
+      .get(messageId);
+    expect(stored).toEqual(
+      JSON.stringify(['preserved', 'new'].map((markdown) => ({ type: 'text', markdown }))),
+    );
+  });
+
   it('step 5: a running model step fails; its streaming message keeps the partial text, stopped', () => {
     const runId = r.runIn(dm, 'running');
     const run = h.run(runId) as { session_id: string; conversation_id: string };
@@ -115,8 +166,10 @@ describe('boot recovery (L06 §6.1)', () => {
     expect(report.modelSteps).toEqual([stepId]);
     expect(report.stoppedMessages).toEqual([messageId]);
     expect(
-      h.db.conn.prepare('select status, error_code from steps where id = ?').get(stepId),
-    ).toEqual({ status: 'failed', error_code: 'run.interrupted' });
+      h.db.conn
+        .prepare('select status, error_code, blocks_end from steps where id = ?')
+        .get(stepId),
+    ).toEqual({ status: 'failed', error_code: 'run.interrupted', blocks_end: 1 });
     const message = h.db.conn
       .prepare('select status, blocks, text from messages where id = ?')
       .get(messageId) as { status: string; blocks: string; text: string };
@@ -265,3 +318,41 @@ describe('boot recovery (L06 §6.1)', () => {
     expect(announced(quit)).toEqual([false]);
   });
 });
+
+it.each([false, true])(
+  'L15 AC 16: an expired MCP question cannot strand a native wait after clean shutdown, resumed=%s',
+  (resumed) => {
+    const runId = r.runIn(dm, 'waiting_input');
+    r.setAutoResume('off');
+    const serverId = h.ids.next('mcp');
+    h.db.conn
+      .prepare(
+        `insert into mcp_servers(id,name,transport,url,config_hash,created_at,updated_at)
+    values (?,'widget','http','https://widget.test',printf('%064x',0),0,0)`,
+      )
+      .run(serverId);
+    const id = h.ids.next('eli');
+    h.db.conn
+      .prepare(
+        `insert into mcp_elicitations(id,server_id,session_id,run_id,mode,schema_json,state,created_at,answered_at)
+    select ?,?,session_id,id,'form','{}','expired',0,1 from runs where id=?`,
+      )
+      .run(id, serverId, runId);
+    h.db.write((tx) =>
+      h.ctx.log.append(tx, String(h.run(runId)['session_id']), {
+        type: 'input.requested',
+        runId,
+        principal: 'system',
+        payload: { requestId: id, kind: 'elicitation' },
+      }),
+    );
+    if (resumed) {
+      h.core.transitions.apply(runId, 'pause', 'system');
+      h.core.transitions.apply(runId, 'resume', 'system', { requestOpen: true });
+      expect(h.status(runId)).toBe('waiting_input');
+    }
+    const result = r.boot.recover({ ...BOOT, previousShutdown: 'clean' });
+    expect(result.interrupted).toEqual([runId]);
+    expect(h.status(runId)).toBe('interrupted');
+  },
+);

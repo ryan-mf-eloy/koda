@@ -1,13 +1,8 @@
 import * as z from 'zod';
 import type { ToolDefinitionView } from '@koda/contracts/entities/tool';
-import {
-  ToolClassSchema,
-  ToolGroupSchema,
-  ToolOriginSchema,
-  type ToolClass,
-} from '@koda/contracts/entities/tool';
+import { ToolGroupSchema, ToolOriginSchema, type ToolClass } from '@koda/contracts/entities/tool';
 import type { Db } from '../../db';
-import type { ToolCoveredWrites } from '../ports';
+import type { ToolCoveredWrites, ToolPermission, ToolPermissionRow } from '../ports';
 import { effectiveClasses, parseClassList } from './effective';
 import type { AnyToolSpec } from './spec';
 
@@ -27,8 +22,6 @@ export const DefinitionRowSchema = z.object({
   deferred_default: z.number(),
   deferred_override: z.number().nullable(),
   timeout_ms: z.number(),
-  timeout_max_ms: z.number(),
-  max_result_tokens: z.number(),
   enabled: z.number(),
   token_estimate: z.number(),
   definition_hash: z.string(),
@@ -40,21 +33,25 @@ export function readRow(db: Db, name: string): DefinitionRow | undefined {
   return raw === undefined ? undefined : DefinitionRowSchema.parse(raw);
 }
 
+const DefinitionRows = z.array(DefinitionRowSchema);
+
+const columns = Object.keys(DefinitionRowSchema.shape).join(',');
 export function readRows(db: Db): DefinitionRow[] {
-  const raw = db.conn.prepare('select * from tool_definitions order by name').all();
-  return raw.map((r) => DefinitionRowSchema.parse(r));
+  const raw = db.conn.prepare(`select ${columns} from tool_definitions order by name`).all();
+  return DefinitionRows.parse(raw);
+}
+
+export function permissionValues(row: ToolPermissionRow, read: ToolPermission | null) {
+  if (read === null) return { enabled: false, override: parseClassList(row.classes_override) };
+  return { enabled: read.enabled === 1, override: parseClassList(read.classesOverride) };
 }
 
 /**
  * The row's covered values as decisions use them: M's verified read when composed (overlay, MAC
  * and version, adv-m3 tools #2), else L03's not-yet-merged narrowing overlay applied.
  */
-export function coveredValues(row: DefinitionRow, covered: ToolCoveredWrites) {
-  if (covered.effective) {
-    const read = covered.effective(row);
-    if (read === null) return { enabled: false, override: parseClassList(row.classes_override) };
-    return { enabled: read.enabled === 1, override: parseClassList(read.classesOverride) };
-  }
+export function coveredValues(row: ToolPermissionRow, covered: ToolCoveredWrites) {
+  if (covered.effective) return permissionValues(row, covered.effective(row));
   const overlay = covered.overlay(row.name);
   const enabled = overlay?.enabled !== undefined ? overlay.enabled === '1' : row.enabled === 1;
   const stored = parseClassList(row.classes_override);
@@ -63,12 +60,12 @@ export function coveredValues(row: DefinitionRow, covered: ToolCoveredWrites) {
   return { enabled: enabled && row.enabled === 1, override };
 }
 
-/** Declared classes: from code for native rows; the stored cache for others until L15/L16. */
+/** Native declarations come from code. Dynamic definitions use the approved source. */
 export function declaredOf(row: DefinitionRow, spec: AnyToolSpec | undefined): ToolClass[] {
   if (spec && row.origin === 'native') {
     return typeof spec.classes === 'function' ? [...(spec.listedClasses ?? [])] : [...spec.classes];
   }
-  return parseClassList(row.classes) ?? [];
+  return [];
 }
 
 export function isDeferrableRow(row: DefinitionRow, alwaysLoaded: ReadonlySet<string>): boolean {
@@ -91,7 +88,7 @@ export function toView(
     origin: row.origin,
     originRef: row.origin_ref,
     group: row.group_key,
-    classes: z.array(ToolClassSchema).parse(parseClassList(row.classes) ?? []),
+    classes: parseClassList(row.classes) ?? [],
     effectiveClasses: effectiveClasses({ origin: row.origin, declared, override }),
     dynamicClasses: row.dynamic_classes === 1,
     taints: spec ? spec.taints !== false : row.origin !== 'native' || row.taints === 1,

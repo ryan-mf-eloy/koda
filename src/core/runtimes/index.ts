@@ -6,6 +6,33 @@ import type { RuntimeKind } from '@koda/contracts/entities/runtime';
 import type { NativeRuntime, Runtime, RuntimeRegistry } from './ports';
 
 export type * from './ports';
+export { createRuntimeInstalls, givenLogin, type InstallDeps, type InstallFacts } from './install';
+export { createRuntimePolicy, type PolicyFacts, type PolicyTarget } from './policy';
+export { remoteMachine, type RemoteHost } from './install/remote';
+export { runtimeEnvironment } from './install/environment';
+export {
+  createExternalRuntimes,
+  type AdapterDeps,
+  type AdapterLaunch,
+  type AdapterRequest,
+  type ExternalRuntimes,
+} from './adapters';
+export {
+  createHostRuntimeDispatch,
+  type HostRuntimeRun,
+  createRuntimeMediation,
+  createRuntimeScratch,
+  openRuntimeBridge,
+  openForwardedRuntimeBridge,
+  runRuntimeHelper,
+  riskClasses,
+  runtimeKindOf,
+  type RuntimeMediation,
+  type BridgeReason,
+  type ForwardChannel,
+  type ForwardReservation,
+  type MediationDeps,
+} from './policy';
 export { createNativeRuntime } from './native/runtime';
 
 /** The registry of L05 §5.1: only `native` at M3. */

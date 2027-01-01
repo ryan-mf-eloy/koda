@@ -107,12 +107,17 @@ export function derivedSelect(entry: CoveredEntry): string {
 export function readCoveredRows(
   conn: Database.Database,
   entry: CoveredEntry,
+  keys?: readonly string[],
 ): (Row & { __mac: string })[] {
   const columns = [...new Set([...entry.key, ...entry.columns, ...(entry.context ?? [])])];
+  const filters = entry.where ? [`(${entry.where})`] : [];
+  if (keys) filters.push(`t.${entry.key[0]} in (select value from json_each(?))`);
   const sql = `select ${selectList(entry, columns)}, t.${macColumnOf(entry)} as __mac from ${
     entry.table
-  } t${entry.where ? ` where ${entry.where}` : ''}`;
-  return conn.prepare(sql).all() as (Row & { __mac: string })[];
+  } t${filters.length ? ` where ${filters.join(' and ')}` : ''}`;
+  return conn.prepare(sql).all(...(keys ? [JSON.stringify(keys)] : [])) as (Row & {
+    __mac: string;
+  })[];
 }
 
 /** Tables of the schema that carry a `mac` or `perm_mac` column (L03 AC 38 static test). */

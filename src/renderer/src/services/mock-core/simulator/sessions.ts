@@ -1,6 +1,6 @@
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
-import type { RunView } from '@koda/contracts/entities/session';
+import type { RunView, SessionView } from '@koda/contracts/entities/session';
 import type {
   SessionEventItem,
   SessionEventType,
@@ -8,11 +8,17 @@ import type {
 } from '@koda/contracts/entities/session-events';
 import type { Message as LegacyMessage } from '@/domain';
 import { messagesByConversation } from '../../../mocks/chat';
+import { shellJobsByConversation } from '../../../mocks/shell-jobs';
+import { sharedFileText } from '../../../mocks/shared-files';
 import { fail, fixtureId, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
+import { eventsOf } from './session-replay';
 
 /** One stored message and its position in the conversation (L06 §2.5 `ord`). */
 export interface StoredMessage {
+  sessionId: SessionView['id'];
+  createdSeq: number;
+  runId?: RunView['id'];
   ord: number;
   message: MessageEntity;
 }
@@ -24,20 +30,24 @@ export interface StreamingBlock {
   text: string;
 }
 
-/** Everything the mock keeps per conversation: its one session, messages, events and runs. */
+/** The event stream follows the active session. The transcript keeps closed sessions too. */
 export interface ConversationLog {
+  notEnforced?: string[];
   conversationId: string;
   sessionId: `ses_${string}`;
   createdAt: string;
   messages: StoredMessage[];
   events: SessionEventItem[];
+  archived: Map<string, SessionEventItem[]>;
   /** Every run of the session, oldest first (`queueOrd` order). */
   runs: RunView[];
   streaming: Map<string, StreamingBlock>;
   listeners: Set<(item: SessionStreamItem) => void>;
   nextOrd: number;
-  /** Sessions closed by `/clear`, oldest first (`sessions.list` lists them after the active one). */
-  closed?: { id: `ses_${string}`; createdAt: string; closedAt: string; messageCount: number }[];
+  reason: SessionView['reason'];
+  parents: Map<string, SessionView['id']>;
+  tainted: Set<string>;
+  closed: SessionView[];
 }
 
 type Author = MessageEntity['author'];
@@ -74,12 +84,18 @@ export class MockSessions {
       createdAt: conversation.createdAt,
       messages: [],
       events: [],
+      archived: new Map(),
       runs: [],
       streaming: new Map(),
       listeners: new Set(),
       nextOrd: 1,
+      reason: 'new',
+      parents: new Map(),
+      tainted: new Set(),
+      closed: [],
     };
     this.logs.set(conversationId, log);
+    if (conversation.origin === 'import') return log;
     this.append(log, 'session.opened', { reason: 'new', seed: 'empty' }, null);
     this.seedFixture(log);
     return log;
@@ -96,19 +112,22 @@ export class MockSessions {
     type: SessionEventType,
     payload: Record<string, unknown>,
     runId: RunView['id'] | null,
+    sessionId = log.sessionId,
   ): SessionEventItem {
+    const events = eventsOf(log, sessionId);
+    if (!events) fail('session.not_found', sessionId);
     const item: SessionEventItem = {
       kind: 'event',
-      sessionId: log.sessionId,
-      seq: log.events.length + 1,
+      sessionId,
+      seq: events.length + 1,
       type,
       v: 1,
       at: this.kernel.iso(),
       runId,
       payload,
     };
-    log.events.push(item);
-    this.publish(log, item);
+    events.push(item);
+    if (sessionId === log.sessionId) this.publish(log, item);
     return item;
   }
 
@@ -117,6 +136,17 @@ export class MockSessions {
   }
 
   /** Records a change of the conversation's messages or runs (L06 §5.10). */
+  setEnforcement(log: ConversationLog, keys: readonly string[]) {
+    const active = this.state.conversation(log.conversationId);
+    if (!keys.length) {
+      delete log.notEnforced;
+      delete active.notEnforced;
+      return;
+    }
+    const effective = [...new Set(keys)];
+    log.notEnforced = effective;
+    active.notEnforced = [...effective];
+  }
   touch(log: ConversationLog): number {
     return this.kernel.change('conversations', log.conversationId);
   }
@@ -127,6 +157,8 @@ export class MockSessions {
     author: Author,
     blocks: MessageBlockEntity[],
     extra: Partial<MessageEntity> = {},
+    runId?: RunView['id'],
+    imported?: { source: MessageEntity['id']; ord: number },
   ): MessageEntity {
     const message: MessageEntity = {
       id: this.kernel.newId('msg'),
@@ -135,22 +167,31 @@ export class MockSessions {
       createdAt: this.kernel.iso(),
       blocks,
       ...extra,
+      sessionId: log.sessionId,
     };
-    const ord = log.nextOrd;
-    log.nextOrd += 1;
-    log.messages.push({ ord, message });
+    const ord = imported?.ord ?? log.nextOrd;
+    log.nextOrd = Math.max(log.nextOrd, ord + 1);
+    log.messages.push({
+      sessionId: log.sessionId,
+      createdSeq: log.events.length + 1,
+      ...(runId ? { runId } : {}),
+      ord,
+      message,
+    });
     this.append(
       log,
       'message.created',
       {
         messageId: message.id,
+        ...(imported ? { imported: true, copiedFromId: imported.source } : {}),
         ord,
         author,
         blocks,
         ...(message.replyToId ? { replyToId: message.replyToId } : {}),
         ...(message.notice ? { notice: message.notice } : {}),
+        ...(runId ? { runId } : {}),
       },
-      null,
+      runId ?? null,
     );
     return message;
   }
@@ -200,7 +241,7 @@ export class MockSessions {
       log,
       'message.block_updated',
       { messageId: stored.message.id, index, block, by },
-      null,
+      stored.runId ?? null,
     );
     this.touch(log);
   }
@@ -218,8 +259,13 @@ export class MockSessions {
   putRun(log: ConversationLog, next: RunView): RunView {
     const stamped = { ...next, updatedAt: this.kernel.iso() };
     const index = log.runs.findIndex((row) => row.id === next.id);
+    const changed = log.runs[index]?.state !== next.state;
     if (index >= 0) log.runs[index] = stamped;
     else log.runs.push(stamped);
+    if (changed)
+      this.state.code.invalidateActivity(
+        this.state.conversations.get(log.conversationId)?.worktreeId,
+      );
     return stamped;
   }
 
@@ -233,9 +279,45 @@ export class MockSessions {
       ids.set(legacy.id, fixtureId('msg', `${slug}:${legacy.id}`));
     }
     for (const legacy of messagesByConversation[slug] ?? []) {
-      const message = fromFixture(legacy, log.conversationId, ids, slug);
-      log.messages.push({ ord: log.nextOrd, message });
+      const message = {
+        ...fromFixture(legacy, log.conversationId, ids, slug),
+        sessionId: log.sessionId,
+      };
+      log.messages.push({ sessionId: log.sessionId, createdSeq: 0, ord: log.nextOrd, message });
       log.nextOrd += 1;
+      this.keepFiles(message);
+    }
+    for (const { key, output, ...job } of shellJobsByConversation[slug] ?? []) {
+      const at = (minutes: number) => new Date(this.kernel.now() - minutes * 60_000).toISOString();
+      this.state.tools.seedJob(
+        {
+          id: fixtureId('shj', key),
+          sessionId: log.sessionId,
+          stepId: fixtureId('stp', key),
+          command: job.command,
+          cwd: job.cwd,
+          status: job.ended === undefined ? 'running' : 'exited',
+          exitCode: job.exitCode ?? null,
+          startedAt: at(job.started),
+          endedAt: job.ended === undefined ? null : at(job.ended),
+          expiresAt: at(job.started - 8 * 60),
+          outputBytes: new TextEncoder().encode(output).length,
+        },
+        output,
+      );
+    }
+  }
+
+  /** The bytes of the files that a fixture shows belong to its message. */
+  private keepFiles(message: MessageEntity) {
+    for (const block of message.blocks) {
+      const text = block.type === 'file' && sharedFileText.get(block.blobId ?? '');
+      if (!text || block.type !== 'file' || !block.blobId) continue;
+      const { name, mime, blobId } = block;
+      this.state.files.store(
+        { name, mime, blobId, bytes: new TextEncoder().encode(text) },
+        message.id,
+      );
     }
   }
 }
@@ -278,6 +360,15 @@ function requestIds(blocks: LegacyMessage['blocks'], slug: string): MessageBlock
       return { ...block, id: fixtureId('dec', `${slug}:${block.id}`) } as MessageBlockEntity;
     if (block.type === 'form')
       return { ...block, id: fixtureId('frm', `${slug}:${block.id}`) } as MessageBlockEntity;
+    if (block.type === 'worker') {
+      const { conversationId, ...card } = block;
+      const chat = conversationId && fixtureId('cnv', conversationId);
+      return {
+        ...card,
+        workerId: fixtureId('run', `${slug}:${block.name}`),
+        ...(chat ? { conversationId: chat, workerConversationId: chat } : {}),
+      } as MessageBlockEntity;
+    }
     return block as MessageBlockEntity;
   });
 }

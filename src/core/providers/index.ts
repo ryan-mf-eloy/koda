@@ -10,3 +10,4 @@ export { settingsOverRepo } from './defaults';
 export { providerNetOf, sourceOf as sourceOfKind, type NetPeer } from './net-adapter';
 export { PULL_JOB } from './pull';
 export type * from './ports';
+export { providersImportSanitizer } from './import-sanitizer';

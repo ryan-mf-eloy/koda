@@ -54,6 +54,9 @@ let unread: number;
 let today: TodayUsage;
 let killed: boolean;
 let todayReads: number;
+let sample: StatusSnapshotEntity['ports'];
+let invalidate: (() => void) | undefined;
+let focusChanges: string[];
 const open: { ctrl: AbortController; pump: Promise<void> }[] = [];
 
 const flush = async () => {
@@ -70,7 +73,12 @@ interface Watcher {
 }
 
 function watch(
-  options: { clientId?: string; principal?: Principal; visible?: boolean } = {},
+  options: {
+    clientId?: string;
+    principal?: Principal;
+    visible?: boolean;
+    focus?: Parameters<Status['setFocus']>[1];
+  } = {},
 ): Watcher {
   const ctrl = new AbortController();
   const items: StatusWatchItem[] = [];
@@ -80,6 +88,7 @@ function watch(
       principal: options.principal ?? 'local-desktop',
       visible: options.visible ?? true,
       focused: true,
+      ...(options.focus ? { focus: options.focus } : {}),
       signal: ctrl.signal,
     })) {
       items.push(item);
@@ -113,13 +122,33 @@ beforeEach(() => {
   unread = 0;
   today = emptyToday();
   killed = false;
+  sample = null;
   todayReads = 0;
+  focusChanges = [];
   status = createStatus({
+    visibleProject(subject) {
+      if (subject.number === 91) throw new Error('stale');
+      const label = subject.repoId + '/' + (subject.number ?? subject.pipelineId ?? 'list');
+      focusChanges.push('+' + label);
+      return () => {
+        focusChanges.push('-' + label);
+      };
+    },
     clock: t.clock,
     feed: t.feed,
     bus: t.bus,
     domainBus,
     logger: t.logger,
+    terminals: {
+      activeCount: () => (sample === null ? null : 1),
+      ports: () => sample,
+      onPortsChanged(fn) {
+        invalidate = fn;
+        return () => {
+          invalidate = undefined;
+        };
+      },
+    },
     version: '1.2.3',
     runs: { running: () => running },
     needsYou: { count: () => needsYou },
@@ -191,6 +220,60 @@ describe('status snapshot', () => {
 });
 
 describe('status.watch', () => {
+  it('L20 §5.12: polling follows a visible desktop window and closes at its last subscriber', async () => {
+    const clientId = 'desk';
+    const repoId = t.ids.next('rep');
+    const first = { project: { repoId, number: 17 } };
+    status.setFocus(clientId, first, 'local-desktop');
+    const one = watch({ clientId, visible: false });
+    await flush();
+    expect(focusChanges).toEqual([]);
+    status.setVisibility(clientId, 'local-desktop', { visible: true, focused: true });
+    const two = watch({ clientId });
+    const remote = watch({ clientId, principal: 'device:remote' });
+    status.setFocus(clientId, { project: { repoId, number: 32 } }, 'device:remote');
+    status.setVisibility(clientId, 'device:remote', { visible: false, focused: false });
+    status.setFocus(clientId, first, 'local-desktop');
+    await flush();
+    expect(focusChanges).toEqual(['+' + repoId + '/17']);
+    await one.stop();
+    expect(focusChanges).toHaveLength(1);
+    status.setFocus(clientId, { project: { repoId, pipelineId: 'run:42' } }, 'local-desktop');
+    expect(focusChanges.slice(-2)).toEqual(['-' + repoId + '/17', '+' + repoId + '/run:42']);
+    status.setVisibility(clientId, 'local-desktop', { visible: false, focused: false });
+    expect(focusChanges.at(-1)).toBe('-' + repoId + '/run:42');
+    status.setVisibility(clientId, 'local-desktop', { visible: true, focused: true });
+    await two.stop();
+    await remote.stop();
+    expect(focusChanges.slice(-2)).toEqual(['+' + repoId + '/run:42', '-' + repoId + '/run:42']);
+    expect(focusChanges).toHaveLength(6);
+  });
+  it('R4730: a stream that replaces the only one of a window takes its project again', async () => {
+    const repoId = t.ids.next('rep');
+    const focus = { project: { repoId, number: 17 } };
+    const first = watch({ clientId: 'win', focus });
+    await flush();
+    await first.stop();
+    const next = watch({ clientId: 'win', focus });
+    await flush();
+    const subject = repoId + '/17';
+    expect(focusChanges).toEqual(['+' + subject, '-' + subject, '+' + subject]);
+    await next.stop();
+  });
+
+  it('L20 §5.12: a stale project does not leak subscriptions and shutdown releases active interest once', async () => {
+    const clientId = 'test-client';
+    const repoId = t.ids.next('rep');
+    status.setFocus(clientId, { project: { repoId, number: 91 } }, 'local-desktop');
+    const stream = watch({ clientId });
+    await flush();
+    expect(status.subscribers()).toBe(1);
+    status.setFocus(clientId, { project: { repoId } }, 'local-desktop');
+    status.stop();
+    await stream.stop();
+    expect(focusChanges).toEqual(['+' + repoId + '/list', '-' + repoId + '/list']);
+  });
+
   it('L22 AC 1: a run starting moves runningAgents within 250 ms; startedAt is the run`s', async () => {
     const w = watch();
     await flush();
@@ -205,6 +288,28 @@ describe('status.watch', () => {
     expect(w.state().running[0]?.startedAt).toBe(new Date(T0 + 1_000).toISOString());
   });
 
+  it('L20 AC 18: a PTY change reaches the status stream without a database write and stays private', async () => {
+    const w = watch(),
+      dev = watch({ principal: 'device:remote' });
+    await flush();
+    expect(w.state().ports).toBeNull();
+    sample = [{ port: 5000, pid: 30, label: 'node', hostId: null }];
+    invalidate?.();
+    t.clock.advance(STATUS_COALESCE_MS);
+    await flush();
+    expect(w.state().terminals).toBe(1);
+    expect(w.state().ports).toEqual(sample);
+    expect(dev.state().ports).toBeNull();
+    sample = [];
+    invalidate?.();
+    t.clock.advance(STATUS_COALESCE_MS);
+    await flush();
+    expect(w.state().ports).toEqual([]);
+    await dev.stop();
+    expect(invalidate).toBeDefined();
+    await w.stop();
+    expect(invalidate).toBeUndefined();
+  });
   it('L22 AC 19: every subscription, a reconnect with `after` included, starts with a full snapshot', async () => {
     const first = watch({ clientId: 'a' });
     await flush();
@@ -402,6 +507,16 @@ describe('status.watch', () => {
     await flush();
     expect(w.state().todayTokens).toBe(0);
     expect(days).toEqual([T0 + 12 * 3_600_000]);
+    // A suspended machine may wake before the duration timer has fired.
+    today = { ...emptyToday(), tokens: 23 };
+    const wake = midnight + 1_000;
+    midnight += 24 * 3_600_000;
+    t.clock.set(wake);
+    t.bus.emit('power.resumed', { at: new Date(wake).toISOString() });
+    t.bus.emit('power.resumed', { at: new Date(wake).toISOString() });
+    await flush();
+    expect(w.state().todayTokens).toBe(23);
+    expect(days).toEqual([T0 + 12 * 3_600_000, wake]);
     // Re-armed for the next midnight; gone with the last stream.
     expect(t.clock.pendingTimers()).toBeGreaterThan(0);
     await w.stop();

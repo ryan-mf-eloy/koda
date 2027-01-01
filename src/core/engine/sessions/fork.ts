@@ -1,8 +1,10 @@
+import { CONVERSATION_LIMITS } from '@koda/contracts/entities/conversation';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import { appendMessage, nextOrd } from '../messages/append';
+import { stillWork } from '../messages/still';
 import { authorOf, requireMessage, type MessageRow } from '../messages/rows';
 import type { EngineCtx } from '../runs/context';
 import { requireConversation } from './maintenance';
@@ -39,29 +41,101 @@ const COPIED_COLUMNS = `id, conversation_id, session_id, ord, run_id, author_kin
   status, branch, version_of, copied_from_id, blocks, notice, reply_to_id, text, first_seq,
   last_seq, created_at, updated_at`;
 
-export function fork(
+type CopiedMessage = MessageRow & { imported: number | null };
+
+function copyHistory(
   ctx: EngineCtx,
-  input: { fromMessageId: string; title?: string | undefined },
+  tx: WriteTx,
+  rows: CopiedMessage[],
+  {
+    sessionId,
+    id,
+    imported,
+    principal,
+  }: { sessionId: string; id: string; imported: boolean; principal: Principal },
+) {
+  const remap = new Map<string, string>();
+  for (const row of rows) {
+    const messageId = ctx.ids.next('msg');
+    remap.set(row.id, messageId);
+    const replyTo = row.reply_to_id ? remap.get(row.reply_to_id) : undefined;
+    appendMessage(
+      ctx.log,
+      tx,
+      sessionId,
+      {
+        messageId,
+        ord: nextOrd(tx, id),
+        author: authorOf(row),
+        blocks: (JSON.parse(row.blocks) as MessageBlockEntity[]).map((block) =>
+          block.type === 'work' ? stillWork(block) : block,
+        ),
+        copiedFromId: row.id,
+        ...(row.imported === 1 || imported ? { imported: true as const } : {}),
+        ...(replyTo ? { replyToId: replyTo } : {}),
+        ...(row.notice ? { notice: JSON.parse(row.notice) as Record<string, unknown> } : {}),
+      },
+      principal,
+    );
+    ctx.attachments?.copy(tx, row.id, messageId);
+    const reactions = tx.conn
+      .prepare(
+        'select emoji, actor from message_reactions where message_id = ? order by created_at',
+      )
+      .all(row.id) as { emoji: string; actor: string }[];
+    for (const r of reactions) {
+      ctx.log.append(tx, sessionId, {
+        type: 'reaction.set',
+        principal,
+        messageId,
+        payload: { messageId, emoji: r.emoji, actor: r.actor, on: true },
+      });
+    }
+  }
+}
+type ForkInput = { fromMessageId: string; title?: string | undefined };
+
+export async function fork(ctx: EngineCtx, input: ForkInput, principal: Principal) {
+  const point = requireMessage(ctx.db, input.fromMessageId);
+  const source = requireConversation(ctx.db, point.conversation_id);
+  if (!source.worktree_id) return copyFork(ctx, input, principal, null, null);
+  if (!ctx.git) throw new KodaError('code.worktree_not_found');
+  return ctx.git.fork(source.worktree_id, point.id, (id) =>
+    copyFork(ctx, input, principal, source.worktree_id, id),
+  );
+}
+
+function copyFork(
+  ctx: EngineCtx,
+  input: ForkInput,
   principal: Principal,
+  original: string | null,
+  worktreeId: string | null,
 ) {
   return ctx.db.write((tx) => {
     const point = requireMessage(tx, input.fromMessageId);
     if (point.status !== 'complete' || point.branch !== 'current') {
       throw new KodaError('fork.invalid_point', { params: { messageId: input.fromMessageId } });
     }
-    requireConversation(tx, point.conversation_id);
+    if (requireConversation(tx, point.conversation_id).worktree_id !== original)
+      throw new KodaError('fork.invalid_point', { params: { messageId: point.id } });
     const source = tx.conn
       .prepare('select * from conversations where id = ?')
       .get(point.conversation_id) as Record<string, string | number | null>;
     const id = ctx.ids.next('cnv');
     const now = ctx.clock.now();
-    const title = input.title ?? `${String(source['title'])} (fork)`.slice(0, 200);
+    const suffix = ' (fork)';
+    const title =
+      input.title ??
+      String(source['title'])
+        .slice(0, CONVERSATION_LIMITS.titleMax - suffix.length)
+        .replace(/[\uD800-\uDBFF]$/, '') + suffix;
     tx.conn
       .prepare(
         `insert into conversations (id, kind, title, title_source, tag, lead_agent_id, origin,
            parent_conversation_id, forked_from_message_id, model_id, provider_connection_id,
-           effort, permission_mode, auto_compact, created_at, updated_at)
-         values (?, ?, ?, ?, ?, ?, 'fork', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           effort, permission_mode, auto_compact, created_at, updated_at,worktree_id, host_id)
+         values (?, ?, ?, ?, ?, ?, 'fork', ?, ?, ?, ?, ?, ?, ?, ?, ?,?, ?)`,
       )
       .run(
         id,
@@ -79,6 +153,8 @@ export function fork(
         source['auto_compact'],
         now,
         now,
+        worktreeId,
+        source['host_id'],
       );
     ctx.record(
       tx,
@@ -95,6 +171,7 @@ export function fork(
       conversationId: id,
       reason: 'fork',
       seed: 'copy',
+      local: true,
       principal,
       copiedFrom: {
         conversationId: point.conversation_id,
@@ -105,46 +182,21 @@ export function fork(
     });
     const rows = tx.conn
       .prepare(
-        `select ${COPIED_COLUMNS} from messages
+        `select ${COPIED_COLUMNS},(select json_extract(e.payload,'$.imported')
+           from session_events e where e.session_id=messages.session_id and e.seq=messages.first_seq
+           and e.type='message.created') imported from messages
           where session_id in (select value from json_each(?)) and ord <= ?
             and branch = 'current' and status in ('complete', 'stopped', 'failed', 'steered')
           order by ord`,
       )
-      .all(JSON.stringify(visibleSessions(ctx, tx, holder)), point.ord) as MessageRow[];
-    const remap = new Map<string, string>();
-    for (const row of rows) {
-      const messageId = ctx.ids.next('msg');
-      remap.set(row.id, messageId);
-      const replyTo = row.reply_to_id ? remap.get(row.reply_to_id) : undefined;
-      appendMessage(
-        ctx.log,
-        tx,
-        sessionId,
-        {
-          messageId,
-          ord: nextOrd(tx, id),
-          author: authorOf(row),
-          blocks: JSON.parse(row.blocks) as MessageBlockEntity[],
-          copiedFromId: row.id,
-          ...(replyTo ? { replyToId: replyTo } : {}),
-          ...(row.notice ? { notice: JSON.parse(row.notice) as Record<string, unknown> } : {}),
-        },
-        principal,
-      );
-      const reactions = tx.conn
-        .prepare(
-          'select emoji, actor from message_reactions where message_id = ? order by created_at',
-        )
-        .all(row.id) as { emoji: string; actor: string }[];
-      for (const r of reactions) {
-        ctx.log.append(tx, sessionId, {
-          type: 'reaction.set',
-          principal,
-          messageId,
-          payload: { messageId, emoji: r.emoji, actor: r.actor, on: true },
-        });
-      }
-    }
+      .all(JSON.stringify(visibleSessions(ctx, tx, holder)), point.ord) as CopiedMessage[];
+    copyHistory(ctx, tx, rows, {
+      sessionId,
+      id,
+      imported: source['origin'] === 'import',
+      principal,
+    });
+    ctx.compactions?.inherit(tx, holder, sessionId, point.last_seq);
     appendMessage(
       ctx.log,
       tx,
@@ -162,7 +214,14 @@ export function fork(
       },
       principal,
     );
-    tx.conn.prepare("update sessions set copy_state = 'done' where id = ?").run(sessionId);
+    tx.conn
+      .prepare(
+        `update sessions set copy_state = 'done',
+           host_id = (select host_id from sessions where id = ?) where id = ?`,
+      )
+      .run(holder, sessionId);
+    if (worktreeId)
+      ctx.feed.append(tx, [{ topic: 'worktrees', entityId: worktreeId, op: 'upsert' }]);
     tx.afterCommit(() => ctx.poke());
     return { conversationId: id, changeSeq: ctx.touch(tx, id) };
   });

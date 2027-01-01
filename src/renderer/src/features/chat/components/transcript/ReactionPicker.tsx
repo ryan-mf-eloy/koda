@@ -7,10 +7,11 @@ export const quickReactions = ['👍', '❤️', '🎉', '🙌', '👀', '✅', 
 export interface ReactionPickerProps {
   onPick: (emoji: string) => void;
   onOpenChange?: (open: boolean) => void;
+  disabled?: boolean;
 }
 
 /** Toolbar button opening a small row of quick reactions. */
-export function ReactionPicker({ onPick, onOpenChange }: ReactionPickerProps) {
+export function ReactionPicker({ onPick, onOpenChange, disabled }: ReactionPickerProps) {
   const { t } = useTranslation('chat');
   return (
     <Popover
@@ -19,7 +20,7 @@ export function ReactionPicker({ onPick, onOpenChange }: ReactionPickerProps) {
       onOpenChange={onOpenChange}
       className="flex gap-0.5 p-1"
       trigger={
-        <IconButton label={t('toolbar.react')} size="xs">
+        <IconButton label={t('toolbar.react')} size="xs" disabled={disabled}>
           <SmilePlus strokeWidth={1.75} />
         </IconButton>
       }

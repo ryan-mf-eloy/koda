@@ -12,6 +12,7 @@ import { mascotOf } from './view';
 
 /** What a template is made of, from an agent or from a form. */
 export interface TemplateValues {
+  sourceAgentId?: string;
   role: string;
   description: string;
   mascot: MascotSpec;
@@ -54,6 +55,7 @@ export function valuesFromForm(form: CreationForm): TemplateValues {
 export function valuesFromAgent(ctx: AgentsContext, agentId: string): TemplateValues {
   const row = requireAgent(ctx, agentId);
   return {
+    sourceAgentId: row.id,
     role: row.role,
     description: row.description,
     mascot: mascotOf(row),

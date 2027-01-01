@@ -1,13 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import type { Agent, Task } from '@/domain';
-import { formatRelative } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { LabelTags } from './LabelTags';
-import { statesOrBuiltin } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
 import { stateOf } from '../lib/workflow';
-import { useWorkflowStore } from '../store/workflow-store';
+import { useStates } from '../store/use-team-workflow';
 import { PriorityIcon } from './PriorityIcon';
 import { PullGlyph } from './PullGlyph';
 import { StateGlyph } from './StateGlyph';
@@ -33,9 +32,10 @@ export function TaskListRow({
   onOpen,
   statusBadge = true,
 }: TaskListRowProps) {
-  const { t, i18n } = useTranslation('tasks');
+  const { t } = useTranslation('tasks');
+  const dates = useDates();
   const nameOf = useStateName();
-  const state = stateOf(task, statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const state = stateOf(task, useStates());
   const closed = state.category === 'cancelled';
   const pull = task.development?.pull;
   return (
@@ -46,7 +46,7 @@ export function TaskListRow({
       aria-current={selected ? 'true' : undefined}
       className={cn(
         listGrid,
-        'h-9 w-full rounded-md px-3 text-left text-sm outline-none',
+        'h-9 w-full rounded-md px-3 text-left text-sm outline-none [contain-intrinsic-size:auto_36px] [content-visibility:auto]',
         'transition-colors duration-(--duration-fast) hover:bg-hover focus-visible:bg-hover',
         'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
         selected && 'bg-selected',
@@ -84,7 +84,7 @@ export function TaskListRow({
         </span>
       </span>
       <span className="text-right text-xs text-fg-muted tabular">
-        {formatRelative(task.updatedAt, new Date(), i18n.language)}
+        {dates.relative(task.updatedAt, new Date())}
       </span>
     </button>
   );

@@ -44,7 +44,7 @@ export function createDirectory(ctx: AgentsContext): AgentDirectory {
       return { id: row.id, name: row.name, mascot: mascot.data, deletedAt: row.deleted_at };
     },
     firstCreated: () => ctx.store.firstCreated() ?? null,
-    outputFolders: () => ctx.store.outputDirs(),
+    outputFolders: () => [...new Set([...ctx.store.outputDirs(), ...ctx.store.reservedOutputs()])],
   };
 }
 

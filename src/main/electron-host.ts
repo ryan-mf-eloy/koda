@@ -1,18 +1,23 @@
+import { availableParallelism } from 'node:os';
 import {
   app,
   BrowserWindow,
   clipboard,
   dialog,
   nativeTheme,
+  net,
   safeStorage,
   shell,
   systemPreferences,
   type OpenDialogOptions,
   type SaveDialogOptions,
 } from 'electron';
+import { createAppMetrics } from './app-metrics';
+import { nativeDialog } from './computer/native-dialogs';
+import { realMainClock } from './crash-history';
+import { readLegacySettings } from './legacy/client';
+import { loginItem } from './login-item/electron';
 import type { HostApi } from './bridge-handlers';
-
-const LOGIN_ITEM_PLATFORMS = new Set<NodeJS.Platform>(['darwin', 'win32']);
 
 function filters(extensions: string[] | undefined) {
   return extensions?.length ? [{ name: extensions.join(', '), extensions }] : [];
@@ -20,16 +25,19 @@ function filters(extensions: string[] | undefined) {
 
 async function openDialog(options: OpenDialogOptions): Promise<string[]> {
   const parent = BrowserWindow.getFocusedWindow();
-  const result = parent
-    ? await dialog.showOpenDialog(parent, options)
-    : await dialog.showOpenDialog(options);
+  const result = await nativeDialog(() =>
+    parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options),
+  );
   return result.canceled ? [] : result.filePaths;
 }
 
 /** `HostApi` over Electron (the production side of every M1 Core → main call). */
 export function electronHost(): HostApi {
   return {
+    readLegacySettings: () => readLegacySettings(app.getPath('userData'), realMainClock),
     openExternal: (url) => shell.openExternal(url),
+    openPath: (path) => shell.openPath(path),
+    trashItem: (path) => shell.trashItem(path),
     showItemInFolder: (path) => shell.showItemInFolder(path),
     vault: {
       backend() {
@@ -63,24 +71,24 @@ export function electronHost(): HostApi {
         ...(defaultName ? { defaultPath: defaultName } : {}),
       };
       const parent = BrowserWindow.getFocusedWindow();
-      const result = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options);
+      const result = await nativeDialog(() =>
+        parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options),
+      );
       return result.canceled || !result.filePath ? null : result.filePath;
     },
-    async confirm({ title, detail }) {
+    async confirm({ title, detail, yes, no }) {
       const options = {
         type: 'question' as const,
         message: title,
         detail,
-        buttons: ['OK', 'Cancel'],
+        buttons: [yes, no],
         defaultId: 1,
         cancelId: 1,
       };
       const parent = BrowserWindow.getFocusedWindow();
-      const result = parent
-        ? await dialog.showMessageBox(parent, options)
-        : await dialog.showMessageBox(options);
+      const result = await nativeDialog(() =>
+        parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),
+      );
       return result.response === 0;
     },
     clipboard: {
@@ -88,27 +96,28 @@ export function electronHost(): HostApi {
       write: (text) => clipboard.writeText(text),
       clear: () => clipboard.clear(),
     },
-    setLoginItem(openAtLogin) {
-      // The per-track mechanism (Linux autostart, MSIX) is L29's; M1 covers macOS and Windows.
-      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return { ok: false, method: 'unsupported' };
-      app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] });
-      return { ok: true, method: 'login-item' };
-    },
-    getLoginItem() {
-      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return null;
-      return app.getLoginItemSettings().openAtLogin;
-    },
-    removeLoginItem() {
-      if (!LOGIN_ITEM_PLATFORMS.has(process.platform)) return { ok: true, method: 'none' };
-      app.setLoginItemSettings({ openAtLogin: false });
-      return { ok: true, method: 'login-item' };
-    },
+    setLoginItem: (openAtLogin) => loginItem().set(openAtLogin),
+    getLoginItem: () => loginItem().on(),
+    removeLoginItem: () => loginItem().remove(),
     setThemeSource(source) {
       nativeTheme.themeSource = source;
     },
     environment: () => ({
       systemLanguages: app.getPreferredSystemLanguages().slice(0, 32),
       reducedMotion: systemPreferences.getAnimationSettings().prefersReducedMotion,
+    }),
+    appMetrics: createAppMetrics({
+      clock: realMainClock,
+      cores: availableParallelism(),
+      read: () =>
+        app.getAppMetrics().map(({ pid, type, creationTime, cpu, memory }) => ({
+          pid,
+          type,
+          creationTime,
+          cpuSeconds: cpu.cumulativeCPUUsage,
+          workingSetKib: memory.workingSetSize,
+        })),
+      online: () => net.isOnline(),
     }),
   };
 }

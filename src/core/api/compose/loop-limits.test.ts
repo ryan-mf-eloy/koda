@@ -147,6 +147,40 @@ describe('free URLs (L09 §5.15 effect 3)', { timeout: 90_000 }, () => {
     ]);
   });
 
+  it('L09 AC 22: model prose cannot register a search result and a user URL is stored without userinfo', async () => {
+    const agent = (await client.agents.create({ form: form() })).value;
+    const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+    await client.test.fakeModel.load({
+      connectionId: model.providerId,
+      script: {
+        turns: [
+          turn([
+            { text: 'https://model.example.test/path' },
+            { toolCall: { name: 'list_dir', args: { path: '.' } } },
+          ]),
+          { when: { toolResultFor: 'list_dir' }, ...turn([{ text: 'Done.' }]) },
+        ],
+      },
+    });
+    const sent = await client.sessions.send({
+      conversationId: dm.id,
+      text: 'See https://fixture-user@docs.example.test/guide#top',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    const db = t.core.db.conn;
+    await expect
+      .poll(
+        () => db.prepare('select status from runs where id = ?').pluck().get(sent.value.runId),
+        POLL,
+      )
+      .toBe('completed');
+    const urls = db
+      .prepare('select url,source from run_urls where root_run_id = ?')
+      .all(sent.value.runId);
+    expect(urls).toEqual([{ url: 'https://docs.example.test/guide', source: 'user' }]);
+  });
+
   it('a URL in the user`s message is noted for the root run before its first model call', async () => {
     const agent = (await client.agents.create({ form: form() })).value;
     const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;

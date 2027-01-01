@@ -7,7 +7,7 @@ import { AgentPicker } from './AgentPicker';
 export interface AccountAgentsDialogProps {
   account: IntegrationAccount | null;
   agents: Agent[];
-  onSave: (agentIds: ID[]) => void;
+  onSave: (agentIds: ID[]) => Promise<void>;
   onClose: () => void;
 }
 
@@ -19,6 +19,7 @@ export function AccountAgentsDialog({
   onClose,
 }: AccountAgentsDialogProps) {
   const { t } = useTranslation('integrations');
+  const [saving, setSaving] = useState(false);
   const [picked, setPicked] = useState<ID[]>([]);
   const [shownFor, setShownFor] = useState<ID | null>(null);
 
@@ -43,9 +44,11 @@ export function AccountAgentsDialog({
           </Button>
           <Button
             variant="primary"
-            onClick={() => {
-              onSave(picked);
-              onClose();
+            loading={saving}
+            onClick={async () => {
+              setSaving(true);
+              await onSave(picked);
+              setSaving(false);
             }}
           >
             {t('common:actions.save')}

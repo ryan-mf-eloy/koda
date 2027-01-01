@@ -122,6 +122,11 @@ describe('activity line (L10 §5.6.2)', () => {
       request: { key: 'agent.activity.waiting' },
     });
     expect(activityOf('waiting', waiting, title)).toEqual({ key: 'agent.activity.waiting' });
+    // Nothing says what the run asks for, so the conversation is named.
+    expect(activityOf('waiting', { ...waiting, request: null }, title)).toEqual({
+      key: 'agent.activity.waiting',
+      params: { title: 'Plan' },
+    });
     expect(activityOf('idle', null, title)).toBeNull();
     expect(activityOf('success', null, title)).toBeNull();
   });

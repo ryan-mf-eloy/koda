@@ -104,7 +104,10 @@ Every control — `Button`, `IconButton`, `Input`, `SearchInput`, `Textarea`, `S
 
 ### Elevation
 
-`shadow-sm` (subtle lift), `shadow-md` (menus, popovers, toasts), `shadow-lg` (dialogs, command palette).
+`shadow-sm` (subtle lift), `shadow-md` (menus, popovers, toasts), `shadow-lg` (dialogs, command palette),
+`shadow-float` (a request that waits for the person: a decision, a form, a run that needs an answer).
+A request has `bg-raised` and this shadow and **no border**, whatever it asks (R5771). A warning is a
+soft tint, never a coloured frame.
 Floating surfaces use `bg-overlay` + shadow; the shadow already includes a hairline ring.
 
 ### Motion
@@ -144,15 +147,17 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 - `Select` and `Combobox` — `options: { value, label, description?, icon?, triggerIcon?, disabled? }[]`, `placeholder`, `size`, `invalid`; Combobox adds `searchPlaceholder`, `emptyText`. Option icons sit centred against the label and description. `triggerIcon` is what the closed control shows instead of `icon` when the list's visual would not fit the control height (agent pickers: `md` avatar in the list, `sm` in the trigger).
 - `Checkbox` and `Switch` — Radix props (`checked`, `onCheckedChange`) plus `label`, `description` (Checkbox) / `size` `sm | md` (Switch). Switch on = green track (`success-solid`), off = grey `track`, white thumb, focus ring; Checkbox checked = neutral accent.
 - `RadioGroup` (`options`, `variant` `default | card`, `orientation`), `SegmentedControl` (`options` — each may be `disabled` with a `disabledHint` such as "Coming soon", shown as a tooltip and read with the option —, `size` `sm | md | lg`, `fullWidth`), `Slider` (`min`, `max`, `step`, `marks`, `getValueText`, `onValueCommit`).
-- `EffortSlider` (`value: ReasoningEffort`, `onValueChange`, `labels: Record<ReasoningEffort, string>`, `aria-label`, `startLabel?`/`endLabel?` e.g. "Faster"/"Smarter", `size` `sm | md`, `disabled`) — the one Low → Max reasoning-effort control. A thick rounded track (28px md, 20px sm; `sm` fits popovers) with a step dot per level, a big white thumb and the level names underneath. The fill is a dot dither that gets denser and moves from neutral to `success` green (the same green as an on `Switch`) as the level rises; at Max a band of light flows through the dither and the thumb glows, with a short wash of light when Max is reached (static under reduced motion). `role="slider"`, value spoken from `labels`; drag, click, arrows, Page Up/Down, Home/End. Never use `Slider` or a `SegmentedControl` for effort.
-- `EffortPill` (`effort`, `label`, `size` `sm | md`) — the effort shown in summaries (reviews, previews, headers, next to a model name): uppercase, wide tracking, stronger per level (low neutral → medium → high `success` tint → max solid `success` with a soft sheen). AA in both themes.
-- `ModelSelect` (`providers`, `value: string | null`, `onValueChange`, `labels: { placeholder, search, empty, context(tokens), price(input, output), tier, offline? }`, `inherit?: { label, description? }`, `variant` `field | ghost`, `size`, `side`, `align`, `footer?`, `triggerAddon?`, `id`, `aria-label`, `disabled`, `contentClassName`) — the only way to pick a model. Popover + search; one group per provider with its logo; each option shows model icon, name, tier, context window and price, with the check on the right. Only connected providers and enabled models are offered; the current model stays listed (with an "offline" badge on its provider) if it is not. `inherit` adds a first option whose value is `null` ("Agent's model"). `field` matches `Select`; `ghost` is the compact toolbar button (the chat composer passes an `EffortSlider` as `footer` and an `EffortPill` as `triggerAddon`). Never render a plain list of model names.
+- `EffortSlider` (`value: ReasoningEffort`, `onValueChange`, `levels` of the model, `model?: { slug, provider }` for the drawing, `labels: Record<ReasoningEffort, string>`, `aria-label`, `disabled`) — the one reasoning-effort control, adapted from Nocthly (R5785). Black in both themes: a rounded plate with the name of the level, and under it a thin white line with a dot per level and a round white knob that slides and snaps with a spring. The whole of it is the slider: drag or click anywhere, arrows, Page Up/Down, Home/End; `role="slider"`, value spoken from `labels`. Levels are always those of the model; none or unknown renders nothing. At the last level of the model the plate becomes a coloured band with a drawing on the right (`EffortDrawing`), and below it there is none. Never use `Slider` or a `SegmentedControl` for effort.
+- `EffortDrawing` (`model`, `look` `band | chip`; in `design-system/effort`) — the drawing of the last level, one per line of models: a mosaic with a face in the colour of each Claude line; ripple, rays, hills and moon in dots for GPT; Gemini by its name (Carbon lattice, Neon tubes, Helium bubbles, Hydrogen orbit, Flash streaks, Flash-Lite sparks, otherwise aurora); ripple for any other maker. Drawn frame by frame on a canvas with the formulas of the original, 30 times a second (16 in the chip), only while it is on screen and the window is visible; one still picture with reduced motion. Its colours are its own and not tokens, the one exception to neutral first. `/_ds?s=effort` shows all of them.
+- `EffortPill` (`effort`, `label`, `size` `sm | md`) — the effort shown in summaries (reviews, previews, headers, next to a model name): uppercase, wide tracking, stronger per level without a colour (quiet → medium → high on `selected` → max on the accent). Not for a model without levels. AA in both themes.
+- `ModelSelect` (`providers`, `value: string | null`, `onValueChange`, `labels: { placeholder, search, empty, context(tokens), price(input, output), tier, offline? }`, `inherit?: { label, description? }`, `variant` `field | ghost`, `size`, `side`, `align`, `footer?`, `triggerAddon?`, `runtimeInTrigger?` (`false` says what runs the model in the list only), `id`, `aria-label`, `disabled`, `contentClassName`) — the only way to pick a model. Popover + search; one group per provider with its logo; each option shows model icon, name, tier, context window and price, with the check on the right. Only connected providers and enabled models are offered; the current model stays listed (with an "offline" badge on its provider) if it is not. `inherit` adds a first option whose value is `null` ("Agent's model"). `field` matches `Select`; `ghost` is the compact toolbar button (the chat composer passes an `EffortSlider` as `footer` and the name of the level as `triggerAddon`). `atMaximumEffort` puts the drawing of the model behind the trigger, smaller and slower. Never render a plain list of model names.
 - `Field` — `label`, `hint`, `error`, `optional` + `optionalLabel`, `htmlFor`; wraps one control and wires ids (`useField` inside custom controls).
 - `DatePicker` (`value: 'YYYY-MM-DD'`, `onValueChange`, `placeholder`, `labels`, `clearable`, `locale`) — a field with its own month calendar; value, month and weekdays follow the app language. Use it instead of `<input type="date">`, which follows the operating system. Arrow keys move between days. For a time of day, use a `Select` of formatted times for the same reason.
 - `FileDrop` (`onFiles`, `title`, `hint`, `accept`, `multiple`), `TagInput` (`value: string[]`, `validate`, `max`, `removeLabel`).
 
 **Display**
 
+- `PageHeader` — `title`, `description`, `icon`, `actions` and `back` (`{ label, onClick }`): on a page below another, the way back takes the place of the icon.
 - `Badge` — `tone`: `neutral | success | warning | danger | info | ai`; `variant`: `quiet` (default: text, optional `dot` or icon, no box) `| soft` (tinted chip) `| solid` (filled, white text); `size` `sm | md`. With `dot`, quiet text stays neutral and the dot carries the tone.
 - `Tag` (`hue`, `variant` `quiet | chip`, `onRemove`, `removeLabel`) — quiet muted text by default, a chip when removable. `Kbd` (`keys`, renders `mod` per platform; `formatKeys` for strings), `CodeText`.
 - `Text` (`variant`: `heading | title | label | body | secondary | meta | overline | display`, `as`, `truncate`) and `textStyles` (the same recipes as class strings).
@@ -160,6 +165,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 - `Card` (`interactive`, `variant` `outline | flat | ghost`) with `CardHeader`, `CardTitle` (title level), `CardDescription` (secondary level), `CardBody`, `CardFooter` (no divider). `Separator`, `KeyValue` (`items`, `divided`).
 - `Progress` (`value` or indeterminate, `tone`), `Meter` (usage bar: `value` 0–100, `warnAt`, `criticalAt`, `valueText`), `RingProgress` (same thresholds, `size`, `children` in the middle).
 - `Skeleton` (`lines`; low-contrast blocks with a slow sheen), `Spinner` (`size`, `label`), `StatusDot` (`tone`, `size` 6/8, `pulse`, `label`), `StatusGlyph` (`status`: an `AgentStatus`, `label`).
+- `InfoTip` (`children`, `side`) — the explanation of a label behind a quiet mark: opens on hover, focus or a tap, and stays in the page for a screen reader. `Field` takes it as `info`.
 - `EmptyState` (`icon`, `title`, `description`, `action`, `size`), `Stat` (`label`, `value`, `hint`, `trend` shown as quiet coloured text, `invertTrend`), `AnimatedNumber` (`value`, `format`), `Timestamp` (`date`; relative, full date in `title`).
 - `DataTable` — `columns`, `rows`, `getRowId`, `onRowClick`, `selectedId`, `defaultSort`, `empty`, `density`. Sorting is built in (`sortRows`).
 
@@ -168,7 +174,7 @@ translated strings for `label`, `closeLabel`, `clearLabel`, `removeLabel`…
 - `Tooltip` (`content`, `kbd`, `side`, `align`; wrap the app in `TooltipProvider`), `HoverCard`, `Popover` (+ `PopoverClose`).
 - `Menu` (`trigger`, `align`, `side`) with `MenuItem` (`icon`, `kbd`, `tone="danger"`, `onSelect`), `MenuCheckboxItem` (`icon?`), `MenuRadioGroup`/`MenuRadioItem` (`icon?`, `description?`), `MenuLabel`, `MenuSeparator`, `MenuSub`. `ContextMenu` takes the same items as `content`. Every item's content starts at the same left edge as `MenuLabel` (no empty indicator gutter); the selected mark of checkbox and radio items sits at the end of the row. Pass a glyph through `icon`, not inside `children`. `Select` options follow the same rule: an option without an icon starts at the edge — never pad it with an empty spacer icon.
 - **Menus are not modal.** `Menu` defaults to `modal={false}` and `ContextMenu` is always non-modal. A modal Radix menu hides every sibling of its portal with `aria-hidden` (`hideOthers`) while their links and buttons stay tabbable; Radix traps focus in the menu so they are not reachable, but axe's `aria-hidden-focus` only accepts that when a `dialog` / `aria-modal` element is open, so a modal menu is reported. Non-modal menus leave the page exposed, still take focus, close on Escape, outside click or Tab, and return focus to the trigger. `Select` uses Radix Select, which is always modal (no option to turn it off): axe reports the same rule while a Select list is open. That is a known Radix trait, not a focus leak — focus stays inside the listbox until it closes.
-- `Dialog` (`title`, `description`, `size` `sm | md | lg`, `footer`, `trigger`, `initialFocus`, + `DialogClose`), `ConfirmDialog` (`title`, `confirmLabel`, `cancelLabel`, `tone`, async `onConfirm`), `Drawer` (right sheet: `width`, `header`, `footer`, + `DrawerClose`).
+- `Dialog` (`title`, `description`, `size` `sm | md | lg`, `footer`, `trigger`, `initialFocus`, `busy`, + `DialogClose`), `ConfirmDialog` (`title`, `confirmLabel`, `cancelLabel`, `tone`, async `onConfirm`), `Drawer` (right sheet: `width`, `header`, `footer`, + `DrawerClose`).
 - Toasts: mount `<Toaster />` once, call `toast({ title, description?, tone?, action?, duration?, id? })` anywhere.
 
 **Navigation & layout**
@@ -196,6 +202,7 @@ Real vendor logos, bundled (no remote loads; the CSP stays `default-src 'self'`)
 - `ModelIcon` — `model`: a model id or API slug (`claude-opus-5-5`, `meta-llama/llama-4-maverick`, `qwen3-coder:32b`); `provider` is the fallback. Draws the family's product logo (Claude, GPT → OpenAI, Grok, Gemini, Gemma, Llama → Meta, Qwen, DeepSeek, Mistral/Codestral). Prefer it in model pickers and per-model rows; use `ProviderIcon` for provider rows.
 - `BrandIcon` — `brand`: an integration key or an MCP server id (`mcp-*` → MCP logo). `webhook` is a lucide icon. Draws the vendor's original multicolour logo by default (Google Drive, Dropbox, Notion, Confluence, OneDrive, SharePoint, Gmail, Figma…), vendored in `brands/art/originals.ts` from SVG Logos (CC0) and svgl (MIT); `color={false}` gives the single-colour `currentColor` mark (simple-icons, CC0). Marks with no colour of their own (GitHub, Vercel, Sentry, Intercom, MCP) follow the text colour. Unknown keys draw a `Monogram`.
 - Shared props: `size` (designed for 14 / 16 / 20 / 24 / 32; logos are inset so they match a lucide icon of the same size), `label` (`null` = decorative, default = brand name), `color` (vendor colours; default on for `BrandIcon`, off for `ModelIcon` and `ProviderIcon`), `className`.
+- A logo stands on the page itself: no white or tinted tile behind it, unless the tile is part of the mark (R5772). A mark of one ink takes the text colour, so it reads in both themes.
 - Integration and service logos (`BrandIcon`) keep their original colours everywhere they identify the service: catalog tiles, knowledge sources, tool lists, rows and menus. Pass `color={false}` only where a logo is a quiet hint next to text.
 - Model and AI provider marks (`ModelIcon`, `ProviderIcon`) that identify a model or provider in a list, select, picker or legend always use `color` (ModelSelect trigger, options and group headings, model rows, cost-by-model lists, provider side panels), so a model looks the same wherever it is picked or listed. Marks without a chromatic vendor colour (OpenAI, Grok…) fall back to `currentColor` by themselves (`isChromatic`), so near-black and near-white logos keep text contrast in both themes; a mark is decorative next to the model name (`label={null}`), never the only way to tell models apart. Status-bar usage chips stay monochrome (they sit in a single-colour bar).
 - `brandColor(key)` → hex or `undefined`, from the packages' data, for chart series and legend dots (features must not hard-code hex). Monochrome brands (OpenAI, xAI, Ollama, GitHub, Notion, Vercel…) return `undefined`: use the chart palette for them. Anthropic returns Claude's colour.
@@ -207,7 +214,7 @@ Pure SVG, token colors, responsive to container width, animated on mount (instan
 motion). **Filled, not hollow:** areas, bars, rings and cells are solid shapes; lines are for
 trends only. Gridlines are dashed hairlines; the baseline is the only solid one.
 
-- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]`, `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `totalLabel` (stacked: adds a total row to the tooltip), `label`.
+- `LineChart` (`fill`), `AreaChart` (`stacked`), `BarChart` (`stacked`) share `CartesianChartProps`: `series: { name, values, color? }[]` (a `null` value is unknown: no mark, and "—" in the tooltip), `labels`, `height`, `formatValue`, `yTicks`, `monochrome` (first series in `fg`), `totalLabel` (stacked: adds a total row to the tooltip), `label`.
   - Stacked areas are near-opaque bands with a crisp 2px top line; overlapping areas fade from 50%.
   - Stacked bars (daily cost by provider) are solid columns ~70% of their slot with 1.5px gaps between segments and 3px rounded tops. The tooltip lists the top segment first with its share.
   - `color` on a series takes any CSS colour, e.g. a provider brand colour from `@/design-system/brands`; otherwise the token palette (`chartSeries`) is used in order.
@@ -299,7 +306,7 @@ members lists, chat header, agent pages) animates the same agent at once without
   `speaking` → `success` for ~2.4s → `idle` when it finishes (`idle` at once when stopped or the chat
   is cleared). It never drops back to the stored mood, which may be a busy one and would read as a
   jump.
-- **Activity simulator** (`app/activity`, mock phase) — agents the data marks as busy loop through
+- **Activity simulator** (browser preview only, in the mock Core) — agents the data marks as busy loop through
   think → work on two or three things (lines from `services.agents.activityScript()`) → reply →
   `success` (~3s) → idle rest (12–24s) → again; idle agents wake for one round now and then;
   `success` settles to idle. Timings are calm on purpose (`defaultTiming`). It never touches an
@@ -386,6 +393,9 @@ for "is replying" rows).
 | CI pipeline                                       | `CirclePlay`                                            |                                                                                     |
 | Terminal · branch                                 | `SquareTerminal` · `GitBranch`                          |                                                                                     |
 | Settings                                          | `Settings` (area) · `Settings2` (a section's options)   |                                                                                     |
+| Host · remote access · webhook                    | `Server` · `Smartphone` · `Webhook`                     |                                                                                     |
+| Permission · limit · storage · secret             | `ShieldCheck` · `Gauge` · `HardDrive` · `KeyRound`      | A permission mode: `permissionModeIcons`.                                           |
+| Computer use                                      | `MousePointerClick`                                     |                                                                                     |
 | Hand work to an agent ("Fix with agent", "Ask …") | `Bot`                                                   | Or the agent's `AgentAvatar` when it is a specific agent. `Wrench` for "fix".       |
 
 ### Brand logos and trademarks
@@ -425,10 +435,30 @@ Calm surfaces, few boxes, clear hierarchy. Feature screens follow these; reviewe
 - Separate with space first, a hairline second, a box last. Lists inside a card use dividers
   (`divide-y divide-line`) or spacing, not per-row borders.
 - Card footers have no divider line; settings groups are one bordered card with hairline-divided
-  rows (label + secondary on the left, control on the right, min height 52px).
+  rows (label on the left, control on the right).
 - Icons in a row: one leading icon or avatar, at most two trailing actions (on hover when not
   primary).
-- Empty states: one illustration or icon, one title (`text-base`), one sentence, one action.
+- Empty states: one illustration or icon, one title (`text-base`), at most one short sentence, one action. The same action is not in the header at the same time.
+
+**Words**
+
+A screen is read by its shape first. Words name things; they do not explain the screen.
+
+- A section has a title and no subtitle. A row is a label and its control. The explanation, if one
+  is needed, goes into an `InfoTip` after the label (settings rows and groups, `SectionFrame` and
+  `Field` do this by themselves).
+- Always in sight, never in an `InfoTip`: a state, an error, a cost, a risk, what an action that
+  cannot be undone does, and what the reader has to do next. `SettingRow` takes these as
+  `description`, or keeps its text with `explain`.
+- Say a thing once: not in the title, the row and the button. A value that repeats down a list
+  becomes the heading of the column, an icon with a tooltip, or nothing where it is the normal case.
+- A label is one to three words, a button one or two. No sentence that says what a control obviously does.
+- A number that belongs to a whole is drawn (`Meter`, `RingProgress`, `Sparkline`) with its figure
+  beside it. An unknown number is left out or shown as unknown, never as an empty drawing.
+- An action that is not used on most visits goes into the `Ellipsis` menu. A header shows one
+  primary action, at most two quiet ones, and the menu.
+- An `IconButton` alone is for actions that everyone knows (add, search, copy, refresh, close, more,
+  filter, open outside). Anything else keeps its word.
 
 **Controls**
 
@@ -440,7 +470,7 @@ Calm surfaces, few boxes, clear hierarchy. Feature screens follow these; reviewe
 - **Lists**: row height `h-row`, `rounded-md`, hover `bg-hover`, selected `bg-selected` + `text-fg`. Trailing meta in `text-xs text-fg-muted tabular`.
 - **Section headers**: `text-2xs font-medium text-fg-muted`, chevron on hover, actions on hover.
 - **Cards**: `bg-surface border border-line rounded-lg`; no shadow; title `text-base`, description `text-sm text-fg-secondary`.
-- **Forms**: label above control (`text-sm font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; `md` controls; settings rows are label+description left, control right, min height 52px.
+- **Forms**: label above control (`text-sm font-medium text-fg-secondary`), hint below in `text-xs text-fg-muted`; `md` controls; settings rows are the label left (explanation in an `InfoTip`), control right.
 - **Empty states**: mascot (`sleeping` or `idle`, `xl`), one-line title, one-line hint, one primary action.
 - **Loading**: calm skeletons that match the final layout (blocks for text lines, circles for avatars); `MascotLoader` (`page`, `inline`, `typing`) when an agent or Koda is doing the work; `Spinner` only for generic system waits.
 - **Destructive actions**: `danger` variant + `ConfirmDialog` naming the thing being removed.

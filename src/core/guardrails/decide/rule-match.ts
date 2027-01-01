@@ -3,11 +3,12 @@ import { inAny, insideGit, isDenylisted } from '../paths/scope';
 import {
   commandMatches,
   hostMatches,
+  isPathRule,
   opaqueLineMentions,
   pathMatches,
   recipientMatches,
 } from '../rules/matchers';
-import type { Analysis } from './analyse';
+import { readsWhatItChanges, type Analysis } from './analyse';
 import type { CallFacts, CompiledRule, PolicyContext } from './types';
 
 /**
@@ -24,8 +25,6 @@ const hostOf = (url: string): string | null => {
   }
 };
 
-const pathAccess = (access: 'read' | 'write' | 'delete') => (access === 'read' ? 'read' : 'write');
-
 /** Does `rule` match the call at all (ask semantics: any part of it)? */
 function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: PolicyContext): boolean {
   const m = rule.matcher;
@@ -38,8 +37,19 @@ function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: Polic
       if (line.opaque && opaqueLineMentions(m.program, line.words, line.target)) return true;
       return expandedCommands(line).some((c) => commandMatches(m, c, line.target, rule.effect));
     }
+    case 'literal_path':
     case 'path':
-      return a.paths.some((p) => pathMatches(m, p.path, pathAccess(p.access), ctx.matchEnv));
+      // Ask-on-write rules predate separate delete access and must keep their protection.
+      return a.paths.some(
+        (p) =>
+          pathMatches(
+            m,
+            p.path,
+            p.access === 'delete' && m.access === 'write' ? 'write' : p.access,
+            ctx.matchEnv,
+          ) ||
+          (readsWhatItChanges(call) && pathMatches(m, p.path, 'read', ctx.matchEnv)),
+      );
     case 'host':
       return call.urls.some((url) => {
         const host = hostOf(url);
@@ -112,12 +122,18 @@ export function matchingAllowRule(
   unattendedOnly = false,
 ): CompiledRule | null {
   const rules = ctx.rules.filter(
-    (r) => r.effect === 'allow' && (!unattendedOnly || r.appliesUnattended),
+    (r) =>
+      r.effect === 'allow' &&
+      (!unattendedOnly || r.appliesUnattended) &&
+      // It allows clean messages alone, which step 10a decides, and nothing else of that server.
+      !(r.ofAutomation && r.matcher.kind === 'recipient'),
   );
   if (rules.length === 0) return null;
   if (a.line) return lineAllowed(rules, a, ctx);
   const byTool = rules.find((r) => r.matcher.kind === 'tool' && r.toolName === call.toolName);
   if (byTool) return byTool;
+  // A host or path allow-list cannot grant a Git ref write or permission to run hooks.
+  if (call.git && a.classes.some((c) => c !== 'read')) return null;
   // Every kind of target the call has must be covered by a rule (adv-m3 guardrails #19): a
   // recipient or host rule says nothing about the paths of the same call.
   if (!call.recipient && call.urls.length === 0 && a.paths.length === 0) return null;
@@ -140,11 +156,8 @@ export function matchingAllowRule(
     first ??= rule;
   }
   for (const p of a.paths) {
-    // A `write` path rule never allows a delete: no matcher expresses one (contract request).
-    const access = p.access;
-    if (access === 'delete') return null;
     const rule = rules.find(
-      (r) => r.matcher.kind === 'path' && pathMatches(r.matcher, p.path, access, ctx.matchEnv),
+      (r) => isPathRule(r.matcher) && pathMatches(r.matcher, p.path, p.access, ctx.matchEnv),
     );
     if (!rule) return null;
     first ??= rule;
@@ -158,7 +171,7 @@ export function readRuleFor(path: string, ctx: PolicyContext): CompiledRule | nu
     ctx.rules.find(
       (r) =>
         r.effect === 'allow' &&
-        r.matcher.kind === 'path' &&
+        isPathRule(r.matcher) &&
         pathMatches(r.matcher, path, 'read', ctx.matchEnv),
     ) ?? null
   );

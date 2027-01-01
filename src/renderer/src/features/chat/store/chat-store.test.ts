@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComposerSettings, MessageBlock } from '@/domain';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
-import { answerDecision, canAnswer, requestKind } from './chat-answers';
+import { answerEntry, resetAnswers } from '@/shared/lib/deferred-answers';
+import {
+  answerDecision,
+  canAnswer,
+  deferDecision,
+  requestKind,
+  submitForm,
+  canUndo,
+} from './chat-answers';
 import {
   clearConversation,
   continueQueue,
@@ -16,6 +24,7 @@ import {
   sendMessage,
   stopRun,
   updateComposer,
+  switchChatModel,
 } from './chat-commands';
 import { loadOlder, loadTranscript } from './chat-load';
 import { feedChat, flushChat, resetChatStore, useChatStore } from './chat-store';
@@ -69,6 +78,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   stop();
+  resetAnswers();
   setDataLayerForTests(undefined);
   vi.useRealTimers();
 });
@@ -119,6 +129,10 @@ describe('L30 AC 19: sending (L06 §3.2, §9)', () => {
     );
     const sent = await sendMessage(SCREEN, { text: 'fixture:textReply' });
     expect(sent?.disposition).toBe('started');
+    // The fake model clock and the browser's animation frame advance independently.
+    await run(200);
+    flushChat(SCREEN);
+    expect(chat().phase).toBe('thinking');
     await run(30_000);
     flushChat(SCREEN);
     unsubscribe();
@@ -162,6 +176,7 @@ describe('the queue and the run controls (L06 §5.3, §5.5, §9)', () => {
   it('a message sent while a reply runs waits in the queue, outside the transcript', async () => {
     await sendMessage(SCREEN, { text: 'fixture:longReply' });
     await run(200);
+    flushChat(SCREEN);
     const count = chat().messages.length;
     const queued = await sendMessage(SCREEN, { text: 'one more thing' });
     expect(queued?.disposition).toBe('queued');
@@ -254,6 +269,9 @@ describe('the queue and the run controls (L06 §5.3, §5.5, §9)', () => {
     flushChat(SCREEN);
     expect(harness.callsTo('runs.retry')).toHaveLength(1);
     expect(chat().busy).toBe(false);
+    // The new answer takes the place of the old one at once, and knows that there are two.
+    expect(chat().messages.map((row) => row.id)).not.toContain(reply.id);
+    expect(chat().messages.at(-1)).toMatchObject({ versionOf: reply.id });
   });
 
   it('continue after a failed run asks the Core to open the queue', async () => {
@@ -294,7 +312,7 @@ describe('messages and the conversation (L06 §3.1, §5.16)', () => {
     flushChat(SCREEN);
     expect(chat().messages.length).toBeGreaterThan(before);
     expect(chat().replyToId).toBeUndefined();
-    expect(chat().context.messageTokens).toBe(0);
+    expect(harness.callsTo('sessions.clear').at(-1)?.input).toMatchObject({ conversationId: core });
     expect(chat().transcript.cursor?.seq).toBeGreaterThan(0);
   });
 
@@ -305,8 +323,12 @@ describe('messages and the conversation (L06 §3.1, §5.16)', () => {
       id: core,
       permissionMode: 'plan',
     });
-    await updateComposer(SCREEN, { modelId: 'no-such-model' });
-    expect(chat().composer.modelId).toBeDefined();
+    const before = chat().composer;
+    const providerId = fixtureId('prv', 'openai');
+    expect(
+      await switchChatModel(SCREEN, { id: providerId + ':no-such-model', providerId }, 'low'),
+    ).toBe(false);
+    expect(chat().composer).toEqual(before);
   });
 
   it('only the screen keeps the draft: it is not a Core value', () => {
@@ -317,13 +339,21 @@ describe('messages and the conversation (L06 §3.1, §5.16)', () => {
 });
 
 describe('answering decisions and forms (L06 §5.11.1)', () => {
-  it('picks the one command each id names', () => {
+  it('sends a keyboard decision immediately when its block is about to expire', async () => {
+    const id = fixtureId('dec', 'deadline');
+    deferDecision(id, 'yes', new Date(Date.now() + 2_500).toISOString());
+    expect(answerEntry(id)?.phase).toBe('sending');
+    await run(0);
+    expect(harness.callsTo('toolInputs.answer')).toHaveLength(1);
+  });
+
+  it('L15 AC 16: picks the one command each id names', () => {
     expect(requestKind('apr_01')).toBe('approval');
     expect(requestKind('dec_01')).toBe('decision');
     expect(requestKind('frm_01')).toBe('form');
     expect(requestKind('sfm_01')).toBe('secure-form');
-    expect(requestKind('eli_01')).toBe('unsupported');
-    expect(canAnswer('eli_01')).toBe(false);
+    expect(requestKind('eli_01')).toBe('elicitation');
+    expect(canAnswer('eli_01')).toBe(true);
   });
 
   it('an approval is answered with approvals.answer and the run goes on', async () => {
@@ -353,7 +383,18 @@ describe('answering decisions and forms (L06 §5.11.1)', () => {
     expect(await answerDecision(approval.id, 'allow-once')).toBe(false);
   });
 
-  it('a request nobody can answer yet answers nothing', async () => {
+  it('L15 AC 16: replies to form and URL prompts only through the sensitive command', async () => {
+    const runCommand = vi.spyOn(harness.layer, 'runCommand').mockResolvedValue({ ok: true });
+    const id = fixtureId('eli', 'server');
+    expect(canUndo(id)).toBe(false);
+    expect(await submitForm(id, { city: 'Rio' })).toBe(true);
+    expect(await answerDecision(id, 'decline')).toBe(true);
+    expect(runCommand.mock.calls).toEqual([
+      ['mcp.respondElicitation', { id, action: 'accept', values: { city: 'Rio' } }, undefined],
+      ['mcp.respondElicitation', { id, action: 'decline' }, undefined],
+    ]);
+  });
+  it('L15 AC 38: an unknown URL decision cannot open the browser', async () => {
     expect(await answerDecision('eli_01', 'yes')).toBe(false);
     expect(harness.callsTo('toolInputs.answer')).toEqual([]);
   });

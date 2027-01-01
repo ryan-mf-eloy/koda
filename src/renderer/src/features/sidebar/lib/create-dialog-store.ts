@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type CreateDialogKind = 'channel' | 'project';
+export type CreateDialogKind = 'channel' | 'session' | 'project';
 
 /** Which create dialog is open, so menus anywhere in the sidebar can open one. */
 export const useCreateDialog = create<{

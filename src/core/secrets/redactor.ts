@@ -12,7 +12,7 @@ import type { RedactResult, RedactorStream, SecretRedactor } from './ports';
 
 /**
  * The redactor (L03 §5.6). Layer 1: an Aho-Corasick automaton over every known value of 8+
- * characters and its base64 and URL-encoded forms, replaced by `[secret:<label>]`. Layer 2: token
+ * characters and its base64, URL-encoded and JSON forms, replaced by `[secret:<label>]`. Layer 2: token
  * patterns (`redaction-patterns.ts`). Values live only inside this object; it is not a boundary
  * (§5.4, §5.5 are), only a second layer.
  */
@@ -42,12 +42,14 @@ function forms(value: string): string[] {
   out.add(utf8.toString('base64').replace(/=+$/, ''));
   out.add(utf8.toString('base64url'));
   out.add(encodeURIComponent(value));
+  // Callers check arguments and results as the text of JSON, where a quote is `\"`.
+  out.add(JSON.stringify(value).slice(1, -1));
   return [...out].filter((v) => v.length >= MIN_PRIMED_LENGTH);
 }
 
-/** `[secret:<label>]` with the label made safe to sit inside brackets. */
+/** `[secret:<label>]` with the label made safe to sit inside brackets and inside of JSON. */
 function marker(label: string): string {
-  return `[secret:${label.replace(/[[\]\n\r]/g, ' ').slice(0, 80)}]`;
+  return `[secret:${label.replace(/[[\]\p{Cc}"\\]/gu, ' ').slice(0, 80)}]`;
 }
 
 export function createRedactor(): SecretRedactor {
@@ -149,7 +151,7 @@ export function createRedactor(): SecretRedactor {
     redact,
     redactValue: <T>(value: T) => redactDeep(value, 0) as T,
     stream,
-    containsSecret: (text) => exactMatches(text).length > 0 || matchesPattern(text),
+    containsSecret: (text) => build().findAll(text, 1).length > 0 || matchesPattern(text),
     prime: (scopeId, values, label = 'secret') => set(`scope:${scopeId}`, label, values),
     release: (scopeId) => set(`scope:${scopeId}`, '', []),
     addSecret: (secretId, label, kind: SecretKind, value) =>

@@ -8,9 +8,12 @@
 export interface ScriptText {
   text: string;
   chunkSize?: number;
+  tokenMs?: number;
+  delayMs?: number;
 }
 
 export interface ScriptToolCall {
+  delayMs?: number;
   toolCall: { name: string; args: Record<string, unknown> };
 }
 
@@ -19,7 +22,14 @@ export type ScriptItem = ScriptText | ScriptToolCall;
 export interface ScriptTurn {
   when?: { toolResultFor?: string };
   stream: ScriptItem[];
-  usage?: { input: number; output: number; costUsd?: number };
+  usage?: {
+    input: number;
+    output: number;
+    costUsd?: number;
+    estimated?: boolean;
+    cacheRead?: number;
+    cacheWrite?: number;
+  };
 }
 
 export interface RunScript {

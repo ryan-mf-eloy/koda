@@ -1,3 +1,4 @@
+import { observe } from '../runtimes/credentials';
 import { KodaError } from '@koda/contracts/errors';
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import { BRANDS } from '@koda/contracts/providers/brands';
@@ -40,9 +41,19 @@ function test(input: Record<string, unknown>, ctx: MockContext) {
   if (typeof input.credentialId === 'string') {
     const credential = providers.credential(input.credentialId);
     const connection = providers.connection(credential.connectionId);
+    if (credential.login) {
+      const { value, changeSeq } = observe(ctx, credential.id);
+      return result(
+        value.signedIn
+          ? { ok: true, latencyMs: MOCK_TEST_LATENCY_MS, models: value.models }
+          : { ok: false, error: new KodaError('provider.cli_signed_out').toJSON() },
+        changeSeq,
+      );
+    }
     applyTest(credential, credential.outcome, ctx.kernel.iso());
     afterTest(providers, credential, credential.outcome, ctx.kernel.now());
     const value = outcomeResult(ctx, connection.brand, credential.outcome);
+    if (value.ok) ctx.sim.runs.credentials.tested(credential.id);
     return result(value, providers.touch(connection.id));
   }
   const draft = record(input.draft);
@@ -52,7 +63,13 @@ function test(input: Record<string, unknown>, ctx: MockContext) {
   if (typeof draft.secretFormId === 'string') {
     // A peek: the form stays claimable by `addCredential` after an `ok` (L26 §5.9 row 2).
     const form = providers.forms.get(draft.secretFormId);
-    if (!form || form.state !== 'submitted' || form.outcome === null)
+    if (
+      !form ||
+      form.clientId !== ctx.clientId ||
+      form.kind !== 'provider-credential' ||
+      form.state !== 'submitted' ||
+      form.outcome === null
+    )
       return result(
         { ok: false, error: new KodaError('secret.not_found').toJSON() },
         ctx.kernel.head,

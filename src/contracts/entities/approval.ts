@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { DeviceChallengeSchema } from './remote';
+import { SkillIdSchema } from './skills';
 import { PrincipalSchema } from '../schemas/principal';
 import { idSchema } from '../schemas/ids';
 import { ReasonCodeSchema, RuleFieldsSchema, RuleIdSchema } from './guardrails';
@@ -29,9 +31,13 @@ export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
 /** L09 §4.1 `approvals.state`. */
 export const ApprovalStateSchema = z.enum(['pending', 'answered', 'expired', 'cancelled']);
 
-/** L09 §5.8 option ids; `ApprovalAnswer` is one of the approval's `options`. */
+/**
+ * L09 §5.8 option ids; `ApprovalAnswer` is one of the approval's `options`. `allow-session` allows the
+ * call and lasts as long as its browser or desktop session (L23 §5.5).
+ */
 export const ApprovalAnswerSchema = z.enum([
   'allow-once',
+  'allow-session',
   'always-allow',
   'deny',
   'continue',
@@ -61,6 +67,8 @@ export const ApprovalDetailSchema = z.object({
 /** Card flags: `external` (an external-runtime run, §5.6.1), `global` (rule for every agent). */
 export const ApprovalDetailsSchema = z.object({
   rows: z.array(ApprovalDetailSchema).max(20),
+  warning: z.literal('memory.pin_limit').optional(),
+  noSandbox: z.literal(true).optional(),
   external: z.boolean(),
   global: z.boolean(),
 });
@@ -73,11 +81,14 @@ export const ApprovalSchema = z.object({
   answerableBy: z.enum(['any', 'local-desktop']),
   blocking: z.boolean(),
   runId: idSchema('run').nullable(),
+  /** The host whose approval this is a copy of (L24b §5.18). Absent for one of this computer. */
+  hostId: idSchema('hst').optional(),
   sessionId: idSchema('ses').nullable(),
   conversationId: idSchema('cnv').nullable(),
   messageId: idSchema('msg').nullable(),
   stepId: idSchema('stp').nullable(),
   agentId: idSchema('agt').nullable(),
+  skillId: SkillIdSchema.optional(),
   toolName: z.string().max(128).nullable(),
   classes: z.array(ToolClassSchema).max(9),
   reasonCodes: z.array(ReasonCodeSchema).max(16),
@@ -94,6 +105,8 @@ export const ApprovalSchema = z.object({
   answer: ApprovalAnswerSchema.nullable(),
   resolutionReason: ResolutionReasonSchema.nullable(),
   ruleId: RuleIdSchema.nullable(),
+  /** `remote_call`, for the device that may confirm it by itself (L24 §5.9). */
+  deviceChallenge: DeviceChallengeSchema.optional(),
 });
 
 export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;

@@ -1,7 +1,4 @@
-import type { NeedsYouItem } from '@koda/contracts/entities/inbox';
 import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
-import { inboxItems } from '../../../mocks/inbox';
-import { tasks } from '../../../mocks/tasks';
 import { fixtureId, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
 import type { MockLive } from './live';
@@ -110,46 +107,10 @@ export class MockAmbient {
     return true;
   }
 
-  /**
-   * What waits for the person among the idle workers: an agent the data leaves waiting, when no
-   * fixture task or inbox decision already says so (the status bar's old fallback).
-   */
-  needsYou(): NeedsYouItem[] {
-    const fixtures =
-      tasks.some((task) => task.status === 'needs-you') ||
-      inboxItems.some((item) => item.kind === 'decision' && !item.read);
-    if (fixtures) return [];
-    const { state, kernel } = this.deps;
-    const rows: NeedsYouItem[] = [];
-    for (const agent of state.agents) {
-      const mood = this.deps.live.get(agent.id)?.mood ?? agent.mood;
-      if (agent.state === 'archived' || mood !== 'waiting') continue;
-      const conversation = [...state.conversations.values()].find(
-        (row) => row.agentIds.includes(agent.id) && row.kind === 'dm',
-      );
-      if (!conversation) continue;
-      const key = this.runId(agent.id);
-      rows.push({
-        key: `run:${key}`,
-        reason: 'input',
-        runId: key,
-        approvalId: null,
-        agentId: agent.id,
-        conversationId: conversation.id,
-        taskId: null,
-        inboxItemId: null,
-        title: { key: 'inbox.form', params: { agent: agent.name } },
-        href: `/chat/${conversation.id}`,
-        pendingSince: kernel.iso(),
-        expiresAt: null,
-      });
-    }
-    return rows;
-  }
-
   private isBusy(agentId: string, storedMood: string, state: string): boolean {
     if (state === 'archived' || this.deps.runs.driven(agentId) || this.muted(agentId)) return false;
-    return BUSY.has(this.deps.live.get(agentId)?.mood ?? storedMood);
+    // The sent item can be one window behind: a run that just ended would look like a worker.
+    return BUSY.has(this.deps.live.mood(agentId) ?? storedMood);
   }
 
   private agentOf(runId: string): string | undefined {

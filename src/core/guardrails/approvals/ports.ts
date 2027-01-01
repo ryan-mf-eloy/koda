@@ -31,9 +31,24 @@ export interface ApprovalRequest extends RaiseApprovalInput {
   target?: string | null;
   alwaysOffered?: boolean;
   proposedRule?: RuleFields | null;
+  /** "Allow for this session" is a possible answer. Only an attended `tool` approval has it. */
+  sessionOffered?: boolean;
   messageId?: string | null;
   /** `outcome_unknown`: `run_again` is offered only for `executor = koda` on a live run. */
   runAgain?: boolean;
+  /** Review of a confined command's output. No tool or run is waiting for the answer. */
+  postCommand?: true;
+  /**
+   * Only the person at this computer may answer, whatever the kind allows (L23 §5.5). It can only
+   * narrow: left out, the kind decides.
+   */
+  answerableBy?: 'local-desktop';
+  /** A run on a host asked (L24b §5.19). Its own Core waits, and the mirror here does not. */
+  hostCall?: true;
+  /** Private subject of the approval (L09 §2.2), preserved on retry. */
+  subjectRef?: string | null;
+  /** `remote_call`: the device that made the call. */
+  requestingDeviceId?: string;
 }
 
 // ---------------------------------------------------------------------------------------------

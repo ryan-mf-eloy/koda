@@ -79,8 +79,10 @@ export function createNativeRuntime(deps: {
       });
       const parts = deps.steps.stream({
         modelId: input.model.modelId,
+        credentialId: input.model.credentialId,
         purpose: input.purpose,
         idempotencyKey: input.idempotencyKey,
+        ...(input.fallbackHop === undefined ? {} : { fallbackHop: input.fallbackHop }),
         messages: input.request.messages,
         tools: input.request.tools,
         providerOptions: input.request.providerOptions,
@@ -90,6 +92,7 @@ export function createNativeRuntime(deps: {
         ...(input.model.effort === null ? {} : { effort: input.model.effort }),
         attribution: input.attribution,
         signal,
+        settle: input.settle,
       });
       for await (const part of parts) {
         switch (part.type) {

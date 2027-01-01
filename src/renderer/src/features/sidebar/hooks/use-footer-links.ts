@@ -1,8 +1,10 @@
 import { CircleHelp, type LucideIcon } from 'lucide-react';
 import { conceptIcons as c } from '@/design-system/icons';
 import { useTranslation } from 'react-i18next';
-import { toast } from '@/design-system/primitives';
 import { useSidebarNav } from './use-sidebar-nav';
+
+/** The guide of this version is the README of its repository. */
+const HELP = 'https://github.com/ryan-mf-eloy/koda#readme';
 
 export interface FooterLink {
   id: 'integrations' | 'models' | 'settings' | 'help';
@@ -34,7 +36,7 @@ export function useFooterLinks(): FooterLink[] {
       id: 'help',
       icon: CircleHelp,
       label: t('footer.help'),
-      run: () => toast({ title: t('footer.help'), description: t('footer.helpToast') }),
+      run: () => void window.open(HELP, '_blank', 'noopener,noreferrer'),
     },
   ];
 }

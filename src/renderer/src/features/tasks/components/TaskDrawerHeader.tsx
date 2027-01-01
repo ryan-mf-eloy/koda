@@ -1,18 +1,19 @@
 import { Link2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Task } from '@/domain';
 import { DrawerClose, IconButton, toast, Tooltip } from '@/design-system/primitives';
+import type { TaskView } from '@/services';
 import { TaskCardMenu } from './TaskCardMenu';
 import { SourceGlyph } from './SourceGlyph';
+import { SyncChip } from './sync/SyncChip';
 
 export interface TaskDrawerHeaderProps {
-  task: Task;
+  task: TaskView;
 }
 
 /** Key, source, copy link, `⋯` and close. */
 export function TaskDrawerHeader({ task }: TaskDrawerHeaderProps) {
   const { t } = useTranslation('tasks');
-  const source = task.source ?? 'koda';
+  const source = task.source;
 
   const copyLink = () => {
     void navigator.clipboard?.writeText(`${location.origin}${location.pathname}#/tasks/${task.id}`);
@@ -27,6 +28,7 @@ export function TaskDrawerHeader({ task }: TaskDrawerHeaderProps) {
         </span>
       </Tooltip>
       <span className="font-mono text-xs text-fg-secondary">{task.key}</span>
+      {task.external ? <SyncChip external={task.external} source={t(`source.${source}`)} /> : null}
       <span className="flex-1" />
       <IconButton label={t('actions.copyLink')} size="sm" onClick={copyLink}>
         <Link2 strokeWidth={1.75} />

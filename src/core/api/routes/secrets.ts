@@ -29,18 +29,21 @@ export function secretsRoutes(os: Implementer, secrets: SecretsFacade | undefine
       delete: os.secrets.delete.handler(({ input, context }) =>
         s.deleteSecret(input, context.principal),
       ),
+      setAllowOnHosts: os.secrets.setAllowOnHosts.handler(({ input, context }) =>
+        s.setAllowOnHosts(input, context.principal),
+      ),
       reveal: os.secrets.reveal.handler(({ input, context }) =>
         s.revealSecret(input, context.principal),
       ),
       copy: os.secrets.copy.handler(({ input, context }) => s.copySecret(input, context.principal)),
       createForm: os.secrets.createForm.handler(({ input, context }) =>
-        s.createForm(input, context.principal),
+        s.createForm(input, context.principal, context.clientId),
       ),
       submitRequested: os.secrets.submitRequested.handler(({ input, context }) =>
-        s.submitForm(input, context.principal),
+        s.submitForm(input, context.principal, context.clientId),
       ),
       cancelRequested: os.secrets.cancelRequested.handler(({ input, context }) =>
-        s.cancelForm(input, context.principal),
+        s.cancelForm(input, context.principal, context.clientId),
       ),
     },
     folders: {
@@ -75,6 +78,9 @@ function stubs(os: Implementer) {
       list: os.secrets.list.handler(notImplemented('secrets.list')),
       set: os.secrets.set.handler(notImplemented('secrets.set')),
       delete: os.secrets.delete.handler(notImplemented('secrets.delete')),
+      setAllowOnHosts: os.secrets.setAllowOnHosts.handler(
+        notImplemented('secrets.setAllowOnHosts'),
+      ),
       reveal: os.secrets.reveal.handler(notImplemented('secrets.reveal')),
       copy: os.secrets.copy.handler(notImplemented('secrets.copy')),
       createForm: os.secrets.createForm.handler(notImplemented('secrets.createForm')),

@@ -11,7 +11,7 @@ import { fakeApprovals, fakeBlobs, fakeCovered, fakeGuardrails, fakeTaint } from
 import { fakeSessionLog, seedRun, type TestDb } from './run';
 import { fakeScopes, scriptedSpawner, type ScriptedChild } from './spawner';
 import type { Decision, DecisionInput } from '../../guardrails';
-import type { ToolCallRequest } from '../ports';
+import type { DynamicToolSource, ToolArgsSealer, ToolCallRequest } from '../ports';
 
 /**
  * Test-only (imported by `*.test.ts` alone): the registry and the pipeline wired to the fakes of
@@ -19,10 +19,13 @@ import type { ToolCallRequest } from '../ports';
  */
 
 export interface HarnessOptions {
+  dynamic?: DynamicToolSource;
   specs?: readonly AnyToolSpec[];
   decide?: (input: DecisionInput) => Partial<Decision>;
   faults?: readonly FaultPoint[];
   script?: (child: ScriptedChild) => void;
+  /** M's sealing of replayable args; absent: kept in memory (no vault). */
+  sealer?: ToolArgsSealer;
 }
 
 export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
@@ -40,6 +43,7 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
     events,
     settings,
     covered: covered.covered,
+    ...(options.dynamic ? { dynamic: options.dynamic } : {}),
   });
   for (const spec of options.specs ?? []) registry.register(spec);
   registry.sync();
@@ -55,11 +59,13 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
   const redactor = createRedactor();
   const results = createResultStore({ db: t.db, blobs: blobs.blobs });
   const pipeline: Pipeline = createToolPipeline({
+    ids: t.ids,
     db: t.db,
     clock: t.clock,
     random: seededRandom(7),
     faults,
     registry,
+    ...(options.dynamic ? { dynamic: options.dynamic } : {}),
     log: session.log,
     guardrails: guard.guardrails,
     approvals: approvals.approvals,
@@ -68,6 +74,7 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
     scopes: scopes.scopes,
     results,
     redactor,
+    sealer: options.sealer,
   });
   let n = 0;
   const call = (toolName: string, args: unknown): ToolCallRequest => ({

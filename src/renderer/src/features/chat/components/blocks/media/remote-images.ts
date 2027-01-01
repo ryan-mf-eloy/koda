@@ -1,4 +1,3 @@
-import { create } from 'zustand';
 import { allowRemoteImageOnce, errorCode, runCommand } from '@/services';
 
 /**
@@ -37,64 +36,21 @@ export function remoteOf(raw: string | undefined): { url: string; host: string }
   }
 }
 
-interface RemoteImageState {
-  /** A "Load once" token per URL, valid 10 minutes in the Core (it serves the URL from its cache). */
-  tokens: Record<string, string>;
-  /** Hosts the person allowed in this window; the Core keeps them for good. */
-  hosts: Record<string, true>;
-  /** URLs whose host the person allowed with that very click: they load without a token. */
-  direct: Record<string, true>;
-  /** URLs the Core would not serve (403, 502): the placeholder shows again. */
-  failed: Record<string, true>;
-  markFailed: (url: string) => void;
-}
-
-export const useRemoteImages = create<RemoteImageState>()((set) => ({
-  tokens: {},
-  hosts: {},
-  direct: {},
-  failed: {},
-  markFailed: (url) => set((state) => ({ failed: { ...state.failed, [url]: true } })),
-}));
-
-/** Asks the Core for a one-URL token. True once the image may load. */
-export async function loadOnce(url: string): Promise<boolean> {
+export async function loadOnce(url: string): Promise<string | undefined> {
   try {
-    const token = await allowRemoteImageOnce(url);
-    useRemoteImages.setState((state) => {
-      const failed = { ...state.failed };
-      delete failed[url];
-      return { tokens: { ...state.tokens, [url]: token }, failed };
-    });
-    return true;
+    return await allowRemoteImageOnce(url);
   } catch (error) {
-    // The data layer showed the reason; anything else is a bug that must surface.
-    if (errorCode(error) !== undefined) return false;
+    if (errorCode(error) !== undefined) return undefined;
     throw error;
   }
 }
 
-/** Adds the host to the Core's allow-list (the person confirmed it is host-wide). */
-export async function alwaysLoadHost(host: string, url: string): Promise<boolean> {
+export async function alwaysLoadHost(host: string): Promise<boolean> {
   try {
     await runCommand('media.addHost', { host });
-    useRemoteImages.setState((state) => {
-      const failed = { ...state.failed };
-      delete failed[url];
-      return {
-        hosts: { ...state.hosts, [host]: true },
-        direct: { ...state.direct, [url]: true },
-        failed,
-      };
-    });
     return true;
   } catch (error) {
     if (errorCode(error) !== undefined) return false;
     throw error;
   }
-}
-
-/** Test hook. */
-export function resetRemoteImages(): void {
-  useRemoteImages.setState({ tokens: {}, hosts: {}, direct: {}, failed: {} });
 }

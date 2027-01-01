@@ -9,6 +9,7 @@ import { fitZoom } from './zoom';
 import { ZoomControls } from './ZoomControls';
 
 export interface ImageViewProps {
+  src: string;
   width: number;
   height: number;
   transparent: boolean;
@@ -17,7 +18,7 @@ export interface ImageViewProps {
 }
 
 /** An image at fit or any zoom, on a checkerboard when it has transparency, with its size. */
-export function ImageView({ width, height, transparent, hue, name }: ImageViewProps) {
+export function ImageView({ src, width, height, transparent, hue, name }: ImageViewProps) {
   const { t } = useTranslation('agents');
   const [zoom, setZoom] = useState<number | 'fit'>('fit');
   const [stage, size] = useElementSize<HTMLDivElement>();
@@ -44,11 +45,8 @@ export function ImageView({ width, height, transparent, hue, name }: ImageViewPr
       >
         <div className="flex min-h-full min-w-max items-center justify-center p-8">
           <ImageArt
-            role="img"
-            aria-label={name}
-            width={width}
-            height={height}
-            transparent={transparent}
+            src={src}
+            name={name}
             hue={hue}
             drawWidth={width * scale}
             drawHeight={height * scale}

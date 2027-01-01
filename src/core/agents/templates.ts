@@ -6,6 +6,7 @@ import {
   agentNameKey,
   type AgentTemplate,
 } from '@koda/contracts/entities/agent';
+import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../db';
 import { KodaError, toIso } from '../kernel';
 import type { AgentsContext } from './context';
@@ -100,14 +101,16 @@ export function templateOf(ctx: AgentsContext, row: TemplateRow): AgentTemplate 
 export function purgeTemplates(ctx: AgentsContext): void {
   const cutoff = ctx.clock.now() - RESTORE_WINDOW_MS;
   const stale = ctx.db.conn
-    .prepare('select count(*) from agent_templates where deleted_at is not null and deleted_at < ?')
+    .prepare('select id from agent_templates where deleted_at is not null and deleted_at < ?')
     .pluck()
-    .get(cutoff) as number;
-  if (stale === 0) return;
-  ctx.db.write(() => {
-    ctx.db.conn
-      .prepare('delete from agent_templates where deleted_at is not null and deleted_at < ?')
-      .run(cutoff);
+    .all(cutoff) as string[];
+  if (stale.length === 0) return;
+  ctx.db.write((tx) => {
+    const remove = tx.conn.prepare('delete from agent_templates where id=?');
+    for (const id of stale) {
+      ctx.skills.releaseTemplate(tx, id);
+      remove.run(id);
+    }
   });
 }
 
@@ -136,6 +139,7 @@ export function insertTemplate(
   tx: WriteTx,
   name: string,
   values: TemplateValues,
+  principal: Principal,
 ): string {
   assertRoomForTemplate(ctx);
   const unique = uniqueName(name.trim().normalize('NFC'), liveNames(ctx), {
@@ -167,6 +171,7 @@ export function insertTemplate(
       JSON.stringify(values.librarySkills),
       ctx.clock.now(),
     );
+  if (values.sourceAgentId) ctx.skills.captureTemplate(tx, id, values.sourceAgentId, principal);
   ctx.feed.append(tx, [{ topic: 'templates', entityId: id, op: 'upsert' }]);
   return id;
 }
@@ -175,16 +180,17 @@ export function saveTemplate(
   ctx: AgentsContext,
   name: string,
   values: TemplateValues,
+  principal: Principal,
 ): { value: AgentTemplate; changeSeq: number } {
   return ctx.db.write((tx) => {
-    const id = insertTemplate(ctx, tx, name, values);
+    const id = insertTemplate(ctx, tx, name, values, principal);
     const row = rowOf(ctx, id);
     if (!row) throw new KodaError('core.internal', { detail: 'template vanished' });
     return { value: templateOf(ctx, row), changeSeq: ctx.feed.head() };
   });
 }
 
-function liveTemplate(ctx: AgentsContext, id: string): TemplateRow {
+export function liveTemplate(ctx: AgentsContext, id: string): TemplateRow {
   const row = rowOf(ctx, id);
   if (!row || row.deleted_at !== null) throw new KodaError('template.not_found');
   return row;

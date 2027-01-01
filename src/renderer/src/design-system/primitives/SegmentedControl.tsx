@@ -65,7 +65,7 @@ export function SegmentedControl<V extends string = string>({
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        'inline-flex items-center gap-0.5 rounded-md bg-hover p-0.5',
+        'inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md bg-hover p-0.5',
         { sm: 'h-control-sm', md: 'h-control-md', lg: 'h-control-lg rounded-lg' }[size],
         fullWidth && 'flex w-full',
         className,

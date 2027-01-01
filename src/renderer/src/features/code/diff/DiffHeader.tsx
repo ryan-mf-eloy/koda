@@ -8,6 +8,8 @@ import {
   WrapText,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useCommand } from '@/services';
+import { treeInput } from '@/services/code';
 import type { DiffFile } from '@/domain';
 import { IconButton, SegmentedControl, toast } from '@/design-system/primitives';
 import { splitPath } from '../lib/file-tree';
@@ -17,6 +19,7 @@ import { FileStatusLetter } from '../shared/FileStatusLetter';
 
 export interface DiffHeaderProps {
   file: DiffFile;
+  editor?: { worktreeId: string; revealOnly: boolean };
   mode: DiffMode;
   wrap: boolean;
   onModeChange: (mode: DiffMode) => void;
@@ -28,6 +31,7 @@ export interface DiffHeaderProps {
 /** Path, status and +/− on the left; navigation and view switches on the right. */
 export function DiffHeader({
   file,
+  editor,
   mode,
   wrap,
   onModeChange,
@@ -37,10 +41,25 @@ export function DiffHeader({
 }: DiffHeaderProps) {
   const { t } = useTranslation('code');
   const { name, dir } = splitPath(file.path);
-  const copy = () => {
-    void navigator.clipboard?.writeText(file.path).catch(() => undefined);
-    toast({ title: t('diff.copied'), description: file.path, tone: 'success', duration: 2000 });
-  };
+  const open = useCommand('code.openInEditor');
+  async function showFile() {
+    if (!editor) return;
+    const result = await open.run({ ...treeInput(editor.worktreeId), path: file.path });
+    if (result)
+      toast({
+        title: t(result.revealed ? 'diff.revealed' : 'diff.openedInEditor'),
+        description: file.path,
+        duration: 2500,
+      });
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(file.path);
+      toast({ title: t('diff.copied'), description: file.path, tone: 'success', duration: 2000 });
+    } catch {
+      toast({ title: t('diff.copyFailed'), tone: 'danger' });
+    }
+  }
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-canvas px-3">
       <FileStatusLetter status={file.status} />
@@ -58,7 +77,7 @@ export function DiffHeader({
       <IconButton
         size="sm"
         label={t('diff.copyPath')}
-        onClick={copy}
+        onClick={() => void copy()}
         className="hidden shrink-0 @xl:inline-flex"
       >
         <Copy strokeWidth={1.75} />
@@ -104,15 +123,16 @@ export function DiffHeader({
         >
           <WrapText strokeWidth={1.75} />
         </IconButton>
-        <IconButton
-          size="sm"
-          label={t('diff.openFile')}
-          onClick={() =>
-            toast({ title: t('diff.openedInEditor'), description: file.path, duration: 2500 })
-          }
-        >
-          <ExternalLink strokeWidth={1.75} />
-        </IconButton>
+        {editor && (
+          <IconButton
+            size="sm"
+            label={t(editor.revealOnly ? 'diff.reveal' : 'diff.openFile')}
+            disabled={open.state === 'pending'}
+            onClick={() => void showFile()}
+          >
+            <ExternalLink strokeWidth={1.75} />
+          </IconButton>
+        )}
       </div>
     </div>
   );

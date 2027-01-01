@@ -37,6 +37,24 @@ describe('usage.today', () => {
     expect(todayOf().today()).toMatchObject({ billedMicro: null, unpricedRequests: 1 });
   });
 
+  it('R4400: tokens written to a cache are input, and only tokens read from one are cached', () => {
+    h = usageHarness({ start: NOON, timezone: 'UTC' });
+    const usage = {
+      inputTokens: 100,
+      cacheReadTokens: 30,
+      cacheWrite5mTokens: 5,
+      cacheWrite1hTokens: 2,
+      outputTokens: 10,
+    };
+    h.ledger.record(usageEvent({ at: NOON - 1_000, usage }));
+    expect(todayOf().today()).toMatchObject({
+      inputTokens: 107,
+      cachedTokens: 30,
+      outputTokens: 10,
+      tokens: 147,
+    });
+  });
+
   it('an estimated call is counted in estimatedRequests', () => {
     h = usageHarness({
       start: NOON,

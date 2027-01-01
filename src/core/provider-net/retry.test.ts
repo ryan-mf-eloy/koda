@@ -4,7 +4,7 @@ import { FakeClock, KodaError, seededRandom } from '../kernel';
 import { failureOf, mapHttpFailure, type ProviderFailure } from './error-map';
 import { AIMD, createConcurrencyLimiter } from './limiter';
 import { parseDuration, parseRetryHint } from './retry-hints';
-import { RETRY_LIMITS, backoffDelay, decideRetry, withRetry } from './retry';
+import { RETRY_LIMITS, backoffDelay, createRunRetry, decideRetry, withRetry } from './retry';
 import { policy, testFunnel, until } from './testing';
 
 const noRedaction = { redact: (text: string) => ({ text, hits: 0 }) };
@@ -39,6 +39,23 @@ describe('retry hints (L04 §5.10, m2-verify item 5)', () => {
 });
 
 describe('backoff and decisions (L04 §5.10)', () => {
+  it('L06 row 31: three unreachable attempts park the run without changing ordinary retries', () => {
+    const retry = createRunRetry({
+      clock: new FakeClock(),
+      random: seededRandom(42),
+      maxRetries: () => 4,
+    });
+    expect(retry(new KodaError('provider.unreachable'), null, 1).kind).toBe('retry');
+    expect(retry(new KodaError('provider.unreachable'), null, 2).kind).toBe('give-up');
+    expect(retry(new KodaError('provider.rate_limited'), null, 2).kind).toBe('retry');
+    const none = createRunRetry({
+      clock: new FakeClock(),
+      random: seededRandom(42),
+      maxRetries: () => 0,
+    });
+    expect(none(new KodaError('provider.unreachable'), null, 0).kind).toBe('give-up');
+  });
+
   it('L04 AC 11: backoff for attempts 1-4 stays within [0,1s], [0,2s], [0,4s], [0,8s] (seeded)', () => {
     const random = seededRandom(42);
     for (let round = 0; round < 200; round += 1) {

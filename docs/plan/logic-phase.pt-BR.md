@@ -348,7 +348,7 @@ commit/push no branch `claude/wizardly-archimedes-6qmdw3` (sem PR, salvo pedido)
 | **M0 Fundação**           | Spec L00–L29 + ADRs (incl. ADR de termos de uso por fornecedor, com citações e data); setup para agentes de IA; `src/contracts` com **principal** em todo RPC e paginação por cursor; esqueleto do Core em utilityProcess; oRPC ponta a ponta; SQLite + migrações; renderer em `app://` com CSP estrita e fuses; CI no branch de trabalho com matriz Linux/macOS/Windows e _smoke build_ empacotado | _Spikes_ com evidência registrada (link, versão fixada, teste passando, fallback): SQLite (better-sqlite3 × node:sqlite: FTS5, `sqlite-vec`, ABI, ASAR), oRPC/streams sobre utilityProcess (fallback: RPC tipado próprio), AI SDK 7 em ESM, node-pty, driver de input do desktop-use |
 | **M1 Espinha**            | Kernel, cofre (chave de dados única), instância única, supervisão do Core; **Core mock em memória** que implementa o mesmo contrato + seleção de transporte `mock \| ipc \| ws`; agentes, conversas, sidebar, preferências, perfil, busca; padrão de mutação otimista/rollback; sequência global de mudanças por tópico                                                                             | Portão de saída: teste de contrato mock × real; tabela de migração das 32 stores preenchida                                                                                                                                                                                          |
 | **M2 Provedores**         | Catálogo models.dev com regras de preço versionadas; conexão/teste real; perfis de capacidade e esforço por modelo; ledger de uso (com `purpose` e `estimated`); onboarding real                                                                                                                                                                                                                    | UI de esforço adaptada; BYOK funciona sozinho                                                                                                                                                                                                                                        |
-| **M3 Motor**              | Runtime nativo; sessões/runs/fila; streaming com snapshots; ferramentas de arquivo/shell/web/UI sobre a porta `Workspace`; guardrails e aprovações; parar/steer/pausar/retomar/fork; recuperação de crash; humor real; **stream de status** e números de hoje reais                                                                                                                                 | Chat ponta a ponta com provedor falso e real; simulador de atividade sai do desktop e fica só no Core mock                                                                                                                                                                           |
+| **M3 Motor**              | Runtime nativo; sessões/runs/fila; streaming com snapshots; ferramentas de arquivo/shell/web/UI sobre a porta `Workspace`; guardrails e aprovações; parar/steer/pausar/retomar/fork; recuperação de crash; humor real; **stream de status** e números de hoje reais                                                                                                                                 | Chat com provedor simulado e simulador restrito ao mock. A conversa com provedor real é o item M17, obrigatório no M11 (§14).                                                                                                                                                        |
 | **M4 Contexto**           | Memória; skills; conhecimento (ingestão + busca híbrida); uploads; artefatos; compactação; `ContextUsage` real                                                                                                                                                                                                                                                                                      |                                                                                                                                                                                                                                                                                      |
 | **M5 MCP e integrações**  | Gerenciador MCP; OAuth; registro; catálogo com caminho de autenticação por integração; multi-conta; concessões por agente                                                                                                                                                                                                                                                                           |                                                                                                                                                                                                                                                                                      |
 | **M6 Código e CLIs**      | Git/worktrees/terminais/portas; GitHub/GitLab (PRs, checks, issues, comentários, ações de pipeline); sessões de código; runtimes ACP/Claude/Codex/Copilot atrás de _feature flag_ com aviso ao usuário e matriz de garantias                                                                                                                                                                        | SHAs de 64 caracteres suportados                                                                                                                                                                                                                                                     |
@@ -473,7 +473,7 @@ device:<id> | host:<id> | webhook`) desde o M0. Servidor HTTP/WS: bind em loopba
   primeira resposta vence entre desktop e remoto.
 - _OAuth de integrações sem backend (L16):_ tabela por integração com o caminho exato — DCR/CIMD no
   MCP remoto do fornecedor, cliente público PKCE, device flow, "traga seu app OAuth" (client id/secret
-  do usuário) ou token pessoal — e quem hospeda o documento CIMD (GitHub Pages do projeto). O que não
+  do usuário) ou token pessoal — e o domínio do documento CIMD, a definir pelo dono. O que não
   tiver caminho viável sai do catálogo inicial em vez de ficar falso.
 
 **Dados e estado**
@@ -595,8 +595,10 @@ do M8 (`m8-verify`: fontes de janelas de uso, preferências de WebRTC do navegad
 (`m10-verify`: opções do OpenSSH do sistema, PTY sob o supervisor, `sandbox-exec`) e as medidas de
 desempenho do M4.
 
-**Decisões do dono ainda abertas** (não travam o M1): domínio que hospeda o documento de metadados
-OAuth (bloqueia o M5); contas de assinatura de código e chave minisign (M11).
+**Decisões externas.** O dono define o domínio do documento de metadados OAuth.
+O M5 avança com o domínio configurável e os demais caminhos de autenticação.
+A publicação do documento depende da escolha do domínio. As contas de assinatura
+de código e a chave minisign ficam com o dono para o M11.
 
 **Implementação.** A partir daqui a spec só muda pela revisão de cada marco, com código e documento
 no mesmo commit. O M1 segue `docs/plan/m1-work-breakdown.md`: congelamento de contratos pelo
@@ -680,53 +682,381 @@ smoke, esforço nas automações, pernas de macOS/Windows e e2e web com Core rea
 `pnpm build`, `pnpm test:contract` (52 passaram, 54 só no real), `pnpm test:contract:real` (103
 passaram, 3 pulados), `pnpm e2e` (145 passaram), `pnpm e2e:electron` (5 passaram, duas vezes).
 
-## 14. M3 fechado (2026-12-12)
+## 14. M3 fechado (2026-12-16)
 
-**O que o M3 entregou.** O primeiro trabalho de verdade dentro de um run: sessões, mensagens e runs
-com a máquina de estados do L06 (fila, agendador com limites por agente, conexão e global, pausa,
-steer, stop, retomada, recuperação no boot em oito passos, fork, rewind com checkpoints `preimage`,
-export); o runtime nativo e o _driver_ de runs sobre o `streamText` do AI SDK, com o montador de
-contexto e a contabilidade de tokens do L07 (prompt de sistema versionado, calibração, checagens
-duras); o registro de ferramentas, o _pipeline_ (classes de risco, envelope não confiável, os três
-conjuntos de desconhecidos, truncamento) e as ferramentas de arquivo, shell, web, UI e meta do L08;
-o motor de guardrails do L09 (tabela de decisão, regras, taint, egress, auditoria), aprovações,
-orçamentos, limites e o kill switch; o sandbox (bubblewrap/Seatbelt via `sandbox-runtime`, proxy
-de egress próprio); a linha MAC das linhas cobertas com âncora e selagem (L03 §5.14); fatos ao vivo,
-humor e atividade, o _stream_ de status e os números de hoje; os produtores da caixa de entrada e o
-"precisa de você"; e o renderer lendo do Core no chat. A passada de fechamento acrescentou o
-"clique para carregar" de imagens remotas (`media.allowOnce`, `media.addHost`, `koda-img` em main
-pelo `GuardedFetch`, R129), os blocos de decisão das aprovações na mensagem do agente (R128),
-`run.interrupted.autoResume` correto (R126), a denylist resolvida a cada leitura e `checked-fs`
-recusado no Windows (R127), o estado da biblioteca de sandbox por processo, os cenários sem cabeça
-S1 e S3 contra um `koda-core` real e os cenários Electron "chat com aprovação" e "recarregar a
-janela durante um run".
+O [portão do M3](m3-work-breakdown.md#52-exit-gate) registra os testes em `42aa80b6` e o
+responsável por cada variante posterior. O [CI](https://github.com/ryan-mf-eloy/koda/actions/runs/49726129706) passou nos quatro jobs desse commit.
 
-**Falha intermitente.** O teste de AC 37 do protocolo de escrita coberta travava sob carga. A causa
-era o auxiliar de teste: ele avançava o relógio falso 10 ms por volta do _event loop_ com um teto de
-2 000 voltas, e essas voltas se gastavam enquanto o scrypt rodava no _pool_ do libuv; esgotado o
-teto, o temporizador de 50 ms da âncora nunca disparava. O auxiliar virou `settleOnClock` (só avança
-quando há temporizador falso perto de vencer). No caminho apareceu um defeito real: um _hook_
-pós-commit que escrevia drenava os _hooks_ ociosos da transação externa antes dos demais _hooks_
-pós-commit, e quem lia "commitado" via falso (o passo 3 da âncora era pulado). Corrigido em
-`db/sqlite.ts` com teste de regressão.
+**Execução e recuperação.** O Core controla a fila, as sessões e os limites por agente,
+por conexão e globais. O chat usa o runtime nativo com `streamText`, o prompt de sistema
+versionado, a estimativa calibrada de tokens e os limites de contexto. É possível orientar
+uma execução, pausá-la, retomá-la ou interrompê-la, criar uma bifurcação, voltar a um
+checkpoint com `preimage` e exportar a sessão. A recuperação no boot distingue chamadas que
+terminaram das que ficaram com resultado desconhecido (L06 e R126).
 
-**Números.** O Core real anuncia 210 dos 212 procedimentos do contrato 0.4.0 (faltam
-`storage.importAgents` e `storage.recount`, do M4); o mock Core implementa 136. Auditoria de AC do
-§3: só quatro sem teste com o número (abaixo).
+**Aprovação e isolamento.** As ferramentas de arquivo, terminal, web e interface passam pela
+classificação de risco do L08 e pelas regras de aprovação, auditoria, orçamento e interrupção
+de emergência do L09. A decisão considera os argumentos originais. Um comando opaco pede
+confirmação. Uma gravação de instruções passa pela quarentena dos leitores do Koda até a
+revisão. A permissão de exclusão é independente. O sandbox usa Bubblewrap no Linux, Seatbelt
+no macOS e um proxy de saída próprio. O Core volta a resolver os caminhos protegidos a cada
+leitura e mantém `checked-fs` indisponível no Windows (R127). A integridade das linhas cobertas
+usa MAC, âncora e selagem (L03 §5.14).
 
-**O que fica aberto e onde entra.** S14 sem cabeça (orçamento estourado num run real) precisa de uma
-conexão de nuvem com preço sobre o servidor falso, M4; `web_search` nativo do provedor (ferramenta
-do provedor no `stream-step`, partes de resultado → `recordSearch`, perfis com `webSearch`), M4,
-oculto até lá (R109); L06 AC 64 e AC 70, M4; L08 AC 13 na metade `SshWorkspace`, M10; L03 AC 39 e o
-addon `koda-keychain`, M11/L29; Job Objects e árvores órfãs no Windows, M11 (R124); a metade de CPU
-do L06 AC 32 e o B14 no Core, medidos-não-atingidos, na revisão de performance do M11; workers de
-leitura (L02 AC 2) e backup fora da thread do Core, ainda não construídos, M11; a conversa manual
-com provedor real (M17 do checklist), antes do release; pernas de CI em macOS e Windows e
-`spec:coverage`, sem marco fixo. No renderer (R-c): traduzir os blocos de decisão `apr_` vindos do
-Core (hoje mostram as chaves), ligar os dois botões do marcador de imagem remota a `media.*` e
-`koda-img`, renderizar `tool.output`. O portão de saída (`docs/plan/m3-work-breakdown.md` §5.2) tem
-seis itens marcados e seis abertos por esses motivos.
+**Chat e status.** O chat lê do Core, traduz as decisões na mensagem do agente (R128),
+acompanha a saída dos comandos e abre o histórico em modo de leitura. Imagens remotas
+dependem de uma concessão ao recurso ou ao domínio antes de passar por `GuardedFetch` no
+processo principal (R129). O Core fornece atividade, humor, status, uso do dia e itens que
+precisam de atenção. O simulador fica no transporte mock.
 
-**Verificado** em 2026-12-12: `pnpm check` (461 arquivos, 3 571 testes, três vezes seguidas),
-`pnpm format:check`, `pnpm build`, `pnpm test:contract:real` (188 passaram, 29 pulados),
-`pnpm e2e` (149 passaram), `pnpm e2e:electron` (8 passaram).
+**Regressões sob carga.** No teste do L03 AC 37, o relógio simulado podia esgotar 2.000
+iterações enquanto o scrypt ainda trabalhava. O auxiliar `settleOnClock` avança quando há
+um temporizador próximo de vencer. A investigação também revelou que uma gravação após
+o commit podia antecipar os callbacks de ociosidade da transação anterior e pular a
+terceira etapa da âncora. O módulo SQLite tem uma correção e um teste para essa ordem.
+No Windows, a restauração agora testa o prazo de bloqueio de 2 segundos a partir do envio
+da gravação, inclusive com uma leitura atrasada (R240).
+
+**Rastreabilidade.** As decisões R130–R242 e os quatro relatórios em
+[`m3-fix-reports/`](m3-fix-reports/) registram as correções. O L06 AC 64 e o AC 70 têm
+testes no Core composto.
+
+**Revisão final.** Na primeira rodada houve 15 bloqueantes, 43 importantes e 44 menores.
+A segunda trouxe 4 bloqueantes, 13 importantes e 16 menores. Dos 58 bloqueantes e importantes
+anteriores, 38 estavam resolvidos e 20 tinham correção parcial. A última rodada verificou
+bloqueantes e encontrou uma forma de usar um arquivo de instruções pendente como
+`.gitignore`. Os 4 testes que reproduziram a falha passaram após a correção em `f45151b7`.
+A [revisão final](adversarial-m3-round3.md) identifica as evidências e as variantes
+que dependem dos próximos marcos. Não restaram bloqueantes nem achados importantes
+abertos no escopo do M3.
+
+**Encerramento do aplicativo.** O Core podia ter finalizado uma execução enquanto o
+desktop ainda via a contagem anterior por até 250 ms. Isso abria uma confirmação
+indevida ou podia ocultar uma execução recém-iniciada. A saída e o fechamento da
+última janela agora consultam os dados atuais pelo canal privado. O desligamento do
+sistema preserva o prazo de 5 segundos. Se o Core não responde à consulta, vale a
+última atualização válida (R241). Um teste também pedia a saída assim que o usuário
+autorizava uma ação. Ele agora comprova a entrega da resposta em menos de 5 segundos
+e a conclusão do trabalho em segundo plano antes de sair (R242).
+
+**Verificação.** Três execuções seguidas de `CI=1 pnpm check` passaram com 4.793 testes
+e 13 ignorados em cada uma. A formatação, o build de produção e a inspeção dos arquivos
+compilados passaram. O navegador passou em 149 testes e o Electron em 30 no Linux com
+Xvfb. Os cenários S1, S2, S2a, S3 e S14 rodaram no Core real com provedores simulados.
+No S14 uma chamada com preço levou o run à espera por orçamento. Um aumento insuficiente
+manteve a espera e um segundo aumento permitiu concluir o mesmo run.
+
+**Desempenho.** Em [6 medições locais](../testing/verify-log.md#l06-ac-32-cpu-diagnostic)
+com 4 fluxos simultâneos, a mediana de uso de uma CPU pelo Core, do envio até o fim,
+foi de 13,213% no macOS e 14,619% na VM Linux. A terceira execução no Linux
+chegou a 15,751%, acima do limite de 15%. O B14 completo ainda não foi medido.
+A carga depende da ingestão do M4 e dos relatórios do M8.
+
+**Contrato e stores.** A suíte mock passou em 159 testes e ignorou 156. A suíte conjunta
+passou em 314 e ignorou 1 no macOS e na VM Linux com sandbox. No job de contrato do CI
+passaram 310 e 5 foram ignorados. Os 4 casos adicionais de recuperação e processos
+em segundo plano passaram na VM. O contrato de testes 0.4.0 tem 216 procedimentos. O Core
+real e o mock atendem 214 cada. Houve sucesso validado nos dois para 201. Em 13,
+ao menos um dos dois só verificou a recusa tipada. A produção exclui os 3 procedimentos
+de teste e atende 211 de 213. O M4 recebe `storage.importAgents` e `storage.recount`.
+O L30 contabiliza 22 de 32 stores. Há 14 locais e 8 das 18 ligadas ao Core já migradas.
+A cobertura nominal do projeto é de 423/1.360 critérios, com mais 2 itens manuais.
+Dos 203 critérios numerados dos pacotes do M3, 202 têm teste nomeado. A contagem por
+título deixa as variantes de plataforma e de outros marcos para verificação própria.
+
+**Pendências com responsável.** O M4 recebe a busca nativa dos provedores. O M7 precisa
+verificar os limites de delegação no produtor real. A variante SSH do L08 AC 13 fica no
+M10. O M11 recebe o Keychain e o L03 AC 39, os Job Objects do Windows, a resolução nativa
+por descritor de arquivo, a validação de CPU do L06 AC 32 nas máquinas de referência,
+a medição de latência do B14 com ingestão e relatórios, e o trabalho de leitura, backup e catálogo fora da thread do Core. A conversa
+manual M17 exige uma chave pelo formulário seguro. A associação de links, o Finder e os
+instaladores assinados ainda exigem validação em máquina real.
+
+## 15. M4 fechado (2026-12-16)
+
+Os oito itens do [portão do M4](m4-work-breakdown.md#52-exit-gate) têm evidência
+em [`ce10d4ab`](https://github.com/ryan-mf-eloy/koda/actions/runs/49869367225).
+Com o M4, 5 dos 12 marcos da fase de lógica passaram pelos respectivos portões.
+
+**Contexto e memória.** O Core monta o contexto a partir das instruções, memórias,
+habilidades, fontes e histórico autorizados para o agente. O chat mostra o uso e
+as partes removidas, permite inspecionar os resumos e pedir compactação. Os testes
+S7 e S14 conferem a cobrança de cada resumo, a troca para uma janela menor e a
+retomada da mesma execução depois de um aumento suficiente no orçamento.
+O usuário pode revisar propostas de memória e de habilidades, recuperar versões,
+fixar memórias e decidir quais fontes e scripts são confiáveis.
+
+**Conhecimento, arquivos e migração.** A ingestão aceita arquivos, pastas, links e
+repositórios. A busca combina texto e vetores, mantém a origem das citações e
+funciona por texto quando os vetores estão indisponíveis. O uso de OCR local e
+a leitura paga têm decisões separadas. O Core atende uploads, leitura de anexos,
+versões de artefatos e prévias isoladas. O desktop lê as preferências antigas uma
+vez. A importação de agentes permite revisar a seleção e o histórico antes de
+gravar. A autorização de uma janela não vale para outra.
+
+**Contrato e interface.** O contrato 0.5.0 acrescentou 28 consultas e 62 comandos.
+O Core real e o mock atenderam 306/306 procedimentos de teste. A produção tem
+303, dos quais 265 retornaram dados validados nos dois lados. Dos 306, 268
+tiveram sucesso nos dois e 38 tiveram apenas recusa tipada em pelo menos um.
+`storage.recount` passou nos dois. O Core sem interface rejeitou o uso de
+`storage.importAgents` sem uma concessão válida. O cliente desktop autorizado
+conseguiu importar. O [índice de evidências](m4-acceptance-evidence.md) separa
+esses resultados. O L30 soma 23/32 stores, com 14 de interface ou dispositivo
+e 9 ligadas ao Core. O contador textual encontrou 50 ocorrências de
+`useResource(`, das quais 49 são chamadas e uma é exemplo em comentário.
+
+**Critérios e revisões.** Os 186 critérios do M4 têm títulos correspondentes em
+testes que passaram. A execução dirigida passou em 1.229 testes de 152 arquivos.
+O total é 610/1.360, mais 2 manuais. A verificação estrita ainda aponta 748
+critérios sem título e 99 referências de verificação. A [primeira rodada](adversarial-m4-round1.md)
+encontrou 2 bloqueantes, 27 importantes e 7 menores. A [segunda](adversarial-m4-round2.md)
+encontrou 2 bloqueantes, 16 importantes e 4 menores. A [terceira](adversarial-m4-round3.md)
+avaliou só bloqueantes. Corrigimos a cobrança repetida pelo leitor que não mudou
+(R546). Os 59 achados têm correção. Foram registradas 297 decisões entre R243
+e R552, com 13 números sem uso, 26 ADRs e 10 migrações.
+
+**Execução.** Três `CI=1 pnpm check` seguidos passaram com 5.994 testes e 17
+ignorados cada. Passaram também a formatação, o build, a inspeção do pacote de
+produção, 149 casos de navegador e 49 do Electron no Linux. A execução conjunta
+de contrato passou em 351 casos no macOS e na VM Linux. O caso do pacote PWA
+fica no M10. O CI passou nos quatro jobs, com 6.004 testes no Ubuntu, 5.994 no
+macOS, 5.925 no Windows e 347 na execução conjunta do job de contrato.
+O sandbox real rodou no Ubuntu e no macOS. Os quatro casos de sandbox
+ignorados no job de contrato passaram na VM. Os testes de imagem cobrem a
+reinicialização do Core no Ubuntu e as legendas de SVG (R549–R551). A leitura
+de repositório agora verifica uma vez por lote cada objeto repetido e mantém
+os limites por caminho (R552).
+
+**Medições e limites.** Na [repetição no Mac](../testing/verify-log.md#m4-candidate-repeat-2026-12-16),
+o PDF de 100 páginas levou 7,79 s e a busca em 100 mil trechos teve p95 de
+41,76 ms após o aquecimento. A memória residente do processo completo cresceu
+906,12 MB até o fim da indexação de 2.500 textos. Essa medida inclui o executor
+dos testes. O M11 precisa isolar o consumo do worker, revisar o custo da
+estimativa de leitura paga e repetir as escritas que passaram de 8 ms no Linux.
+O B14 depende dos relatórios do M8. As medições de pacotes cobrem endereços
+IPv4 controlados no Linux. O M5 recebe as contas dos conectores e os MCP Apps.
+O domínio do documento OAuth é externo. Permanecem na [lista manual](../testing/manual-checklist.md)
+as verificações de dispositivo, de provedor real e de distribuição assinada.
+
+## 16. M5 fechado (2026-12-17)
+
+Os [oito itens do M5](m5-work-breakdown.md#52-exit-gate) têm evidência em
+[`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619).
+Com MCP e integrações, 6 dos 12 marcos passaram pelos respectivos portões.
+
+**Servidores e contas.** O usuário pode importar, testar e revisar servidores
+MCP, conectar várias contas e escolher o acesso de cada agente. O Core
+confere a permissão ao executar e depois de uma aprovação. Uma mudança na
+definição da ferramenta exige nova revisão. No chat, o usuário pode editar
+um prompt e remover um recurso do rascunho antes de enviar. Um aplicativo
+MCP aberto perde o acesso quando o servidor é desligado. Entre as 262
+[decisões](../spec/logic/RECONCILIATION.md#m5-planning) de R553 a R2302,
+com intervalos, estão o consentimento por configuração, a separação entre
+contas e o vínculo do rascunho à conversa. O M5 acrescentou 49 ADRs e
+10 migrações.
+
+**Contrato e interface.** O [contrato 0.6.0](m5-contract-evidence.md)
+acrescentou 35 procedimentos de MCP e 20 de integrações. O Core real e o
+mock responderam aos 361 caminhos, três deles exclusivos dos testes.
+Com os recursos de teste desligados, o [Core e o mock](m5-reports/exit.md#production-handshake)
+anunciaram os mesmos 358 procedimentos.
+Na matriz, 302 retornaram dados ou eventos validados nos dois
+lados, 33 só no mock e 23 tiveram recusas tipadas nos dois. O [L30](m5-reports/renderer-coverage.md)
+soma 24/32 stores, com 10 ligadas ao Core e 14 de interface ou dispositivo.
+Nenhuma das 55 chamadas restantes de serviços legados lê MCP ou integrações.
+
+**Critérios.** O [índice](m5-acceptance-evidence.md) associa testes a
+91 dos 96 critérios do marco. Das 633 declarações identificadas, 632
+tiveram casos aprovados no Mac. A de arquivos em lote passou no Windows.
+O M6 recebe L15 AC 15 e L16 AC 28. O M7 recebe L16 AC 32 e 40, e o M10,
+L15 AC 32. O total da fase é 704/1.360, mais dois manuais e nenhum
+adiamento aceito. A verificação estrita ainda aponta 654 sem título,
+distribuídos entre M6 (107), M7 (208), M8 (33), M9 (46), M10 (207) e
+M11 (53). Faltam também 28 registros de verificação nos próximos marcos.
+
+**Revisões.** A [primeira rodada](adversarial-m5-round1.md) deixou
+evidência de 37 efeitos corrigidos. A classificação retrospectiva estima
+11 bloqueantes, 24 importantes e 2 menores. As contagens originais são
+desconhecidas. A [segunda rodada](adversarial-m5-round2.md) encontrou
+7 importantes e 2 menores. A [terceira](adversarial-m5-round3.md)
+verificou as nove correções e procurou apenas bloqueantes. Dos 13 casos
+independentes, 12 falhavam antes. Os 13 passaram depois. Nenhum bloqueante
+permaneceu aberto. O [histórico](m5-reports/integration-history.md)
+preserva as verificações locais de 17 das 67 integrações. Faltam os logs
+locais individuais das 50 anteriores.
+
+**Execução.** Os [três `pnpm check` consecutivos](m5-reports/exit.md)
+passaram com 6.999 testes e 31 ignorados em cada execução. Passaram a
+formatação, o build, os controles dos pacotes, 370 casos de contrato,
+156 de navegador e os mesmos 56 casos de Electron no macOS e em uma VM
+Debian. O pacote PWA fica no M10. A [primeira tentativa no Linux](m5-reports/exit.md#linux-desktop-prerequisites)
+teve seis falhas em um contêiner sem isolamento funcional e sem o módulo
+de imagens exigido pelo Electron. A CI passou nos quatro jobs, com
+7.009 testes no Ubuntu, 6.999 no macOS, 6.912
+no Windows e 366 na execução conjunta de contrato. O
+sandbox real rodou no Ubuntu e no macOS. O Windows pulou essa etapa.
+
+**Medições e dependências externas.** A [sessão com 500 ferramentas](m5-reports/list-performance.md#integrated-measurement-at-c7819362)
+levou 9,296 ms na primeira consulta e 6,094 ms no p95. Em 3 de 12 processos,
+a criação do catálogo passou da meta de 5 ms. O M11 precisa repetir as
+medições e testar o pacote instalado. Dos [71 registros](../testing/verify-log.md#m5)
+do M5, 54 têm confirmação e 17 indicam o que não foi possível verificar.
+A [consulta pública](../research/integrations/verification.md#public-recheck-on-december-17-2026)
+conferiu 39 registros e os seis caminhos obrigatórios. O domínio do
+documento OAuth, os cadastros de clientes, a publicação, a execução
+agendada e os testes com contas autorizadas continuam externos. Os
+[próximos marcos](m5-work-breakdown.md#53-later-producers-and-retests)
+recebem os conectores nativos restantes, os canais e os acessos remotos.
+
+## 17. M6 fechado (2026-12-29)
+
+Os [oito itens do M6](m6-work-breakdown.md#52-exit-gate) têm evidência em
+[`d522c49c`](https://github.com/ryan-mf-eloy/koda/actions/runs/52446100942). Com código e CLIs, 7 dos 12
+marcos passaram pelos respectivos portões. No meio do marco o trabalho mudou de um Mac para um
+contêiner Linux. O [handoff](handoff.md#change-of-computer) lista o que se perdeu.
+
+**Código e terminais.** O usuário adiciona projetos, trabalha em worktrees, revisa e confirma
+mudanças, volta a um ponto salvo e usa terminais que sobrevivem a uma recarga da janela. Pull
+requests, issues, comentários e pipelines do GitHub e do GitLab abrem e respondem dentro do app.
+
+**CLIs.** Claude, Codex, Copilot, Grok e agentes ACP rodam atrás de uma opção de Labs, com aviso
+sobre as garantias de cada um. O Core decide cada permissão, guarda a conta escolhida e transfere a
+conversa entre runtimes.
+
+**Contrato e interface.** O [contrato 0.7.0](m6-contract-evidence.md) tem 446 procedimentos de
+produção, 88 deles deste marco, e três de teste. O Core real e o mock responderam aos 449 caminhos.
+Em 356 os dois lados devolveram dados, em 67 só o mock e em 23 os dois recusaram com um erro
+tipado. O marco trouxe 14 migrações, 47 ADRs e 471 [decisões](../spec/logic/RECONCILIATION.md). O
+[L30](m6-reports/renderer.md) soma 27/32 stores.
+
+**Critérios.** O [índice](m6-acceptance-evidence.md) associa testes a 104 dos 107 critérios do marco.
+Os três restantes, L20 AC 34, 35 e 41, dependem do transporte remoto do M10. O total da fase é
+813/1.360, mais dois manuais. Faltam 545, distribuídos entre M7 (207), M8 (32), M9 (45), M10 (210) e
+M11 (51).
+
+**Revisões.** A [primeira rodada](adversarial-m6-round1.md) achou 45 defeitos: 2 bloqueantes, 35
+importantes e 8 menores. A [segunda](adversarial-m6-round2.md) achou 34, sendo 20 importantes e 14
+menores, e outros dez apareceram durante as correções. Todos têm teste de regressão. A terceira
+rodada só verificaria bloqueantes, e a segunda não deixou nenhum.
+
+**Execução.** A verificação completa passou com 9.055 testes e 40 ignorados. Passaram também 413 casos
+de contrato com o Core real, 162 de navegador e 59 de Electron. A CI passou nos quatro jobs, com
+9.057 testes no Ubuntu, 9.047 no macOS, 8.871 no Windows e 409 na execução de contrato. O
+[registro de saída](m6-reports/exit.md) traz os comandos e os limites.
+
+**O que segue em aberto.** O estado de 1.000 arquivos no macOS levou 587 ms no p95, contra a meta de
+150 ms. O Linux cumpriu a meta. O M11 repete a medição no hardware de release. Nenhuma conta real de
+GitHub, GitLab ou CLI foi usada, e o app ainda não foi assinado nem empacotado.
+
+## 18. M7 e M8 fechados (2026-12-30)
+
+Os portões do [M7](m7-work-breakdown.md#52-exit-gate) e do [M8](m8-work-breakdown.md) têm evidência em
+[`c5687caa`](https://github.com/ryan-mf-eloy/koda/actions/runs/52667900227). Com tarefas, automações e
+relatórios, 9 dos 12 marcos passaram pelos respectivos portões.
+
+**Tarefas e canais.** O usuário organiza o trabalho em um quadro com estados e regras próprias, liga
+tarefas a issues do GitHub, GitLab, Linear e Jira e entrega uma tarefa a um agente. Em um canal, um
+agente líder divide o trabalho entre outros e recebe os resultados.
+
+**Automações.** Horários, webhooks e eventos de serviços iniciam agentes. O app não perde nem repete
+uma ocorrência quando o computador dorme ou reinicia. Conversas do Telegram, Discord, Slack e
+WhatsApp chegam ao agente com limites por pessoa.
+
+**Inbox, busca e notificações.** O inbox separa o que espera uma resposta do que só informa. A busca
+abre a mensagem, a tarefa ou o arquivo encontrado.
+
+**Relatórios e barra de status.** Os custos vêm do mesmo registro que o Core usa para os orçamentos,
+com alertas e exportação. A barra mostra processos, memória, sincronização e verificações.
+
+**Contrato e interface.** O [contrato 0.9.0](m7-contract-evidence.md) tem 553 procedimentos de
+produção, 95 do M7 e 12 do M8, e três de teste. O Core real e o mock responderam aos 556 caminhos. Em
+426 de produção os dois lados devolveram dados, em 69 só o mock e em 58 os dois recusaram com um
+erro tipado. Os dois marcos trouxeram 15 migrações, 5 ADRs e 385
+[decisões](../spec/logic/RECONCILIATION.md). O L30 soma 32/32 stores.
+
+**Critérios.** O [índice](m7-acceptance-evidence.md) associa testes aos 239 critérios dos dois marcos.
+O total da fase é 1.052/1.360, mais dois manuais. Faltam 306, distribuídos entre M9 (45), M10 (210)
+e M11 (51).
+
+**Revisões.** No [M7](adversarial-m7.md) a primeira rodada achou 40 defeitos: 1 bloqueante, 16
+importantes e 23 menores. A segunda achou 7, e outros 11 apareceram durante as correções. No
+[M8](adversarial-m8.md) foram 14 e 4. Todos têm teste de regressão, e nenhum bloqueante sobrou para a
+terceira rodada.
+
+**Execução.** A CI passou nos quatro jobs, com 10.869 testes no Ubuntu, 10.857 no macOS, 10.673 no
+Windows e 532 na execução de contrato. Passaram também 243 casos de navegador e 59 de Electron. O
+[registro de saída](m7-reports/exit.md) traz os comandos, os defeitos que o portão achou e os limites.
+
+**O que segue em aberto.** A busca pelas palavras de 10.000 títulos levou de 60 a 65 ms no p95,
+contra a meta de 50 ms. O M11 a move para uma thread de leitura. Nenhuma conta real de um fornecedor
+foi usada, e hosts foram simulados por um segundo banco. O M10 repete esses casos com um host real.
+
+## 19. M9 e M10 fechados (2027-01-01)
+
+Os portões do [M9](m9-work-breakdown.md#5-merge-verification-and-exit) e do
+[M10](m10-work-breakdown.md#5-merge-verification-and-exit) têm evidência em
+[`e2cabab8`](https://github.com/ryan-mf-eloy/koda/actions/runs/53086378130). Com o uso do computador e o acesso remoto, os
+dois passaram pelos respectivos portões, junto com o M11.
+
+**Uso do computador.** Um agente usa um navegador próprio, com perfis separados e senhas que ele nunca
+lê, e controla a tela depois de um sim da pessoa. Um atalho e um indicador na tela param tudo, também
+com o Core bloqueado. O recurso continua marcado como experimental.
+
+**Celular.** O app abre no celular pela rede local, pelo Tailscale, por um túnel ou por um relay
+próprio, sempre com uma camada de criptografia que o relay não lê. A pessoa aprova, conversa e acompanha
+os agentes, e cada dispositivo tem permissões e bloqueio próprios.
+
+**Hosts por SSH.** Um agente trabalha em outra máquina, sem nada instalado nela ou com um Core do Koda
+que segue sozinho quando o computador da pessoa desliga. Conversas, memória, aprovações, orçamento e
+automações continuam as mesmas dos dois lados. Linux, macOS e Windows servem de host.
+
+**Contrato e interface.** O [contrato 0.11.0](m10-contract-evidence.md) tem 624 procedimentos de produção, 17 do M9
+e 54 do M10, e três de teste. Em 469 os dois lados devolveram dados, em 3 só o Core, em 72 só o mock e em 80 os dois
+recusaram com um erro tipado. O M9 trouxe uma migração e o M10 nove, com 9 ADRs e 670
+[decisões](../spec/logic/RECONCILIATION.md).
+
+**Critérios.** Os índices do [M9](m9-acceptance-evidence.md) e do [M10](m10-acceptance-evidence.md)
+associam testes a 40 e 215 critérios. O total da fase, já com o M11, está na próxima seção.
+
+**Revisões.** No [M9](adversarial-m9.md) as rodadas acharam 14, 19 e 5 defeitos. No [M10](adversarial-m10.md) a
+primeira teve sete leitores e três bloqueantes, os jobs de outros sistemas acharam 21 defeitos, a segunda rodada 11 e a terceira 2
+bloqueantes. Tudo foi corrigido com teste de regressão.
+
+**Execução.** A [tabela do registro de saída](m10-reports/exit.md) traz os comandos, os jobs hospedados e as revisões que
+falharam antes desta, com o motivo de cada uma.
+
+**O que segue em aberto.** Nenhum celular real, relay público, Mac como host ou conta de fornecedor foi
+usado. O [registro de saída](m10-reports/exit.md) lista o que só uma máquina real mostra, e o
+[checklist manual](../testing/manual-checklist.md) tem os passos.
+
+## 20. M11 fechado (2027-01-01)
+
+O portão do [M11](m11-work-breakdown.md#5-final-verification) usa a mesma revisão,
+[`e2cabab8`](https://github.com/ryan-mf-eloy/koda/actions/runs/53086378130). Com ele, os 12 marcos da fase estão fechados. O
+[relatório de entrega](m11-reports/delivery.md) diz o que foi verificado, o que não foi e por quê.
+
+**Pacotes e atualização.** O app é empacotado para macOS, Windows e Linux, em dois processadores cada, e o CI instala e
+abre cada pacote. A atualização confere uma assinatura própria, copia os dados antes e sabe voltar. O fluxo de release
+foi ensaiado com peças de teste, até o passo antes do envio.
+
+**Diagnóstico.** Relatórios de falha são opcionais, passam por uma lista do que pode sair e podem ser lidos antes. Remover o
+Koda apaga os dados, as chaves e o que ele instalou no sistema.
+
+**Desempenho.** `pnpm perf` mede cada meta do L27 em uma execução. A busca saiu da thread que escreve e caiu de cerca de 60 ms
+para 1 ms. As metas que ainda passam do valor nas máquinas do CI estão nas [medições](m11-reports/measurements.md).
+
+**Telas.** Quinze rodadas deixaram a interface mais leve: ajustes em quatro grupos, pedidos do chat sem borda e com sombra,
+logos sem fundo, um caminho de volta em cada página, explicações atrás de um ícone e desenhos no lugar de frases. O controle de
+esforço tem o visual e o movimento do Nocthly. O primeiro acesso tem quatro passos, com uma ação em cada, e testa na hora a chave
+colada.
+
+**Contrato e critérios.** O contrato 0.12.0 tem 639 procedimentos de produção e três de teste, 287 eventos e 622 códigos de
+erro. 1.359 dos 1.361 critérios têm teste com o próprio nome, dois estão no checklist manual e nenhum falta. O L30 soma 32/32
+stores.
+
+**Revisões.** Leitores que não tinham escrito o código acharam 55 defeitos em duas rodadas, seis deles bloqueantes. Tudo está
+corrigido no [registro](adversarial-m11.md), e nenhum bloqueante ficou aberto.
+
+**O que depende do dono.** Assinaturas da Apple e do Windows, a chave de release, o domínio do documento OAuth, chaves de
+provedores e o [checklist](../testing/manual-checklist.md) em máquinas reais. Até lá esses itens contam como não
+verificados.

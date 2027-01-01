@@ -243,6 +243,20 @@ describe('render_block (L08 §5.10, §5.11)', () => {
     await expect(media.localImage(blob, ctx)).rejects.toMatchObject({ code: 'tool.invalid_block' });
   });
 
+  it('L03 AC 14: an unapproved Open Graph image remains a placeholder without a network request', async () => {
+    const url = 'https://img.example.com/news';
+    const image = 'https://photos.example/cover';
+    pages.set(url, {
+      contentType: 'text/html',
+      body: new TextEncoder().encode('<meta property="og:image" content="' + image + '">'),
+    });
+    const { blocks } = await run({ block: { type: 'link', url } });
+    expect(requests).toEqual([{ consumer: 'block-resolve', url }]);
+    expect(MessageBlockSchema.parse(blocks[0])).toMatchObject({
+      remoteImage: { url: image, host: 'photos.example' },
+    });
+  });
+
   it('link previews resolve only for allow-listed hosts; other links keep the bare URL', async () => {
     const html =
       '<html><head><meta property="og:title" content="Hello &amp; welcome"><title>x</title></head></html>';
@@ -284,6 +298,18 @@ describe('render_block (L08 §5.10, §5.11)', () => {
     await expect(run(table)).rejects.toMatchObject({ code: 'tool.invalid_block' });
   });
 
+  it('L08 AC 14: a file block cannot open a blob identifier as an unclassified local path', async () => {
+    const source = `blb_${'a'.repeat(64)}`;
+    files.set(`/proj/${source}`, png(64, 32));
+    try {
+      await expect(run({ block: { type: 'file', source } })).rejects.toMatchObject({
+        code: 'tool.invalid_block',
+      });
+    } finally {
+      files.delete(`/proj/${source}`);
+    }
+  });
+
   it('a file block reports name, size and type of a file in scope', async () => {
     const { blocks } = await run({ block: { type: 'file', source: 'shot.png' } });
     expect(MessageBlockSchema.parse(blocks[0])).toMatchObject({
@@ -291,6 +317,18 @@ describe('render_block (L08 §5.10, §5.11)', () => {
       name: 'shot.png',
       sizeBytes: 33,
       mime: 'image/png',
+      blobId: expect.stringMatching(/^blb_/),
     });
+  });
+
+  it('a file whose name claims a picture is kept as bytes without that type', async () => {
+    files.set('/proj/fake.png', new TextEncoder().encode('<script>'));
+    try {
+      const { blocks } = await run({ block: { type: 'file', source: 'fake.png' } });
+      const { blobId } = MessageBlockSchema.parse(blocks[0]) as { blobId: string };
+      expect(stored.get(blobId)).toBe('application/octet-stream');
+    } finally {
+      files.delete('/proj/fake.png');
+    }
   });
 });

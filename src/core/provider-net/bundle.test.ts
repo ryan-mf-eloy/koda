@@ -16,23 +16,28 @@ async function sources(dir: string): Promise<string[]> {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...(await sources(path)));
-    else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) out.push(path);
+    else if (/\.tsx?$/.test(entry.name) && !/\.(test|ssh|ssh-win)\.tsx?$/.test(entry.name))
+      out.push(path);
   }
   return out;
 }
 
-/** Test-only helpers of provider-net: never imported by production code. */
-const TEST_ONLY = new Set(['src/core/provider-net/testing.ts']);
+/** Helpers that only tests import. */
+const TEST_ONLY = new Set([
+  'src/core/hosts/windows/testing-real.ts',
+  'src/core/provider-net/testing.ts',
+  'src/core/usage/testing-ledger.ts',
+]);
 
 describe('no fake model in production code (L28 §5.2)', () => {
   it('L28 AC 12: no production source imports the fake model or ai/test', async () => {
     const offenders: string[] = [];
     for (const file of await sources(resolve(ROOT, 'src'))) {
-      const rel = relative(ROOT, file);
+      const rel = relative(ROOT, file).replaceAll('\\', '/');
       if (TEST_ONLY.has(rel)) continue;
       const text = await readFile(file, 'utf8');
       if (/from\s+['"][^'"]*(test\/fake-model|ai\/test)['"]/.test(text)) offenders.push(rel);
-      if (/from\s+['"]\.\/testing['"]/.test(text)) offenders.push(rel);
+      if (/from\s+['"](\.\/testing|[./]+testing-ledger)['"]/.test(text)) offenders.push(rel);
       if (
         /\bFakeLanguageModel\b|\bMockLanguageModelV\d\b/.test(
           text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''),

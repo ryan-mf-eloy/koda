@@ -17,7 +17,12 @@ export async function seedTeam(client: KodaClient): Promise<void> {
   const chosen = starters
     .filter((starter) => (SEED_STARTERS as readonly string[]).includes(starter.id))
     .map(({ id, name, role }) => ({ id, name, role }));
-  await client.onboarding.createTeam({ starters: chosen, idempotencyKey: SEED_RUN });
+  const { value: agents } = await client.onboarding.createTeam({
+    starters: chosen,
+    idempotencyKey: SEED_RUN,
+  });
+  // Output watchers can still be publishing the first storage measurement as createTeam returns.
+  await Promise.all(agents.map(({ id }) => client.agents.storage({ id })));
 }
 
 /**
@@ -72,4 +77,15 @@ export async function connectFakeModel(
   );
   if (!model) throw new Error('the fake Ollama listed no enabled model');
   return { providerId: conn.value.id, modelId: model.id };
+}
+
+/** Read the model and default credential from the in-memory demo or the loopback team fixture. */
+export async function connectedLocal(client: KodaClient) {
+  const connection = (await client.providers.list({})).find(
+    (p) => p.brand === 'ollama' && p.credentials.some((c) => c.isDefault),
+  );
+  if (!connection) throw new Error('the contract test requires a local credential');
+  const [model] = await client.providers.models({ connectionId: connection.id, enabledOnly: true });
+  if (!model) throw new Error('the local provider has no enabled model');
+  return { connection, model };
 }

@@ -1,15 +1,15 @@
-import type { StorageService } from '../../storage';
+import type { ImportAgents, StorageService } from '../../storage';
 import { notImplemented, type Implementer } from './shared';
 
 /**
  * Package P3 (L02, M1 part): `storage.*`, `jobs.watch`, `app.storageStats`, served by the storage
- * module's facade. `storage.importAgents` (needs L10's agent package import, M4) and
- * `storage.recount` (needs `agent_storage_usage`, M4) keep their stubs.
+ * module's facade. The L10 agent package owner supplies `storage.importAgents` separately.
  */
-export type StorageFacade = StorageService;
+export type StorageFacade = StorageService & { importAgents?: ImportAgents };
 
 export function storageRoutes(os: Implementer, storage: StorageFacade | undefined) {
   if (!storage) return stubRoutes(os);
+  const { importAgents } = storage;
   const result = <T>(value: T) => ({ value, changeSeq: storage.changeSeq() });
   return {
     storage: {
@@ -39,7 +39,11 @@ export function storageRoutes(os: Implementer, storage: StorageFacade | undefine
           await storage.importData({ archiveId: input.archiveId, clientId: context.clientId }),
         ),
       ),
-      importAgents: os.storage.importAgents.handler(notImplemented('storage.importAgents')),
+      importAgents: os.storage.importAgents.handler(
+        importAgents
+          ? ({ input, context }) => result(importAgents(input, context.clientId))
+          : notImplemented('storage.importAgents'),
+      ),
       lastImportReport: os.storage.lastImportReport.handler(() => storage.lastImportReport()),
       wipe: os.storage.wipe.handler(async ({ input }) =>
         result(await storage.wipe({ alsoWorkspaceFiles: input.alsoWorkspaceFiles })),
@@ -50,7 +54,7 @@ export function storageRoutes(os: Implementer, storage: StorageFacade | undefine
       rebuildProjections: os.storage.rebuildProjections.handler(({ input }) =>
         result(storage.rebuildProjections(input.which)),
       ),
-      recount: os.storage.recount.handler(notImplemented('storage.recount')),
+      recount: os.storage.recount.handler(({ input }) => result(storage.recount(input.agentId))),
       clearCache: os.storage.clearCache.handler(({ input }) =>
         result(storage.clearCache(input.agentId)),
       ),

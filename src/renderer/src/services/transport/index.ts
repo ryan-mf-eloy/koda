@@ -1,4 +1,5 @@
-import type { KodaClient } from '@koda/contracts/rpc';
+import type { KodaClient, KodaInputs } from '@koda/contracts/rpc';
+import { phoneRuntime } from '../phone/runtime';
 import type { KodaTarget } from '../target';
 import { createIpcTransport } from './core-client';
 import { selectTransport } from './select';
@@ -17,9 +18,8 @@ export {
   type Transport,
   type TransportKind,
 } from './types';
+export { WS_BACKOFF_MS, backoffDelay } from './retrying-transport';
 export {
-  WS_BACKOFF_MS,
-  backoffDelay,
   createWsTransport,
   devAttachAuthMessage,
   type AttachInfo,
@@ -37,10 +37,33 @@ export async function createTransport(
 ): Promise<Transport> {
   const kind = selectTransport(target, params);
   if (kind === 'ipc') {
-    return createIpcTransport({
+    const transport = createIpcTransport({
       target: window,
       requestPort: () => window.koda?.requestPort(),
     });
+    // The main-process smoke-test port has a different client id. These tests
+    // must use the actual window's grants and frame registrations.
+    if (__KODA_TEST_HOOKS__) {
+      (globalThis as { kodaFrameTest?: unknown }).kodaFrameTest = {
+        frameUrl: transport.client.artifacts.frameUrl,
+        register: transport.client.frames.register,
+        fromPaths: transport.client.uploads.fromPaths,
+      };
+      (globalThis as { kodaPanelTest?: unknown }).kodaPanelTest = {
+        sourceControl: (input: KodaInputs['code']['sourceControl']) =>
+          transport.client.code.sourceControl(input),
+        diff: (input: KodaInputs['code']['diff']) => transport.client.code.diff(input),
+      };
+      (globalThis as { kodaTerminalTest?: unknown }).kodaTerminalTest = {
+        attachTerminal: (input: KodaInputs['code']['attachTerminal']) =>
+          transport.client.code.attachTerminal(input),
+      };
+    }
+    return transport;
+  }
+  // The guard compares the define itself, as below: each build keeps one of the two.
+  if (__KODA_TARGET__ === 'pwa') {
+    return phoneRuntime().transport();
   }
   if (kind === 'ws') return createWsTransport(browserWsOptions());
   if (__KODA_TARGET__ === 'web') {

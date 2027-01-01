@@ -1,6 +1,6 @@
 import { normalize, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { net, protocol, session } from 'electron';
+import { protocol, session } from 'electron';
 
 /** The renderer origin in production (L03 §5.8, L01 §3.1). */
 export const APP_SCHEME = 'app';
@@ -11,8 +11,9 @@ export const PRODUCTION_CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: koda-img:",
-  "media-src 'self' data: blob:",
+  "img-src 'self' data: blob: koda-img: koda-blob:",
+  "media-src 'self' data: blob: koda-blob:",
+  'frame-src koda-frame: koda-artifact:',
   "font-src 'self' data:",
   "connect-src 'self'",
   "base-uri 'none'",
@@ -26,8 +27,9 @@ export const DEV_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: koda-img:",
-  "media-src 'self' data: blob:",
+  "img-src 'self' data: blob: koda-img: koda-blob:",
+  "media-src 'self' data: blob: koda-blob:",
+  'frame-src koda-frame: koda-artifact:',
   "font-src 'self' data:",
   "connect-src 'self' ws://localhost:* http://localhost:*",
   "object-src 'none'",
@@ -38,12 +40,17 @@ export function registerAppScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
     { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } },
+    { scheme: 'koda-blob', privileges: { standard: true, secure: true, stream: true } },
+    { scheme: 'koda-frame', privileges: { standard: true, secure: true } },
+    { scheme: 'koda-artifact', privileges: { standard: true, secure: true } },
   ]);
 }
 
 /** Serves `rendererDir` under `app://koda/` with the production CSP; refuses path traversal. */
 export function serveRenderer(rendererDir: string): void {
   const root = normalize(rendererDir);
+  // Reading the built bundle must never require a file: exception in the renderer session.
+  const files = session.fromPartition('koda-main');
   protocol.handle(APP_SCHEME, async (request) => {
     const url = new URL(request.url);
     if (url.host !== 'koda') return new Response('not found', { status: 404 });
@@ -51,7 +58,7 @@ export function serveRenderer(rendererDir: string): void {
     if (file !== root && !file.startsWith(root + sep)) {
       return new Response('forbidden', { status: 403 });
     }
-    const response = await net.fetch(pathToFileURL(file).toString());
+    const response = await files.fetch(pathToFileURL(file).toString());
     const headers = new Headers(response.headers);
     headers.set('Content-Security-Policy', PRODUCTION_CSP);
     headers.set('X-Content-Type-Options', 'nosniff');
@@ -63,7 +70,7 @@ export function serveRenderer(rendererDir: string): void {
 export function applyDevCsp(devServerUrl: string): void {
   const origin = new URL(devServerUrl).origin;
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    if (!details.url.startsWith(origin)) {
+    if (!details.url.startsWith(origin + '/')) {
       callback({});
       return;
     }

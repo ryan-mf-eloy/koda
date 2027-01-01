@@ -1,26 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useReducer } from 'react';
+import { useStream, type StreamFrame } from '@/services';
+import { projectInput, type JobLogChunk } from '@/services/code';
 
-/**
- * For a running job, reveals the log a line at a time (starting about halfway) to look live.
- * Finished jobs show the whole log at once.
- */
-export function useStreamedLog(log: string | undefined, running: boolean): string[] {
-  const lines = log ? log.split('\n') : [];
-  const start = running ? Math.ceil(lines.length / 2) : lines.length;
-  const [state, setState] = useState({ log, shown: start });
-  const shown = state.log === log ? state.shown : start;
+const TAIL_BYTES = 64 * 1024;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+type LogState = {
+  text: string;
+  offset: number;
+  done: boolean;
+  truncated: boolean;
+  failed: boolean;
+};
+const initial: LogState = { text: '', offset: -1, done: false, truncated: false, failed: false };
 
-  useEffect(() => {
-    if (!running) return;
-    const total = log ? log.split('\n').length : 0;
-    const timer = setInterval(() => {
-      setState((current) => {
-        const base = current.log === log ? current.shown : Math.ceil(total / 2);
-        return { log, shown: Math.min(total, base + 1) };
-      });
-    }, 900);
-    return () => clearInterval(timer);
-  }, [log, running]);
-
-  return lines.slice(0, Math.max(shown, 0));
+export function applyLog(state: LogState, frame: StreamFrame): LogState {
+  if (frame.type === 'resync') return initial;
+  if (frame.type === 'end' && frame.reason !== 'shutdown')
+    return { ...state, done: true, failed: frame.reason !== 'completed' };
+  if (frame.type !== 'items' || typeof frame.cursor !== 'number' || frame.cursor < state.offset)
+    return state;
+  let text = state.text;
+  let done = false;
+  for (const item of frame.items as JobLogChunk[]) {
+    if ('done' in item) done = true;
+    else if (item.offset >= state.offset) text += item.text;
+  }
+  const bytes = encoder.encode(text);
+  const clipped = bytes.length > TAIL_BYTES;
+  return {
+    offset: frame.cursor,
+    text: clipped ? decoder.decode(bytes.subarray(bytes.length - TAIL_BYTES)) : text,
+    done,
+    truncated: state.truncated || clipped,
+    failed: false,
+  };
+}
+export function useStreamedLog(repoId: string, jobId: string) {
+  const [state, dispatch] = useReducer(applyLog, initial);
+  useStream('code.jobLog', { ...projectInput(repoId), jobId }, dispatch);
+  return state;
 }

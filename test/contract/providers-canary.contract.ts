@@ -71,6 +71,10 @@ async function script(client: KodaClient, step: Step, hooks: Hooks): Promise<voi
       client.secrets.cancelRequested({ requestId: cancelled.value.requestId }),
     );
 
+  const options = await step('providers.subscriptionOptions', () =>
+    client.providers.subscriptionOptions({}),
+  );
+  expect(options?.map((o) => o.brand)).toEqual(['anthropic', 'openai', 'copilot', 'xai']);
   const rows = (await step('providers.list', () => client.providers.list({}))) ?? [];
   const anthropic = rows.find((row) => row.brand === 'anthropic');
   const ollama = rows.find((row) => row.brand === 'ollama');

@@ -5,7 +5,7 @@ import type { CredentialKind, ProviderBrand } from '@koda/contracts/entities/pro
 import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult } from '../db';
 import { KodaError, isKodaError } from '../kernel';
-import { requireConnection } from './connections';
+import { effectiveBaseUrl, requireConnection } from './connections';
 import { emitStored, providersChange, type ProvidersContext } from './context';
 import type { NetTarget, ProbeResult } from './ports';
 import { afterTest, outcomeOf, statusOf, watchStatus, type TestOutcome } from './status';
@@ -26,9 +26,18 @@ export type TestResult =
 /** `detail` is provider-net's redacted, size-capped body; capped again here (never rendered). */
 const DETAIL_MAX = 2_048;
 
-function failure(error: unknown): { ok: false; error: KodaErrorData } {
+/** Whom the test asked, in the words of a person: the texts of a failure name it. */
+interface Asked {
+  provider: string;
+  host?: string;
+}
+
+const hostOf = (baseUrl: string) => (URL.canParse(baseUrl) ? { host: new URL(baseUrl).host } : {});
+
+function failure(error: unknown, asked?: Asked): { ok: false; error: KodaErrorData } {
   const k = isKodaError(error) ? error : new KodaError('provider.bad_response');
   const data = k.toJSON();
+  if (asked) data.message = { ...data.message, params: { ...asked, ...data.message.params } };
   if (data.detail !== undefined) data.detail = data.detail.slice(0, DETAIL_MAX);
   return { ok: false, error: data };
 }
@@ -49,16 +58,38 @@ export interface DraftInput {
   secretFormId?: string | undefined;
 }
 
-export async function testDraft(ctx: ProvidersContext, draft: DraftInput): Promise<TestResult> {
+function draftKeys(ctx: ProvidersContext, draft: DraftInput, clientId: string, baseUrl: string) {
+  if (!draft.secretFormId) return [];
+  const id = ctx.secrets.authorizeForm(draft.secretFormId, clientId, {
+    kind: 'provider-credential',
+    probe: true,
+  });
+  if (id) {
+    const connection = requireConnection(ctx, id);
+    const target = effectiveBaseUrl(connection);
+    if (
+      connection.brand !== draft.brand ||
+      !target ||
+      new URL(baseUrl).origin !== new URL(target).origin
+    )
+      throw new KodaError('secure_form.not_found');
+  }
+  return Object.values(ctx.secrets.peekForm(draft.secretFormId));
+}
+
+export async function testDraft(
+  ctx: ProvidersContext,
+  draft: DraftInput,
+  clientId = 'in-process',
+): Promise<TestResult> {
+  const asked: Asked = { provider: brandInfo(draft.brand).name };
   try {
     if (draft.kind === 'cli') throw new KodaError('provider.subscription_unsupported');
     const raw = draft.baseUrl ?? brandInfo(draft.brand).defaultBaseUrl;
     if (raw === null) throw new KodaError('provider.invalid_url', { detail: 'missing' });
     const baseUrl = checkBaseUrl(ctx, raw).url;
-    const refs =
-      draft.secretFormId === undefined
-        ? []
-        : Object.values(ctx.secrets.peekForm(draft.secretFormId));
+    Object.assign(asked, hostOf(baseUrl));
+    const refs = draftKeys(ctx, draft, clientId, baseUrl);
     const target: NetTarget = {
       connectionId: null,
       credentialId: null,
@@ -71,7 +102,7 @@ export async function testDraft(ctx: ProvidersContext, draft: DraftInput): Promi
     if (draft.secretFormId !== undefined) ctx.boot.okForms.add(draft.secretFormId);
     return { ok: true, latencyMs: result.latencyMs, models: result.models };
   } catch (error) {
-    return failure(error);
+    return failure(error, asked);
   }
 }
 
@@ -85,6 +116,19 @@ export async function testCredential(
   if (!cred)
     return { value: failure(new KodaError('provider.not_found')), changeSeq: ctx.feed.head() };
   if (cred.kind === 'cli') {
+    if (ctx.cli) {
+      const start = ctx.clock.now();
+      try {
+        const { signedIn, models } = await ctx.cli.probe(credentialId);
+        const value: TestResult = signedIn
+          ? { ok: true, latencyMs: ctx.clock.now() - start, models }
+          : failure(new KodaError('provider.cli_signed_out'));
+        if (value.ok && principal !== 'system') ctx.userTestPassed?.(credentialId);
+        return { value, changeSeq: ctx.feed.head() };
+      } catch (error) {
+        return { value: failure(error), changeSeq: ctx.feed.head() };
+      }
+    }
     return {
       value: failure(new KodaError('provider.subscription_unsupported')),
       changeSeq: ctx.feed.head(),
@@ -92,10 +136,13 @@ export async function testCredential(
   }
   let result: TestResult;
   let probeResult: ProbeResult | undefined;
+  let asked: Asked | undefined;
   try {
     const conn = requireConnection(ctx, cred.connection_id);
+    const net = targetOf(ctx, conn);
+    asked = { provider: conn.name, ...hostOf(net.baseUrl) };
     const target = {
-      ...targetOf(ctx, conn),
+      ...net,
       credentialId: cred.id,
       credentialKind: cred.kind,
       secret: cred.secret_id === null ? null : (`secret://${cred.secret_id}` as const),
@@ -106,7 +153,7 @@ export async function testCredential(
     probeResult = await probe(ctx, target, fallback);
     result = { ok: true, latencyMs: probeResult.latencyMs, models: probeResult.models };
   } catch (error) {
-    result = failure(error);
+    result = failure(error, asked);
   }
   const outcome: TestOutcome = result.ok ? 'ok' : outcomeOf(result.error.code);
   const changeSeq = record(ctx, credentialId, outcome, result, principal);
@@ -116,6 +163,20 @@ export async function testCredential(
   return { value: result, changeSeq: changeSeq ?? ctx.feed.head() };
 }
 
+/** A chat's 401 invalidates only the credential actually sent (L04 §4.1, §5.9). */
+export function recordAuthFailure(ctx: ProvidersContext, credentialId: string): void {
+  if (ctx.cli && ctx.store.credential(credentialId)?.kind === 'cli')
+    return ctx.cli.expired(credentialId);
+  record(
+    ctx,
+    credentialId,
+    'auth',
+    failure(new KodaError('provider.auth_failed')),
+    'system',
+    'call',
+  );
+}
+
 /** Writes the §4.1 transition; `null` when the credential was removed meanwhile. */
 function record(
   ctx: ProvidersContext,
@@ -123,11 +184,12 @@ function record(
   outcome: TestOutcome,
   result: TestResult,
   principal: Principal,
+  origin: 'test' | 'call' = 'test',
 ): number | null {
   const cred = ctx.store.credential(credentialId);
   if (!cred) return null;
   const local = cred.kind === 'local';
-  if (local) ctx.boot.localAnswered.set(cred.connection_id, result.ok);
+  if (local && origin === 'test') ctx.boot.localAnswered.set(cred.connection_id, result.ok);
   const status = watchStatus(ctx, cred.connection_id);
   const next = afterTest(cred.status, outcome);
   const now = ctx.clock.now();
@@ -140,7 +202,7 @@ function record(
       .run(
         next,
         result.ok ? null : result.error.code,
-        now,
+        origin === 'test' ? now : cred.last_tested_at,
         result.ok ? result.latencyMs : null,
         now,
         cred.id,
@@ -162,6 +224,9 @@ function record(
       );
     }
     tx.afterCommit(() => status.settle());
+    if (result.ok && principal !== 'system') {
+      tx.afterCommit(() => ctx.userTestPassed?.(cred.id));
+    }
     return ctx.feed.append(tx, [providersChange(cred.connection_id)]);
   });
 }

@@ -14,9 +14,9 @@ export interface ModelGroup {
 export function modelGroups(providers: Provider[], selectedId: string | null): ModelGroup[] {
   const groups: ModelGroup[] = [];
   for (const provider of providers) {
-    const connected = provider.status === 'connected';
+    const connected = provider.enabled && provider.status === 'connected';
     const models = provider.models.filter(
-      (model) => (connected && model.enabled) || model.id === selectedId,
+      (model) => (connected && model.enabled && model.available) || model.id === selectedId,
     );
     if (models.length > 0) groups.push({ provider, models, offline: !connected });
   }

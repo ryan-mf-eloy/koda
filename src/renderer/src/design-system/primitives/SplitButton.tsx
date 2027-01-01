@@ -28,6 +28,8 @@ export interface SplitButtonProps {
   icon?: ReactNode;
   loading?: boolean;
   disabled?: boolean;
+  /** Keep the alternatives selectable while the main action awaits confirmation. */
+  actionDisabled?: boolean;
   className?: string;
 }
 
@@ -44,6 +46,7 @@ export function SplitButton({
   icon,
   loading,
   disabled,
+  actionDisabled,
   className,
 }: SplitButtonProps) {
   return (
@@ -53,7 +56,7 @@ export function SplitButton({
         size={size}
         icon={icon}
         loading={loading}
-        disabled={disabled}
+        disabled={disabled || actionDisabled}
         onClick={onClick}
       >
         {children}

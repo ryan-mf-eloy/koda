@@ -14,7 +14,7 @@ export * from './Checkbox';
 export * from './Combobox';
 export * from './DatePicker';
 export * from './EffortSlider';
-export { EFFORT_LADDER, effortLevels, sortEfforts } from './effort-levels';
+export { EFFORT_LADDER, isMaximumEffort, sortEfforts } from './effort-levels';
 export * from './Field';
 export * from './FileDrop';
 export * from './Input';
@@ -56,12 +56,14 @@ export * from './Timestamp';
 // Overlays
 export * from './ConfirmDialog';
 export * from './ContextMenu';
+export { Cover, CoverTitle } from './Cover';
 export * from './Dialog';
 export * from './Drawer';
 export * from './HoverCard';
 export * from './Menu';
 export * from './Popover';
 export * from './Toast';
+export * from './InfoTip';
 export * from './Tooltip';
 
 // Navigation & layout

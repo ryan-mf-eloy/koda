@@ -1,8 +1,9 @@
 # Koda — guide for AI coding agents
 
 Koda is an open source desktop app (Electron, macOS + Windows) for working with a team of AI agents.
-The UI is complete. The **logic phase** is in progress: a headless **Core** process that owns all
-data and work, reached by the UI through a typed contract.
+A headless **Core** process owns all data and work, and the UI reaches it through a typed contract.
+Both are complete for a first release. What is left needs real accounts, machines and signing keys:
+`docs/plan/m11-work-breakdown.md` §6 and `docs/testing/manual-checklist.md`.
 
 Read before changing anything:
 
@@ -12,6 +13,7 @@ Read before changing anything:
 | a logic area                 | its `docs/spec/logic/Lxx-*.md` (index in L00 §7)                |
 | a screen                     | `docs/spec/NN-*.md`, `docs/design-system.md`, `CONTRIBUTING.md` |
 | architecture or a dependency | `docs/architecture.md`, `docs/adr/`                             |
+| packages, updates, a release | `docs/release.md`, `docs/spec/logic/L29-packaging-release.md`   |
 
 ## Commands
 
@@ -23,24 +25,37 @@ pnpm test:contract # contract suites in test/contract/**/*.contract.ts against t
 pnpm test:contract:real # build + build:web, then the same suites against the mock AND a real headless
                    # Core over dev attach, plus the bundle checks (Vitest `contract-real`; CI `contract` job)
                    # (builds with `--mode test`, which turns on __KODA_TEST_HOOKS__)
+pnpm test:ssh      # hosts against OpenSSH in a container (needs Docker; skipped without it, CI job `ssh`);
+                   # `pnpm test:ssh:windows` runs only on the hosted runner of the CI job `ssh-windows`
 pnpm test:smoke    # opt-in calls to real vendors with real keys (L28 §5.8); never in CI or `pnpm check`
 pnpm catalogue:update # refresh the committed models.dev snapshot in resources/ (by hand, then commit)
 pnpm contract:top-commands # renderer call-site counts behind test/contract/behaviour.list.json
-                   # (`-- --write` updates the list, `-- --check` fails when it is stale)
+                   # (`--write` updates the list, `--check` fails when it is stale)
+pnpm build:relay   # pack the relay of L24 §5.8 into release/ (`-- --shell DIR` names the phone's app)
+pnpm test:relay    # tests of the relay, packed and in front of a composed Core
 pnpm e2e           # Playwright against the web build (mock transport)
+pnpm build:pwa     # the app of the phone in out/pwa, for the Core and the relay (L30 §5.12, ADR 0196)
+pnpm e2e:pwa       # that app under Playwright's phone profile: real headless Core, packed relay, test CA
 pnpm e2e:electron  # Electron smoke test: real Core, port handover, reload, Core restart
                    # (Linux: `xvfb-run -a pnpm e2e:electron`; the app runs with --no-sandbox)
 pnpm dev:web       # UI in the browser on mock data (`?seed=empty`, `?live=off`, `?latency=`, `?fail=`)
 pnpm dev:core      # headless Core serving dev attach on 127.0.0.1:7317, data in .koda-dev-data/;
                    # with dev:web running, open http://localhost:5173/?core=attach to use it
 pnpm dev           # full Electron app with the real Core
+pnpm package       # installers of this system in release/ (L29 §5.1). It needs the helpers of `pnpm helpers`;
+                   # KODA_PACKAGE_WITHOUT=all packs without the ones that are missing
+pnpm package:smoke # judges that package and starts it with --smoke (Linux: xvfb-run -a; --no-sandbox as root)
+pnpm audit:prod    # high and critical advisories in production dependencies
 pnpm core:info     # build, then run the headless Core once (prints system.info; --data-dir D)
+pnpm helpers       # C helpers for hosts into out/helpers (`-- linux-x64 win32-x64 --sanitize --test`)
+pnpm bundle:host   # Core bundle for a Linux host into out/host (needs Docker and `pnpm build`)
 pnpm format        # Prettier
 ```
 
 `pnpm typecheck` covers three configs: `tsconfig.node.json` (main, preload, e2e, configs),
 `tsconfig.web.json` (renderer) and `tsconfig.core.json` (Core and contracts, with
-`exactOptionalPropertyTypes`). The Electron binary downloads on first use; to fetch it up front run
+`exactOptionalPropertyTypes`). It runs the native compiler, `typescript-native` (ADR 0195);
+`pnpm typecheck core` checks one of them. The Electron binary downloads on first use; to fetch it up front run
 `node node_modules/electron/install.js`. Core and contract tests run behind an egress guard
 (`test/setup/egress-guard.ts`): any socket to a non-loopback address fails. Use `test/fake-model`
 and `test/fake-provider-http` instead of a vendor. Set `KODA_DATA_DIR` to point an unpackaged app or the

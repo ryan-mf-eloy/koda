@@ -1,4 +1,4 @@
-import type { Activity, MainToCoreMessage } from '@koda/contracts/host-bridge';
+import type { ServiceCall, Activity, MainToCoreMessage } from '@koda/contracts/host-bridge';
 import { isRemotePrincipal, type Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { KodaError } from '../../kernel';
@@ -15,9 +15,12 @@ export interface CoreParts {
   hello(principal: Principal): Hello;
   activity(): Activity;
   /** Main → Core messages owned by a module (kill switch shortcut and tray, L09 §5.16). */
+  clientChanged?: Core['recordClient'];
+  hostSide: Core['hostSide'];
   hostMessage(message: MainToCoreMessage): boolean;
+  crashed(error: unknown): void;
   /** Main → Core calls a module answers (`media.fetchImage`). */
-  hostCall(method: 'media.fetchImage', params: unknown): Promise<unknown>;
+  hostCall(method: ServiceCall, params: unknown): Promise<unknown>;
   /**
    * Module shutdown that is not on the bus (the vault's key, for one). `abandon` (crash tests)
    * stops timers and work without writing, as a dead process would.
@@ -68,10 +71,12 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     lifecycle,
     streams: guards.streams,
     boot: k.facts,
+    hostSide: parts.hostSide,
     info: parts.info,
     hello: parts.hello,
     activity: parts.activity,
     hostMessage: parts.hostMessage,
+    crashed: parts.crashed,
     hostCall: parts.hostCall,
     markReady() {
       if (closed || cancelStable) return;
@@ -87,6 +92,10 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     },
     recordClient(change, client) {
       if (closed) return;
+      parts.clientChanged?.(change, client);
+      // A phone that pairs is a stranger, and strangers can come without an end. What it does that
+      // matters has an event of its own: `remote.pairing_claimed`, `remote.device_paired` (R4790).
+      if (client.principal === 'pairing') return;
       try {
         db.write((tx) =>
           events.append(tx, {

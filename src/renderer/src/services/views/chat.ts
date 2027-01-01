@@ -1,5 +1,6 @@
 import type { MessageEntity, SessionCursor } from '@koda/contracts/entities/message';
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { MessageBlockEntity, WorkChange } from '@koda/contracts/entities/message-blocks';
+import { foldWork } from '@koda/contracts/work-rows';
 import type { HoldReason, RunState } from '@koda/contracts/entities/session';
 import type { SessionStreamItem } from '@koda/contracts/entities/session-events';
 import type { Message, MessageBlock, SlashCommand } from '@/domain';
@@ -124,6 +125,40 @@ function patchMessage(
   };
 }
 
+/**
+ * What waits for a host stands after everything that is stored (L24b §5.25). A stored message with
+ * the id of one that waits takes its place, and keeps the files that the event does not name.
+ */
+function addMessage(state: Transcript, message: MessageEntity): Transcript {
+  const known = state.messages.find((row) => row.id === message.id);
+  if (known && !known.pending) return state;
+  const rest = state.messages.filter((row) => row !== known);
+  const at = rest.findIndex((row) => row.pending);
+  const files = known?.attachments ? { attachments: known.attachments } : {};
+  rest.splice(at < 0 ? rest.length : at, 0, { ...message, ...files });
+  return { ...state, messages: rest };
+}
+
+/** The item names all that waits and all that is still to be deleted, so it replaces both. */
+function setPending(
+  state: Transcript,
+  item: Extract<SessionStreamItem, { kind: 'session.pending' }>,
+): Transcript {
+  const stored = state.messages.filter((row) => !row.pending);
+  const known = new Set(stored.map((row) => row.id));
+  const waiting = item.messages.filter((row) => !known.has(row.id));
+  if (waiting.length === 0 && stored.length === state.messages.length && item.hidden.length === 0)
+    return state;
+  const next = { ...state, messages: [...stored, ...waiting] };
+  return item.hidden.reduce((all, id) => patchMessage(all, id, asDeleted), next);
+}
+
+const asDeleted = ({
+  reactions: _r,
+  attachments: _a,
+  ...message
+}: MessageEntity): MessageEntity => ({ ...message, blocks: [], status: 'deleted' });
+
 function setBlock(blocks: MessageBlockEntity[], index: number, block: MessageBlockEntity) {
   const next = [...blocks];
   next[index] = block;
@@ -174,8 +209,19 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
         ...(p.notice ? { notice: p.notice as MessageEntity['notice'] } : {}),
         ...(streaming ? { streaming: true, status: 'streaming' as const } : {}),
       };
-      if (state.messages.some((row) => row.id === message.id)) return state;
-      return { ...state, messages: [...state.messages, message] };
+      return addMessage(state, message);
+    }
+    case 'message.blocks_discarded': {
+      const fromIndex = Number(p.fromIndex);
+      const next = patchMessage(state, messageId, (m) => ({
+        ...m,
+        blocks: m.blocks.slice(0, fromIndex),
+      }));
+      const prefix = messageId + ':';
+      const streaming = next.streaming.filter(
+        (row) => !row.startsWith(prefix) || Number(row.slice(prefix.length)) < fromIndex,
+      );
+      return { ...next, streaming };
     }
     case 'message.block_snapshot':
     case 'message.block_updated':
@@ -190,6 +236,14 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
       const streaming = next.streaming.filter((row) => row !== key);
       return { ...next, streaming: open ? [...streaming, key] : streaming };
     }
+    case 'message.work_updated': {
+      const index = Number(p.index);
+      const change = p as unknown as WorkChange;
+      return patchMessage(state, messageId, (m) => ({
+        ...m,
+        blocks: m.blocks.map((block, at) => (at === index ? foldWork(block, change) : block)),
+      }));
+    }
     case 'message.completed': {
       const status = p.status as 'complete' | 'stopped' | 'failed' | 'steered';
       const next = patchMessage(state, messageId, ({ streaming: _s, ...m }) => ({
@@ -201,12 +255,15 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
         streaming: next.streaming.filter((row) => !row.startsWith(`${messageId}:`)),
       };
     }
+    case 'message.superseded': {
+      // The first version names the group (L06 §5.7).
+      const old = state.messages.find((row) => row.id === messageId);
+      const versionOf = old?.versionOf ?? (messageId as MessageEntity['id']);
+      const next = patchMessage(state, messageId, (m) => ({ ...m, status: 'superseded' }));
+      return patchMessage(next, String(p.byMessageId), (m) => ({ ...m, versionOf }));
+    }
     case 'message.deleted':
-      return patchMessage(state, messageId, ({ reactions: _r, ...m }) => ({
-        ...m,
-        blocks: [],
-        status: 'deleted',
-      }));
+      return patchMessage(state, messageId, asDeleted);
     case 'reaction.set': {
       const emoji = String(p.emoji);
       const on = p.on === true;
@@ -262,6 +319,8 @@ export function applySessionItem(state: Transcript, item: SessionStreamItem): Tr
       return { ...next, cursor: { sessionId: item.sessionId, seq: item.seq } };
     }
     case 'delta': {
+      // Reasoning and arguments are no text of the reply: a row of the `work` block shows them.
+      if (item.channel !== 'text') return state;
       const key = `${item.messageId}:${item.blockIndex}`;
       const next = patchMessage(state, item.messageId, (m) => {
         const block = appendDelta(m.blocks[item.blockIndex], item.offset, item.text);
@@ -292,6 +351,8 @@ export function applySessionItem(state: Transcript, item: SessionStreamItem): Tr
     }
     case 'session.switched':
       return { ...state, cursor: { sessionId: item.toSessionId, seq: 0 } };
+    case 'session.pending':
+      return setPending(state, item);
     default:
       return state;
   }
@@ -326,12 +387,14 @@ export function headRun(state: Transcript): (RunTrack & { id: string }) | undefi
 
 /**
  * The user messages the transcript does not show: those of runs still waiting in the queue (they
- * sit above the composer), and of runs removed before they ever ran.
+ * sit above the composer), and of runs removed before they ever ran. One that waits for its host
+ * stays where it was written.
  */
 export function hiddenInputs(state: Transcript): Set<string> {
   const hidden = new Set<string>();
+  const waiting = new Set<string>(state.messages.flatMap((row) => (row.pending ? [row.id] : [])));
   for (const run of Object.values(state.runs)) {
-    if (!run.inputMessageId) continue;
+    if (!run.inputMessageId || waiting.has(run.inputMessageId)) continue;
     if (run.state === 'queued' || (run.state === 'cancelled' && !run.ran))
       hidden.add(run.inputMessageId);
   }

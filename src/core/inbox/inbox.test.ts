@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InboxItemSchema, type InboxItem } from '@koda/contracts/entities/inbox';
 import { INBOX_SNOOZE } from '@koda/contracts/rpc/search';
-import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../db/testing';
 import type { InboxService, NewInboxItem } from './ports';
+import type { ApprovalLookup } from './rows';
 import { createInbox } from './service';
 
 const MIN = 60_000;
@@ -55,6 +56,65 @@ function rendererUnreadCounts(
   }
   return counts;
 }
+
+describe('what an item says about its decision (L25 §5.2.1, §9)', () => {
+  const APPROVAL = 'apr_00000000000000000000000001';
+  const RUN = 'run_00000000000000000000000001';
+  const decision = () => all()[0]?.decision;
+
+  it('gives the ids that its actions take', () => {
+    add('failed', {
+      variant: 'run-failed',
+      runId: RUN,
+      messageId: 'msg_00000000000000000000000001',
+      approvalId: APPROVAL,
+      taskId: 'tsk_00000000000000000000000001',
+    });
+    expect(all()[0]).toMatchObject({
+      runId: RUN,
+      messageId: 'msg_00000000000000000000000001',
+      approvalId: APPROVAL,
+      taskId: 'tsk_00000000000000000000000001',
+    });
+    expect(decision()).toBeUndefined();
+    expect(inbox.latest(1)[0]).toEqual(all()[0]);
+  });
+
+  it('offers the options of the approval until it is settled without an answer', () => {
+    const approval: ReturnType<ApprovalLookup> = {
+      state: 'pending',
+      options: ['continue', 'stop'],
+    };
+    inbox.attachNeedsYou((id) => (id === APPROVAL ? approval : undefined));
+    add('decision', { approvalId: APPROVAL });
+    expect(decision()).toEqual({ approvalId: APPROVAL, options: ['continue', 'stop'] });
+    approval.state = 'expired';
+    expect(decision()).toBeUndefined();
+    approval.state = 'answered';
+    t.db.write((tx) => inbox.resolve({ approvalId: APPROVAL }, 'stop', tx));
+    expect(decision()).toEqual({
+      approvalId: APPROVAL,
+      options: ['continue', 'stop'],
+      resolvedOptionId: 'stop',
+    });
+  });
+
+  it('has none for an approval that cannot be read, and the list still comes', () => {
+    inbox.attachNeedsYou(() => {
+      throw new Error('a row that is no approval');
+    });
+    add('decision', { approvalId: APPROVAL });
+    expect(decision()).toBeUndefined();
+  });
+
+  it('has none for a form or for an approval that is gone', () => {
+    inbox.attachNeedsYou(() => undefined);
+    add('decision', { runId: RUN });
+    expect(decision()).toBeUndefined();
+    add('decision', { approvalId: APPROVAL });
+    expect(decision()).toBeUndefined();
+  });
+});
 
 describe('inbox.list order and filters (L25 §5.4)', () => {
   it('lists unread by urgency then newest, read after, and pages with a cursor', () => {
@@ -184,6 +244,19 @@ describe('snooze (L25 §3.2, §4.1)', () => {
       items: [{ topic: 'inbox', entityId: null, op: 'invalidate' }],
     });
     expect(emitted).toEqual([{ name: 'inbox.changed', payload: { unread: 1 } }]);
+  });
+
+  it('R5769: the next item comes back after a wake that could not be written', () => {
+    const [first, second] = [add('failed'), add('mention')];
+    inbox.snooze(first, new Date(t.clock.now() + HOUR).toISOString());
+    inbox.snooze(second, new Date(t.clock.now() + 2 * HOUR).toISOString());
+    const room = fullDisk(t.db);
+    t.clock.advance(HOUR);
+    room();
+    expect(ids(all())).toEqual([first]);
+    emitted.length = 0;
+    t.clock.advance(HOUR);
+    expect(emitted).toEqual([{ name: 'inbox.changed', payload: { unread: 2 } }]);
   });
 
   it('in safe mode arms no wake timer; the lists still hide and return items by time alone', () => {

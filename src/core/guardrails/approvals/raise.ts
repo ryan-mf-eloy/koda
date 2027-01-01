@@ -24,6 +24,8 @@ export function raiseApproval(
   tx: WriteTx,
 ): { approvalId: string; changeSeq: number } {
   const spec = KIND_SPECS[input.kind];
+  const review = input.postCommand && input.kind === 'instructions.write' && input.stepId === null;
+  const blocking = spec.blocking && !review && !input.mcpApp && !input.hostCall;
   const facts = input.runId === null ? undefined : ctx.runs.facts(input.runId);
   if (input.runId !== null && !facts) {
     throw new KodaError('run.not_found', { params: { id: input.runId } });
@@ -31,27 +33,34 @@ export function raiseApproval(
   if (input.kind !== 'remote_call' && !facts) {
     throw new KodaError('core.internal', { detail: `${input.kind} approval without a run` });
   }
-  if (facts && spec.blocking && ctx.store.pendingCount(facts.id) >= MAX_PENDING_PER_RUN) {
+  if (facts && blocking && ctx.store.pendingCount(facts.id) >= MAX_PENDING_PER_RUN) {
     throw new KodaError('guardrail.denied', { params: { reason: 'too_many_approvals' } });
   }
   const unattended = facts?.unattended ?? false;
   const requested = new Set(input.options);
   const wantsAlways = input.alwaysOffered ?? requested.has('always-allow');
   const alwaysOffered = wantsAlways && alwaysAllowed(input.kind, unattended);
-  const all = optionsFor(input.kind, {
+  // Only the caller knows that a grant is possible, so it is never offered by default (L23 §5.5).
+  const sessionOffered = input.sessionOffered === true && !unattended;
+  const all = optionsFor(input, {
     alwaysOffered,
-    ...(input.runAgain === undefined ? {} : { runAgain: input.runAgain }),
+    sessionOffered,
+    calls: ctx.calls,
+    status: facts?.status,
   });
   // The caller may narrow the kind's options (never widen them); an empty result keeps the kind's.
-  const narrowed = all.filter((o) => requested.has(o) || o === 'always-allow');
+  const narrowed = all.filter(
+    (o) => requested.has(o) || o === 'always-allow' || o === 'allow-session',
+  );
   const options = requested.size > 0 && narrowed.length > 0 ? narrowed : all;
+  const answerableBy = input.answerableBy ?? spec.answerableBy;
   const id = ctx.ids.next('apr');
   const now = ctx.clock.now();
   ctx.store.insert(tx, {
     id,
     kind: input.kind,
-    answerableBy: spec.answerableBy,
-    blocking: spec.blocking,
+    answerableBy,
+    blocking,
     runId: facts?.id ?? null,
     sessionId: facts?.sessionId ?? null,
     conversationId: facts?.conversationId ?? null,
@@ -62,6 +71,8 @@ export function raiseApproval(
     classes: JSON.stringify(input.classes ?? []),
     reasonCodes: JSON.stringify(input.reasonCodes),
     target: input.target ?? null,
+    subjectRef: input.subjectRef ?? null,
+    requestingDeviceId: input.requestingDeviceId ?? null,
     details: detailsToJson(input.details),
     options: JSON.stringify(options),
     alwaysOffered,
@@ -81,7 +92,7 @@ export function raiseApproval(
     approvalId: id,
     kind: input.kind,
     ...(facts ? { runId: facts.id } : {}),
-    answerableBy: spec.answerableBy,
+    answerableBy,
   });
   const changeSeq = ctx.touch(tx, id);
   return { approvalId: id, changeSeq };

@@ -1,63 +1,121 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { errorCode, uploadBytes, useDataLayer, runCommand, type InputOf } from '@/services';
 import type { KnowledgeItem } from '@/domain';
-import { advanceIndexing, forgetFresh, isFresh } from '../lib/knowledge';
+import { toast } from '@/design-system/primitives';
+import { translateMessage } from '@/shared/i18n/translate-message';
+import { fileItem, missingReading } from '../lib/knowledge';
+import type { Reading } from './KnowledgeReading';
 
-const TICK_MS = 320;
-const STEP = 0.09;
+type Uploads = InputOf<'knowledge.addFiles'>['uploads'];
 
-/**
- * Progress of items still indexing, kept across remounts (e.g. switching sections). An entry is
- * dropped as soon as its item is indexed or removed (`forgetIndexing`).
- */
-const progress = new Map<string, number>();
+const MAX_FILES = 200;
+const MAX_FILE_BYTES = 100_000_000;
 
-/** Stop simulating an item (it was removed): drops its saved progress. */
-export function forgetIndexing(id: string) {
-  progress.delete(id);
-  forgetFresh(id);
+function selectionError(files: readonly File[]) {
+  if (files.length > MAX_FILES) return 'indexing.tooManyFiles';
+  if (files.some((file) => file.size > MAX_FILE_BYTES)) return 'indexing.fileTooLarge';
+  return undefined;
 }
 
-/**
- * The item as it should look right now: something just added indexes on its own (mock) and
- * turns ready; everything else is shown as stored. When it is ready, `onIndexed` writes that back
- * to wherever the item is stored (a draft); it is asked again on the next render until the stored
- * item says so, so an update that raced with another one is not lost.
- */
-export function useIndexing(item: KnowledgeItem, onIndexed?: () => void): KnowledgeItem {
-  const live = item.status === 'indexing' && isFresh(item.id);
-  const [shown, setShown] = useState<KnowledgeItem>(() => {
-    const saved = progress.get(item.id);
-    return saved === undefined ? item : advanceIndexing({ ...item, progress: saved }, 0);
-  });
-  // A retried item comes back as indexing: start over from what is stored.
-  const [stored, setStored] = useState(item.status);
-  if (stored !== item.status) {
-    setStored(item.status);
-    setShown(item);
+async function discard(uploads: Pick<Uploads[number], 'uploadId'>[]) {
+  for (const { uploadId } of uploads)
+    await runCommand('uploads.cancel', { uploadId }).catch(() => undefined);
+}
+
+export function useIndexing(
+  files: readonly File[],
+  agentId: string | undefined,
+  add: (next: KnowledgeItem[]) => void,
+) {
+  const { t } = useTranslation('agents');
+  const layer = useDataLayer();
+  const invalid = selectionError(files);
+  const controller = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState<number>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => () => controller.current?.abort(), []);
+
+  async function submit(uploads: Uploads, options: Reading) {
+    if (!agentId) {
+      add(
+        uploads.map((ref) => ({
+          ...fileItem({ name: ref.name, size: ref.sizeBytes }, new Date().toISOString()),
+          ...options,
+          uploadId: ref.uploadId,
+        })),
+      );
+      return;
+    }
+    const { skipped } = await runCommand('knowledge.addFiles', { agentId, uploads, ...options });
+    if (!skipped.length) return;
+    toast({
+      tone: 'danger',
+      title: t('indexing.skipped', { count: skipped.length }),
+      description: [...new Set(skipped.map((s) => translateMessage({ key: s.code })))].join(' '),
+    });
+    await discard(skipped);
   }
-  const done = shown.status !== 'indexing';
-  const report = useRef(onIndexed);
-  useEffect(() => {
-    report.current = onIndexed;
-  });
 
-  useEffect(() => {
-    if (!live || done) return;
-    const timer = window.setInterval(() => {
-      setShown((current) => {
-        const next = advanceIndexing(current, STEP);
-        if (next.status === 'indexing') progress.set(item.id, next.progress ?? 0);
-        else progress.delete(item.id);
-        return next;
-      });
-    }, TICK_MS);
-    return () => window.clearInterval(timer);
-  }, [live, done, item.id]);
-
-  useEffect(() => {
-    if (item.status !== 'indexing') forgetFresh(item.id);
-    else if (live && done) report.current?.();
-  });
-
-  return live ? { ...item, status: shown.status, progress: shown.progress } : item;
+  async function stage(options: Reading) {
+    if (controller.current || invalid || !files.length) return false;
+    const operation = new AbortController();
+    controller.current = operation;
+    const signal = operation.signal;
+    setProgress(0);
+    setError(undefined);
+    const uploads: Uploads = [];
+    try {
+      for (const file of files) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        signal.throwIfAborted();
+        uploads.push(
+          await uploadBytes(
+            layer,
+            { name: file.name, bytes },
+            {
+              signal,
+              onProgress: (done, total) =>
+                setProgress(Math.floor(((uploads.length + done / total) * 100) / files.length)),
+            },
+          ),
+        );
+      }
+      signal.throwIfAborted();
+      // A browser can report an empty or generic type. Gate the draft on verified receipts.
+      const missing = missingReading(
+        uploads.map((ref) => ref.mime),
+        options,
+      );
+      if (missing) {
+        await discard(uploads);
+        setError(t(missing));
+        return false;
+      }
+      setSaving(true);
+      await submit(uploads, options);
+      return true;
+    } catch (cause) {
+      await discard(uploads);
+      const key = errorCode(cause);
+      if (!signal.aborted) {
+        if (key === 'upload.quota') setError(t('indexing.uploadQuota'));
+        else setError(key ? translateMessage({ key }) : t('indexing.warning'));
+      }
+      return false;
+    } finally {
+      controller.current = null;
+      setProgress(undefined);
+      setSaving(false);
+    }
+  }
+  return {
+    stage,
+    progress,
+    invalid,
+    error: invalid ? t(invalid) : error,
+    saving,
+    cancel: () => controller.current?.abort(),
+  };
 }

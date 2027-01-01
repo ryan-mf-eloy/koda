@@ -1,97 +1,117 @@
 import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
-import { statusSnapshot as fixture } from '../../../mocks/workspace';
 import type { MockKernel } from '../kernel';
-import type { MockSeedName } from '../seed';
+import type { MockState } from '../state';
+import { heldTasks } from '../inbox/pushes';
 import type { MockAmbient } from './ambient';
 import type { MockApprovals } from './approvals';
+import type { MockMachine } from './machine';
 import type { MockRuns } from './runs';
 import type { MockUsage } from './usage';
 
 export interface StatusDeps {
   kernel: MockKernel;
+  state: MockState;
   runs: MockRuns;
   approvals: MockApprovals;
   ambient: MockAmbient;
   usage: MockUsage;
+  machine: MockMachine;
   version: string;
 }
-
-/** The workspace facts no M3 module measures, from the web fixtures (default seed only). */
-interface Base {
-  todayTokens: number;
-  todayCostUsd: number | null;
-  branch?: string;
-  ci?: StatusSnapshotEntity['ci'];
-  terminals: number | null;
-  ports: StatusSnapshotEntity['ports'];
-  memoryBytes: number | null;
-  processes: StatusSnapshotEntity['processes'];
-  hostsOnline: number | null;
-  hostsTotal: number | null;
-  sync: StatusSnapshotEntity['sync'];
+export interface StatusFocus {
+  conversationId?: string | undefined;
+  worktreeId?: string | undefined;
+}
+/** What the Core knows about one window of a client (L22 §3.2). */
+export interface StatusWindow {
+  visible: boolean;
+  /** Its memory popover is open. */
+  detail: boolean;
+  focus: StatusFocus;
+  wake?: () => void;
 }
 
-function baseFor(seed: MockSeedName): Base {
-  if (seed === 'empty') {
-    return {
-      todayTokens: 0,
-      todayCostUsd: null,
-      // As the real Core: no source for terminals or hosts yet, so unknown (adv-m3 #31).
-      terminals: null,
-      ports: null,
-      memoryBytes: null,
-      processes: null,
-      hostsOnline: null,
-      hostsTotal: null,
-      sync: 'none',
-    };
-  }
-  return {
-    todayTokens: fixture.todayTokens,
-    todayCostUsd: fixture.todayCostUsd,
-    ...(fixture.branch ? { branch: fixture.branch } : {}),
-    ...(fixture.ci ? { ci: fixture.ci } : {}),
-    terminals: fixture.terminals,
-    ports: fixture.ports.map((port) => ({ ...port, pid: null, hostId: null })),
-    memoryBytes: Math.round(fixture.memoryBytes),
-    // The web demo's split of the fixture memory (the real Core measures it, L22 §3.1).
-    processes: (
-      [
-        ['agents', 0.34, 3],
-        ['renderer', 0.27, 1],
-        ['core', 0.18, 1],
-        ['main', 0.12, 1],
-        ['terminals', 0.09, 2],
-      ] as const
-    ).map(([category, share, count]) => ({
-      category,
-      bytes: Math.round(fixture.memoryBytes * share),
-      count,
-      cpuPercent: null,
-    })),
-    hostsOnline: fixture.hostsOnline,
-    hostsTotal: fixture.hostsTotal,
-    sync: fixture.sync,
-  };
-}
+const usd = (micro: number | null) => (micro === null ? null : micro / 1_000_000);
+const RANK = { reported: 0, stale: 1, unknown: 2 } as const;
 
 /**
- * `status.snapshot` of the mock Core (L22 §3.1): running agents, needs-you and the kill switch
- * from the simulator, today's tokens from the scripted runs on top of the fixture day. Fields no
- * module measures at M3 come from the web fixtures (a seeded workspace) or are unknown (`null`).
+ * `status.snapshot` of the mock Core (L22 §3.1): every field comes from the part of the mock that
+ * owns it.
  */
 export class MockStatus {
-  private readonly base: Base;
+  private readonly windows = new Map<string, StatusWindow>();
 
-  constructor(
-    private readonly deps: StatusDeps,
-    seed: MockSeedName,
-  ) {
-    this.base = baseFor(seed);
+  constructor(private readonly deps: StatusDeps) {}
+
+  window(id: string): StatusWindow {
+    let found = this.windows.get(id);
+    if (!found) this.windows.set(id, (found = { visible: true, detail: false, focus: {} }));
+    return found;
   }
 
-  snapshot(): StatusSnapshotEntity {
-    const { kernel, runs, approvals, ambient, usage } = this.deps;
+  /** The branch and the checks of the worktree on screen (L22 §5.2). */
+  private code({ conversationId, worktreeId }: StatusFocus) {
+    const { state } = this.deps;
+    const id =
+      worktreeId ?? (conversationId && state.conversations.get(conversationId)?.worktreeId);
+    if (!id) return {};
+    for (const repo of state.code.repos.values()) {
+      const tree = repo.worktrees.find((row) => row.id === id);
+      if (tree)
+        return {
+          worktreeId: tree.id,
+          branch: tree.branch,
+          ...(tree.checks ? { ci: tree.checks } : {}),
+        };
+    }
+    return {};
+  }
+
+  /** One chip for each connection with a subscription login (L22 §5.5). */
+  private chips(): StatusSnapshotEntity['usage'] {
+    const { providers } = this.deps.state;
+    const now = this.deps.kernel.now();
+    return providers.connections
+      .flatMap((connection): StatusSnapshotEntity['usage'] => {
+        const own = providers.credentialsOf(connection.id);
+        if (!own.some((row) => row.kind === 'cli')) return [];
+        const main = own.find((row) => row.id === connection.defaultCredentialId);
+        const known = connection.usage.filter((window) => window.used !== null);
+        return [
+          {
+            providerId: connection.id,
+            brand: connection.brand,
+            name: connection.name,
+            ...(main?.kind === 'cli' && main.plan ? { plan: main.plan.name } : {}),
+            state:
+              known.length === 0
+                ? 'unknown'
+                : known.some((window) => !window.stale)
+                  ? 'reported'
+                  : 'stale',
+            windows:
+              known.length === 0
+                ? []
+                : connection.usage.slice(0, 8).map((window) => ({
+                    id: window.id,
+                    label: window.label,
+                    used: window.used,
+                    resetsAt:
+                      window.resetsInSeconds === null
+                        ? null
+                        : new Date(
+                            this.deps.kernel.startedAt + window.resetsInSeconds * 1_000,
+                          ).toISOString(),
+                    observedAt: window.observedAt ?? new Date(now).toISOString(),
+                  })),
+          },
+        ];
+      })
+      .sort((a, b) => RANK[a.state] - RANK[b.state]);
+  }
+
+  snapshot(focus: StatusFocus = {}): StatusSnapshotEntity {
+    const { state, runs, approvals, ambient, usage, machine, version } = this.deps;
     const active = runs.active().filter((run) => run.state !== 'queued' && run.startedAt);
     const real = active.map((run) => ({
       agentId: run.agentId,
@@ -104,18 +124,16 @@ export class MockStatus {
     // The web demo's idle workers count too, as the agents of the old simulator did.
     const running = [...real, ...ambient.running()];
     const today = usage.today();
-    const { todayTokens, todayCostUsd, ...facts } = this.base;
+    const visible = approvals.visible(active).length;
+    const hosts = state.hosts.code();
+    const remote = state.remote.snapshot();
     return {
       runningAgents: new Set(running.map((row) => row.agentId)).size,
       running,
-      needsYou:
-        approvals.list().filter((row) => row.state === 'pending').length +
-        ambient.needsYou().length,
-      todayTokens: todayTokens + today.tokens,
-      // A seeded workspace carries the fixture day's money; an empty one reads usage.today.
-      todayCostUsd:
-        todayCostUsd ?? (today.billedMicro === null ? null : today.billedMicro / 1_000_000),
-      todayEquivalentUsd: null,
+      needsYou: visible + heldTasks(state.work).length,
+      todayTokens: today.tokens,
+      todayCostUsd: usd(today.billedMicro),
+      todayEquivalentUsd: usd(today.equivalentMicro),
       today: {
         inputTokens: today.inputTokens,
         outputTokens: today.outputTokens,
@@ -128,25 +146,28 @@ export class MockStatus {
           modelId: row.modelId,
           label: row.label,
           tokens: row.tokens,
-          billedUsd: null,
-          equivalentUsd: null,
+          billedUsd: usd(row.billedMicro),
+          equivalentUsd: usd(row.equivalentMicro),
           share: row.share,
         })),
       },
-      ...facts,
-      cpuPercent: null,
-      syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
-      usage: [],
-      // One unread decision item per pending approval, as `inbox.latest` serves them.
-      notificationsUnread: approvals.list().filter((row) => row.state === 'pending').length,
+      ...this.code(focus),
+      terminals: state.code.terminals.list().filter((row) => row.state === 'running').length,
+      ports: machine.ports(),
+      ...machine.sample(),
+      ...machine.sync(),
+      hostsOnline: hosts.filter((host) => host.status === 'online').length,
+      hostsTotal: hosts.length,
+      usage: this.chips(),
+      notificationsUnread: visible,
       guardrails: {
         killSwitch: runs.killSwitch ? 'engaged' : 'off',
         sandbox: null,
-        owedOnHosts: [],
+        owedOnHosts: state.installs.waiting(),
       },
-      autonomousHosts: [],
-      version: this.deps.version,
-      sampledAt: kernel.iso(),
+      autonomousHosts: state.installs.standing(),
+      ...(remote ? { remote } : {}),
+      version,
     };
   }
 }

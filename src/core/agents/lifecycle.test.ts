@@ -1,6 +1,8 @@
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { WriteTx } from '../db';
+import { createAgents } from './agents';
 import { KodaError } from '../kernel';
 import { DEVICE, LOCAL, agentsHarness, validForm, type AgentsHarness } from './testing';
 
@@ -235,4 +237,40 @@ describe('creation drafts (L10 §4.2)', () => {
     h.clock.advance(7 * 24 * 60 * 60 * 1000 + 1);
     expect(await h.service.draft(LOCAL)).toBeNull();
   });
+});
+
+it('resumes interrupted file cleanup before releasing the agent projections (§5.4)', async () => {
+  h = agentsHarness();
+  const { id, name } = await newAgent('Rune');
+  const prior: string[] = [];
+  const deleting = () => h.db.conn.prepare('select state from agents where id=?').pluck().get(id);
+  const deps = {
+    ...h.deps,
+    artifacts: {
+      async trashAgent(agentId: string) {
+        expect(agentId).toBe(id);
+        expect(deleting()).toBe('deleting');
+        prior.push('trash');
+      },
+      releaseAgent(tx: WriteTx, agentId: string) {
+        expect(agentId).toBe(id);
+        expect(deleting()).toBe('deleting');
+        tx.afterCommit(() => prior.push('released'));
+      },
+    },
+    async cleanupFolders(agentId: string) {
+      expect(agentId).toBe(id);
+      prior.push('folders');
+      if (prior.length === 2) throw new KodaError('storage.disk_full');
+    },
+  };
+  await expect(
+    createAgents(deps).service.delete({ id, confirmName: name }, LOCAL),
+  ).rejects.toMatchObject({ code: 'storage.disk_full' });
+  expect(deleting()).toBe('deleting');
+  expect(prior).toEqual(['trash', 'folders']);
+  await createAgents(deps).recover();
+  expect(prior).toEqual(['trash', 'folders', 'trash', 'folders', 'released']);
+  expect(deleting()).toBeUndefined();
+  expect(eventNames().filter((name) => name === 'agent.deleted')).toHaveLength(1);
 });

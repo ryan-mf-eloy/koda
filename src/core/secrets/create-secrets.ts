@@ -3,6 +3,7 @@ import type { ExternalUrlSource } from '@koda/contracts/security/external-url';
 import type { ChangeFeed, Db, EventStore, KernelMeta } from '../db';
 import type { CancelTimer, Clock, IdGenerator, Logger } from '../kernel';
 import { createAgentForms } from './agent-forms';
+import { createAllowOnHosts } from './allow-on-hosts';
 import { createSecretsApi } from './api';
 import { createAuditLog } from './audit-log';
 import { buildChildEnv, type ChildEnvOptions } from './child-env';
@@ -10,11 +11,14 @@ import { DEFAULT_SCRYPT_COST, type RandomBytes, type ScryptCost } from './crypto
 import { createEmitter, distinctEntries, ownerTopic } from './emit';
 import { createExternalOpener } from './external-url';
 import { createFolderTrust } from './folder-trust';
+import type { ProjectTrust } from './project-trust';
 import { createPathGrants } from './path-grants';
 import type {
   AgentForms,
+  QuestionForms,
   AuditLog,
   FolderTrust,
+  HeldSecrets,
   PathGrants,
   SecretRedactor,
   SecretInfo,
@@ -23,6 +27,8 @@ import type {
   SecretsHostBridge,
   VaultKeyWrapper,
 } from './ports';
+import { createHeldSecrets } from './held';
+import { createQuestionForms } from './question-forms';
 import { createRedactor } from './redactor';
 import { createSecretCipher } from './secret-cipher';
 import { createSecretInfo } from './secret-info';
@@ -31,9 +37,11 @@ import type { SecretRow } from './secret-rows';
 import { createSecretStore } from './secret-store';
 import { createSecureForms } from './secure-forms';
 import { createVault, type Vault } from './vault';
+import { createBoundSealer, type BoundSealer } from './bound-seal';
 import { createCoveredRows, type CoveredRows } from './covered-rows';
 import { createRowMac, type RowMac } from './row-mac/engine';
 import { trustedFoldersEntry } from './row-mac/entries/others';
+import { createSnapshotVault, snapshotRowMac } from './snapshot';
 import type { FaultPoints } from '../kernel/faults';
 
 export interface SecretsDeps {
@@ -61,6 +69,8 @@ export interface SecretsDeps {
    * when claimed (`secure_form.expired`) and swept at the next normal boot.
    */
   safeMode?: boolean;
+  /** This Core serves a desktop on an SSH host: no key and no secret of its own (L09 §5.20). */
+  onHost?: boolean;
   /** Crash injection (tests only): `rekey.afterBatch`. Production passes none. */
   fault?: (point: string) => void;
   /** M3 named fault points of the row MAC (`rowMac.afterStep1/2`, `seal.beforeAnchor`). */
@@ -75,6 +85,7 @@ export interface Secrets {
   info: SecretInfo;
   redactor: SecretRedactor;
   folders: FolderTrust;
+  projectTrust: ProjectTrust;
   paths: PathGrants;
   audit: AuditLog;
   openExternal(url: string, source: ExternalUrlSource): Promise<void>;
@@ -85,6 +96,11 @@ export interface Secrets {
   rowMac: RowMac;
   /** Agent-origin Secure Forms (L03 §5.4), consumed by L08 `request_secret`. */
   agentForms: AgentForms;
+  questions: QuestionForms;
+  /** Only on a host: what the desktop lent to the runs. */
+  held?: HeldSecrets;
+  /** Values kept exactly but never in the clear (L03 §5.1 "Bound values"; tool call args). */
+  bound: BoundSealer;
   close(): void;
 }
 
@@ -106,24 +122,25 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     return answer.confirmed;
   };
   const { db, feed, clock, ids, logger } = deps;
-  const vault = createVault({
-    db,
-    meta: deps.meta,
-    feed,
-    clock,
-    ids,
-    logger,
-    emit,
-    random,
-    keyWrapper: deps.keyWrapper,
-    confirm: (titleKey, detailKey) => confirm(titleKey, detailKey),
-    scryptCost: deps.scryptCost ?? DEFAULT_SCRYPT_COST,
-    fault: deps.fault,
-  });
+  const vault = deps.onHost
+    ? createSnapshotVault(clock)
+    : createVault({
+        db,
+        meta: deps.meta,
+        feed,
+        clock,
+        ids,
+        logger,
+        emit,
+        random,
+        keyWrapper: deps.keyWrapper,
+        confirm: (titleKey, detailKey) => confirm(titleKey, detailKey),
+        scryptCost: deps.scryptCost ?? DEFAULT_SCRYPT_COST,
+        fault: deps.fault,
+      });
   // L03 owns `trusted_folders`; every other owner registers its entry from compose (§5.14).
-  const coveredRows = createCoveredRows();
-  coveredRows.register(trustedFoldersEntry);
-  const rowMac = createRowMac({
+  const coveredRows = createSecretsRegistry();
+  const engine = createRowMac({
     db,
     feed,
     clock,
@@ -131,24 +148,29 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     events: deps.events,
     redactor,
     registry: coveredRows,
-    keys: vault,
+    keys: { ...vault, state: vault.signingState },
     bridge: deps.bridge,
     platform: deps.platform,
     random,
     ...(deps.faults ? { faults: deps.faults } : {}),
   });
+  const rowMac = deps.onHost ? snapshotRowMac(engine) : engine;
   vault.bindRowMac(rowMac);
   const cipher = createSecretCipher({ db, feed, clock, emit, vault, random });
   const storeDeps = { db, feed, clock, ids, emit, vault, cipher, redactor };
   const store = createSecretStore(storeDeps);
   const forms = createSecureForms(storeDeps);
+  const questions = createQuestionForms({ db, feed, clock, ids, emit, once: forms.once });
   const agentForms = createAgentForms({
     db,
     feed,
     clock,
     ids,
     emit,
+    once: forms.once,
     onFormChanged: forms.onFormChanged,
+    changed: forms.changed,
+    logger,
   });
   const reveal = createSecretReveal({
     db,
@@ -162,6 +184,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     confirm,
   });
   const folders = createFolderTrust({
+    random,
     db,
     feed,
     clock,
@@ -204,22 +227,32 @@ export function createSecrets(deps: SecretsDeps): Secrets {
   };
   if (!deps.safeMode) cancelSweep = clock.setTimer(SWEEP_INTERVAL_MS, sweep);
 
+  const held = deps.onHost ? createHeldSecrets(redactor, clock) : undefined;
   const storePort: SecretStore = {
-    resolve: store.resolve,
-    resolveForSpawn: store.resolveForSpawn,
+    resolve: held?.store.resolve ?? store.resolve,
+    resolveForSpawn: held?.store.resolveForSpawn ?? store.resolveForSpawn,
+    computerToken: store.computerToken,
+    setComputerToken: store.setComputerToken,
+    setLinkToken: store.setLinkToken,
     deleteOwned: store.deleteOwned,
     claimForm: forms.claim,
+    authorizeForm: forms.authorizeForm,
     peekForm: forms.peek,
     bindUnbound: forms.bindUnbound,
   };
 
   return {
-    api: createSecretsApi({ vault, store, reveal, forms, folders, audit, feed }),
+    api: createSecretsApi({
+      ...{ vault, store, reveal, forms, folders, audit, feed },
+      setAllowOnHosts: createAllowOnHosts({ db, feed, emit, store, confirm }),
+    }),
     vault,
     store: storePort,
-    info: createSecretInfo({ db, vault }),
+    info: held?.info ?? createSecretInfo({ db, vault }),
+    ...(held ? { held } : {}),
     redactor,
     folders: folders.port,
+    projectTrust: folders.projectTrust,
     paths: createPathGrants({ clock, random }),
     audit,
     openExternal: createExternalOpener(deps.bridge),
@@ -227,10 +260,20 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     coveredRows,
     rowMac,
     agentForms,
+    questions,
+    bound: createBoundSealer(vault, random),
     close() {
       cancelSweep?.();
+      held?.close();
+      forms.once.close();
       rowMac.close();
       vault.close();
     },
   };
+}
+
+export function createSecretsRegistry(): CoveredRows {
+  const covered = createCoveredRows();
+  covered.register(trustedFoldersEntry);
+  return covered;
 }

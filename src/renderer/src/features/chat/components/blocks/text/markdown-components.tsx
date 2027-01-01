@@ -4,14 +4,9 @@ import { cn } from '@/shared/lib/cn';
 import { CodeBlock } from '../code/CodeBlock';
 import { RemoteImage } from '../media/RemoteImage';
 import { remoteOf } from '../media/remote-images';
+import { MarkdownLink } from './MarkdownLink';
 import { TaskCheck } from './TaskCheck';
-
-function textOf(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join('');
-  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
-  return '';
-}
+import { textOf } from './text-of';
 
 /** Fenced code becomes a full code block; the language comes from `language-x`. */
 function Pre({ children }: { children?: ReactNode }) {
@@ -66,14 +61,9 @@ export const markdownComponents: Components = {
   em: ({ children }) => <em className="italic">{children}</em>,
   del: ({ children }) => <del className="text-fg-muted">{children}</del>,
   a: ({ href, children }) => (
-    <a
-      href={href}
-      target={href?.startsWith('#') ? undefined : '_blank'}
-      rel="noreferrer"
-      className="rounded-xs text-info underline decoration-info/30 underline-offset-2 transition-colors duration-(--duration-fast) hover:decoration-info"
-    >
+    <MarkdownLink href={href} label={textOf(children)}>
       {children}
-    </a>
+    </MarkdownLink>
   ),
   ul: ({ children, className }) => (
     <ul

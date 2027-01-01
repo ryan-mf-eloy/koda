@@ -1,5 +1,11 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
 import type { Clock, DomainBus, IdGenerator, Logger } from '../kernel';
+import { createPlanSource } from './plan-source';
+import { createUsageChips } from './usage-chips';
+import { cliUsage, type CliWindows } from './usage-windows';
+import { attachCli } from './cli';
+import { createCooldowns } from './cooldowns';
+import { recordAuthFailure } from './connection-test';
 import { startBackground } from './background';
 import type { BootState, ProvidersContext } from './context';
 import { createDirectory, createSelection } from './directory';
@@ -8,6 +14,7 @@ import { providersImportSanitizer } from './import-sanitizer';
 import { createModelTargets } from './model-targets';
 import type { ModelTargets } from '../provider-net';
 import type {
+  CliAccess,
   AgentModelRefs,
   CatalogueLookup,
   CredentialSelection,
@@ -46,14 +53,24 @@ export interface ProvidersDeps {
    * credential verifies now. Absent (tests without a row MAC): the stored value is used.
    */
   rotationConsent?: (credentialId: string) => boolean;
+  removeConsents?: NonNullable<ProvidersContext['removeConsents']>;
 }
 
 export interface Providers {
   facade: ProvidersModuleFacade;
+  attachCli(cli: CliAccess): ReturnType<typeof attachCli>;
   directory: ProviderDirectory;
+  /** Plans, windows and past peaks for L21. */
+  plans: ReturnType<typeof createPlanSource>;
+  /** The limits in the status bar (L22 §5.5). */
+  chips: ReturnType<typeof createUsageChips>;
   selection: CredentialSelection;
   /** provider-net's `ModelTargets`: a model id → its row, connection and selected credential. */
   targets: ModelTargets;
+  cooldowns: ReturnType<typeof createCooldowns>;
+  cliUsage(credentialId: string, windows: CliWindows): void;
+  recordAuthFailure(credentialId: string): void;
+  onUserTestPassed(listener: (credentialId: string) => void): () => void;
   /** Hosts of user-configured base URLs, for provider-net's egress allow-list (§4.1 rule 4). */
   userBaseUrls(): string[];
   importSanitizer: typeof providersImportSanitizer;
@@ -73,6 +90,7 @@ export interface Providers {
 
 /** Builds `core/providers` (L04, package B of M2). */
 export function createProviders(deps: ProvidersDeps): Providers {
+  const tested = new Set<(id: string) => void>();
   const running = new Set<Promise<unknown>>();
   const boot: BootState = { okThisBoot: new Set(), okForms: new Set(), localAnswered: new Map() };
   const ctx: ProvidersContext = {
@@ -80,6 +98,9 @@ export function createProviders(deps: ProvidersDeps): Providers {
     logger: deps.logger.child({ module: 'providers' }),
     store: createStore(deps.db),
     boot,
+    userTestPassed(id) {
+      for (const listener of tested) listener(id);
+    },
     background(task) {
       const p = Promise.resolve()
         .then(task)
@@ -91,11 +112,22 @@ export function createProviders(deps: ProvidersDeps): Providers {
   const pulls = registerPullJob(ctx);
   const selection = createSelection(ctx);
   let background: ReturnType<typeof startBackground> | undefined;
+  const facade = createFacade(ctx, pulls);
   return {
-    facade: createFacade(ctx, pulls),
+    facade,
+    attachCli: (cli) => attachCli(ctx, facade, cli),
     directory: createDirectory(ctx),
+    plans: createPlanSource(ctx),
+    chips: createUsageChips(ctx),
     selection,
     targets: createModelTargets(ctx, selection),
+    cooldowns: createCooldowns(ctx),
+    cliUsage: (id, windows) => cliUsage(ctx, id, windows),
+    recordAuthFailure: (id) => recordAuthFailure(ctx, id),
+    onUserTestPassed(listener) {
+      tested.add(listener);
+      return () => tested.delete(listener);
+    },
     userBaseUrls: () =>
       ctx.store.connections().flatMap((c) => (c.base_url === null ? [] : [c.base_url])),
     importSanitizer: providersImportSanitizer,

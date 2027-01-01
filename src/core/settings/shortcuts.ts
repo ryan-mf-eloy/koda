@@ -39,7 +39,12 @@ function defaultsFor(spec: ShortcutSpec, sendWith: string): Shortcut['defaultKey
   return { mac: [...spec.defaultKeys.mac], other: [...spec.defaultKeys.other] };
 }
 
-function view(spec: ShortcutSpec, overrides: Overrides, sendWith: string): Shortcut {
+function view(
+  spec: ShortcutSpec,
+  overrides: Overrides,
+  sendWith: string,
+  problem: Shortcut['problem'],
+): Shortcut {
   return {
     id: spec.id,
     group: spec.group,
@@ -51,6 +56,7 @@ function view(spec: ShortcutSpec, overrides: Overrides, sendWith: string): Short
     context: spec.context,
     scope: spec.scope,
     keys: Object.hasOwn(overrides, spec.id) ? [...(overrides[spec.id] ?? [])] : null,
+    ...(problem ? { problem } : {}),
   };
 }
 
@@ -64,12 +70,19 @@ async function current(ctx: SettingsContext, principal: Principal) {
   };
 }
 
+/** Only the desktop app of this computer has global shortcuts. */
+function problemOf(ctx: SettingsContext, principal: Principal, id: string) {
+  return deviceOwner(principal) === 'local-desktop' ? ctx.globals.problem(id) : undefined;
+}
+
 export async function listShortcuts(
   ctx: SettingsContext,
   principal: Principal,
 ): Promise<Shortcut[]> {
   const { overrides, sendWith } = await current(ctx, principal);
-  return SHORTCUT_CATALOGUE.map((spec) => view(spec, overrides, sendWith));
+  return SHORTCUT_CATALOGUE.map((spec) =>
+    view(spec, overrides, sendWith, problemOf(ctx, principal, spec.id)),
+  );
 }
 
 /**
@@ -130,7 +143,10 @@ export async function setShortcut(
   const spec = shortcutSpec(input.id);
   if (!spec) throw new KodaError('shortcut.invalid', { params: { id: input.id } });
   return {
-    value: { shortcut: view(spec, bound.overrides, sendWith), conflicts: bound.conflicts },
+    value: {
+      shortcut: view(spec, bound.overrides, sendWith, problemOf(ctx, principal, spec.id)),
+      conflicts: bound.conflicts,
+    },
     changeSeq,
   };
 }

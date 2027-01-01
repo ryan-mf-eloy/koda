@@ -1,9 +1,19 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  symlinkSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir, testKernel } from '../kernel/testing';
 import { createSandbox, commandLine, proxyExports } from './sandbox';
 import { isRestrictingUbuntu, probeSandbox } from './status';
+import { observeWrites } from './scan';
 import { fakeBackend, fakeProbe } from './testing';
 
 const UBUNTU_2404 = 'NAME="Ubuntu"\nID=ubuntu\nVERSION_ID="24.04"\n';
@@ -160,6 +170,72 @@ describe('sandbox status probe (L09 §5.10)', () => {
     expect(fine.status).toBe('active');
   });
 
+  it('L09 AC 40, R5671: a copy of bubblewrap takes over where the system holds its own one back', async () => {
+    const helper = '/srt/apply-seccomp';
+    const refused = { exitCode: 1, stderr: 'apply-seccomp: Permission denied' };
+    const nested = (bwrap: string) => `${bwrap} -- ${helper} /bin/true`;
+    const own = '/data/sandbox/bwrap';
+    const composed = (answers: Parameters<typeof fakeProbe>[0]) => {
+      const probe = fakeProbe({ socat: OK, rg: OK, ...answers });
+      const backend = { ...fakeBackend(), seccompHelper: () => Promise.resolve(helper) };
+      const sandbox = createSandbox({
+        platform: 'linux',
+        probe,
+        backend,
+        logger: testKernel().logger,
+        context: () => ({ home: '/home/u', dataDirs: [], denylist: [] }),
+        listDir: () => [],
+        osRelease: () => UBUNTU_2404,
+        ownBwrap: () => Promise.resolve(own),
+      });
+      return { probe, backend, sandbox };
+    };
+    const taken = composed({ bwrap: OK, [nested('bwrap')]: refused, [own]: OK });
+    expect(await taken.sandbox.probe()).toBe('active');
+    await taken.sandbox.confine(request);
+    expect(taken.backend.bwrap).toEqual([own]);
+
+    // Where it helps nothing, the reason is the one of the system.
+    const held = {
+      bwrap: OK,
+      [nested('bwrap')]: refused,
+      [own]: OK,
+      [nested(own)]: { exitCode: 1 },
+    };
+    const both = composed(held);
+    expect(await both.sandbox.probe()).toBe('unavailable');
+    expect(both.sandbox.reasonKey()).toBe('guardrails.sandbox.ubuntu_userns');
+
+    // Nobody asks for it where the one of the system works.
+    const fine = composed({ bwrap: OK });
+    expect(await fine.sandbox.probe()).toBe('active');
+    expect(fine.probe.calls).not.toContain(own);
+    await fine.sandbox.confine(request);
+    expect(fine.backend.bwrap).toEqual([null]);
+  });
+
+  it('L09 AC 40: a seccomp helper that bubblewrap cannot start is helper_failed, not a limit of the system', async () => {
+    const helper = '/opt/Koda/resources/app.asar/vendor/seccomp/x64/apply-seccomp';
+    const stderr = `bwrap: execvp ${helper}: Not a directory\n`;
+    const outcome = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({
+        bwrap: OK,
+        [`bwrap -- ${helper} /bin/true`]: { exitCode: 1, stderr },
+        socat: OK,
+        rg: OK,
+      }),
+      osRelease: () => UBUNTU_2404,
+      seccompHelper: helper,
+    });
+    expect(outcome).toEqual({
+      status: 'unavailable',
+      reason: 'helper_failed',
+      reasonKey: 'guardrails.sandbox.reason.helper_failed',
+      detail: stderr.trim(),
+    });
+  });
+
   it('the composed sandbox probes the helper its backend names, on Linux only', async () => {
     const helper = '/srt/apply-seccomp';
     const probe = fakeProbe({
@@ -252,6 +328,57 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
     expect(sandbox.wrap('ls', [], request.profile)).toBeNull();
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'L09 AC 32: Linux tracks the sandbox supervisor PID through the launcher',
+    async () => {
+      const { sandbox, backend } = sandboxWith('linux');
+      await sandbox.probe();
+      backend.wrap = () => Promise.resolve("/bin/sh -c 'echo $$'");
+      const launch = await sandbox.confine(request);
+      try {
+        const child = spawnSync(launch.command, launch.args, { env: launch.env, encoding: 'utf8' });
+        expect(child.status).toBe(0);
+        expect(Number(child.stdout.trim())).toBe(child.pid);
+      } finally {
+        await launch.release();
+      }
+    },
+  );
+
+  it.skipIf(process.platform === 'win32').each([false, true])(
+    'L03 AC 25: the inner shell sees only authorized SSH transport (SSH %s)',
+    async (ssh) => {
+      const { sandbox, backend } = sandboxWith('linux');
+      await sandbox.probe();
+      const env = ssh
+        ? { ...request.env, GIT_ALLOW_PROTOCOL: 'ssh', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }
+        : request.env;
+      const check = ssh
+        ? '[ "$GIT_SSH_COMMAND" = "ssh -o BatchMode=yes -o ProxyCommand=fixture" ] && [ "$SRT_SSH_PROXY_COMMAND" = fixture ]'
+        : '[ -z "${GIT_SSH_COMMAND+x}${SRT_SSH_PROXY_COMMAND+x}" ]';
+      const confined = await sandbox.confine({
+        ...request,
+        cwd: process.cwd(),
+        command: '/bin/sh',
+        args: ['-c', check + ' && [ -n "$HTTPS_PROXY" ] && [ -n "$ALL_PROXY" ]'],
+        env,
+      });
+      try {
+        const line = backend.wraps[0]?.commandLine ?? 'exit 2';
+        const child = spawnSync('/bin/sh', ['-c', line], {
+          env: {
+            ...confined.env,
+            GIT_SSH_COMMAND: 'ssh -o ProxyCommand=fixture',
+            SRT_SSH_PROXY_COMMAND: 'fixture',
+          },
+        });
+        expect(child.status).toBe(0);
+      } finally {
+        await confined.release();
+      }
+    },
+  );
+
   it('wraps the quoted command with this group credentials and runs it with sh -c', async () => {
     const { sandbox, backend } = sandboxWith('linux');
     await sandbox.probe();
@@ -264,8 +391,8 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
     expect(line).toContain("HTTPS_PROXY='http://koda:TOKEN123@localhost:3128'");
     expect(line).toContain("ALL_PROXY='socks5h://koda:TOKEN123@localhost:1080'");
     expect(line.endsWith(`cd '/w' && exec 'npm' 'install' 'it'\\''s'`)).toBe(true);
-    confined.release();
-    confined.release();
+    await confined.release();
+    await confined.release();
     expect(backend.released).toBe(1);
   });
 
@@ -284,7 +411,7 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
         ...request,
         profile: { ...request.profile, cacheDir: cache },
       });
-      confined.release();
+      await confined.release();
       expect(lstatSync(join(cache, 'npm')).isDirectory()).toBe(true);
       expect(existsSync(join(cache, 'cargo', 'bin'))).toBe(false);
       expect(readdirSync(elsewhere)).toEqual([]);
@@ -305,4 +432,30 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
       `cd '/d' && exec 'a b' '$(x)' '\`y\`' ';z'`,
     );
   });
+});
+
+describe('L08 AC 24: unconfined file provenance', () => {
+  it.each([...new Set([process.platform, 'win32'] as const)])(
+    'observes regular files only on %s',
+    async (platform) => {
+      const dir = tempDir();
+      try {
+        const root = join(realpathSync(dir.path), 'root');
+        const nested = join(root, 'nested');
+        const outside = join(realpathSync(dir.path), 'outside');
+        mkdirSync(nested, { recursive: true });
+        mkdirSync(outside);
+        const retained = join(nested, 'unchanged');
+        writeFileSync(retained, 'same');
+        const changes = await observeWrites([root, nested], platform);
+        const fresh = join(nested, 'fresh');
+        writeFileSync(fresh, 'new');
+        writeFileSync(join(outside, 'other'), 'untouched');
+        if (process.platform !== 'win32') symlinkSync(outside, join(root, 'alias'));
+        expect(await changes()).toEqual([fresh]);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
 });

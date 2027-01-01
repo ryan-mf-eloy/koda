@@ -1,9 +1,11 @@
 {
   "title": "Chat",
+  "link_mismatch": "Check the destination",
+  "cancelLink": "Cancel",
+  "openLink": "Open link",
   "commands": {
     "goToChat": "Go to chat",
-    "newChat": "New conversation",
-    "openLaunch": "Open #launch"
+    "newChat": "New conversation"
   },
   "notFound": {
     "title": "Conversation not found",
@@ -17,11 +19,50 @@
     "messageFromYou": "You at {{time}}",
     "attachment": "Attachment",
     "isThinking": "{{name}} is thinking",
+    "rewound_one": "Rewound · {{count}} message",
+    "rewound_other": "Rewound · {{count}} messages",
+    "rewoundPartial": "Rewound · {{count}}+ messages",
+    "previous_one": "Previous session · {{count}} message",
+    "previous_other": "Previous session · {{count}} messages",
+    "loadEarlier": "Load earlier messages",
+    "historyNotFound": "Message or session not found",
+    "back": "Back to conversation",
+    "readOnly": "{{name}} · Read only",
     "historyLoading": "Loading earlier messages",
     "historyStart": "This is the start of the conversation",
     "historyStartDm": "This is the start of your conversation with {{name}}",
     "loading": "Loading messages",
     "broughtIn": "{{name}} was brought into this chat"
+  },
+  "versions": {
+    "label": "Versions of this answer",
+    "previous": "Earlier version",
+    "next": "Later version",
+    "position": "{{index}} of {{count}}",
+    "failed": "The earlier versions did not load. Try again"
+  },
+  "jobs": {
+    "title": "Background jobs",
+    "count_one": "{{count}} background job is running",
+    "count_other": "{{count}} background jobs are running",
+    "running": "Running since {{since}} · stops at {{until}} at the latest",
+    "done": "Finished {{when}}",
+    "failed": "Ended with code {{code}} {{when}}",
+    "state": {
+      "exited": "Ended {{when}}",
+      "killed": "Stopped {{when}}",
+      "lost": "Ended while Koda was closed"
+    },
+    "output": "Output",
+    "outputTitle": "Output of a background job",
+    "outputOf": "Output of {{command}}",
+    "stop": "Stop",
+    "stopName": "Stop {{command}}",
+    "stopFailed": "This job could not be stopped. Try again.",
+    "outputFailed": "The output cannot be read now.",
+    "clipped": "Only the last part is shown.",
+    "noOutput": "This job wrote nothing.",
+    "waiting": "Nothing written yet"
   },
   "reactions": {
     "label": "{{emoji}} {{count}}, toggle your reaction",
@@ -39,7 +80,20 @@
     "retryTitle": "Retry from this message?",
     "retryDescription": "The messages after it are set aside and stay readable; the agent answers again from here.",
     "rewindTitle": "Rewind to this message?",
-    "rewindDescription": "The messages after it are set aside and stay readable. Changes the agent made to files are kept."
+    "rewindDescription": "This message goes back into the composer. You can expand the history to read it and the messages after it. Files stay as they are unless you choose to restore them.",
+    "restoreFiles": "Restore files",
+    "restoreDescription": "Undo the agent's file changes from this message on. In a Git worktree this includes changes made by shell commands. Elsewhere, only changes from file tools are undone, and files they created move to the trash.",
+    "restoreConfirm": "Restore files and rewind",
+    "restoreReview": "These files changed since the agent last wrote them. Restoring will discard your changes.",
+    "restoreChanged": "The files changed again. Check them before retrying the restore.",
+    "restorePartial": "Showing {{shown}} of {{count}} changed files. Overwriting affects all of them.",
+    "restoreSkipped_one": "1 file was not restored. Koda had no saved copy of it.",
+    "restoreSkipped_other": "{{count}} files were not restored. Koda had no saved copy of them.",
+    "restoreSkippedMore_one": "and 1 more",
+    "restoreSkippedMore_other": "and {{count}} more",
+    "overwrite_one": "Overwrite this changed file",
+    "overwrite_other": "Overwrite all {{count}} changed files",
+    "overwriteConfirm": "Overwrite and rewind"
   },
   "menu": {
     "mention": "Mention",
@@ -64,7 +118,24 @@
     },
     "bringIn": "Bring into this chat"
   },
+  "mcpDraft": {
+    "title": "From MCP",
+    "intro": "Select a running server. You can edit the draft before sending it.",
+    "empty": "No MCP servers are running for this chat.",
+    "prompts": "Prompts",
+    "resources": "Resources",
+    "noPrompts": "No prompts available.",
+    "noResources": "No resources available.",
+    "insert": "Insert into draft",
+    "unsupported": "This prompt must contain only text or embedded text resources.",
+    "tooLong": "This prompt would exceed the message limit. Shorten your draft and try again.",
+    "user": "User",
+    "assistant": "Assistant",
+    "failed": "Unable to load this content. Try again.",
+    "more": "Show more resources"
+  },
   "composer": {
+    "readOnlyPhone": "This phone may only read. On your computer, Settings → Remote access decides whether it may write.",
     "placeholderDm": "Message {{name}}…",
     "placeholderChannel": "Message #{{name}} — @ to mention an agent",
     "placeholderSession": "Ask anything, @ to mention files, / for commands",
@@ -72,7 +143,7 @@
     "uploadFile": "Upload file",
     "addImage": "Add image",
     "addLink": "Add link",
-    "fromKnowledge": "From knowledge",
+    "fromKnowledge": "Insert knowledge reference",
     "noKnowledge": "No knowledge yet",
     "removeAttachment": "Remove {{name}}",
     "dropFiles": "Drop files to attach",
@@ -101,7 +172,16 @@
     "cancelReply": "Cancel reply",
     "contextTooltip": "{{percent}} of context used · {{used}} of {{total}} tokens — click for details",
     "queuedNoSteer": "This model cannot be steered mid-reply, so your message was queued.",
-    "voiceSoon": "Dictation · coming soon"
+    "unknownModel": "Choose an available model from the list.",
+    "switching": "Switching model…",
+    "summarising": "Summarising before switching…",
+    "focusTooLong": "Use up to {{max}} characters for the summary focus.",
+    "emptyFork": "Complete a message before starting a branch.",
+    "missingArgument": "Type what you want the agent to remember.",
+    "commandUnavailable": "This command is unavailable in this conversation.",
+    "commandOnly": "Run this command on its own.",
+    "planOnce": "Plan the next message only",
+    "cancelPlan": "Cancel plan mode"
   },
   "pending": {
     "decision": "{{name}} needs a decision",
@@ -111,6 +191,7 @@
     "previous": "Previous request",
     "next": "Next request",
     "answer": "Answer",
+    "onHost": "On {{host}}.",
     "hide": "Hide",
     "fillIn_one": "Fill in",
     "fillIn_other": "Fill in {{count}} fields",
@@ -119,7 +200,9 @@
     "expired": "Expired",
     "option": {
       "allow-once": "Allow once",
+      "allow-session": "Allow for this session",
       "always-allow": "Always allow",
+      "always-allow-host": "Allow for this run on {{host}}",
       "deny": "Deny",
       "continue": "Continue",
       "stop": "Stop",
@@ -130,6 +213,8 @@
     },
     "approval": {
       "tool": "Allow {{tool}}?",
+      "fill": "Fill in a saved sign-in?",
+      "screen": "Take control of the screen?",
       "instructions.write": "Change its instructions?",
       "egress": "Allow network access?",
       "limit": "Go past a limit?",
@@ -180,19 +265,30 @@
     "export": "Export transcript",
     "exported": "Exported {{name}} as Markdown",
     "clear": "Clear conversation",
-    "clearTitle": "Clear {{name}}?",
-    "clearDescription": "Every message in this conversation will be removed. The agent keeps its memory.",
-    "branchOf": "Worktree branch in {{repo}}",
-    "diffStat": "{{added}} lines added, {{removed}} removed",
     "openChanges": "Open changes",
     "exportedTo": "Exported to {{path}}",
-    "searching": "Searching…"
+    "exportTitle": "Export this conversation?",
+    "exportDescription": "Koda writes the messages of this conversation to a Markdown file. It is not encrypted, and it can have passwords or keys that somebody pasted here.",
+    "searching": "Searching…",
+    "searchNewest": "Only the newest results are shown.",
+    "finish": "Finish session",
+    "finishTitle": "Finish {{name}} now?",
+    "finishDescription": "Something still runs here. It stops, and the messages that wait are not sent.",
+    "finished": "{{name}} is finished",
+    "reopen": "Reopen",
+    "isFinished": "Finished",
+    "delete": "Delete conversation",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "It leaves your chats now, and its messages and files are erased after 30 days. This cannot be undone. What the agent remembers stays.",
+    "deleted": "{{name}} deleted"
   },
   "panel": {
     "members": "Members",
     "sharedFiles": "Shared files",
     "noFiles": "Files, images and links shared here will show up in this list.",
     "changedFiles": "Changed files",
+    "changesUnavailable": "Changes are unavailable for this worktree.",
+    "truncated": "Only part of the file list is shown.",
     "noChanges": "No uncommitted changes yet.",
     "vsBase": "vs {{base}}"
   },
@@ -267,10 +363,29 @@
     "compactNow": "Compact now",
     "clear": "Clear conversation",
     "compacted": "Conversation compacted",
-    "compactedDetail": "Freed {{tokens}} tokens. A summary now stands in for older messages.",
+    "compactedDetail": "Freed {{tokens}} tokens.",
     "clearTitle": "Clear this conversation?",
-    "clearDescription": "Every message in this thread is removed from the transcript and from the agent's context. Memory and knowledge stay.",
-    "cleared": "Conversation cleared"
+    "clearDescription": "A new session starts with empty history. Earlier messages, memory and knowledge stay available.",
+    "cleared": "Conversation cleared",
+    "retry": "Retry context usage",
+    "unavailable": "Context usage unavailable",
+    "managed": "Managed by {{runtime}}",
+    "dropped_one": "{{count}} pinned memory left out",
+    "dropped_other": "{{count}} pinned memories left out",
+    "compacting": "Summarising earlier messages…",
+    "sources": {
+      "estimate": "Estimated usage",
+      "provider": "Reported by the provider",
+      "runtime": "Reported by the runtime",
+      "unknown": "Context usage unavailable"
+    },
+    "viewSummary": "View summary",
+    "summaryTitle": "Conversation summary",
+    "summaryRange": "Events {{from}}–{{to}}",
+    "noSummary": "This summary is unavailable.",
+    "truncated": "Older messages were omitted from the context.",
+    "pruned": "Older tool results were shortened.",
+    "failed": "Could not summarise earlier messages."
   },
   "agent": {
     "openChat": "Open chat with {{name}}",
@@ -287,6 +402,7 @@
   },
   "run": {
     "paused": "This run is paused",
+    "pausedByHost": "Paused: the kill switch of {{host}} is on. Release it in Settings, Permissions & safety.",
     "interrupted": "This run was interrupted",
     "resume": "Resume",
     "continueWithout": "Continue without it",
@@ -310,5 +426,74 @@
       "home": "On hold: the agent's home is not reachable",
       "other": "On hold"
     }
+  },
+  "uploads": {
+    "retry": "Retry {{name}}",
+    "picking": "Preparing files…",
+    "grant": "Could not attach these files. Choose them again.",
+    "count": "Attach up to 10 files per message.",
+    "fileSize": "Choose a file of up to 100 MB.",
+    "batchSize": "Attach up to 200 MB per message.",
+    "mismatch": "The file type differs from its extension.",
+    "executable": "This file is executable.",
+    "image": "This model gets an image description with the file name and dimensions.",
+    "pdf": "The model will receive extracted text instead of the PDF.",
+    "audio": "This model cannot hear the recording. Without a transcript it gets only the file details.",
+    "unknown": "Could not confirm which parts this model can read.",
+    "transcribe": "Transcribe with {{provider}}",
+    "previewFailed": "Could not open this file."
+  },
+  "dictation": {
+    "read": "Read aloud",
+    "connectSpeech": "Connect a model that can read aloud",
+    "connect": "Connect a model that can transcribe speech",
+    "unsupported": "Dictation is unavailable on this device",
+    "request": "Waiting for microphone access…",
+    "transcribe": "Transcribing recording…",
+    "retry": "Retry transcription",
+    "microphone": "Could not record audio. Check microphone access.",
+    "tooLong": "Recording exceeds 25 MB. Try a shorter recording.",
+    "failed": "Could not transcribe the recording."
+  },
+  "channel": {
+    "description": "Several agents in one room, with a lead who hands out the requests.",
+    "name": "Channel name",
+    "placeholder": "pricing-launch",
+    "members": "Agents",
+    "noAgents": "Create an agent first. A channel needs at least one.",
+    "agentsFailed": "Couldn’t load the agents.",
+    "full": "A channel has room for {{max}} agents.",
+    "lead": "Lead",
+    "leadHint": "Answers messages that name no agent, and gives out the work.",
+    "add": "Add an agent",
+    "actions": "Actions for {{name}}",
+    "makeLead": "Make lead",
+    "remove": "Remove from channel",
+    "removeTitle": "Remove {{name}} from #{{channel}}?",
+    "removeDescription": "Work that this agent is doing here is cancelled. You can add it again later.",
+    "archived": "Archived",
+    "archivedHint": "Does not answer until you restore it"
+  },
+  "worker": {
+    "readOnly": "This is the record of a worker. It is read-only.",
+    "backTo": "Back to {{name}}",
+    "back": "Back"
+  },
+  "session": {
+    "agent": "Agent",
+    "title": "Title",
+    "start": "Start chat"
+  },
+  "host": {
+    "sending": "Sending",
+    "waiting": "Waiting for {{host}}",
+    "refused": "{{host}} did not take this message.",
+    "behind": "Catching up with {{host}}",
+    "away": "{{host}} is not connected. You see the last copy of this conversation.",
+    "detached": "Disconnected from {{host}}'s copy. Continue to go on from here.",
+    "removed": "{{host}} is no longer in Koda. You see the last copy of this conversation.",
+    "connect": "Connect",
+    "continue": "Continue",
+    "needed": "{{host}} is not connected"
   }
 }

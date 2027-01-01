@@ -40,10 +40,16 @@ describe('gitProfileChoice', () => {
       value: 'client',
       inherited: false,
     });
-    expect(gitProfileChoice(all, 'gitlab', 'removed')).toMatchObject({
+    expect(gitProfileChoice(all, 'github', 'removed')).toMatchObject({
       value: 'work',
       inherited: true,
     });
+  });
+
+  it('R4052: checks nothing when the default belongs to another service', () => {
+    const choice = gitProfileChoice(all, 'gitlab', null);
+    expect(choice).toMatchObject({ value: '', inherited: true });
+    expect(choice.options.some((o) => o.checked)).toBe(false);
   });
 
   it('accepts every profile on a local repository', () => {

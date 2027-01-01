@@ -11,6 +11,7 @@ export type GuardedConsumer =
   | 'knowledge-link'
   | 'mcp-oauth'
   | 'push'
+  | 'model-download'
   | 'catalogue';
 
 export interface ConsumerPolicy {
@@ -105,6 +106,18 @@ export const CONSUMERS: Readonly<Record<GuardedConsumer, ConsumerPolicy>> = {
     maxBytes: 4 * KIB,
     userAgent: 'Koda-Push/1',
     accept: '*/*',
+    mediaAllowlist: false,
+    contentTypes: null,
+  },
+  'model-download': {
+    ports: [443],
+    httpsOnly: true,
+    redirects: 3,
+    connectMs: 10_000,
+    totalMs: 120_000,
+    maxBytes: 128 * MIB,
+    userAgent: 'Koda-Models/1',
+    accept: 'application/octet-stream,application/json,*/*',
     mediaAllowlist: false,
     contentTypes: null,
   },

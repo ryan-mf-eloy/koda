@@ -10,19 +10,21 @@ import { highlightHunks, type HunkTokens } from '../lib/highlight';
 export function useSyntaxTokens(cacheKey: string, file: DiffFile): HunkTokens | null {
   const theme = resolveTheme(usePreferences((state) => state.theme));
   const key = `${cacheKey}|${theme}`;
-  const [result, setResult] = useState<{ key: string; tokens: HunkTokens | null }>({
-    key: '',
-    tokens: null,
-  });
+  const [result, setResult] = useState<{ key: string; file?: DiffFile; tokens: HunkTokens | null }>(
+    {
+      key: '',
+      tokens: null,
+    },
+  );
 
   useEffect(() => {
     let live = true;
     highlightHunks(cacheKey, file.hunks, file.language, theme).then(
       (tokens) => {
-        if (live) setResult({ key, tokens });
+        if (live) setResult({ key, file, tokens });
       },
       () => {
-        if (live) setResult({ key, tokens: null });
+        if (live) setResult({ key, file, tokens: null });
       },
     );
     return () => {
@@ -30,5 +32,5 @@ export function useSyntaxTokens(cacheKey: string, file: DiffFile): HunkTokens | 
     };
   }, [key, cacheKey, file, theme]);
 
-  return result.key === key ? result.tokens : null;
+  return result.key === key && result.file === file ? result.tokens : null;
 }

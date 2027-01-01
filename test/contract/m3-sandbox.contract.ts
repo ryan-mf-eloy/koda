@@ -5,10 +5,7 @@ import { LEGS, type ContractBackend } from './transport';
 
 /**
  * Shape cases of package P's procedure, `guardrails.setAllowUnsandboxed` (L09 §3.2, §5.10), on a
- * fresh backend. Its result is G's `guardrails.state`, so a Core serves it only once G has landed;
- * until then it is not advertised and answers `rpc.not_found` (m3-stubs). The cases that need it
- * served run where the backend advertises it; the mock leg runs a case only once the mock Core
- * implements the procedure (`MOCK_IMPLEMENTED`).
+ * fresh backend. An acknowledged local switch remains acknowledged after turning it off.
  */
 
 const PATH = 'guardrails.setAllowUnsandboxed';
@@ -47,17 +44,11 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('answers rpc.not_found while it is not advertised', async (ctx) => {
-      if (!ready().inScope(PATH) || served) ctx.skip();
-      expect(
-        await codeOf(
-          client().guardrails.setAllowUnsandboxed({ value: false, idempotencyKey: KEY_A }),
-        ),
-      ).toBe('rpc.not_found');
+    it('advertises the sandbox switch', () => {
+      expect(served).toBe(true);
     });
 
     it('L09 AC 28: turning the switch on needs the acknowledgement', async (ctx) => {
-      if (!ready().inScope(PATH) || !served) ctx.skip();
       const state = await client().guardrails.state({});
       const local = state.sandbox.find((row) => row.target === 'local');
       // A Windows backend has no sandbox and starts allowed (AC 71); the rule is the same once
@@ -70,8 +61,7 @@ for (const leg of LEGS) {
       ).toBe('guardrail.unsandboxed_ack_required');
     });
 
-    it('returns the guardrails state and a change seq; the local row keeps the acknowledgement', async (ctx) => {
-      if (!ready().inScope(PATH) || !served) ctx.skip();
+    it('returns the guardrails state and a change seq; the local row keeps the acknowledgement', async () => {
       // Turning the switch on widens a covered row: it is signed, so the vault must be unlocked
       // (L03 §5.14); a fresh Core has none yet.
       const vault = await client().vault.status({});

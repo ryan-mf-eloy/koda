@@ -1,5 +1,10 @@
+import {
+  blockTarget,
+  type ArtifactsModule,
+  type BlockOwner,
+  type BlockTarget,
+} from '../../artifacts';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { GuardrailsPolicy } from '../../guardrails';
@@ -14,17 +19,21 @@ import {
   type ToolCtx,
   type ToolScope,
   type ToolScopes,
+  type ToolArgsSealer,
   type ToolsModule,
 } from '../../tools';
+import type { Secrets } from '../../secrets';
 import type { BlockHandle } from '../../tools';
 
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
 type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
 import { KodaError } from '../../kernel';
-import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
+import { createLocalWorkspace, isWithin, rootsGuard, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
+import { hostToolScope, type HostRuns } from './m10-tool-scope';
 import { sessionLogSink } from './m3-wiring';
 import type { Late } from './late';
+import { createOutputFolders } from './output-folder';
 import type { EngineRuns } from '../../engine';
 import type { Kernel } from './types';
 import type { Storage } from '../../storage';
@@ -42,6 +51,27 @@ import { inputRunsOf } from './runner-inputs';
 export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000;
 
 /**
+ * M's sealing of a call's exact args for replay (L08 §5.6 "Replay", L03 §5.1 "Bound values";
+ * adv-m3 round 2 tools N7): vault-encrypted and bound to the step id.
+ */
+export function argsSealerOf(secrets: Pick<Secrets, 'bound'>): ToolArgsSealer {
+  const PURPOSE = 'tool-call-args';
+  return {
+    seal(stepId, exactJson) {
+      const sealed = secrets.bound.seal(PURPOSE, stepId, exactJson);
+      return sealed === null ? null : { keyId: sealed.keyId, sealed: sealed.packed };
+    },
+    open(stepId, sealed) {
+      const opened = secrets.bound.open(PURPOSE, stepId, {
+        keyId: sealed.keyId,
+        packed: sealed.sealed,
+      });
+      return opened.kind === 'ok' ? { kind: 'ok', json: opened.value } : opened;
+    },
+  };
+}
+
+/**
  * The scope guard of a run's workspace: on macOS and Windows paths compare case-insensitively, so a
  * denylisted path spelled in another case inside a root is still matched (adv-m3 tools #21; as
  * `compose/guardrails.ts` configures G).
@@ -57,66 +87,105 @@ export function toolScopesOf(
   k: Kernel,
   deps: {
     m3: M3Area;
-    denylist: () => string[];
+    accounting: Storage['accounting'];
+    artifacts: Pick<ArtifactsModule, 'blockSource'>;
     /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
     checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
+    /** The hosts of the user, for a run that works on one. */
+    hosts?: (() => HostRuns) | undefined;
   },
 ): ToolScopes {
-  const outputDir = k.db.conn.prepare('select output_dir from agents where id = ?').pluck();
-  // Step 17 (L09 §5.10): the call's own approved `persistent_instructions` approval, one call only.
-  const approvedInstructions = k.db.conn
-    .prepare(
-      `select 1 from approvals where step_id = ? and state = 'answered'
-          and answer in ('allow-once', 'always-allow')
-          and exists (select 1 from json_each(reason_codes) where value = 'persistent_instructions')`,
-    )
-    .pluck();
   let n = 0;
+  const folders = createOutputFolders(k);
+  const hostOf = k.db.conn.prepare('select host_id from runs where id = ?').pluck();
+
+  /** What a scope has on every computer. */
+  function common(owner: BlockOwner & { runId: string }, workspace: Workspace) {
+    const cp = deps.checkpoints;
+    const chosen = new Map<string, BlockTarget>();
+    return {
+      leavesOut: () => deps.m3.guardrails.leavesOut(owner.runId),
+      ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
+      renderArtifact: {
+        select(id: string) {
+          const target = blockTarget(k.db, owner, id);
+          if (target) chosen.set(id, target);
+          return target?.path;
+        },
+        async read(id: string, limit?: number) {
+          const target = chosen.get(id);
+          if (!target) throw new KodaError('tool.invalid_block');
+          return deps.artifacts.blockSource(owner, target, limit);
+        },
+      },
+    };
+  }
+
   return {
-    forRun(runId, _sessionId, agentId) {
-      const root = (outputDir.get(agentId) as string | undefined) ?? join(k.config.dataDir, 'work');
-      const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
-      const tempDir = join(runsRoot, runId);
-      mkdirSync(root, { recursive: true, mode: 0o700 });
-      mkdirSync(tempDir, { recursive: true, mode: 0o700 });
-      const readRoots = [root, tempDir];
-      const writeRoots = [root, tempDir];
+    async forRun(runId, sessionId, agentId, signal) {
+      const run = { runId, agentId, sessionId };
+      const hostId = hostOf.get(runId) as string | null | undefined;
+      if (hostId) {
+        if (!deps.hosts) throw new KodaError('host.not_found');
+        const { guardrails } = deps.m3;
+        const place = await hostToolScope(deps.hosts(), guardrails, { ...run, hostId }, signal);
+        return { ...place, ...common({ ...run, outputDir: '' }, place.workspace) };
+      }
+      // A missing projection denies output growth. A failed recount must still permit reads.
+      await deps.accounting.ensureMeasured(agentId).catch(() => undefined);
+      const scope = deps.m3.guardrails.scope(runId, sessionId, agentId);
+      if (!scope) throw new KodaError('db.conflict');
+      const root = scope.cwd;
+      const tempDir = k.runTemp.open(runId);
+      if (!scope.worktreeId) folders.open(agentId, deps.m3.guardrails.outputDir(agentId), root);
+      const readRoots = [...scope.read];
+      const writeRoots = [...scope.write];
       // P2 (L09 §5.10): sandboxed commands are confined to the same roots as the guard; the
-      // overlay caches live under the run temp root, one per working root (no worktrees at M3).
+      // cache key also lets project removal clear a checkout's overlay.
       const spawner = deps.m3.procs.spawnerFor({
         runId,
         agentId,
-        readRoots: [root],
-        writeRoots: [root],
+        readRoots: readRoots.filter((dir) => dir !== tempDir),
+        writeRoots: writeRoots.filter((dir) => dir !== tempDir),
         runTempDir: tempDir,
-        cacheDir: join(
-          runsRoot,
-          'cache',
-          `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
+        cacheDir: k.runTemp.cache(
+          scope.worktreeId ?? `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
         ),
-        instructionWrites: (stepId) =>
-          stepId !== null && approvedInstructions.get(stepId) !== undefined,
       });
+      // Right after a start the probe can still be on its way, and nothing may run until then.
+      await deps.m3.procs.sandbox.answered();
+      const admission = deps.m3.procs.targets.admitExecute('local');
       const workspace = createLocalWorkspace({
-        guard: scopeGuard({ readRoots, writeRoots, denylist: deps.denylist() }, process.platform),
+        guard: scopeGuard(
+          { readRoots, writeRoots, denylist: [...scope.denylist] },
+          process.platform,
+        ),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
-        sandbox: deps.m3.procs.sandbox.status(),
+        sandbox:
+          admission.kind === 'sandboxed'
+            ? 'active'
+            : admission.kind === 'unsandboxed'
+              ? 'unsandboxed'
+              : 'unavailable',
+        review: deps.m3.procs.files.review,
         spawner,
       });
-      const cp = deps.checkpoints;
-      return Promise.resolve({
-        ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
+      return {
+        ...common({ ...run, outputDir: scope.cwd }, workspace),
         workingRoot: root,
         tempDir,
         hostId: null,
         workspace,
         async resolvePath(path) {
           const real = await workspace.realpath(isAbsolute(path) ? path : join(root, path));
-          return { real, inRoots: isWithin(real, root) || isWithin(real, tempDir) };
+          return {
+            real,
+            inRoots: readRoots.some((dir) => isWithin(real, dir, scope.caseInsensitive)),
+          };
         },
-      });
+      };
     },
   };
 }
@@ -140,8 +209,8 @@ function adapt<I, O>(
     ui: UiCallContext;
     /** The run's workspace, kept for U's media lookups during the call (`render_block`). */
     workspaces?: Map<string, ToolScope>;
-    /** The session's model has provider-native search (L04 profile `webSearch`). */
-    webSearch?: (sessionId: string) => boolean;
+    /** The run's current model has provider-native search (L04 profile `webSearch`). */
+    webSearch?: (runId: string) => boolean;
   },
 ): AnyToolSpec {
   const runRow = k.db.conn.prepare(
@@ -168,7 +237,13 @@ function adapt<I, O>(
     available: (ctx) =>
       spec.available({
         taint: ctx.tainted ? 'tainted' : deps.policy.taint.state(ctx.sessionId),
-        model: { webSearch: deps.webSearch?.(ctx.sessionId) ?? false, vision: false },
+        model: {
+          webSearch:
+            spec.providerExecuted && ctx.runId !== undefined
+              ? (deps.webSearch?.(ctx.runId) ?? false)
+              : false,
+          vision: false,
+        },
         local: true,
       }),
     async execute(input, ctx: ToolCtx) {
@@ -246,7 +321,7 @@ export function registerUiTools(
     engineRuns: Late<EngineRuns>;
     ui: UiCallContext;
     workspaces?: Map<string, ToolScope>;
-    webSearch?: (sessionId: string) => boolean;
+    webSearch?: (runId: string) => boolean;
     /** U's web and secret tools (`runner-web.ts`), adapted and registered with the UI tools. */
     extra?: (adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec) => AnyToolSpec[];
   },
@@ -257,6 +332,7 @@ export function registerUiTools(
     inputs: inputRunsOf(k, deps.m3.toolInputs.inputs, {
       runs: deps.engineRuns,
       limits: deps.m3.safety.limits.loop,
+      blocks: deps.m3.toolInputs.blocks,
     }),
   };
   const specs = [

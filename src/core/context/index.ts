@@ -1,24 +1,32 @@
-/**
- * Context (L07, the M3 half): assembly of each model call (§5.1), the Koda prompt (`prompts/`,
- * R105), token estimates, calibration and the context snapshot (§5.3, §5.4), the hard checks of
- * §6 and `chat.slashCommands` (§5.10). Compaction is M4.
- */
+/** Assembly, token accounting and session compaction (L07). */
 import type { Db } from '../db';
 import type { Clock } from '../kernel';
 import { createAssembler, type AssemblerDeps } from './assembly/assembler';
 import { sentResults, type SentResults } from './assembly/sent-results';
-import type { ContextAssembler, ContextFacade, ConversationsRead } from './ports';
+import type { ContextFacade, ConversationsRead } from './ports';
 import { createSlashCommands } from './slash-commands';
 import { createTokenAccounting, type TokenAccountingModule } from './tokens/accounting';
 import { calibrationStore } from './tokens/calibration';
 import { estimateCaches } from './tokens/estimates';
 import { stepEstimates, usageEstimator } from './tokens/step-estimates';
 
+export { isSkillCommand } from './slash-commands';
+export {
+  summaryInputTokens,
+  system as summaryInstructions,
+  validSummary,
+} from './compaction/summary';
+export { createCompactions } from './compaction/service';
+export type { CompactionDeps } from './compaction/deps';
 export type * from './ports';
+export { buildPreamble } from './assembly/turn-context';
+export { runtimeRoot, catchUp, type RuntimeMessage } from './compaction/runtime';
+export type { ContextResources } from './assembly/resources';
 export type { TokenAccountingModule } from './tokens/accounting';
 export { KODA_PROMPT_VERSION } from './prompts/version';
-export { RESULT_PREVIEW_ONLY } from './prompts/templates';
+export { RESULT_PREVIEW_ONLY, OUTCOME_UNKNOWN_RESULT, RESOLVED_RESULT } from './prompts/templates';
 export type { SentResults } from './assembly/sent-results';
+export { truncateToTokens, o200kCount } from './tokens/tokenizer';
 export { familyOfBrand } from './tokens/calibration';
 export { resolveAutoCompact } from './tokens/snapshot-row';
 export {
@@ -42,13 +50,14 @@ export interface ContextModule {
   /** What each tool call's result sent to the model (history replays it, §5.1). */
   sentResults: SentResults;
   /** Builds the assembler once S, T and G are composed (breakdown §2.5 steps 7–9). */
-  assembler(ports: AssemblerPorts): ContextAssembler;
+  assembler(ports: AssemblerPorts): ReturnType<typeof createAssembler>;
 }
 
 export function createContext(deps: {
   db: Db;
   clock: Clock;
   conversations: ConversationsRead;
+  supportsCompact?(runtime: string, sessionId?: string): boolean;
 }): ContextModule {
   const { db, clock } = deps;
   const calibration = calibrationStore({ db, clock });
@@ -57,7 +66,7 @@ export function createContext(deps: {
   return {
     accounting: createTokenAccounting({ db, clock, calibration, steps }),
     estimator: usageEstimator({ steps, calibration }),
-    facade: createSlashCommands({ conversations: deps.conversations }),
+    facade: createSlashCommands(deps),
     sentResults: sentResults({ db, clock }),
     assembler: (ports) => createAssembler({ ...ports, db, clock, caches, calibration, steps }),
   };

@@ -1,15 +1,22 @@
+import { PermissionModeSchema } from '@koda/contracts/entities/common';
+import { InstructionSourceSchema } from '@koda/contracts/entities/session';
 import type { Id } from '@koda/contracts/ids';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import { requireMessage, type MessageRow } from '../messages/rows';
+import { attendedRun } from '../queue/check-run';
 import { enqueueRun } from '../queue/enqueue';
+import { moveAhead } from '../queue/order';
+import { retryOnHost, retryRefused } from '../mirror/commands';
+import { activeMirror } from '../mirror/open';
+import type { RunProvenance } from '../queue/ports';
 import type { SendResult } from '../queue/send';
 import type { WriteTx } from '../../db';
 import { commitRewind } from '../sessions/rewind';
 import { requireConversation } from '../sessions/maintenance';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
-import { TERMINAL, requireRun } from './rows';
+import { openRetryOf, requireRun, TERMINAL, type RunRow } from './rows';
 
 /**
  * `runs.retry` (L06 §5.7). On the session's last agent message: a run with `trigger = 'retry'` and
@@ -32,15 +39,39 @@ function agentMessageOf(
 ): MessageRow {
   if ('messageId' in input) return requireMessage(ctx.db, input.messageId);
   requireRun(ctx.db, input.runId);
+  // Its last one also when a retry took its place: what stands before a steer is no answer.
   const row = ctx.db.conn
     .prepare(
       `select * from messages where run_id = ? and author_kind = 'agent'
-         and status <> 'superseded' order by ord desc limit 1`,
+        order by ord desc limit 1`,
     )
     .get(input.runId) as MessageRow | undefined;
   if (!row) throw new KodaError('message.not_retryable', { params: { runId: input.runId } });
   return row;
 }
+
+/**
+ * A retry answers for the same work: whoever clicks it, an instruction an agent wrote stays one and
+ * the mode stays under the cap it started with (L09 §5.1). It is a new root, watched by its user.
+ */
+function retryProvenance(run: RunRow, principal: Principal): RunProvenance {
+  return {
+    ...attendedRun('retry', principal),
+    instructionSource: InstructionSourceSchema.parse(run.instruction_source),
+    modeCap:
+      run.mode_cap === null || run.mode_cap_from === null
+        ? null
+        : { mode: PermissionModeSchema.parse(run.mode_cap), from: run.mode_cap_from },
+    chainDepth: run.chain_depth,
+    retryOfRunId: run.id,
+    taskId: run.task_id,
+  };
+}
+
+const queueIsPaused = (tx: WriteTx, conversationId: string): boolean =>
+  tx.conn
+    .prepare("select 1 from conversations where id = ? and queue_state = 'paused_after_failure'")
+    .get(conversationId) !== undefined;
 
 type RetryResult = { value: { runId: Id<'run'>; rewound: boolean }; changeSeq: number };
 
@@ -59,7 +90,10 @@ function retryNow(
   input: { messageId: string } | { runId: string },
   principal: Principal,
   send: RetrySend,
-): RetryResult {
+): RetryResult | Promise<RetryResult> {
+  const refused =
+    'runId' in input && retryRefused(ctx, input.runId, principal, { provenance: retryProvenance });
+  if (refused) return refused;
   const message = agentMessageOf(ctx, input);
   if (message.author_kind !== 'agent' || !RETRYABLE.has(message.status) || !message.run_id) {
     throw new KodaError('message.not_retryable', { params: { messageId: message.id } });
@@ -76,19 +110,31 @@ function retryNow(
          and branch = 'current' and status <> 'superseded' limit 1`,
     )
     .get(message.conversation_id, message.ord);
-  if (!later && active?.id === message.session_id) {
+  const last = !later && active?.id === message.session_id;
+  if (activeMirror(ctx, message.conversation_id))
+    return retryOnHost(ctx, message, run, last, principal, { provenance: retryProvenance });
+  if (last) {
     return ctx.db.write((tx) => {
+      // The old answer stays the last one until the retry writes. Another press, here or in another
+      // window, finds that retry and pays for no second one (R5760).
+      const open = openRetryOf(tx, run.id);
+      if (open) return { value: { runId: open, rewound: false }, changeSeq: ctx.feed.head() };
       const agent = ctx.agents.get(run.agent_id);
       if (!agent) throw new KodaError('agent.not_found', { params: { id: run.agent_id } });
       const runId = enqueueRun(ctx, tx, {
         sessionId: message.session_id,
         conversationId: message.conversation_id,
         agent,
-        principal,
-        trigger: 'retry',
-        retryOfRunId: run.id,
+        provenance: retryProvenance(run, principal),
         ...(run.input_message_id ? { inputMessageId: run.input_message_id } : {}),
       });
+      ctx.channels()?.retried(tx, run.id, runId);
+      // What waited behind the failure was written for its answer (§5.3 rule 4).
+      if (queueIsPaused(tx, message.conversation_id)) {
+        moveAhead(ctx, tx, { id: runId, sessionId: message.session_id }, 'first');
+        const event = { type: 'queue.continued', principal, payload: {} } as const;
+        ctx.log.append(tx, message.session_id, event);
+      }
       return {
         value: { runId, rewound: false },
         changeSeq: ctx.touch(tx, message.conversation_id),

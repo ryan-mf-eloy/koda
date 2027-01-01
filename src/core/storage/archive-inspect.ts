@@ -13,7 +13,6 @@ import {
 import { KodaError } from '../kernel';
 import { listingProblems } from './archive-check';
 import type { KnownSchemas } from './schema-hash';
-import { schemaHashOf } from './schema-hash';
 import { openZipEntry, readZipDirectory, type ZipEntry } from './zip-read';
 
 /** A manifest of 65 535 entries is about 13 MiB of JSON (review M1 #5). */
@@ -168,10 +167,9 @@ export async function inspectArchive(args: {
           params: { appVersion: manifest.appVersion },
         });
       }
-      const head = conn.prepare('select max(id) from schema_migrations').pluck().get();
       if (
-        head !== manifest.schemaHead ||
-        schemaHashOf(conn) !== schemas.hashAt(manifest.schemaHead)
+        !schemas.matches(conn, manifest.schemaHead) ||
+        conn.prepare('select max(id) from schema_migrations').pluck().get() !== manifest.schemaHead
       ) {
         throw new KodaError('import.schema_mismatch');
       }

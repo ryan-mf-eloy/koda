@@ -18,6 +18,8 @@ describe('KodaError', () => {
       expect(ERROR_CATALOGUE[code].retryable).toBe(true);
       expect(new KodaError(code).retryable).toBe(true);
     }
+    expect(new KodaError('host.offline').retryable).toBe(false);
+    expect(new KodaError('mcp.tool_error').retryable).toBe(false);
     expect(ERROR_CATALOGUE['db.corrupt'].retryable).toBe(false);
   });
 
@@ -31,7 +33,6 @@ describe('KodaError', () => {
     ] as const;
     for (const code of retryable) expect(ERROR_CATALOGUE[code].retryable, code).toBe(true);
     const notRetryable = [
-      'core.safe_mode',
       'devattach.refused',
       'storage.invalid_destination',
       'storage.busy',

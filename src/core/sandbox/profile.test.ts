@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildFsConfig, cacheEnv, HOME_TOOLCHAIN, INSTRUCTION_PATHS } from './profile';
+import {
+  buildFsConfig,
+  cacheEnv,
+  HOME_TOOLCHAIN,
+  SYSTEM_TOOLCHAIN,
+  INSTRUCTION_PATHS,
+} from './profile';
 import type { SandboxProfile } from './ports';
 
 const HOME = '/home/u';
@@ -34,10 +40,21 @@ describe('sandbox profile (L09 §5.10)', () => {
     expect(config.allowRead).toEqual(
       expect.arrayContaining(['/home/u/src', WT, '/home/u/.npm', '/home/u/.gitconfig']),
     );
-    expect(config.allowRead).toHaveLength(HOME_TOOLCHAIN.length + 4);
+    expect(config.allowRead).toHaveLength(HOME_TOOLCHAIN.length + SYSTEM_TOOLCHAIN.length + 4);
     // Nothing under the denylist is read back; git credentials stay denied inside ~/.config/git.
     expect(config.allowRead.some((p) => p.startsWith('/home/u/.ssh'))).toBe(false);
     expect(config.denyRead).toContain('/home/u/.config/git/credentials');
+  });
+
+  it('L09 AC 26: an unknown mount is unreadable unless a root was explicitly granted', () => {
+    const config = buildFsConfig({ ...profile, readExtra: ['/data/project'] }, ctx);
+    expect(config.denyRead).toContain('/');
+    expect(config.allowRead).toEqual(
+      expect.arrayContaining(['/usr', '/etc', '/bin', '/opt/homebrew', '/data/project']),
+    );
+    for (const path of ['/', '/data', '/big-data', '/var', '/var/lib', '/opt', '/Users', '/home']) {
+      expect(config.allowRead).not.toContain(path);
+    }
   });
 
   it('L09 AC 45: writes only to the write roots, the run temp dir and the overlay cache', () => {
@@ -47,13 +64,11 @@ describe('sandbox profile (L09 §5.10)', () => {
     expect(config.allowWrite).not.toContain('/home/u/.m2/repository');
   });
 
-  it('L09 AC 45: denies writes to instruction files, CI config and git internals (submodules too)', () => {
+  it('L09 AC 45: allows instruction and CI writes but protects git internals (submodules too)', () => {
     const config = buildFsConfig(profile, ctx);
-    for (const p of INSTRUCTION_PATHS) expect(config.denyWrite).toContain(`${WT}/${p}`);
+    for (const p of INSTRUCTION_PATHS) expect(config.denyWrite).not.toContain(`${WT}/${p}`);
     expect(config.denyWrite).toEqual(
       expect.arrayContaining([
-        `${WT}/AGENTS.md`,
-        `${WT}/.github/workflows`,
         `${WT}/.git/config`,
         `${WT}/.git/config.worktree`,
         `${WT}/.git/hooks`,
@@ -65,12 +80,6 @@ describe('sandbox profile (L09 §5.10)', () => {
     // The rest of the gitdir stays writable so `git commit` works.
     expect(config.denyWrite).not.toContain(`${WT}/.git`);
     expect(config.denyWrite).not.toContain(`${WT}/.git/objects`);
-  });
-
-  it('L09 AC 45: an approved persistent_instructions call may write the instruction files once', () => {
-    const config = buildFsConfig({ ...profile, allowInstructionWrites: true }, ctx);
-    expect(config.denyWrite).not.toContain(`${WT}/AGENTS.md`);
-    expect(config.denyWrite).toContain(`${WT}/.git/hooks`);
   });
 
   it('adds sandboxReadExtra and denylistExtra', () => {
@@ -125,16 +134,15 @@ describe('sandbox profile (L09 §5.10)', () => {
     );
   });
 
-  it('adv-m3 guardrails #10: nested instruction files are denied; non-toolchain system directories are not readable', () => {
+  it('adv-m3 guardrails #10: nested instruction writes stay possible and non-toolchain system directories are not readable', () => {
     const nested = buildFsConfig(profile, {
       ...ctx,
-      nestedInstructions: (root) => [`${root}/packages/x/CLAUDE.md`],
       kind: (p) => (p === '/mnt' || p === '/tmp' || p === '/run/user' ? 'dir' : null),
     });
-    expect(nested.denyWrite).toContain(`${WT}/packages/x/CLAUDE.md`);
+    expect(nested.denyWrite).not.toContain(`${WT}/packages/x/CLAUDE.md`);
     expect(nested.denyRead).toEqual(expect.arrayContaining(['/mnt', '/tmp', '/run/user']));
     expect(nested.denyRead).not.toContain('/srv');
     const mac = buildFsConfig(profile, { ...ctx, denyAbsent: true });
-    expect(mac.denyWrite).toContain(`${WT}/**/CLAUDE.md`);
+    expect(mac.denyWrite).not.toContain(`${WT}/**/CLAUDE.md`);
   });
 });

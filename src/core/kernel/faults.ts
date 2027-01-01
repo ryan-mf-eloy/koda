@@ -18,6 +18,8 @@ export type FaultPoint = (typeof FAULT_POINTS)[number];
 
 export interface FaultPoints {
   hit(point: FaultPoint): void;
+  /** A topic whose changes the feed leaves out (`KODA_FAULTS=feed.<topic>:drop`, L28 AC 4). */
+  drops?(topic: string): boolean;
 }
 
 export const noFaults: FaultPoints = { hit: () => undefined };
@@ -33,24 +35,27 @@ export class InjectedFault extends Error {
 export type FaultAction = 'exit' | 'throw';
 
 /**
- * Parses `KODA_FAULTS` (`point:action`, comma-separated). Unknown points or actions are ignored, so
+ * Parses `KODA_FAULTS` (`point:action` or `feed.<topic>:drop`, comma-separated). Unknown points or actions are ignored, so
  * a typo can never turn a production path into a crash. Call only when `__KODA_TEST_HOOKS__`.
  */
 export function faultsFromEnv(raw: string | undefined, exit: (code: number) => void): FaultPoints {
   const actions = new Map<string, FaultAction>();
+  const silent = new Set<string>();
   for (const entry of (raw ?? '').split(',')) {
     const [point, action] = entry.trim().split(':');
+    if (point?.startsWith('feed.') && action === 'drop') silent.add(point.slice('feed.'.length));
     if (point && (FAULT_POINTS as readonly string[]).includes(point)) {
       if (action === 'exit' || action === 'throw') actions.set(point, action);
     }
   }
-  if (actions.size === 0) return noFaults;
+  if (actions.size === 0 && silent.size === 0) return noFaults;
   return {
     hit(point) {
       const action = actions.get(point);
       if (action === 'exit') exit(137);
       if (action === 'throw') throw new InjectedFault(point);
     },
+    ...(silent.size > 0 ? { drops: (topic: string) => silent.has(topic) } : {}),
   };
 }
 

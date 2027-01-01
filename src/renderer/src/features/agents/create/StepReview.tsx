@@ -11,6 +11,7 @@ import { estimateTokens } from '../lib/tokens';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
 import { useSkillLibrary } from '../skills/use-skill-library';
+import { ReadingSummary } from '../common/ReadingSummary';
 import { StepHeading } from './StepHeading';
 
 export interface StepReviewProps {
@@ -67,14 +68,14 @@ export function StepReview({
   const skills = [
     ...form.skills.map((skill) => ({ key: skill.name, title: skill.title })),
     ...library
-      .filter((skill) => !form.disabledSkills.includes(skill.id))
+      .filter((skill) => !form.disabledSkills.includes(skill.name))
       .map((skill) => ({ key: skill.id, title: skill.title })),
   ];
   const problems = Object.values(errors);
 
   return (
     <div>
-      <StepHeading title={t('create.review.title')} description={t('create.review.description')} />
+      <StepHeading title={t('create.review.title')} />
       {problems.length > 0 ? (
         <p className="mb-4 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger">
           {t('create.review.fix')}
@@ -140,6 +141,12 @@ export function StepReview({
             <span className="text-xs text-fg-muted">
               {t('create.review.knowledge', { count: form.knowledge.length })}
             </span>
+            {form.knowledge.map((item) => (
+              <ReadingSummary key={item.id} item={item} name />
+            ))}
+            {form.knowledge.some((item) => item.readImages === 'model' || item.transcribeMedia) && (
+              <p className="text-xs text-fg-secondary">{t('indexing.charge')}</p>
+            )}
           </div>
         </Block>
       </div>

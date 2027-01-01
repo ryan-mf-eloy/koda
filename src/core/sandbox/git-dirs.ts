@@ -1,4 +1,12 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import {
+  constants,
+  openSync,
+  closeSync,
+  fstatSync,
+  readSync,
+  realpathSync,
+  lstatSync,
+} from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 /**
@@ -37,7 +45,7 @@ export function gitdirLine(text: string | null): string | null {
 
 function kindOf(path: string): 'dir' | 'file' | null {
   try {
-    const stat = statSync(path);
+    const stat = lstatSync(path);
     if (stat.isDirectory()) return 'dir';
     return stat.isFile() ? 'file' : null;
   } catch {
@@ -46,10 +54,18 @@ function kindOf(path: string): 'dir' | 'file' | null {
 }
 
 function readText(path: string): string | null {
+  if (kindOf(path) !== 'file') return null;
+  let fd: number | undefined;
   try {
-    return readFileSync(path, 'utf8');
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.size > 8192) return null;
+    const buf = Buffer.alloc(st.size);
+    return buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, 0));
   } catch {
     return null;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 }
 

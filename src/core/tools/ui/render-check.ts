@@ -1,5 +1,5 @@
 import { KodaError } from '../../kernel';
-import type { RenderableBlock } from './render-schemas';
+import { RenderBlockInputSchema, type RenderableBlock } from './render-schemas';
 
 /**
  * The checks of L08 §5.11 that Zod's shape cannot state: action hrefs (an app route or an
@@ -64,11 +64,19 @@ export function remoteUrls(block: RenderableBlock): string[] {
 }
 
 /** Every local file the block reads: image and file paths (not blobs or remote URLs). */
-export function localSources(block: RenderableBlock): string[] {
+export function localSources(
+  block: RenderableBlock,
+  artifact?: (id: string) => string | undefined,
+): string[] {
   const local = (s: string | undefined) => {
     if (s === undefined) return [];
     try {
-      return sourceKind(s) === 'path' ? [s] : [];
+      const kind = sourceKind(s);
+      if (kind === 'artifact') {
+        const value = artifact?.(s);
+        return value ? [value] : [];
+      }
+      return kind === 'path' ? [s] : [];
     } catch {
       return [];
     }
@@ -83,6 +91,14 @@ export function localSources(block: RenderableBlock): string[] {
     default:
       return [];
   }
+}
+
+/** Sources opened by this block. Retry and explain receive untyped input. */
+export function renderTargets(input: unknown, artifact?: (id: string) => string | undefined) {
+  const parsed = RenderBlockInputSchema.safeParse(input);
+  if (!parsed.success) return { paths: [], urls: [] };
+  const { block } = parsed.data;
+  return { paths: localSources(block, artifact), urls: remoteUrls(block) };
 }
 
 function checkSource(source: string, path: string): void {
@@ -141,8 +157,12 @@ export function checkBlock(block: RenderableBlock, agentExists: (id: string) => 
     case 'images':
       block.images.forEach((image, i) => checkSource(image.source, `block.images.${i}.source`));
       return;
+    case 'file': {
+      const kind = sourceKind(block.source);
+      if (kind === 'blob' || kind === 'remote') throw invalidBlock('block.source');
+      return;
+    }
     case 'stats':
-    case 'file':
       return;
   }
 }

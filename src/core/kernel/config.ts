@@ -1,3 +1,4 @@
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as z from 'zod';
 import { KodaError } from '@koda/contracts/errors';
@@ -19,6 +20,8 @@ export interface CoreConfig {
    * that was not stamped reports `dev`. Absent = `dev`.
    */
   buildId?: string;
+  /** Set on the Core of a host (L24b §2.6): the name of its desktop there. */
+  hostNamespace?: string;
   /** `crash-loop` when main restarts a looping Core in safe mode, else `user`. Absent = `user`. */
   safeModeReason?: SafeModeReason;
 }
@@ -32,6 +35,17 @@ export interface ServeOptions {
   iKnow: boolean;
   /** The only `Origin` a dev-attach upgrade may come from. */
   devOrigin: string;
+  /** The Core of a host (L24b §5.13): where its desktop finds it. */
+  link?: LinkOptions;
+}
+
+export interface LinkOptions {
+  /** `run/core.sock` of the namespace. The pid file and `core.port` stand next to it. */
+  socket: string;
+  /** A TCP port on the loopback instead, for a host whose sshd does not forward to a socket. */
+  loopback: boolean;
+  /** Returns when the Core listens, and leaves it running. */
+  detach: boolean;
 }
 
 /**
@@ -66,23 +80,59 @@ const ConfigSchema = z.object({
 });
 
 const ListenSchema = z.string().regex(/^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/);
+/** `hosts.namespace` (L24b §2.1). */
+const NamespaceSchema = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const OriginSchema = z.url().refine((url) => new URL(url).origin === url, 'not an origin');
 
 function invalid(detail: string): KodaError {
   return new KodaError('core.invalid_config', { detail });
 }
 
-function parseListen(value: string | undefined): ServeOptions['listen'] {
+/**
+ * The namespace is a folder of the host (`~/.koda/n/<namespace>/data`), so the data folder names it
+ * and no second argument can say something else.
+ */
+function parseLink(
+  dataDir: string,
+  values: { socket?: string | undefined; loopback: boolean; detach: boolean },
+): { namespace: string; link: LinkOptions } | undefined {
+  const { socket, loopback, detach } = values;
+  if (socket === undefined) {
+    if (loopback || detach) throw invalid('invalid: socket');
+    return undefined;
+  }
+  const namespace = basename(dirname(dataDir));
+  if (
+    !isAbsolute(dataDir) ||
+    basename(dataDir) !== 'data' ||
+    !NamespaceSchema.safeParse(namespace).success
+  )
+    throw invalid('invalid: data-dir');
+  if (normalize(socket) !== join(dirname(dataDir), 'run', 'core.sock'))
+    throw invalid('invalid: socket');
+  return { namespace, link: { socket, loopback, detach } };
+}
+
+function parseListen(value: string | undefined, devServer: boolean): ServeOptions['listen'] {
   if (value === undefined) return { ...DEFAULT_LISTEN };
   if (!ListenSchema.safeParse(value).success) throw invalid('invalid: listen');
   const cut = value.lastIndexOf(':');
   const host = value.slice(0, cut).replace(/^\[(.*)\]$/, '$1');
   const port = Number(value.slice(cut + 1));
+  if (port === 0 && devServer && host === DEFAULT_LISTEN.host) return { host, port };
   if (port < 1 || port > 65_535) throw invalid('invalid: listen');
   return { host, port };
 }
 
 const COMMANDS: readonly HostCommand[] = ['serve', 'version', 'vault', 'info'];
+
+function parseCommand(positionals: string[]): Pick<HostArgs, 'command' | 'positionals'> {
+  const command = (positionals[0] ?? 'info') as HostCommand;
+  // `vault` takes its sub-command (checked by the vault CLI); every other command stands alone.
+  const most = command === 'vault' ? 2 : 1;
+  if (!COMMANDS.includes(command) || positionals.length > most) throw invalid('unknown command');
+  return { command, positionals: positionals.length > 0 ? positionals : [command] };
+}
 
 /**
  * Reads argv and env for a host entry. `--data-dir` wins over `KODA_DATA_DIR`, which wins over
@@ -111,15 +161,15 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
         'dev-attach': { type: 'boolean', default: false },
         'i-know': { type: 'boolean', default: false },
         'dev-origin': { type: 'string', default: DEFAULT_DEV_ORIGIN },
+        socket: { type: 'string' },
+        loopback: { type: 'boolean', default: false },
+        detach: { type: 'boolean', default: false },
       },
     }));
   } catch (error) {
     throw invalid((error as Error).message);
   }
-  const command = (positionals[0] ?? 'info') as HostCommand;
-  // `vault` takes its sub-command (checked by the vault CLI); every other command stands alone.
-  const most = command === 'vault' ? 2 : 1;
-  if (!COMMANDS.includes(command) || positionals.length > most) throw invalid('unknown command');
+  const command = parseCommand(positionals);
   const dataDir = values['data-dir'] ?? dirs.env['KODA_DATA_DIR'] ?? defaultHeadlessDataDir(dirs);
   const parsed = ConfigSchema.safeParse({
     flavour: values.flavour,
@@ -140,18 +190,24 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
   }
   if (!OriginSchema.safeParse(values['dev-origin']).success) throw invalid('invalid: dev-origin');
   const { buildId, appVersion, ...rest } = parsed.data;
+  const host = parseLink(rest.dataDir, values);
   const config: CoreConfig = {
     ...rest,
     appVersion,
+    ...(host ? { hostNamespace: host.namespace } : {}),
     ...(buildId === undefined ? {} : { buildId }),
   };
   const serve: ServeOptions = {
-    listen: parseListen(values.listen),
+    listen: parseListen(
+      values.listen,
+      command.command === 'serve' && config.flavour === 'headless' && values['dev-attach'],
+    ),
     devAttach: values['dev-attach'],
     iKnow: values['i-know'],
     devOrigin: values['dev-origin'],
+    ...(host ? { link: host.link } : {}),
   };
-  return { command, positionals: positionals.length > 0 ? positionals : [command], config, serve };
+  return { ...command, config, serve };
 }
 
 /** The Core configuration alone (see `loadHostArgs`). */

@@ -1,11 +1,11 @@
 import { join } from 'node:path';
 import type { PriceRule } from '@koda/contracts/entities/price';
 import type { UsageEventInput } from '@koda/contracts/entities/usage';
-import { MIGRATIONS, createChangeFeed, openDb, runMigrations } from '../db';
+import { MIGRATIONS, createChangeFeed, createEventStore, openDb, runMigrations } from '../db';
 import { createDomainBus, type DomainEvents } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
 import { createUsageLedger } from './recorder';
-import type { LocalModels, PricedRule, PriceRules, UsageEstimator } from './ports';
+import type { LocalModels, MirrorSources, PricedRule, PriceRules, UsageEstimator } from './ports';
 
 /**
  * Test-only harness of the usage module: a migrated temp database, the fake kernel with a
@@ -56,6 +56,7 @@ export interface UsageHarnessOptions {
   timezone?: string;
   estimator?: UsageEstimator;
   localModels?: LocalModels;
+  mirrored?: MirrorSources;
 }
 
 export function usageHarness(options: UsageHarnessOptions = {}) {
@@ -74,6 +75,10 @@ export function usageHarness(options: UsageHarnessOptions = {}) {
   });
   const feed = createChangeFeed({ db, clock: kernel.clock, bus: kernel.bus });
   const domainBus = createDomainBus();
+  const events = {
+    events: createEventStore({ db, clock: kernel.clock, ids: kernel.ids }),
+    domainBus,
+  };
   const recorded: DomainEvents['usage.recorded'][] = [];
   domainBus.on('usage.recorded', (payload) => recorded.push(payload));
   const prices = fakePriceRules();
@@ -88,10 +93,13 @@ export function usageHarness(options: UsageHarnessOptions = {}) {
     priceRules: prices,
     timezone: () => timezone,
     ...(options.estimator ? { estimator: options.estimator } : {}),
+    publisher: events,
+    ...(options.mirrored ? { mirrored: options.mirrored } : {}),
     ...(options.localModels ? { localModels: options.localModels } : {}),
   });
   return {
     ...kernel,
+    file,
     db,
     feed,
     domainBus,

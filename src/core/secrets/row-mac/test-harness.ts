@@ -129,7 +129,7 @@ export function insertAgent(db: Db, id: string, mac = 'unsigned', mode = 'ask') 
     .prepare(
       `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
          output_dir, sort_key, created_at, updated_at, perm_mode, perm_mac)
-       values (?, ?, ?, 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0, ?, ?)`,
+       values (?, ?, ?, 'Writer', 's', 'bean', 'fog', '', 1, 0, 0, ?, ?)`,
     )
     .run(id, id, id, mode, mac);
 }

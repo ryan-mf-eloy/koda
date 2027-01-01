@@ -2,13 +2,14 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, Task, TaskWorkflow } from '@/domain';
 import { Button } from '@/design-system/primitives';
-import { capRows, type TasksSummary } from '../lib/summary';
+import { capRows, type TaskKindCounts } from '../lib/summary';
 import { MoreLink } from './MoreLink';
 import { SectionHeading } from './SectionHeading';
+import { TaskBalance } from './TaskBalance';
 import { TaskRow } from './TaskRow';
 
 export interface TasksSectionProps {
-  summary: TasksSummary;
+  counts: TaskKindCounts;
   /** Tasks that need you, are in review or in progress, in reading order. */
   active: Task[];
   agents: Agent[];
@@ -17,25 +18,15 @@ export interface TasksSectionProps {
 }
 
 /** The work in motion: what waits on the user first, then what is in review and in progress. */
-export function TasksSection({ summary, active, agents, workflow, max }: TasksSectionProps) {
+export function TasksSection({ counts, active, agents, workflow, max }: TasksSectionProps) {
   const { t } = useTranslation('home');
   const { shown, more } = capRows(active, max);
-  const fresh = summary.open === 0 && summary.doneToday === 0;
-  const counts = [
-    summary.needsYou.length ? t('tasks.count.needsYou', { count: summary.needsYou.length }) : null,
-    summary.inReview ? t('tasks.count.inReview', { count: summary.inReview }) : null,
-    summary.inProgress ? t('tasks.count.inProgress', { count: summary.inProgress }) : null,
-  ].filter((item): item is string => Boolean(item));
+  const fresh = Object.values(counts).every((count) => count === 0);
 
   return (
     <section aria-labelledby="home-tasks" className="flex min-w-0 flex-col gap-1">
-      <SectionHeading
-        id="home-tasks"
-        title={t('tasks.title')}
-        detail={counts}
-        to="/tasks"
-        linkLabel={t('tasks.open')}
-      />
+      <SectionHeading id="home-tasks" title={t('tasks.title')} to="/tasks" />
+      <TaskBalance counts={counts} workflow={workflow} />
       {fresh ? (
         <div className="flex flex-col items-start gap-3 py-2">
           <p className="max-w-96 text-sm text-fg-secondary">{t('tasks.empty')}</p>

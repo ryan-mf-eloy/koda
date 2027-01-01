@@ -1,4 +1,5 @@
-import type { Integration, IntegrationCategory, McpServer } from '@/domain';
+import type { IntegrationCategory, McpServer } from '@/domain';
+import type { CatalogueItem as Integration } from '@/services/integrations';
 
 /** A catalog category (MCP servers have their own pill). */
 export type Category = Exclude<IntegrationCategory, 'mcp'>;
@@ -107,6 +108,10 @@ export function catalogSections(
   query = '',
 ): CatalogSection[] {
   const sorted = [...integrations].sort(byName);
+  const mcpApps = (items: Integration[], local: boolean) =>
+    items
+      .filter((row) => row.category === 'mcp' && (row.kind === 'local-mcp') === local)
+      .map(asIntegration);
   const local = servers.filter((server) => server.transport === 'stdio');
   const remote = servers.filter((server) => server.transport === 'http');
   let list: (CatalogSection | null)[];
@@ -129,7 +134,13 @@ export function catalogSections(
     const rest = sorted.filter((item) => !recommended.includes(item));
     list = [
       section('recommended', 'recommended', recommended.map(asIntegration), null),
-      section('local', 'local', local.map(asServer), PREVIEW_ROWS, 'mcp'),
+      section(
+        'local',
+        'local',
+        [...local.map(asServer), ...mcpApps(rest, true)],
+        PREVIEW_ROWS,
+        'mcp',
+      ),
       ...categories.map((category) =>
         section(
           category,
@@ -140,14 +151,20 @@ export function catalogSections(
           category,
         ),
       ),
-      section('remote', 'remote', remote.map(asServer), PREVIEW_ROWS, 'mcp'),
+      section(
+        'remote',
+        'remote',
+        [...remote.map(asServer), ...mcpApps(rest, false)],
+        PREVIEW_ROWS,
+        'mcp',
+      ),
     ];
   } else if (filter === 'connected') {
     list = [section('connected', 'connected', sorted.filter(isSetUp).map(asIntegration), null)];
   } else if (filter === 'mcp') {
     list = [
-      section('local', 'local', local.map(asServer), null),
-      section('remote', 'remote', remote.map(asServer), null),
+      section('local', 'local', [...local.map(asServer), ...mcpApps(sorted, true)], null),
+      section('remote', 'remote', [...remote.map(asServer), ...mcpApps(sorted, false)], null),
     ];
   } else {
     list = [

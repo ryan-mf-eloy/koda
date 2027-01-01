@@ -2,9 +2,10 @@ import type { BudgetBasis, BudgetScope } from '@koda/contracts/entities/guardrai
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
+import type { CompanionWrite } from './ports';
 import type { CoveredTicket } from '../kill-switch/covered';
 import type { BudgetsContext } from './context';
-import { BUDGETS_TABLE, coveredValues, narrowBudget, type BudgetRow } from './store';
+import { BUDGETS_TABLE, TOKEN_RANGE, coveredValues, narrowBudget, type BudgetRow } from './store';
 
 /**
  * Budget commands (L09 §3.2, §5.13): `setBudget`, `removeBudget`, `Budgets.copyAgentDay` and the
@@ -20,7 +21,7 @@ export const BUDGET_RANGES: Readonly<Record<BudgetScope, { min: number; max: num
   'agent-day': { min: 0.01 * USD, max: 10_000 * USD },
   'workspace-month': { min: 1 * USD, max: 1_000_000 * USD },
 };
-export const TOKEN_RANGE = { min: 100_000, max: 100_000_000 } as const;
+export { TOKEN_RANGE } from './store';
 const DEFAULT_BASIS: Readonly<Record<BudgetScope, BudgetBasis>> = {
   run: 'equivalent',
   'agent-day': 'billable',
@@ -181,23 +182,28 @@ export async function removeBudget(
 }
 
 /**
- * `Budgets.copyAgentDay` (§3.2, L10 §5.3): inside the caller's transaction, copies the source
- * agent's own `agent-day` row (never the default) with a fresh id, signed with the caller's
- * ticket (`unsigned` without one, for M's next sealing step). `budget_state` is not copied.
+ * L09 §3.2 and L10 §5.3. A covered insert needs its final key before the synchronous
+ * transaction. Re-read the effective limits inside that transaction. With a locked vault
+ * M returns only the narrower of stored and default, including any pending narrowing.
  */
-export function copyAgentDay(
-  ctx: BudgetsContext,
-  from: string,
-  to: string,
-  tx: WriteTx,
-  ticket: CoveredTicket | null,
-): string | null {
-  const source = ctx.store.own('agent-day', from);
-  if (!source) return null;
-  const copy: BudgetRow = { ...source, id: ctx.ids.next('bud'), agentId: to };
-  const mac = ticket ? ticket.sign(BUDGETS_TABLE, copy.id, coveredValues(copy), tx) : 'unsigned';
-  upsert(ctx, tx, copy, mac);
-  return copy.id;
+export async function copyAgentDay(ctx: BudgetsContext, from: string, companion?: CompanionWrite) {
+  const sourceId = ctx.store.own('agent-day', from)?.id;
+  const id = sourceId ? ctx.ids.next('bud') : null;
+  const rows = [...(companion?.changes ?? [])];
+  if (id) rows.push({ table: BUDGETS_TABLE, key: id, op: 'insert' });
+  const ticket = rows.length && ctx.vault.unlocked() ? await ctx.covered.prepare(rows) : null;
+  return (to: string, tx: WriteTx): string | null => {
+    const source = ctx.store.own('agent-day', from);
+    if (source?.id !== sourceId) throw new KodaError('db.conflict');
+    companion?.apply(tx, ticket);
+    if (!source || !id) return null;
+    if (ctx.vault.unlocked() !== Boolean(ticket) || ctx.store.get(id))
+      throw new KodaError('db.conflict');
+    const copy: BudgetRow = { ...source, id, agentId: to };
+    const mac = ticket ? ticket.sign(BUDGETS_TABLE, id, coveredValues(copy), tx) : 'unsigned';
+    upsert(ctx, tx, copy, mac);
+    return id;
+  };
 }
 
 /** `extend` on a `budget` approval: the run limit (and token limit) again (§5.13 "Effects"). */
@@ -208,6 +214,15 @@ export function extendRun(
 ): void {
   const row = ctx.store.effective('run', run.agentId);
   if (!row) return;
+  const { limitMicroUsd: extraMicroUsd, limitTokens } = row;
+  addExtension(tx, run.rootRunId, { extraMicroUsd, extraTokens: limitTokens ?? 0 });
+}
+
+export function addExtension(
+  tx: WriteTx,
+  rootRunId: string,
+  { extraMicroUsd, extraTokens }: { extraMicroUsd: number; extraTokens: number },
+): void {
   tx.conn
     .prepare(
       `insert into run_budget_extensions (run_id, extra_micro_usd, extra_tokens) values (?, ?, ?)
@@ -215,5 +230,5 @@ export function extendRun(
          extra_micro_usd = extra_micro_usd + excluded.extra_micro_usd,
          extra_tokens = extra_tokens + excluded.extra_tokens`,
     )
-    .run(run.rootRunId, row.limitMicroUsd, row.limitTokens ?? 0);
+    .run(rootRunId, extraMicroUsd, extraTokens);
 }

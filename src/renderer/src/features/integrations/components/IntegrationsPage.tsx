@@ -1,10 +1,11 @@
+import { useIntegrationViews, useMcpServers } from '@/services/integrations';
 import { Blocks } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { MascotLoader } from '@/design-system/mascots';
 import { ComingSoon, Page, PageHeader } from '@/design-system/primitives';
-import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { RightPanelContent, usePageTab, useWayBack } from '@/shared/layout';
 import { DEEP_LINK_PARAMS, deepLinkTarget } from '../lib/deep-link';
 import type { CatalogFilter } from '../lib/filter';
 import { useIntegrations } from '../store';
@@ -18,21 +19,17 @@ import { McpLogDialog } from './McpLogDialog';
 /** `/integrations`: the catalog of apps and MCP servers agents can use. */
 export function IntegrationsPage() {
   const { t } = useTranslation('integrations');
+  const back = useWayBack(['/integrations'], '/settings/integrations');
   usePageTab({ title: t('title'), icon: <Blocks strokeWidth={1.75} /> });
 
-  const status = useIntegrations((state) => state.status);
-  const load = useIntegrations((state) => state.load);
-  const logServer = useIntegrations((state) =>
-    state.mcpServers.find((server) => server.id === state.logId),
-  );
+  const { status, data: integrations, refetch, error } = useIntegrationViews();
+  const servers = useMcpServers();
+  const logId = useIntegrations((state) => state.logId);
+  const logServer = servers.data.find((server) => server.id === logId);
   const openLog = useIntegrations((state) => state.openLog);
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<CatalogFilter>('all');
   const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   const ready = status === 'ready';
 
@@ -41,8 +38,8 @@ export function IntegrationsPage() {
   const linkedIntegration = params.get(DEEP_LINK_PARAMS.integration);
   const linkedAccount = params.get(DEEP_LINK_PARAMS.account);
   useEffect(() => {
-    if (!ready || !linkedIntegration) return;
-    const { integrations, openDrawer, openConnect } = useIntegrations.getState();
+    if (!ready || !linkedIntegration || !integrations) return;
+    const { openDrawer, openConnect } = useIntegrations.getState();
     const target = deepLinkTarget(integrations, linkedIntegration, linkedAccount);
     if (target?.kind === 'drawer') openDrawer(target.integrationId, target.accountId);
     else if (target?.kind === 'connect') openConnect(target.integrationId);
@@ -55,15 +52,11 @@ export function IntegrationsPage() {
       },
       { replace: true },
     );
-  }, [ready, linkedIntegration, linkedAccount, setParams]);
+  }, [ready, integrations, linkedIntegration, linkedAccount, setParams]);
 
   return (
     <Page>
-      <PageHeader
-        title={t('title')}
-        icon={<Blocks strokeWidth={1.75} />}
-        description={t('description')}
-      />
+      <PageHeader title={t('title')} back={{ label: t('common:actions.back'), onClick: back }} />
       {ready ? (
         <CatalogView
           filter={filter}
@@ -74,14 +67,7 @@ export function IntegrationsPage() {
       ) : status === 'unavailable' ? (
         <ComingSoon fill />
       ) : status === 'error' ? (
-        <ComingSoon
-          fill
-          errorKey="core.internal"
-          onRetry={() => {
-            useIntegrations.setState({ status: 'idle' });
-            void load();
-          }}
-        />
+        <ComingSoon fill errorKey={error?.code ?? 'core.internal'} onRetry={refetch} />
       ) : (
         <div className="flex flex-1 items-center justify-center">
           <MascotLoader variant="page" label={t('loading')} />
@@ -92,7 +78,7 @@ export function IntegrationsPage() {
       <AddMcpServerDialog />
       <McpLogDialog server={logServer ?? null} onClose={() => openLog(null)} />
       {ready ? (
-        <RightPanelContent>
+        <RightPanelContent kind="overview">
           <IntegrationsSidePanel />
         </RightPanelContent>
       ) : null}

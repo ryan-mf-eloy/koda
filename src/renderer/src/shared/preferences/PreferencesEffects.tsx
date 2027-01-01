@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
-import { i18n } from '@/shared/i18n';
+import { useLayoutEffect } from 'react';
+import { setLocale } from '@/shared/i18n';
 import { platform } from '@/shared/lib/platform';
 import { fontScaleVarNames, fontScaleVars } from './font-scale';
 import { resolveTheme, usePreferences } from './preferences-store';
 
-/** Mirrors preferences onto <html> so tokens and variants react to them. Renders nothing. */
+/**
+ * Mirrors preferences onto <html> so tokens and variants react to them, before
+ * anything is painted with other values. Renders nothing.
+ */
 export function PreferencesEffects(): null {
   const theme = usePreferences((state) => state.theme);
   const density = usePreferences((state) => state.density);
@@ -12,7 +15,7 @@ export function PreferencesEffects(): null {
   const reduceMotion = usePreferences((state) => state.reduceMotion);
   const fontSize = usePreferences((state) => state.fontSize);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     const apply = () => (root.dataset['theme'] = resolveTheme(theme));
     apply();
@@ -22,14 +25,14 @@ export function PreferencesEffects(): null {
     return () => media.removeEventListener('change', apply);
   }, [theme]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset['density'] = density;
     root.dataset['platform'] = platform;
     root.dataset['motion'] = reduceMotion ? 'reduced' : 'full';
   }, [density, reduceMotion]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     for (const name of fontScaleVarNames) root.style.removeProperty(name);
     const vars = fontScaleVars(fontSize);
@@ -39,9 +42,9 @@ export function PreferencesEffects(): null {
     document.body.style.lineHeight = vars['--text-sm--line-height'] ?? '';
   }, [fontSize]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.lang = locale;
-    void i18n.changeLanguage(locale);
+    void setLocale(locale);
   }, [locale]);
 
   return null;

@@ -5,6 +5,7 @@ import type {
 } from '@koda/contracts/entities/approval';
 import type {
   EffectiveMode,
+  EnforcementView,
   ReasonCode,
   RuleFields,
   TaintState,
@@ -12,7 +13,7 @@ import type {
 import type { Principal } from '@koda/contracts/principal';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { WriteTx } from '../db';
-import type { CallFacts } from './decide/types';
+import type { GrantFacts, CallFacts, ComputerFacts } from './decide/types';
 
 /**
  * Ports of the guardrails module (L09). Frozen at the M3 contract freeze as names and the
@@ -25,6 +26,9 @@ import type { CallFacts } from './decide/types';
 
 /** One tool call as the pipeline (T) presents it to `decide` (L09 §5.3). */
 export interface DecisionInput {
+  dispatchRecheck?: true;
+  appServerId?: string;
+  mcpApp?: true;
   runId: string;
   stepId: string;
   agentId: string;
@@ -32,7 +36,7 @@ export interface DecisionInput {
   toolName: string;
   classes: readonly ToolClass[];
   argsDigest: string;
-  /** Canonical, redacted args the matchers read (command argv, paths, host, recipients). */
+  /** Transient input for matching. A Retry can carry verified plaintext. Never persist these fields. */
   args: Readonly<Record<string, unknown>>;
   /**
    * G (additive): what the pipeline already knows about the call beyond its args — resolved
@@ -40,6 +44,8 @@ export interface DecisionInput {
    * fields are derived from `args` (`path`, `command`, `url`) or default to the safe value.
    */
   facts?: DecisionFacts;
+  /** How the run was when it made a call that is only decided now (L24b §5.19). The stricter wins. */
+  recorded?: { mode: EffectiveMode; unattended: boolean; external: boolean; tainted?: boolean };
 }
 
 /**
@@ -47,12 +53,27 @@ export interface DecisionInput {
  * them in the prepare step from the `ToolSpec` (adv-m3 guardrails #4); `shell` carries the shell
  * tool's working directory (realpath) and the names of its `env` (#3).
  */
-export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes' | 'command'>> & {
+export type DecisionFacts = Partial<
+  Omit<CallFacts, 'toolName' | 'classes' | 'command' | 'computer'>
+> & {
+  /** Asked at each decision: a grant or a taint can come or go while the call waits. */
+  computer?: () => ComputerFacts & { ownObservationOnly: boolean };
   command?: CallFacts['command'];
-  shell?: { cwd?: string; env?: readonly string[] };
+  /**
+   * The shell call's command line **as validated**, never redacted (adv-m3 round 2 N1): `decide`
+   * judges exactly what runs; only what is stored and shown is redacted.
+   */
+  shell?: { line?: string; cwd?: string; env?: readonly string[] };
 };
 
 export interface Decision {
+  /** Core-only facts from this evaluation. They never enter the approval details. */
+  audit?: {
+    principal: string;
+    unattended: boolean;
+    classes: readonly ToolClass[];
+    recipient?: CallFacts['recipient'];
+  };
   decision: 'allow' | 'ask' | 'deny';
   reasonCodes: readonly ReasonCode[];
   effectiveMode: EffectiveMode;
@@ -63,6 +84,8 @@ export interface Decision {
   /** G (additive): whether "Always allow" may be offered, and the rule it would create. */
   alwaysOffered?: boolean;
   proposedRule?: RuleFields | null;
+  /** "Allow for this session" is a possible answer (L23 §5.5). */
+  sessionOffered?: boolean;
 }
 
 /** G: the synchronous policy (L09 §8: p99 < 1 ms). */
@@ -92,6 +115,7 @@ export interface Taint {
 
 /** A: raising and resolving approvals (L09 §5.8). */
 export interface RaiseApprovalInput {
+  mcpApp?: true;
   kind: ApprovalKind;
   runId: string | null;
   stepId: string | null;
@@ -125,6 +149,12 @@ export interface CoveredRows {
   apply(tx: WriteTx, ticket: unknown): void;
   /** A revocation recorded in the overlay while locked (M `revokeCovered`, §5.14 item 1). */
   revoke(tx: WriteTx, table: string, key: string, by: Principal): void;
+  /**
+   * Rows verified or signed earlier and deleted since (adv-m3 round 2 tools N9), at their last
+   * verified covered values plus the key: a deleted `ask` rule or budget keeps applying until the
+   * load restores it. Absent in unit tests.
+   */
+  missing?(table: string): Record<string, string | number | null>[];
 }
 
 export interface CoveredRowChange {
@@ -136,6 +166,9 @@ export interface CoveredRowChange {
 
 /** What `decide` needs about a run or a session's next run (owners: S, agents, L20). */
 export interface RunPolicyFacts {
+  runtimeMax?: EffectiveMode;
+  recheckStepId?: string;
+  conversationId?: string;
   runId: string | null;
   rootRunId: string | null;
   sessionId: string;
@@ -156,8 +189,13 @@ export interface RunPolicyFacts {
   extraDirs: readonly { path: string; access: 'read' | 'write' }[];
   /** Coding sessions: the worktree (read/write) and its repository root (read). */
   worktree: string | null;
+  worktreeId?: string;
   repoRoot: string | null;
   tempDir: string | null;
+  /** Whatever its session says: it asks from a computer that this one does not trust (§5.20). */
+  tainted?: boolean;
+  /** The automation this run belongs to, with the URLs a person wrote in its instruction. */
+  automation?: { id: string; urls: readonly string[] };
 }
 
 export interface RunFactsSource {
@@ -168,20 +206,56 @@ export interface RunFactsSource {
   agentRuntime(agentId: string): string | undefined;
 }
 
-/** The registry's classes of a tool (T, L08 §5.3 step 2); null for an unknown tool. */
+export interface IntegrationDecision {
+  grant: GrantFacts;
+  classes: readonly ToolClass[];
+  externalRead?: boolean;
+  replyInPlace?: boolean;
+  /** An agent behind the run has no grant of its own for the account (step 24, L19 §5.4). */
+  borrowed?: boolean;
+  recipient?: CallFacts['recipient'];
+  urls?: readonly string[];
+  /** A payload this version knows whole: no hidden link, and only files that the run wrote. */
+  plain?: boolean;
+}
+export interface ToolFacts {
+  integration?(
+    args: Readonly<Record<string, unknown>>,
+    run: RunPolicyFacts,
+    stepId?: string,
+  ): IntegrationDecision | null;
+
+  /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
+  persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
+  /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
+  fileTool?: boolean;
+  /** An action of a page or a screen. Decided without its facts, it asks each time (L23 §5.5). */
+  computer?: boolean;
+  /** Nested local and remote reads when the pipeline has no prepared facts. */
+  readTargets?(input: unknown): { paths: readonly string[]; urls: readonly string[] };
+}
+
+/** The registry's classes of a tool (T, L08 §5.3 step 2). */
 export interface ToolClassesSource {
-  lookup(toolName: string): {
-    classes: readonly ToolClass[];
-    dynamicClasses: boolean;
-    /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
-    persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
-    /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
-    fileTool?: boolean;
-  } | null;
+  lookup(
+    toolName: string,
+    owner?: RunPolicyFacts,
+    appServerId?: string,
+  ):
+    | (ToolFacts & {
+        classes: readonly ToolClass[];
+        dynamicClasses: boolean;
+      })
+    | null;
 }
 
 /** Facts of other packages `decide` reads every call (each defaults to the safe value). */
 export interface PolicyEnvironment {
+  runtimeEnforcement?(
+    agentId: string,
+    hostId?: string,
+    sessionId?: string,
+  ): EnforcementView | undefined;
   killEngaged(): boolean;
   /**
    * P: whether the sandbox is required and active for a target, its `allowUnsandboxed` switch,

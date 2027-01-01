@@ -2,12 +2,12 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { EffortLevelSchema, PermissionModeSchema } from './common';
 import { ModelIdSchema } from './model';
-import { RunViewSchema } from './session';
+import { RunViewSchema, SessionViewSchema, SyncStateSchema } from './session';
 
 /**
  * Conversations (L06 §2.1, §4.3, §5.10, §9), M1 subset. The view carries the columns of the M1
  * migration `20261214000500_engine_conversations`; `taskId` (M7), `automationId` (M7),
- * `worktreeId` (M6), `hostId` (M10), the active session (M3) and `external_thread_key` (M3) join
+ * `hostId` (M10), the active session (M3) and `external_thread_key` (M3) join
  * their owner milestones, compatibly. Timestamps are stored as ms and exposed as ISO-8601 (L00 §4.1).
  */
 
@@ -85,6 +85,12 @@ export const ConversationTagSchema = z.string().trim().min(1).max(CONVERSATION_L
 /** L06 §2.1 row as the contract returns it (M1 columns). */
 export const ConversationSchema = z.object({
   id: ConversationIdSchema,
+  worktreeId: idSchema('wtr').optional(),
+  /** Where its runs work; absent on this computer (L24b §5.5). */
+  hostId: idSchema('hst').optional(),
+  notEnforced: SessionViewSchema.shape.notEnforced.optional(),
+  /** The session of the conversation is the copy of one on a host (L24b §5.24). */
+  mirror: z.object({ hostId: idSchema('hst'), syncState: SyncStateSchema }).optional(),
   kind: ConversationKindSchema,
   title: z.string().max(CONVERSATION_LIMITS.titleMax),
   titleSource: TitleSourceSchema,

@@ -1,6 +1,6 @@
-import type { Clock, IdGenerator } from '../kernel';
+import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { ChangeFeed, Db, WriteTx } from '../db';
-import type { InboxEvents } from './ports';
+import type { InboxEvents, InboxNotices, NoticeSource } from './ports';
 import { countItems } from './queries';
 
 export interface InboxDeps {
@@ -8,6 +8,7 @@ export interface InboxDeps {
   feed: ChangeFeed;
   clock: Clock;
   ids: IdGenerator;
+  logger: Logger;
   bus: InboxEvents;
   /** L01 §5.3 safe mode: the wake timer is not armed (lists filter by time alone). */
   safeMode?: boolean;
@@ -30,6 +31,8 @@ export interface InboxContext extends InboxDeps {
   rearm(): void;
   /** True once the needs-you projection is attached (M3): filters and counts read it. */
   projection(): boolean;
+  notices(): InboxNotices | undefined;
+  notice: NoticeSource['notice'];
 }
 
 /** Feed rows per item up to this many changed items; beyond, one `invalidate` row. */
@@ -38,18 +41,21 @@ const ROWS_PER_ITEM_MAX = 50;
 export function createInboxContext(
   deps: InboxDeps,
   rearm: () => void,
-  projection: () => boolean = () => false,
+  projection: () => boolean,
+  notices: () => InboxNotices | undefined,
+  notice: NoticeSource['notice'],
 ): InboxContext {
   const changed = (tx: WriteTx, ids: readonly string[]) => {
     const entries =
       ids.length > 0 && ids.length <= ROWS_PER_ITEM_MAX
         ? ids.map((id) => ({ topic: 'inbox', entityId: id, op: 'upsert' as const }))
         : [{ topic: 'inbox', entityId: null, op: 'invalidate' as const }];
-    tx.afterCommit(() =>
+    tx.afterCommit(() => {
       deps.bus.emit('inbox.changed', {
         unread: countItems(deps.db, deps.clock.now(), projection()).all,
-      }),
-    );
+      });
+      notices()?.changed(ids);
+    });
     return deps.feed.append(tx, entries);
   };
   return {
@@ -64,5 +70,7 @@ export function createInboxContext(
     },
     rearm,
     projection,
+    notices,
+    notice,
   };
 }

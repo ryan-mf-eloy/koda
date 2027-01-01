@@ -1,40 +1,29 @@
-import { CircleCheck, Heart, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Heart } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Mascot } from '@/design-system/mascots';
-import { Button, Skeleton } from '@/design-system/primitives';
-import { services, useCoreInfo, useResource } from '@/services';
+import logo from '@/assets/koda.svg';
+import { Skeleton } from '@/design-system/primitives';
+import { useCoreInfo, useQuery } from '@/services';
+import { REPOSITORY } from '@/shared/lib/repository';
 import { useSettingsSearch } from '../lib/search-context';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { ExternalLink } from '../components/ExternalLink';
-
-type UpdateState = 'idle' | 'checking' | 'current';
-
-const REPO = 'https://github.com/koda-app/koda';
+import { BuildRows } from './about/BuildRows';
+import { NoticesRow } from './about/NoticesRow';
+import { UpdateRows } from './about/UpdateRows';
 
 export function AboutSection() {
   const { t } = useTranslation('settings');
   const search = useSettingsSearch();
-  const status = useResource(() => services.session.status(), []);
+  const status = useQuery('status.snapshot', {});
   const core = useCoreInfo();
-  const [update, setUpdate] = useState<UpdateState>('idle');
-
-  useEffect(() => {
-    if (update !== 'checking') return;
-    const timer = window.setTimeout(() => setUpdate('current'), 1400);
-    return () => window.clearTimeout(timer);
-  }, [update]);
+  const version = (core.status === 'ready' && core.info.coreVersion) || status.data?.version;
 
   return (
     <>
       {search.matches === null ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-surface px-6 py-8 text-center">
-          <Mascot
-            spec={{ seed: 'nova', shape: 'diamond', hue: 'tangerine', accessory: 'none' }}
-            mood="idle"
-            size="2xl"
-          />
+          <img src={logo} alt="" className="size-20" />
           <div className="flex flex-col gap-1">
             <h3 className="text-2xl font-semibold tracking-tight text-fg">Koda</h3>
             <p className="text-sm text-fg-muted">{t('common:app.tagline')}</p>
@@ -51,7 +40,7 @@ export function AboutSection() {
             </span>
           ) : core.status === 'error' ? (
             <span className="font-mono text-xs text-fg-muted">{t('about.coreUnavailable')}</span>
-          ) : core.status === 'unavailable' && status.status === 'ready' ? (
+          ) : core.status === 'unavailable' && status.data ? (
             <span className="rounded-full border border-line px-2.5 py-0.5 font-mono text-xs text-fg-secondary">
               {t('about.version', { version: status.data.version })}
             </span>
@@ -66,41 +55,17 @@ export function AboutSection() {
       ) : null}
 
       <SettingGroup id="updates">
-        <SettingRow
-          id="checkUpdates"
-          description={
-            <p className="flex items-center gap-1.5 text-xs text-fg-muted">
-              {update === 'current' ? (
-                <>
-                  <CircleCheck strokeWidth={1.75} className="size-3.5 text-success" />
-                  {t('about.upToDate', { version: status.data?.version ?? '' })}
-                </>
-              ) : update === 'checking' ? (
-                t('about.checking')
-              ) : (
-                t('rows.checkUpdates.description')
-              )}
-            </p>
-          }
-        >
-          <Button
-            size="md"
-            variant="secondary"
-            loading={update === 'checking'}
-            icon={<RefreshCw strokeWidth={1.75} className="size-4" />}
-            onClick={() => setUpdate('checking')}
-          >
-            {t('actions.checkUpdates')}
-          </Button>
-        </SettingRow>
+        <UpdateRows version={version ?? ''} />
+        <BuildRows />
         <SettingRow id="changelog">
-          <ExternalLink href={`${REPO}/releases`} label={t('actions.open')} />
+          <ExternalLink href={`${REPOSITORY}/releases`} label={t('actions.open')} />
         </SettingRow>
         <SettingRow id="licenses">
-          <ExternalLink href={`${REPO}/blob/main/LICENSE`} label={t('actions.view')} />
+          <ExternalLink href={`${REPOSITORY}/blob/main/LICENSE`} label={t('actions.view')} />
         </SettingRow>
+        <NoticesRow />
         <SettingRow id="github">
-          <ExternalLink href={REPO} label="koda-app/koda" />
+          <ExternalLink href={REPOSITORY} label={new URL(REPOSITORY).pathname.slice(1)} />
         </SettingRow>
       </SettingGroup>
     </>

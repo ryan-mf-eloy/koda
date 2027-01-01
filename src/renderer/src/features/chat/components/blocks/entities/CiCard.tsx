@@ -1,17 +1,13 @@
-import { useState } from 'react';
+import { FixChecks } from '@/features/code';
 import { Link, useNavigate } from 'react-router';
-import { AgentAvatar } from '@/design-system/mascots';
-import { Button, toast } from '@/design-system/primitives';
-import { services, useAgentView, useResource } from '@/services';
-import { useTimeouts } from '@/shared/hooks/use-timeouts';
+import { Button } from '@/design-system/primitives';
+import { usePipeline, pipelineHref } from '@/services/code';
 import { formatDuration } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
 import { CheckGlyph } from './CheckGlyph';
 import { EntitySkeleton, EntityUnavailable } from './EntityState';
 import { JobStrip } from './JobStrip';
-
-const FIX_DELAY_MS = 900;
 
 export interface CiCardProps {
   repoId: string;
@@ -22,29 +18,14 @@ export interface CiCardProps {
 export function CiCard({ repoId, pipelineId }: CiCardProps) {
   const { t } = useBlocksT();
   const navigate = useNavigate();
-  const [fix, setFix] = useState<'idle' | 'asking' | 'asked'>('idle');
-  const { later } = useTimeouts();
-  const bolt = useAgentView('bolt').data;
-  const resource = useResource(
-    () => services.code.pipeline(repoId, pipelineId),
-    [repoId, pipelineId],
-  );
-
+  const resource = usePipeline(repoId, pipelineId);
   if (resource.status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
-  const pipeline = resource.data;
+  const pipeline = resource.status === 'ready' ? resource.data : undefined;
   if (!pipeline) return <EntityUnavailable text={t('entity.ciUnavailable', { id: pipelineId })} />;
 
-  const href = `/code/${pipeline.repoId}/pipelines/${pipeline.id}`;
+  const href = pipelineHref(repoId, pipelineId);
   const jobs = pipeline.stages.flatMap((stage) => stage.jobs);
   const failing = jobs.find((job) => job.status === 'failure');
-
-  const askBolt = () => {
-    setFix('asking');
-    later(() => {
-      setFix('asked');
-      toast({ title: t('ci.boltOnIt'), description: failing?.name, tone: 'success' });
-    }, FIX_DELAY_MS);
-  };
 
   return (
     <BlockCard narrow className="flex flex-col gap-3 p-4">
@@ -85,26 +66,12 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
           <Button size="sm" variant="ghost" onClick={() => navigate(href)}>
             {t('ci.viewLog')}
           </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={
-              bolt ? (
-                <AgentAvatar
-                  agent={bolt}
-                  size={16}
-                  label={null}
-                  showStatus={false}
-                  animated={false}
-                />
-              ) : undefined
-            }
-            loading={fix === 'asking'}
-            disabled={fix === 'asked'}
-            onClick={askBolt}
-          >
-            {fix === 'asked' ? t('ci.boltAsked') : t('ci.askBolt')}
-          </Button>
+          <FixChecks
+            key={repoId + pipelineId + failing.id}
+            repoId={repoId}
+            pipelineId={pipelineId}
+            checkIds={[failing.id]}
+          />
         </div>
       ) : null}
     </BlockCard>

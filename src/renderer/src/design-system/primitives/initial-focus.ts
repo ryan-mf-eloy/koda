@@ -31,3 +31,17 @@ export function handleOpenAutoFocus(
   const field = mode === 'auto' ? surface.querySelector<HTMLElement>(fieldSelector) : null;
   (field ?? surface).focus({ preventScroll: true });
 }
+
+const tabbable = 'a[href], button:not([disabled]), input:not([disabled]), textarea, [tabindex="0"]';
+
+/**
+ * A popover focuses its first control, as Radix does, but never the mark of an explanation: that
+ * would open the explanation together with the popover. The panel takes the focus then.
+ */
+export function skipInfoTip(event: Event): void {
+  const surface = event.currentTarget;
+  if (!(surface instanceof HTMLElement)) return;
+  if (!surface.querySelector<HTMLElement>(tabbable)?.hasAttribute('data-info-tip')) return;
+  event.preventDefault();
+  surface.focus({ preventScroll: true });
+}

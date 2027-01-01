@@ -3,6 +3,7 @@
  * the provider funnel. Re-exported by `provider-net/index.ts`.
  */
 export { CONSUMERS, type ConsumerPolicy, type GuardedConsumer } from './consumers';
+export { pinRepository } from './address';
 export type { KodaPorts, Listener, MediaAllowlist, SessionPorts } from './address';
 export {
   contentClass,
@@ -12,5 +13,7 @@ export {
   type GuardedFetchOptions,
   type GuardedResponse,
 } from './guarded-fetch';
+export { createGuardedPush, type GuardedPush } from './guarded-push';
+export { modelDownloader } from './model-download';
 export { createSystemGuardedFetch } from './system';
-export { createMediaAllowlist } from './media-allowlist';
+export { createMediaAllowlist, withinPrefix as withinMediaPrefix } from './media-allowlist';

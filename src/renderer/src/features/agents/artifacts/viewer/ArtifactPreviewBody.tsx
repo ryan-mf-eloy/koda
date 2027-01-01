@@ -1,9 +1,10 @@
 import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Artifact, MascotSpec } from '@/domain';
-import { Button, ComingSoon, EmptyState } from '@/design-system/primitives';
+import { Button, EmptyState } from '@/design-system/primitives';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
-import { isUnavailable, services, useResource } from '@/services';
+import { Retry } from '../../common/Retry';
+import { useQuery } from '@/services';
 import { Markdown } from '../../common/Markdown';
 import { ChartView } from './ChartView';
 import { CodeView } from './CodeView';
@@ -24,7 +25,11 @@ export interface ArtifactPreviewBodyProps {
 /** Loads the artifact's content and shows the viewer for its type. */
 export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPreviewBodyProps) {
   const { t } = useTranslation('agents');
-  const content = useResource(() => services.agents.artifactContent(artifact), [artifact]);
+  const content = useQuery('artifacts.content', {
+    id: artifact.id,
+    version: artifact.currentVersion,
+    purpose: 'viewer',
+  });
 
   if (content.status === 'loading') {
     return (
@@ -35,7 +40,7 @@ export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPr
       />
     );
   }
-  if (isUnavailable(content)) return <ComingSoon fill />;
+  if (content.status !== 'ready') return <Retry retry={content.refetch} />;
   const data = content.status === 'ready' ? content.data : undefined;
   if (!data) {
     return (
@@ -84,6 +89,7 @@ export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPr
     case 'image':
       return (
         <ImageView
+          src={data.src}
           width={data.width}
           height={data.height}
           transparent={data.transparent}
@@ -96,7 +102,16 @@ export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPr
     case 'code':
       return <CodeView code={data.code} />;
     case 'page':
-      return <WebPageView url={data.url} blocks={data.blocks} />;
+      return (
+        <WebPageView
+          id={artifact.id}
+          version={artifact.currentVersion}
+          blobId={data.blobId}
+          omitted={data.omitted}
+          url={data.url}
+          blocks={data.blocks}
+        />
+      );
     case 'chart':
       return <ChartView name={artifact.title} labels={data.labels} series={data.series} />;
     default:

@@ -1,16 +1,19 @@
 import { Button, Kbd, Tooltip } from '@/design-system/primitives';
+import type { PointerPress } from '@/features/computer';
 import { cn } from '@/shared/lib/cn';
 import type { DecisionBlockData } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 
 export interface DecisionOptionsProps {
   options: DecisionBlockData['options'];
-  onChoose: (optionId: string) => void;
+  onChoose: (optionId: string, press: PointerPress) => void;
+  /** Only the pointer answers now: the text that says why. No key is offered. */
+  pointerOnly?: string;
   compact?: boolean;
 }
 
 /** Answer buttons: recommended is primary, danger tone is destructive; number keys shown. */
-export function DecisionOptions({ options, onChoose, compact }: DecisionOptionsProps) {
+export function DecisionOptions({ options, onChoose, pointerOnly, compact }: DecisionOptionsProps) {
   const { t } = useBlocksT();
   return (
     <div className={cn('flex flex-wrap items-center gap-1.5', compact && 'gap-1')}>
@@ -22,13 +25,15 @@ export function DecisionOptions({ options, onChoose, compact }: DecisionOptionsP
             key={option.id}
             size={compact ? 'sm' : 'md'}
             variant={variant}
-            onClick={() => onChoose(option.id)}
-            aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-            aria-description={option.recommended ? t('decision.recommended') : option.description}
-            className="group/opt pr-1.5"
+            onClick={(event) => onChoose(option.id, event.nativeEvent)}
+            aria-keyshortcuts={index < 9 && !pointerOnly ? String(index + 1) : undefined}
+            aria-description={
+              pointerOnly ?? (option.recommended ? t('decision.recommended') : option.description)
+            }
+            className={cn('group/opt', !pointerOnly && 'pr-1.5')}
           >
             {option.label}
-            {index < 9 ? (
+            {index < 9 && !pointerOnly ? (
               <Kbd
                 keys={[String(index + 1)]}
                 className={cn(

@@ -1,8 +1,16 @@
 import * as z from 'zod';
+import { PermissionModeSchema } from './common';
 import { idSchema } from '../schemas/ids';
+import { SkillIdSchema } from './skills';
 import { BlobIdSchema } from './storage';
-import { MessageBlockSchema } from './message-blocks';
-import { ConversationNoticeSchema, MessageAuthorSchema, SessionCursorSchema } from './message';
+import { MessageBlockSchema, WorkChangeSchema } from './message-blocks';
+import {
+  ConversationNoticeSchema,
+  MessageAuthorSchema,
+  MessageSchema,
+  SessionCursorSchema,
+} from './message';
+import { COMPUTER_EVENT_PAYLOADS } from './computer-events';
 import {
   ApprovalIdSchema,
   CheckpointIdSchema,
@@ -23,9 +31,7 @@ import {
 
 /**
  * `session_events` (L06 §3.4) and the `sessions.events` stream items (L06 §3.3, §5.2). Every
- * persisted type is at `v = 1`. `computer.*` (L23, M9), `home.deferred_result` (L24b, M10) and
- * `runtime.full_access_capped` (L05, M6) are declared so the upcaster table knows them; nothing
- * emits them at M3. Payloads owned by L08 (`tool.*`, `input.*`) and L07 (`context.*`,
+ * persisted type is at `v = 1`. Payloads owned by L08 (`tool.*`, `input.*`) and L07 (`context.*`,
  * `turn.context`) carry ids and enums; the full rows are read through their queries.
  */
 
@@ -65,6 +71,7 @@ export const SESSION_EVENT_PAYLOADS = {
     notice: ConversationNoticeSchema.optional(),
     runId: RunIdSchema.optional(),
     copiedFromId: MessageIdSchema.optional(),
+    imported: z.literal(true).optional(),
     deliveredBy: z
       .object({ runId: RunIdSchema, taint: z.enum(['clean', 'exposed', 'tainted']) })
       .optional(),
@@ -85,6 +92,13 @@ export const SESSION_EVENT_PAYLOADS = {
     block: MessageBlockSchema,
     by: z.string().min(1).max(128),
   }),
+  /** One row of a `work` block. The whole block would be stored again for each call of the group. */
+  'message.work_updated': WorkChangeSchema.extend({ messageId: MessageIdSchema, index: Count }),
+  'message.blocks_discarded': z.object({
+    messageId: MessageIdSchema,
+    fromIndex: Count,
+    reason: z.literal('retry'),
+  }),
   'message.completed': z.object({
     messageId: MessageIdSchema,
     status: z.enum(['complete', 'stopped', 'failed', 'steered']),
@@ -104,6 +118,12 @@ export const SESSION_EVENT_PAYLOADS = {
     runId: RunIdSchema,
     trigger: RunTriggerSchema,
     inputMessageId: MessageIdSchema.optional(),
+    directive: z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('remember') }),
+        z.object({ kind: z.literal('skill'), id: SkillIdSchema, version: z.int().positive() }),
+      ])
+      .optional(),
     queueOrd: Count,
   }),
   'run.state_changed': z.object({
@@ -166,7 +186,7 @@ export const SESSION_EVENT_PAYLOADS = {
   'input.requested': z.object({ requestId: RequestId, kind: InputKind }),
   'input.answered': z.object({ requestId: RequestId, kind: InputKind }),
   'input.expired': z.object({ requestId: RequestId, kind: InputKind }),
-  'computer.event': z.object({ kind: z.string().min(1).max(64) }),
+  ...COMPUTER_EVENT_PAYLOADS,
   'context.compacted': z.object({
     compactionId: z.string().min(1).max(64),
     trigger: z.string().max(32),
@@ -186,13 +206,19 @@ export const SESSION_EVENT_PAYLOADS = {
     from: z.string().max(256),
     to: z.string().max(256),
     reason: z.string().max(64),
+    /** Until when the model that was left has nothing to give, when the provider said it. */
+    resetsAt: IsoTime.optional(),
   }),
   'model.effort_adjusted': z.object({
     from: z.string().max(16),
     to: z.string().max(16),
     modelId: z.string().max(256),
   }),
-  'model.fallback_blocked': z.object({ to: z.string().max(256), reason: z.literal('crossing') }),
+  'model.fallback_blocked': z.object({
+    to: z.string().max(256),
+    /** `unreachable`: the host of the run cannot get to that provider (L24b §5.15). */
+    reason: z.enum(['crossing', 'unreachable']),
+  }),
   'queue.paused': z.object({ afterRunId: RunIdSchema.optional() }),
   'queue.continued': z.object({ afterRunId: RunIdSchema.optional() }),
   'runtime.full_access_capped': z.object({
@@ -200,6 +226,8 @@ export const SESSION_EVENT_PAYLOADS = {
     runtime: z.string().max(32),
     targetKey: z.string().max(64),
     unenforced: z.array(z.string().max(32)).max(16),
+    /** The mode of the run instead. */
+    mode: PermissionModeSchema,
   }),
   'checkpoint.created': z.object({
     checkpointId: CheckpointIdSchema,
@@ -217,15 +245,6 @@ export const SESSION_EVENT_PAYLOADS = {
 
 export type SessionEventType = keyof typeof SESSION_EVENT_PAYLOADS;
 export const SESSION_EVENT_TYPES = Object.keys(SESSION_EVENT_PAYLOADS) as SessionEventType[];
-
-/** Types declared for the upcaster but never emitted at M3 (m3-work-breakdown §2.3). */
-export const SESSION_EVENT_TYPES_NOT_EMITTED_AT_M3: readonly SessionEventType[] = [
-  'computer.event',
-  'home.deferred_result',
-  'runtime.full_access_capped',
-  'context.compacted',
-  'context.compaction_failed',
-];
 
 /** A persisted event as `sessions.events` delivers it (`kind: 'event'`). */
 export const SessionEventItemSchema = z.object({
@@ -287,12 +306,25 @@ export const SessionSwitchedItemSchema = z.object({
   reason: SessionReasonSchema,
 });
 
+/**
+ * What waits for the host of the conversation (L24b §5.24, §5.25): every message it has not shown
+ * so far, and the messages that are gone here and still to be deleted there. The whole of both, so
+ * a client replaces what it had. Ephemeral: the log of such a session is the host's.
+ */
+export const SessionPendingItemSchema = z.object({
+  kind: z.literal('session.pending'),
+  sessionId: SessionIdSchema,
+  messages: z.array(MessageSchema).max(100),
+  hidden: z.array(MessageIdSchema).max(1_000),
+});
+
 export const SessionStreamItemSchema = z.discriminatedUnion('kind', [
   SessionEventItemSchema,
   SessionDeltaItemSchema,
   SessionToolOutputItemSchema,
   LiveSnapshotItemSchema,
   SessionSwitchedItemSchema,
+  SessionPendingItemSchema,
   z.object({ kind: z.literal('lagged'), resumeAfter: SessionCursorSchema }),
   z.object({ kind: z.literal('heartbeat'), at: IsoTime }),
   z.object({ kind: z.literal('resync'), head: SessionCursorSchema }),

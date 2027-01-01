@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import * as z from 'zod';
 import { INBOX_LATEST_DEFAULT, INBOX_LIST_LIMIT_DEFAULT } from '@koda/contracts/rpc/search';
 import type { InboxCounts, InboxItem } from '@koda/contracts/entities/inbox';
+import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../kernel';
 import type { Db } from '../db';
 import type { InboxListInput } from './ports';
@@ -13,6 +14,7 @@ import {
   filterSql,
   toInboxItem,
   type InboxRow,
+  type Lookups,
 } from './rows';
 
 /**
@@ -47,7 +49,9 @@ export function listItems(
   db: Db,
   now: number,
   input: InboxListInput,
+  lookups: Lookups,
   projection = false,
+  viewer?: Principal,
 ): { items: InboxItem[]; nextCursor: string | null } {
   const limit = input.limit ?? INBOX_LIST_LIMIT_DEFAULT;
   const where = [AWAKE, filterSql(input.filter, projection)];
@@ -73,7 +77,7 @@ export function listItems(
           'base64url',
         )
       : null;
-  return { items: page.map((row) => toInboxItem(row, now)), nextCursor };
+  return { items: page.map((row) => toInboxItem(row, now, lookups, viewer)), nextCursor };
 }
 
 /** Unread, awake items per filter (L25 §5.7; needs-you at M1: see `FILTER_KINDS`). */
@@ -108,12 +112,18 @@ export function countItems(db: Db, now: number, projection = false): InboxCounts
 }
 
 /** The newest awake items, read or not (the status bar bell). */
-export function latestItems(db: Db, now: number, count = INBOX_LATEST_DEFAULT): InboxItem[] {
+export function latestItems(
+  db: Db,
+  now: number,
+  lookups: Lookups,
+  count = INBOX_LATEST_DEFAULT,
+  viewer?: Principal,
+): InboxItem[] {
   const rows = db.conn
     .prepare(
       `select ${INBOX_COLUMNS} from inbox_items where ${AWAKE}
        order by at desc, id desc limit @count`,
     )
     .all({ now, count }) as InboxRow[];
-  return rows.map((row) => toInboxItem(row, now));
+  return rows.map((row) => toInboxItem(row, now, lookups, viewer));
 }

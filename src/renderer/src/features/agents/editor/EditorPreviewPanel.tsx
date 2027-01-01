@@ -4,6 +4,7 @@ import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { useModelViews } from '@/services';
 import { useAgentContextUsage, useLiveMood } from '@/shared/agents';
 import { formatBytes, formatPercent, formatTokens } from '@/shared/lib/format';
+import { countText, knownMemoryCount } from '../lib/counts';
 import { useDraft } from '../store/draft-context';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
@@ -15,7 +16,7 @@ export function EditorPreviewPanel() {
   const draft = useDraft((state) => state.draft);
   const originalId = useDraft((state) => state.original.id);
   const mood = useLiveMood(originalId, draft.mood);
-  // From the Core's live snapshot; unknown ('—', empty bar) while it has none.
+  // From the Core's live snapshot; `null`, and not drawn, while it has none.
   const share = useAgentContextUsage({ id: originalId, contextUsage: draft.contextUsage });
   const models = useModelViews();
   const model = models.data?.find((item) => item.id === draft.modelId);
@@ -54,7 +55,12 @@ export function EditorPreviewPanel() {
             ),
           },
           { label: t('model.effort'), value: <AgentEffortPill effort={draft.effort} /> },
-          { label: t('sections.memory'), value: t('memory.count', { count: draft.memory.length }) },
+          {
+            label: t('sections.memory'),
+            value: countText(draft.counts?.memory ?? knownMemoryCount(draft.memory), (count) =>
+              t('memory.count', { count }),
+            ),
+          },
           // Usage is unknown until the Core measures it (L02, M4): no made-up figure.
           ...(draft.usageKnown
             ? [
@@ -72,23 +78,18 @@ export function EditorPreviewPanel() {
             : []),
         ]}
       />
-      <div className="flex flex-col gap-1.5 px-1">
-        <div className="flex items-center justify-between text-xs text-fg-muted">
-          <span>{t('model.contextUsage')}</span>
-          <span className="tabular">
-            {share === null ? '—' : formatPercent(share)}
-            {share !== null && model
-              ? ` · ${formatTokens(model.contextWindow * share, i18n.language)}`
-              : ''}
-          </span>
+      {share === null ? null : (
+        <div className="flex flex-col gap-1.5 px-1">
+          <div className="flex items-center justify-between text-xs text-fg-muted">
+            <span>{t('model.contextUsage')}</span>
+            <span className="tabular">
+              {formatPercent(share)}
+              {model ? ` · ${formatTokens(model.contextWindow * share, i18n.language)}` : ''}
+            </span>
+          </div>
+          <Meter value={share} warnAt={0.8} criticalAt={0.9} aria-label={t('model.contextUsage')} />
         </div>
-        <Meter
-          value={share ?? 0}
-          warnAt={0.8}
-          criticalAt={0.9}
-          {...(share === null ? {} : { 'aria-label': t('model.contextUsage') })}
-        />
-      </div>
+      )}
     </div>
   );
 }

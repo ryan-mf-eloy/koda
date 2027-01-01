@@ -14,6 +14,25 @@ afterEach(() => {
   toast.mockReset();
 });
 
+describe('limit.reached names its limit (adv-m3 round 2 N12)', () => {
+  it.each([
+    ['en', 'max_output_tokens', "The reply was cut off: it reached the model's output limit."],
+    ['en', 'loop_detected', 'This run stopped because it kept repeating the same step.'],
+    ['pt-BR', 'max_output_tokens', 'A resposta foi cortada: atingiu o limite de saída do modelo.'],
+    ['pt-BR', 'loop_detected', 'Esta execução parou porque ficou repetindo o mesmo passo.'],
+  ])('%s: %s has its own sentence', async (language, limit, text) => {
+    await i18n.changeLanguage(language);
+    expect(translateMessage({ key: 'limit.reached', params: { limit } })).toBe(text);
+  });
+
+  it('keeps the generic sentence for any other limit, or none', async () => {
+    await i18n.changeLanguage('en');
+    const generic = i18n.t('limit.reached', { ns: 'errors' });
+    expect(translateMessage({ key: 'limit.reached', params: { limit: 'steps' } })).toBe(generic);
+    expect(translateMessage({ key: 'limit.reached' })).toBe(generic);
+  });
+});
+
 describe('toast store as the command sink (L30 §5.9 row 2)', () => {
   it('translates an error code, a namespaced key and an unknown key', async () => {
     await i18n.changeLanguage('en');

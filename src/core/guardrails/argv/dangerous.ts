@@ -1,6 +1,18 @@
+import { lineWords, programBase } from './command';
+import { deletesOutside } from './deletes';
+import { gitSubcommand } from './git';
 import { hasGitComponent, type PathJudge } from './judge';
-import { normaliseWinParameter } from './pwsh-aliases';
-import { expandedCommands, type CommandLine, type SimpleCommand, type Word } from './types';
+import { parseCommandLine } from './parse';
+import { mentionsPublish, publishes } from './publish';
+import { releases } from './releases';
+import { SIGNAL_PROGRAMS, signalsEverything } from './signals';
+import {
+  expandedCommands,
+  type CommandLine,
+  type ShellTarget,
+  type SimpleCommand,
+  type Word,
+} from './types';
 
 /**
  * The dangerous-pattern table (L09 §5.7.4, step 21), the git-configuration writes of §5.9 (step
@@ -20,7 +32,7 @@ const DANGEROUS_NAMES = new Set([
   'format',
   'curl',
   'wget',
-  'kill',
+  ...SIGNAL_PROGRAMS,
   'shutdown',
   'reboot',
   'npm',
@@ -47,21 +59,12 @@ const DANGEROUS_NAMES = new Set([
   'dotnet',
 ]);
 
+/** POSIX shells whose `-c` string is parsed for step 21 when the line is a lone exact argv. */
+const POSIX_SHELLS = new Set(['sh', 'bash', 'rbash', 'zsh', 'dash', 'ksh', 'mksh', 'ash', 'yash']);
+
 /** Programs that run what is piped into them: shells and script interpreters. */
 const PIPE_RUNNERS =
   /^(sh|bash|zsh|dash|ksh|mksh|fish|csh|tcsh|ash|busybox|python[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node(js)?|php[0-9.]*|deno|bun|lua[0-9.]*|tclsh|osascript|pwsh|powershell|iex|invoke-expression)$/;
-
-/** `git` global options before the subcommand; the ones in `GIT_VALUE` take the next word. */
-const GIT_VALUE = new Set([
-  '-C',
-  '-c',
-  '--git-dir',
-  '--work-tree',
-  '--namespace',
-  '--exec-path',
-  '--config-env',
-  '--super-prefix',
-]);
 
 const shortCluster = (text: string, letter: string) =>
   new RegExp(`^-[A-Za-z]*${letter}[A-Za-z]*$`).test(text);
@@ -75,64 +78,6 @@ export const longOption = (text: string, full: string): boolean => {
 };
 const hasArg = (args: readonly Word[], test: (t: string) => boolean) =>
   args.some((a) => test(a.text));
-
-/** The subcommand of a `git` call and its arguments, global options skipped. */
-export function gitSubcommand(command: SimpleCommand): { sub: string; args: Word[] } | null {
-  if (command.base !== 'git') return null;
-  const args = command.args;
-  let i = 0;
-  while (i < args.length) {
-    const text = args[i]?.text ?? '';
-    if (!text.startsWith('-')) break;
-    i += GIT_VALUE.has(text) ? 2 : 1;
-  }
-  const sub = args[i];
-  return sub ? { sub: sub.text, args: args.slice(i + 1) } : null;
-}
-
-/** Path operands of a recursive delete (`rm -r`, `find -delete`, `Remove-Item -Recurse`, `rd /s`). */
-export function recursiveDeleteTargets(command: SimpleCommand): (Word | null)[] | null {
-  const name = command.base;
-  const args = command.args;
-  const operands = (list: readonly Word[]) => {
-    const found = list.filter((a) => !a.text.startsWith('-') && !a.text.startsWith('/'));
-    return found.length > 0 ? found : [null];
-  };
-  if (
-    name === 'rm' &&
-    hasArg(args, (t) => longOption(t, '--recursive') || shortCluster(t, '[rR]'))
-  ) {
-    return args.filter((a) => !a.text.startsWith('-')).length > 0
-      ? args.filter((a) => !a.text.startsWith('-'))
-      : [null];
-  }
-  if (name === 'find' && hasArg(args, (t) => t === '-delete')) {
-    const end = args.findIndex((a) => /^[-(!]/.test(a.text));
-    const starts = end < 0 ? args : args.slice(0, end);
-    return starts.length > 0
-      ? starts
-      : [{ text: '.', literal: true, glob: false, assignment: null }];
-  }
-  if (name === 'remove-item') {
-    const written = command.program?.text.toLowerCase().replace(/\.(exe|cmd|bat)$/, '') ?? '';
-    const cmdStyle =
-      ['rd', 'rmdir', 'del', 'erase'].includes(written) && hasArg(args, (t) => /^\/s$/i.test(t));
-    const recurse = hasArg(args, (t) => normaliseWinParameter('remove-item', t) === '-recurse');
-    if (!recurse && !cmdStyle) return null;
-    const pathIndex = args.findIndex((a) =>
-      ['-path', '-literalpath'].includes(normaliseWinParameter('remove-item', a.text)),
-    );
-    if (pathIndex >= 0) return [args[pathIndex + 1] ?? null];
-    return operands(args);
-  }
-  return null;
-}
-
-function outsideOrRoot(word: Word | null, judge: PathJudge): boolean {
-  if (!word || !word.literal) return true;
-  const abs = judge.resolve(word.text);
-  return !judge.inWriteRoots(abs) || judge.isWriteRoot(abs);
-}
 
 function gitDangerous(command: SimpleCommand): boolean {
   const git = gitSubcommand(command);
@@ -160,8 +105,7 @@ function gitDangerous(command: SimpleCommand): boolean {
 function commandDangerous(command: SimpleCommand, line: CommandLine, judge: PathJudge): boolean {
   const name = command.base ?? '';
   const args = command.args;
-  const targets = recursiveDeleteTargets(command);
-  if (targets && targets.some((t) => outsideOrRoot(t, judge))) return true;
+  if (deletesOutside(command, judge)) return true;
   if (gitDangerous(command)) return true;
   if (
     (name === 'chmod' || name === 'chown') &&
@@ -190,15 +134,10 @@ function commandDangerous(command: SimpleCommand, line: CommandLine, judge: Path
   )
     return true;
   if (name === 'reg' && args[0]?.text.toLowerCase() === 'delete') return true;
-  if (
-    name === 'kill' &&
-    hasArg(args, (t) => t === '-1') &&
-    hasArg(args, (t) => /^-(9|KILL|SIGKILL)$/.test(t))
-  )
-    return true;
+  if (signalsEverything(command)) return true;
   if (name === 'invoke-expression') return true;
   if (name === 'curl' || name === 'wget') return pipedIntoRunner(command, line);
-  return publishes(command);
+  return publishes(command, line.target);
 }
 
 /**
@@ -222,30 +161,80 @@ const expandedOf = (command: SimpleCommand): SimpleCommand[] => [
   ...command.inner.flatMap(expandedOf),
 ];
 
-/** Package publish commands: they add class `publish`. */
-export function publishes(command: SimpleCommand): boolean {
-  const name = command.base ?? '';
-  const first = command.args[0]?.text.toLowerCase() ?? '';
-  if ((name === 'npm' || name === 'cargo') && first === 'publish') return true;
-  if (name === 'twine' && first === 'upload') return true;
-  if (name === 'gem' && first === 'push') return true;
-  if (name === 'dotnet' && first === 'nuget' && command.args[1]?.text.toLowerCase() === 'push')
-    return true;
-  return name === 'publish-module' || name === 'publish-script';
-}
-
 export interface DangerResult {
   dangerous: boolean;
-  /** A package publish command is in the line (adds class `publish`). */
+  /** The line publishes a package, releases or deploys (adds class `publish`). */
   publish: boolean;
+}
+
+/**
+ * A literal argument that names a program of the table starts a command that may run: an unknown
+ * program that executes its arguments (`strace rm -rf ~`, `caffeinate git push -f`) never hides
+ * one from step 21. Asking for `echo rm -rf ~` in `full-access` is the accepted cost.
+ */
+function argumentCommands(command: SimpleCommand, target: ShellTarget): SimpleCommand[] {
+  const out: SimpleCommand[] = [];
+  command.args.forEach((word, k) => {
+    if (!word.literal) return;
+    const base = programBase(word.text, target);
+    if (!DANGEROUS_NAMES.has(base)) return;
+    out.push({
+      ...command,
+      program: word,
+      name: word.text,
+      base,
+      args: command.args.slice(k + 1),
+      inner: [],
+    });
+  });
+  return out;
+}
+
+/** The `-c` string of a lone `sh -c '…'` line (§5.7.1 exact argv), parsed like any line. */
+function commandStringOf(line: CommandLine): CommandLine | null {
+  const argv = line.exactArgv;
+  const shell = line.commands[0]?.base ?? '';
+  if (!argv || line.target !== 'posix' || !POSIX_SHELLS.has(shell)) return null;
+  const flag = argv.findIndex((a, k) => k > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(a));
+  const text = flag < 0 ? undefined : argv[flag + 1];
+  return text === undefined ? null : parseCommandLine(text, 'posix');
 }
 
 export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerResult {
   const commands = expandedCommands(line);
-  const publish = commands.some(publishes);
-  if (line.opaque && line.words.some((w) => DANGEROUS_NAMES.has(w)))
-    return { dangerous: true, publish };
-  return { dangerous: commands.some((c) => commandDangerous(c, line, judge)), publish };
+  const released = commands.map((c) => releases(c, line.target, judge));
+  let publish = released.includes('yes') || commands.some((c) => publishes(c, line.target));
+  const inner = commandStringOf(line);
+  if (line.opaque) {
+    publish ||= mentionsPublish(line);
+    // An opaque line counts as matching (adv-m3 round 2 N2, N5, N6): what it runs cannot be
+    // read. A lone exact-argv command (§5.7.1) is judged instead by its parsed `sh -c` string,
+    // its unwrapped inner commands, or else the words of its arguments (`python3 -c '…rm…'`),
+    // so the full-argv rule "Always allow" proposes can still be offered and match.
+    if (!line.exactArgv) return { dangerous: true, publish };
+    if (inner) {
+      const within = dangerousCommand(inner, judge);
+      publish ||= within.publish;
+      if (inner.opaque || within.dangerous) return { dangerous: true, publish };
+    } else {
+      const top = line.commands[0];
+      // `cmd` reads `/cdel` as `/c del` and drops each caret.
+      const said = (text: string) =>
+        top?.base === 'cmd' ? text.replace(/^\/[ck]/i, '').replaceAll('^', '') : text;
+      const argWords = (top?.args ?? []).flatMap((w) => lineWords(said(w.text), line.target));
+      if (top?.inner.length === 0 && argWords.some((w) => DANGEROUS_NAMES.has(w)))
+        return { dangerous: true, publish };
+    }
+  }
+  // A push whose branch cannot be told is shown to the person (R5742).
+  const dangerous =
+    released.includes('unsure') ||
+    commands.some(
+      (c) =>
+        commandDangerous(c, line, judge) ||
+        argumentCommands(c, line.target).some((arg) => commandDangerous(arg, line, judge)),
+    );
+  return { dangerous, publish };
 }
 
 /** Step 17: `git config` setting, adding, replacing or unsetting a key, or `-e`; or `> .git/…`. */

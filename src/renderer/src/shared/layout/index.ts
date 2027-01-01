@@ -1,5 +1,6 @@
 export {
   useLayout,
+  isPanelOpen,
   SIDEBAR_MIN,
   SIDEBAR_MAX,
   RIGHT_PANEL_MIN,
@@ -13,3 +14,4 @@ export {
 } from './right-panel';
 export { useTabs, type WorkspaceTab } from './tabs-store';
 export { usePageTab } from './use-page-tab';
+export { useRecordPlace, useWayBack } from './way-back';

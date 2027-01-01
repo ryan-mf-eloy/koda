@@ -53,7 +53,7 @@ export interface GuardrailsPolicyFacade {
     scopeId?: string | undefined;
     cursor?: string | undefined;
   }): Page<EgressHost>;
-  enforcement(agentId: string, hostId: string | undefined): EnforcementView;
+  enforcement(agentId: string, hostId: string | undefined, sessionId?: string): EnforcementView;
   explain(sessionId: string, toolName: string, args: Record<string, unknown>): DecisionExplain;
   audit(input: {
     runId?: string | undefined;
@@ -96,7 +96,9 @@ function policyRoutes(os: Implementer, p: GuardrailsPolicyFacade | undefined) {
   return {
     rules: g.rules.handler(({ input }) => p.rules(input)),
     egress: g.egress.handler(({ input }) => p.egress(input)),
-    enforcement: g.enforcement.handler(({ input }) => p.enforcement(input.agentId, input.hostId)),
+    enforcement: g.enforcement.handler(({ input }) =>
+      p.enforcement(input.agentId, input.hostId, input.sessionId),
+    ),
     explain: g.explain.handler(({ input }) =>
       p.explain(input.sessionId, input.toolName, input.args),
     ),

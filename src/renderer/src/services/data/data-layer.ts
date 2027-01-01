@@ -1,7 +1,15 @@
 import { KodaError, toKodaError } from '@koda/contracts/errors';
 import type { Boot, Hello } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import type { CommandPath, ProcedurePath, QueryPath, StreamPath } from '../procedures';
+import { BlobAccess } from '../transfer-urls';
+import type {
+  InputOf,
+  OutputOf,
+  CommandPath,
+  ProcedurePath,
+  QueryPath,
+  StreamPath,
+} from '../procedures';
 import type { KodaTarget } from '../target';
 import { realTimers, type LinkEvent, type Timers, type Transport } from '../transport/types';
 import { procedureCall } from './call';
@@ -11,6 +19,7 @@ import { commandFeedback } from './feedback';
 import { QueryCache } from './query-cache';
 import { StreamRegistry, type FrameHandler, type StreamFrame } from './streams';
 import { topicEntity, type FeedItem } from './topic-match';
+import { windowStateOf } from './window-state';
 
 export interface DataLayerOptions {
   transport: Transport;
@@ -42,18 +51,6 @@ export function bootSeeds(boot: Boot): [QueryPath, unknown, unknown][] {
 }
 
 /**
- * `status.watch` carries the state of the window (L22 §3.2): it is read when the stream opens or
- * re-opens, so a reconnect while the window is hidden does not tell the Core it is visible.
- */
-export function windowStateOf(
-  path: string,
-  input: Record<string, unknown>,
-): Record<string, unknown> {
-  if (path !== 'status.watch' || typeof document === 'undefined') return input;
-  return { ...input, visible: !document.hidden, focused: document.hasFocus() };
-}
-
-/**
  * One window's data layer (L30): the connection machine (§4.1), the query cache (§5.6), commands
  * (§4.2, §5.4), streams (§5.7), boot (§5.8) and reconnect/resync (§5.5), over one transport.
  */
@@ -75,10 +72,13 @@ export class DataLayer {
     this.transport = options.transport;
     this.timers = options.timers ?? realTimers;
     this.connection = new Connection(this.timers);
+    this.stopBlobAccess = this.connection.onChange(({ state }) => {
+      if (state === 'locked' || state === 'unpaired') this.blobAccess.clear();
+    });
     this.cache = new QueryCache({
       timers: this.timers,
       isAvailable: (path) => this.connection.serves(path),
-      call: (path, input) => this.query(path, input),
+      call: (path, input, onDispatch, signal) => this.query(path, input, onDispatch, signal),
     });
     this.streams = new StreamRegistry({
       timers: this.timers,
@@ -104,6 +104,29 @@ export class DataLayer {
     });
   }
 
+  readonly blobAccess = new BlobAccess();
+  private readonly stopBlobAccess: () => void;
+  get target() {
+    return this.options.target;
+  }
+  /** Sensitive payloads must never enter the shared query cache. */
+  async blobChunk(
+    input: InputOf<'blobs.read'>,
+    signal?: AbortSignal,
+  ): Promise<OutputOf<'blobs.read'>> {
+    const { state } = this.connection.current;
+    if (state === 'locked' || state === 'unpaired') throw new KodaError('blob.forbidden');
+    await this.connection.whenReady(signal);
+    if (!this.connection.serves('blobs.read')) throw new KodaError('rpc.not_found');
+    signal?.throwIfAborted();
+    const output = await procedureCall(this.transport.client, 'blobs.read')(
+      input,
+      signal ? { signal } : undefined,
+    );
+    signal?.throwIfAborted();
+    this.connection.seen();
+    return output as OutputOf<'blobs.read'>;
+  }
   /** The last change-feed position applied. */
   get feedPosition(): number {
     return this.lastSeq;
@@ -121,11 +144,21 @@ export class DataLayer {
   }
 
   dispose(): void {
+    this.stopBlobAccess();
+    this.blobAccess.clear();
     this.stopLink?.();
     this.stopFeed?.();
     this.streams.dropAll();
     this.transport.dispose();
     if (this.connectTimer !== undefined) this.timers.clearTimeout(this.connectTimer);
+  }
+
+  /** The phone lost its access (L24 §9): nothing of the Core stays in this page. */
+  forget(): void {
+    this.streams.dropAll();
+    this.cache.clear();
+    this.appliedSeq.clear();
+    this.booted = false;
   }
 
   /**
@@ -155,11 +188,12 @@ export class DataLayer {
         void (this.booted ? this.helloAfterDrop(event.coreEpoch) : this.boot(event.coreEpoch));
         return;
       case 'close':
+        this.cache.dropFrameGrants();
         this.connection.setState('reconnecting');
         this.streams.dropAll();
         return;
       case 'refused':
-        this.connection.setState(event.reason === 'unpaired' ? 'unpaired' : 'reconnecting');
+        this.connection.setState(event.reason === 'unavailable' ? 'reconnecting' : event.reason);
         return;
     }
   }
@@ -206,6 +240,7 @@ export class DataLayer {
     const before = this.connection.current;
     if (hello.instanceId !== before.instanceId || hello.dataEpoch !== before.dataEpoch) {
       // A different data set (wipe, restore, import): drop everything and reload (§5.5 step 1).
+      this.blobAccess.clear();
       this.cache.clear();
       this.appliedSeq.clear();
       this.connection.announceHello('changed');
@@ -274,19 +309,31 @@ export class DataLayer {
   }
 
   /**
-   * A query through the cache: waits for `ready`, then issues nothing for a procedure the Core
-   * does not serve (the cache turns that into `unavailable`, §5.3).
+   * Private drafts have no feed topic, so a cached value can survive a save or deletion.
    */
-  private async query(path: ProcedurePath, input: unknown): Promise<unknown> {
-    await this.connection.whenReady();
+  async readAfterWrites(path: QueryPath, input: unknown, write: CommandPath) {
+    await this.commands.pending(write, input);
+    return this.query(path, input);
+  }
+
+  private async query(
+    path: ProcedurePath,
+    input: unknown,
+    onDispatch?: () => void,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    await this.connection.whenReady(signal);
+    signal?.throwIfAborted();
     if (!this.connection.serves(path)) {
       throw new KodaError('rpc.not_found', { detail: `${path} is not in capabilities` });
     }
-    return this.raw(path, input);
+    onDispatch?.();
+    return this.raw(path, input, signal);
   }
 
-  private async raw(path: ProcedurePath, input: unknown): Promise<unknown> {
-    const result = await procedureCall(this.transport.client, path)(input);
+  private async raw(path: ProcedurePath, input: unknown, signal?: AbortSignal): Promise<unknown> {
+    const call = procedureCall(this.transport.client, path);
+    const result = await (signal ? call(input, { signal }) : call(input));
     this.connection.seen();
     return result;
   }

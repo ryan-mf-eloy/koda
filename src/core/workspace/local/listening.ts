@@ -1,6 +1,6 @@
 import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
-import type { ListeningSocket } from '../ports';
+import type { ListeningSocket, OwnedListener } from '../ports';
 
 /**
  * `listListeningPorts` on Linux (L08 §5.7; U's `web-fetch` loopback exception): TCP sockets in
@@ -11,7 +11,7 @@ import type { ListeningSocket } from '../ports';
 
 const LISTEN = '0A';
 
-interface Listener {
+export interface Listener {
   inode: string;
   port: number;
   address: string;
@@ -61,6 +61,14 @@ async function withDescendants(procRoot: string, pids: readonly number[]): Promi
     const ppid = Number.parseInt(after?.[1] ?? '', 10);
     if (Number.isFinite(ppid)) parent.set(Number(name), ppid);
   }
+  return descendants(parent, pids);
+}
+
+/** `pids` and everything below them. `parent` gives the parent of each process. */
+export function descendants(
+  parent: ReadonlyMap<number, number>,
+  pids: readonly number[],
+): Set<number> {
   const set = new Set(pids);
   let grew = true;
   while (grew) {
@@ -91,7 +99,10 @@ export async function listeningSockets(
       const link = await fsp.readlink(join(fdDir, fd)).catch(() => '');
       const inode = /^socket:\[(\d+)\]$/.exec(link)?.[1];
       const l = inode ? byInode.get(inode) : undefined;
-      if (l) out.push({ pid, port: l.port, address: l.address });
+      if (l) {
+        out.push({ ...l, pid });
+        byInode.delete(l.inode);
+      }
     }
   }
   return out.sort((a, b) => a.port - b.port);
@@ -108,9 +119,21 @@ export async function allListeningPorts(procRoot: string): Promise<number[]> {
  * Every TCP listener on this machine, whoever owns it (address and port; L03 §5.11 loopback rule,
  * adv-m3 tools #4: a port another process also listens on is never the session's own server).
  */
-export async function allListeners(procRoot: string): Promise<{ address: string; port: number }[]> {
-  return [...(await listeners(procRoot)).values()].map((l) => ({
-    address: l.address,
-    port: l.port,
-  }));
+export async function allListeners(procRoot: string): Promise<Listener[]> {
+  return [...(await listeners(procRoot)).values()];
+}
+
+/** Terminal samples cannot grant access to loopback resources. */
+export async function terminalListeners(
+  procRoot: string,
+  roots: readonly number[],
+): Promise<OwnedListener[]> {
+  await fsp.access(join(procRoot, 'net', 'tcp'), fsp.constants.R_OK);
+  const sockets = await listeningSockets(procRoot, roots);
+  return Promise.all(
+    sockets.map(async ({ pid, port }) => {
+      const name = await fsp.readFile(join(procRoot, String(pid), 'comm'), 'utf8').catch(() => '');
+      return { pid, port, label: name.trim() || String(pid) };
+    }),
+  );
 }

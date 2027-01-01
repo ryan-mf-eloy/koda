@@ -80,7 +80,13 @@ Indexes: `ux_agents_name_key` (partial), `ix_agents_state_sort (state, sort_key)
 `default`, key `id`; L03 §5.14 lifecycle). `perm_mac` covers `perm_mode` (`ask`),
 `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` (0), `perm_audience` (`only-me`),
 `external_memory` (`off`), `external_knowledge` (0), `external_runtime_acks` (`[]`),
-`fallback_allow_crossing` (0), and the file scope the row grants (adv-m3 tools #13):
+`fallback_allow_crossing` (0) bound to `fallback_model_id`, and the file scope the row grants.
+The signed `output_dir` is an absolute path. Before vault setup, while locked, or after a failed
+signature the effective default is `<OS home>/Koda/agents/recovered-<SHA-256 of agent ID>`.
+It is independent of editable names and settings. The data directory itself is forbidden by §5.5.
+Files stay where they were and the user can select the original directory again after review.
+Choosing a different output folder requires an unlocked vault. The same rule applies to
+restoring a removed extra while a locked overlay is active. The other covered scope columns are
 `restrict_to_output_dir` (1; 1 is the narrower) and `extra_dirs` (`[]`), the agent's
 `agent_extra_dirs` rows as one derived value `[{ path, access }]` ordered by path (narrower: the
 folders in both, each with the lesser access). An extra folder added or an access raised, or the
@@ -89,7 +95,9 @@ goes to the overlay. A database signed before this rule changed the canonical by
 agents' MACs once (development databases only; L03 §5.14 legacy note). Rules (R74,
 core4#1, #2; L03 §5.14 owns the mechanism):
 
-- **Never signed as found.** At unlock, a row whose `perm_mac` is `unsigned`, or whose MAC fails,
+- **Never signed as found.** The insert transaction captures the covered bytes of a new agent.
+  The signer checks them again in its own transaction. Editing a covered field of an existing
+  agent requires that its previous signature still verifies when the write lock is held. At unlock, a row whose `perm_mac` is `unsigned`, or whose MAC fails,
   has every covered column set to the
   narrower of its found value and the default above, and is then signed at a new version; the reset
   is reported (`row_mac.invalid`, inbox `integrity_failed`, L25) and written to the audit log. A row
@@ -119,8 +127,8 @@ core4#1, #2; L03 §5.14 owns the mechanism):
   and the default (L02 §5.10), both `unsigned` under the sealing step, so the first unlock's reset
   (L03's reset case) changes nothing a user chose.
 
-The per-agent daily budget is not a column here: it is the `agent_day` row of L09's budget table
-(L09 §5.13), edited from the agent's Limits section through L09's budget command (R3, work#2).
+The agent's Limits section uses `guardrails.setBudget` to edit its `agent-day` row in L09's
+budget table (L09 §5.13, R3, work#2). The agent row holds no budget field.
 Agents carry no environment variables; if they ever do, they are plain values only (L03 §5.5).
 
 **`agent_instruction_versions`** — `agent_id` TEXT FK→agents ON DELETE CASCADE, `version` INTEGER,
@@ -132,6 +140,25 @@ kept. There is no `agent` author: no tool changes an agent's instructions (L08 �
 per (integration, agent) and is the source of `Agent.tools` (`requiresApproval` = `ask_first`).
 L10 writes it through L16's port inside its own transactions (create, update, duplicate, import,
 starter team). What a grant allows is L09's.
+
+R792. Reserve the new agent id before preparing integration changes. Use one
+anchor reservation for all changes in the writer, including a permission patch
+or a duplicated agent-day budget. Recheck the source grant and its specific
+account links before duplicating. The copy cannot inherit access to an unrelated
+default account or replace the agent of a single-agent bridge. Missing rows are
+off, including grants requested in an imported package.
+
+R1270. Inject the live integration policy into the agent service. The same
+grant port supplies validation, edits, views and transfers. A restored package
+cannot borrow a grant or account link from its source. Before the deletion
+cascade removes signed rows, collect affected integration IDs for the change
+feed. Recovery repeats the same transaction after an interrupted delete.
+
+R2210. Creating, editing or copying an agent updates the integration detail and
+the agent's tools together, without an extra agent revision. Each changed
+integration invalidates its detail and the tool inventory. Deleting an agent
+retires even an explicitly disabled grant. Both transports expose these
+effects through the same public reads and change topics.
 
 **`agent_extra_dirs`** — `agent_id` FK CASCADE, `path` TEXT (absolute, realpath at save), `access`
 (`read`\|`write`), `added_at`. PK (`agent_id`,`path`). Max 20 per agent.
@@ -151,7 +178,9 @@ Index `(agent_id, at DESC)`. Retention: newest 500 per agent and 90 days.
 `tools` TEXT JSON (`AgentToolGrant[]`, default `'[]'`), `library_skills` TEXT JSON (names, default
 `'[]'`), `saved_at`, `deleted_at` NULL; every other column NOT NULL. **`agent_template_skills`** —
 `template_id` FK CASCADE, `name`, `title`, `description` (default `''`), `instructions`, `files`
-TEXT JSON (`{path, blobId, sizeBytes}`, default `'[]'`), `tools` JSON (default `'[]'`); PK
+TEXT JSON (`{path, blobId, sizeBytes}`, default `'[]'`), `tools` JSON (default `'[]'`),
+`provenance` JSON (nullable, stores author, taint, script trust and extra frontmatter). Missing
+provenance grants no trust. PK
 (`template_id`, `name`). Template skills hold a snapshot so "Use" works after the source agent is gone; their blobs
 hold a `template_skill` reference (L14 §2).
 
@@ -166,8 +195,28 @@ key), `starter_id` TEXT, `agent_id` TEXT FK→agents ON DELETE CASCADE. PK (`onb
 `starter_id`). Lets a repeated `createTeam` in the same onboarding run archive starters the user
 deselected (§5.10).
 
-**`agent_imports`** — `id` `imp_<ulid>`, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
+**`agent_imports`** — `id` `imp_<ulid>`, `client_id` TEXT, `job_id` TEXT NULL, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
 `state` (`staged`\|`committed`\|`discarded`\|`expired`), `created_at`, `expires_at` (+1 h).
+
+The one-hour deadline applies to open reviews. Before the routine tables existed (M7), a committed row
+retained only `{agentId, routines}` in its manifest, with each routine `enabled: false` and
+`pausedReason: 'import'`. The client binding, job, path and review text are cleared. Only portable
+trigger fields survive. No scheduler reads these rows. Duplicating an agent copies these definitions
+disabled. Deletion removes them in the final transaction. L18 adopts them with fresh ids and
+requires local review before activation (R277). The automations module does it in
+the transaction of the import, and at its start for what an earlier version left, because a migration
+is SQL only (ADR 0004) and cannot parse a schedule or take an id.
+It parses each committed manifest with Zod and the cron parser and inserts paused `rtn_` rows (L18
+§5.15 "Adopted imports"). It then deletes the manifest it consumed, so a second start finds nothing.
+A trigger it cannot use stays in the import report. From then on import and duplicate write routine
+rows directly (R4120).
+
+The Core keeps a private copy of each review and the prepared writes for its verified skills.
+List reviews in ascending creation time and id, for the same local client only. The optional
+job id limits an archive import to its own reviews. Opening a review cannot change the
+staged values. A different client, an expired deadline, a modified review row or a second
+commit fails with `import.expired`. The hourly sweep and boot expire abandoned reviews.
+The importer's prepared references and its workspace reservation end with the review.
 
 **`agent_tombstones`** — `id` (former `agt_`), `name`, `mascot` JSON, `deleted_at`. Kept forever so
 channel messages, ledger rows and events can still name a deleted agent.
@@ -179,6 +228,12 @@ waits for a `remote_call` approval answerable at `local-desktop`, or on the devi
 the per-device biometric opt-in (R30, L09, L24).
 
 ### 3.1 Queries
+
+M4 adds local-only `agents.importReviews({ jobId?, cursor?, limit? })`. It returns a page of staged
+`ImportReview` entries (default 20, at most 100), filtered by the authenticated client, expiration
+time and optional import job. Order by creation time then import ID. A job snapshot never contains
+review material. `fromArchive` is strictly an internal storage call. Supplying that property over
+RPC fails with `import.invalid` before staging, even if accompanied by a valid grant (R244–245).
 
 | Name                         | Input                                                                   | Output                                                  | Principal      | Errors            |
 | ---------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------- | -------------- | ----------------- |
@@ -218,7 +273,7 @@ Grid, sidebar, mentions and pickers use it.
 | `agents.importStage`                               | `{ grant }`: a path grant (L03 §5.8) for the folder or `.zip` the user picked (the Core opens main's dialog with `os.pickFolder`/`os.pickFiles` and mints the grant itself) or dropped; a plain path is not accepted. Or `{ fromArchive: { path, agentId, include: { memory, knowledgeFiles, conversations } } }`, accepted only through the internal port L02's `storage.importAgents` calls (§5.9); over RPC it fails `import.invalid` | `ImportReview`                                     | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `import.invalid`, `import.unsafe_path`, `import.too_large`, `import.version_unsupported`, `path.grant_invalid`                                    |
 | `agents.importCommit`                              | `{ importId, name, acceptSkills: string[], trustScripts: string[], acceptMemory: 'all'·'none'·string[], pinMemory: string[] }` (memory ids are the staged entries' indexes)                                                                                                                                                                                                                                                              | `Agent`                                            | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `import.expired`, `agent.name_taken`, `agent.limit_reached`                                                                                       |
 | `agents.importDiscard`                             | `{ importId }`                                                                                                                                                                                                                                                                                                                                                                                                                           | ok                                                 | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | —                                                                                                                                                 |
-| `onboarding.createTeam`                            | `{ starters: { id, name, role }[] (1–6, distinct ids), providerId?, modelId? }`, `idempotencyKey` required (the onboarding run id, §5.10)                                                                                                                                                                                                                                                                                                | `Agent[]`                                          | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `agent.invalid`, `agent.name_taken`                                                                                                               |
+| `onboarding.createTeam`                            | `{ starters: { id, name, role }[] (1–6, distinct ids), providerId?, modelId? }`, `idempotencyKey` required (the onboarding run id, §5.10)                                                                                                                                                                                                                                                                                                | `Agent[]`                                          | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `agent.invalid`, `agent.name_taken`, `agent.busy`                                                                                                 |
 
 Error codes defined here beyond the `agent.*` and `template.*` codes of the table: `storage.invalid_dir`
 (not retryable): an `outputDir` or `extraDirs` path fails §5.5's checks (`agents.update`; L13
@@ -235,6 +290,11 @@ the text changed; `disabledSkills` is forwarded to L12 inside the same transacti
 is not `local-desktop` sending a widening patch (turning `fallbackAllowCrossing` on counts as
 widening, L04 §3, and so does raising `externalMemory` above `off`, turning `externalKnowledge` on or adding
 to `externalRuntimeAcks`) gets `rpc.forbidden` and nothing is written.
+
+An update advances the agent revision once, including when the patch changes several
+library choices. Changes to the same list through the skill library advance the affected
+agent revisions in the library transaction (L12 §5.9). A stale form must reload after
+`db.conflict` before it can replace the list (R519).
 
 ### 3.3 Streams
 
@@ -262,16 +322,16 @@ item (the producers are L25's, package A) counts as unread, so `error` lasts its
 
 L18 §2.6 is the single catalogue of persisted events (work#23). Names below are the catalogue's.
 
-| Event                                                                      | Persisted     | Payload                 | Consumers                                         |
-| -------------------------------------------------------------------------- | ------------- | ----------------------- | ------------------------------------------------- |
-| `agent.created` / `agent.updated` (`fields[]`)                             | yes           | `{ agentId }`           | `search` (L25), change feed                       |
-| `agent.deleted`                                                            | yes           | `{ agentId }`           | `search`, `triggers` (L18), L19 membership        |
-| `agent.paused` / `agent.resumed`                                           | yes           | `{ agentId }`           | L06 (`agent-paused` hold), L18 (skip occurrences) |
-| `agent.archived` / `agent.unarchived`                                      | yes           | `{ agentId }`           | `search` (hide/show), L18                         |
-| `agent.storage_status_changed` (`from`, `to`)                              | yes           | `{ agentId, from, to }` | `inbox` (L25 storage kinds, R27)                  |
-| `agent.output_dir_unavailable`                                             | yes           | `{ agentId }`           | `inbox` (L25, R27)                                |
-| `agent.instructions_changed` (`version`, `author`)                         | yes           | `{ agentId, version }`  | `search`, `activity`                              |
-| `agent.duplicated`, `agent.imported`, `template.saved`, `template.deleted` | no (bus only) | ids                     | change feed                                       |
+| Event                                              | Persisted     | Payload                 | Consumers                                         |
+| -------------------------------------------------- | ------------- | ----------------------- | ------------------------------------------------- |
+| `agent.created` / `agent.updated` (`fields[]`)     | yes           | `{ agentId }`           | `search` (L25), change feed                       |
+| `agent.deleted`                                    | yes           | `{ agentId }`           | `search`, `triggers` (L18), L19 membership        |
+| `agent.paused` / `agent.resumed`                   | yes           | `{ agentId }`           | L06 (`agent-paused` hold), L18 (skip occurrences) |
+| `agent.archived` / `agent.unarchived`              | yes           | `{ agentId }`           | `search` (hide/show), L18                         |
+| `agent.storage_status_changed` (`from`, `to`)      | yes           | `{ agentId, from, to }` | `inbox` (L25 storage kinds, R27)                  |
+| `agent.output_dir_unavailable`                     | yes           | `{ agentId }`           | `inbox` (L25, R27)                                |
+| `agent.instructions_changed` (`version`, `author`) | yes           | `{ agentId, version }`  | `search`, `activity`                              |
+| `agent.imported`                                   | no (bus only) | ids                     | change feed                                       |
 
 Change-feed topics: `agents`, `agent:<id>`, `templates`. Other modules read agents through `AgentDirectory` (get with the agent's own permission mode, list, lead, active ids, tombstone, the first agent created and every output folder; L06, L25, L26). Cascades to other modules (§5.4) and the
 copy on duplicate (§5.3) are port calls made by this module, not event subscriptions.
@@ -280,8 +340,7 @@ Consumed: `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.wa
 `run.resumed`, `run.held`, `approval.requested`, `approval.resolved`, `approval.expired` (L06/L09)
 for mood, activity and counts; `task.status_changed` (L17); `automation.run_finished` for routines
 (L18); `memory.written` (L11); `skill.created`/`skill.revised` with `author = agent` (L12) for the
-activity feed; `usage.recorded` (L21, bus only) to invalidate the stats cache. Tool rows of the
-activity feed are not events: §5.6.4 reads them from the run's session log.
+activity feed. Tool rows of the activity feed are not events: §5.6.4 reads them from the run's session log.
 
 ### 3.5 Ports offered
 
@@ -311,8 +370,10 @@ archived, updatedAt }`, or `null` once the agent is deleted.
   reconcile (R78, L18 §5.13.4): the host stops firing it as soon as it reconciles, and resume sets
   it back. Mood `sleeping`.
 - **archived**: requires zero active runs, or `cancelRuns: true`, which cancels them (L06 cancel).
-  Refused with `agent.is_lead` for the workspace lead while another non-archived agent exists
-  (§5.11). **No run of any kind starts for an archived agent** (work3#8); every path that would
+  For archive, active means every non-terminal state from L06 §4.1, including queued, held,
+  paused and interrupted work. Cancellation, including pending decisions, and the agent state
+  commit in one transaction (ADR 0016). Refused with `agent.is_lead` for the workspace lead
+  while another non-archived agent exists (§5.11). **No run of any kind starts for an archived agent** (work3#8); every path that would
   start one refuses with `agent.archived`: sending to its DM (L06), task start, assignment and lead
   routing (L17 §4.3), channel routing, assignment, mention and `delegate` (L19 §5.1), and
   automations and routines, which are paused with reason `agent-archived` and restored on unarchive
@@ -325,6 +386,13 @@ archived, updatedAt }`, or `null` once the agent is deleted.
   cascade at boot.
 
 ### 4.2 Creation draft
+
+The creation page re-reads its private draft on entry after any earlier draft writes from
+that window settle. A cached null, a previously saved version or a consumed draft cannot
+answer the request. Draft writes publish no shared feed entry. The UI saves a changed form
+after one second of inactivity and only identifies that revision as saved once acknowledged.
+An untouched page never replaces the draft. Creation includes the latest acknowledged draft id,
+even if a save was in flight at the time the user submitted.
 
 | From \ Event | `saveDraft` | `create` ok | `discardDraft` | 7 days idle (system) |
 | ------------ | ----------- | ----------- | -------------- | -------------------- |
@@ -369,6 +437,13 @@ Workspace limits: 200 non-archived agents, 1 000 agents including archived.
 
 ### 5.2 Create
 
+A file in `form.knowledge` may carry the same `readImages`, `ocrModelId` and
+`transcribeMedia` options as `knowledge.addFiles` (R490). Creation with a model reader,
+a named OCR model or transcription is local-only, including for a device with management
+scope. Other creations retain the remote approval policy. The Core validates the reader
+against the newly inserted agent inside the transaction. A failure rolls back both the
+agent and its file claims.
+
 One transaction: insert the agent, instruction version 1 (`author: user` or `template`), tool
 grants, own skills (L12 `skills.createMany` port, scope `agent`), `disabledSkills`, knowledge items
 from the form (L13 queues their ingestion after commit), the storage usage row, the output
@@ -378,11 +453,9 @@ a folder owned by another agent (its `output_dir` or an extra folder of it; name
 slugs are not: "Data Bot" and "Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds (picked inside the write transaction, with the name, so concurrent creates, duplicates and `createTeam` calls never share a name or folder). The draft is removed. An `idempotencyKey` replay
 returns the first result.
 
-**Knowledge items at M1.** Until L13 lands (M4) there is nothing that can ingest a knowledge item,
-so the desktop build does not offer the knowledge step of the creation flow (it shows the "available
-with the knowledge base" empty state, AGENTS.md rule 12) and `agents.create` ignores a form's
-`knowledge` list: no row is written and the draft is removed as usual. The step and the ingestion
-arrive together at M4; nothing the user entered is dropped silently, because nothing can be entered.
+Knowledge items are validated before the write. The owner binds the prepared items, consumes
+uploads and queues ingestion in the creation transaction. A failed bind leaves the draft and
+uploads available. The Core releases preparation resources after either outcome.
 
 Defaults for fields the form does not carry: mode from the Settings `permissionMode` (L26, default
 `ask`), every `can*` flag false and audience `only-me` (L09 §5.5); `browserProfile` `own`; limits as
@@ -405,11 +478,13 @@ Copies identity (name `"<name> copy"`, then `copy 2`… until unique; mascot wit
 share blobs; each copy keeps the source version's `scripts_trusted`, `author` and `tainted`, and a
 duplicate made by a principal other than `local-desktop` leaves every copy's scripts untrusted, L12
 §4.2), knowledge items (L13's copy port, called in the same operation: new rows that reuse
-chunks and embeddings by content hash, L13 §5.3), routines (copied **disabled**), storage settings
+chunks and embeddings by content hash, L13 §5.3), routines (copied **disabled**, each with its author and limits, R4327), storage settings
 with a new default output folder. The agent's own agent-day budget row is copied by L09's
-`Budgets.copyAgentDay` port (L09 §3.2) in the same transaction. Not copied:
-memory (as Grok Bot: memory is the agent's own experience), artifacts, activity, conversations,
-tasks. `origin = 'duplicated'`.
+`Budgets.copyAgentDay` port (L09 §3.2, ADR 0015) in the same transaction. When locked,
+a permitted copy uses only the effective daily limit, capped at the compiled default and
+including any tighter overlay. Unlock signs the resulting unsigned row under L03 §5.14.
+The new agent starts without memory, artifacts, activity, conversations, tasks or budget state.
+`origin = 'duplicated'`.
 
 ### 5.4 Delete cascade
 
@@ -435,6 +510,13 @@ Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 | 16  | Templates saved from the agent                                                           | kept (independent copies)                                                                                                                                                                                               |
 | 17  | Agent row                                                                                | deleted; tombstone written; `agent.deleted` emitted                                                                                                                                                                     |
 
+Before the final transaction, remove the agent’s scoped MCP servers through L15, including at recovery. A failed removal keeps the deleting row for retry (R2190).
+
+The final transaction retires the signed versions of the agent and every budget and guardrail
+rule removed by its foreign-key cascade. When signing is unavailable it marks each key as an
+expected deletion for the next unlock (L03 §5.14 item 1). This prevents the integrity repair
+from restoring rows of an agent the user removed.
+
 The confirm string is compared after trim, case-sensitive, to the stored name. Deleting the
 workspace lead is refused with `agent.is_lead` while another non-archived agent exists (§5.11).
 
@@ -452,7 +534,9 @@ denylist, M1 checks the data dir and, under the home directory, `.ssh`, `.gnupg`
 `Library/Keychains`. On macOS and Windows paths compare case-folded. A refused path fails `storage.invalid_dir` with `params.reason` set to the
 §5.1 key (`dirInvalid`, `dirForbidden`, `dirNotWritable`) and `params.field`. A path
 outside the workspace folder `~/Koda` must also be a trusted folder (L03 §5.13); otherwise the
-update fails `folder.untrusted` and the editor opens the trust dialog. Changing the output folder
+update fails `folder.untrusted` with `params.field`, `params.path` (the path on the disk) and
+`params.files` (the configuration files found there, L03 §5.13), and the editor opens the trust
+dialog: "Trust and save" trusts that path and saves again (R5557). Changing the output folder
 does not move existing files; tracked artifacts keep their paths, because moving user files
 silently can break links the user made. Extra folders follow the same rules; `read` folders need
 only be readable. A run whose instruction comes from outside (L09 §5.6.1) sees neither: its only
@@ -461,6 +545,12 @@ senders are put there (core5#5, L14 §5.6). The dialog that sets audience `anyon
 `agents.audience_anyone_folder`, §5.5.1).
 
 #### 5.5.1 The `audience = anyone` dialog
+
+A review link (`?dialog=audience`, R3262) selects Permissions. For an agent whose
+audience is still public, it opens the current runtime review only on the local
+desktop when its policy is available and the model and credential are saved.
+Closing returns to Permissions without changing the draft. The link grants
+nothing and does not replay the refused external event.
 
 L09 §5.6.1 owns what an external-instruction run may do and when it is accepted; L05 §5.9 owns the
 per-runtime matrix; this section owns the dialog. It opens at `local-desktop` when the user sets
@@ -547,40 +637,56 @@ removed from the desktop build and lives only in the mock Core.
 #### 5.6.2 Activity line
 
 `activity` becomes a message reference `{ key, params }` (L00 §4.5), taken from the run chosen by
-the same priority as mood: `agent.activity.waiting` `{ title }` (approval or form title),
+the same priority as mood: `agent.activity.waiting` `{ title }` (approval or form title, else that of the conversation),
 `agent.activity.replying` `{ conversation }`, `agent.activity.tool` `{ tool }` (tool display name,
 L08), `agent.activity.thinking` `{ conversation }`, `agent.activity.task` `{ key, title }` when the
-run belongs to a task (overrides `replying`/`thinking`). Null when idle.
+run belongs to a task (overrides `replying`/`thinking`). Null when idle. A conversation without a
+name leaves its parameter empty, and the text goes without it ("Thinking", R5784).
 
 #### 5.6.3 Stats (last 7 local days, including today, in the user's time zone)
 
-`stats` is L21's `usage.agentStats` (work#43): L21 §5.9.10 owns the token and cost fields
-(`tokensThisWeek`, `billedThisWeekUsd`, `equivalentThisWeekUsd`, `costPartial`, `tokensByDay` and
-how billed and API-equivalent cost and unpriced rows are reported, work#10, work3#2) and reads `usage_hourly`. This document defines the two
-non-ledger fields L21 takes from here:
+Until a report is available the four overview figures use the unknown value and no trend
+is drawn. Team totals require a report for every agent included in the sum. An observed zero
+remains zero. The routines shortcut stays navigable without advertising a count until routines
+have a source. Home panels distinguish an unavailable feed from an empty list.
 
-| Field       | Query                                                                                                                                                                                   |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `messages`  | count of messages authored by the agent (L06 `messages`)                                                                                                                                |
-| `tasksDone` | count of **distinct tasks** whose latest transition into a done-category state inside the window had this agent as assignee (L17 `task_events`); a task moved to done twice counts once |
+Tokens and money come from `usage.agentStats` alone (work#43, R4506): L21 §5.9.10 owns
+`tokensThisWeek`, `billedThisWeekUsd`, `equivalentThisWeekUsd`, `costPartial` and `tokensByDay` and
+reads `usage_hourly`. `agents.get` carries only the two figures that are not in the ledger, in `stats`
+(R4507):
 
-Served by a read-only worker connection (L02); cached per agent for 60 s and invalidated by
-`usage.recorded` and `task.status_changed`.
+| Field       | Query                                                                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `messages`  | count of messages the agent wrote (L06 `messages`): its replies, also stopped or failed ones, and what it wrote into other chats. A copy in a fork, an earlier version of an answer and an imported history do not count |
+| `tasksDone` | count of **distinct tasks** whose latest transition into a done-category state inside the window had this agent as assignee (L17 `task_events`); a task moved to done twice counts once                                  |
+
+A task's assignee at a moment comes from its history, so a later reassignment moves no figure
+(R4230).
+
+Both are read with each `agents.get`, from an index over the author and the time and from the task
+history. No cache can go stale.
 
 #### 5.6.4 Activity projection
 
-The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events. As
-built (`core/agents/live/activity.ts`): its cursor is the `events.seq` it last processed, kept in
-`kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows;
-it runs at boot and after every change-feed append (a stored event and its feed row commit
-together). M3 writes the run rows (`run.completed` with an assistant message, `run.failed`, the
-send/publish/spend/delete tool rows of ended runs); the task, routine, memory and skill rows arrive
-with their producers.
+The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events. As built
+(`core/agents/live/activity.ts`): its cursor is the `events.seq` it last processed, kept in
+`kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows; it
+runs at boot and after every change-feed append (a stored event and its feed row commit together).
+M7 moves that position to `event_cursors` (L18 §2.5, R4104). A missing row replays the stored
+events, and rows already there are not inserted twice. M3 writes the run rows (`run.completed` with
+an assistant message, `run.failed`, the send/publish/spend/delete tool rows of ended runs). M4 adds
+active agent memory and agent-authored skills. An activity row stores the memory ID only. The title
+is resolved at read time and the entry disappears when the note is hidden or removed. A skill entry
+names the writing tool. M7 adds the routines: a row that an agent wrote or changed
+one, and one for each finished run with the status of the run as `outcome`. A move of a task
+is a row of the agent that has it, whoever moved it; `status` is the name that the team gave to the
+state, empty for a built-in one, whose id is in `state` (R5595). Codes stay codes in the row: the
+client has the words for an outcome, a built-in state and an error in both languages.
 
 | Event                                                                                                                                                                                                             | `kind`    | key                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
 | `run.completed` whose run produced an assistant message                                                                                                                                                           | `message` | `agent.feed.replied` `{ conversation }`          |
-| `task.status_changed` (assignee)                                                                                                                                                                                  | `task`    | `agent.feed.task_moved` `{ key, status }`        |
+| `task.status_changed` (assignee)                                                                                                                                                                                  | `task`    | `agent.feed.task_moved` `{ key, status, state }` |
 | `automation.run_finished` of a routine of the agent                                                                                                                                                               | `routine` | `agent.feed.routine_ran` `{ routine, outcome }`  |
 | `automation.created`, `automation.updated` with `author = agent` (L18 §5.15)                                                                                                                                      | `routine` | `agent.feed.routine_written` `{ routine }`       |
 | `memory.written`                                                                                                                                                                                                  | `memory`  | `agent.feed.remembered` `{ title }`              |
@@ -589,6 +695,11 @@ with their producers.
 | `skill.created`, `skill.revised` with `author = agent`                                                                                                                                                            | `tool`    | `agent.feed.tool` `{ tool }`                     |
 
 ### 5.7 Storage accounting
+
+Agent summaries use the accounting projection. The byte total and status remain unknown until
+measured. A folder change invalidates that measurement in the same write. A limit change
+recomputes the status. Counts include active agent memory, knowledge items outside deletion and
+artifacts present on disk.
 
 | Category    | What is counted                                                                                                                                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -602,7 +713,27 @@ attachments (L14 §5.11 "counted on the bound agent's quota"); the full recount 
 transaction that changes the underlying data (L02 §5.12). A full recount (`storage.recount`, L02)
 runs in a worker daily, at boot when the last recount is older than 24 h, and on `agents.storage { recount:
 true }` (the Storage section passes it when `recounted_at` is older than 10 min). Recount corrects
-drift and writes `recounted_at`.
+drift and writes `recounted_at`. The worker reads a batch of agents. Before publishing an
+agent’s result on the single writer, compare the effective folder and its usage revision again.
+A concurrent reservation, folder change or committed delta requires a fresh measurement.
+An outstanding reservation or repeated changes leave the previous measurement intact and return
+`db.busy`. Keep the measured folder identity in memory. Confirm the folder on first use
+after restart and when changed by a permission overlay. Hide old-path totals until the new
+measurement is ready. Boot queues a check for every unconfirmed agent even when its
+persisted counters are recent. A positive reservation requires confirmation of the effective
+folder in this process. Knowledge backfill awaits that check before inference and verifies
+quota again in the writer. Zero growth and removals remain possible throughout (R462).
+The `agent-storage` projection rebuild uses this same path (R270).
+
+The read-only worker walks regular files without following links. The walk includes both
+tracked and untracked files, so it never adds a tracked file's cached size a second time.
+Charge each retained version with a blob and each inbound attachment ordinal on a bridge
+user message to its conversation's lead agent. Use the blob's byte count. A knowledge upload
+counts once per distinct blob per agent. Text costs the UTF-8 length of the chunk text or
+the memory title and content, including revisions. Workspace memories are excluded.
+An agent's local shell ring files under `jobs/` also count as cache. Resolve the path only
+from the job ID, never from an imported path or the cumulative bytes written by the shell.
+L08 owns ring retention. A failed scan keeps the previous measurement (R270).
 
 **Enforcement when `full`:** file tools (L08), artifact writes (L14) and ingestion (L13) call L02's
 port `storage.assertQuota(agentId, bytes)` before writing. Writes that add bytes to the output
@@ -610,25 +741,52 @@ folder (`create_artifact`, file write tools targeting it, CLI-runtime writes det
 fail with tool error
 `storage.quota_exceeded` (L02 §5.12), which the model sees; the run continues. Adding knowledge
 fails with the same code. Memory writes are not blocked (bounded by L11 limits). The cache evicts
-least-recently-used files down to 80 % of its share instead of failing. Lowering the limit below
-usage is allowed and sets `full`.
+least-recently-used files down to 80 % of its share instead of failing. The share is the
+non-negative remainder after artifacts, knowledge and memory. Evict by oldest access time,
+skipping held paths and files linked elsewhere. Ring retention stays with L08. An unlimited
+agent has no eviction target. Lowering the limit below
+usage is allowed and sets `full`. A limit edit recomputes status in the same transaction.
+The two agent feed topics, updated counters and any threshold event commit or roll back with
+the owner. An unmeasured row exposes null usage and status until its first recount (R270).
+
+A queued automatic eviction can run before the boot recount. Refresh the agent's
+current usage before trimming, then verify the measurement still applies to its
+effective output folder. A failed measurement or pending reservation must leave
+the files intact. Explicit cache clearing remains independent of the limit (R513).
 
 **Clear cache** is L02's `storage.clearCache { agentId }`; for an agent it deletes everything in
 the agent's cache dir except files held open by an active run (L06 `RunRegistry.pathsHeldOpen`), sets
-`cache_cleared_at`, recounts, and returns `freedBytes`; the UI then refetches `agents.storage`.
+`cache_cleared_at`, deducts the actual bytes removed and enqueues a reconciliation.
+It returns `freedBytes`. The UI then refetches `agents.storage`.
 
 ### 5.8 Templates
 
 Max 200 templates; names 1–48, unique case-insensitive; a taken name on save gets ` 2`, ` 3`…
 (as `uniqueTemplateName`). `saveTemplate` from an agent stores identity, brain, instructions, tool
 grants, the names of enabled library skills that are not built-in and a snapshot of the agent's own
-skills. Applying a template is client-side (`applyTemplate`) and the resulting form goes through
+skills. Saving a template alongside creation captures that new agent's resolved files and
+provenance in the same transaction. A non-desktop principal cannot confer script trust by
+duplicating, saving or applying a template. Restoring a template reuses the same file references.
+They are released in the transaction that purges the template. Applying a template is client-side (`applyTemplate`) and the resulting form goes through
 `agents.create` with `origin = 'template'`. Delete sets `deleted_at`; `restoreTemplate` clears it
-within 24 h (`template.limit_reached` when 200 live templates already exist); a daily job purges older tombstones and releases blob refs.
+within 24 h (`template.limit_reached` when 200 live templates already exist); each use of the templates takes the older tombstones and releases their blob refs.
 
 ### 5.9 Export and import
 
+Provider slugs of up to 200 characters may expand into L04 model IDs of up to 256
+characters. The primary and fallback must both fit the agent view after resolution.
+Validate both when staging and validate the resulting agent before committing the
+import or consuming its review. The same qualified IDs work in agent forms and team
+creation (R464).
+
+Register agent import before the job runner starts (R387). Expire previous-boot
+reviews and sweep current reviews hourly. Both export and replacement databases
+shed temporary upload and review ownership before they can become active.
+
 **Export folder** `<slug>.koda-agent/`:
+
+The save dialog receives the slug and extension as its suggested name. The returned
+path retains the selected parent and the platform's native separator (R347).
 
 ```
 agent.json            { "kodaAgent": 1, "exportedAt", "agent": {identity, mascot, brain, instructions,
@@ -639,6 +797,14 @@ skills/<name>/SKILL.md (+ files)     the agent's own skills, Agent Skills format
 knowledge/<file>                     only when include.knowledgeFiles
 ```
 
+`identity` contains the name, role and description. `brain` carries model and fallback slugs,
+effort, sampling temperature, output cap, compaction policy, memory use and knowledge injection.
+The model slug excludes the connection prefix and can contain further colons. The review also lists
+any request to cross a connection boundary. No connection identifier, credential or runtime
+acknowledgement grants authority to an imported agent. Read the portable fields through an
+allowlist both when emitting the document and after decoding a package. Sanitize decoded
+strings so JSON escapes cannot hide a secret (R277).
+
 `location` is written only for links (the URL), remote `git` clone URLs and connectors (the tool's
 home URL); for origins `upload`, `local-folder` and a `git` item whose location is a local path it
 is omitted (name only), so no local path leaves the machine (criterion 20).
@@ -646,6 +812,11 @@ is omitted (name only), so no local path leaves the machine (criterion 20).
 Never exported: secrets, account ids, output folder path, extra folders, conversations (except in
 a package built from an archive, below), artifacts, activity, stats, workspace-scope memory. `include.memory` exports agent-scope entries only; the UI
 warns that memory and instructions may contain pasted secrets.
+
+A local export uses main's save dialog and creates the selected folder exclusively. Append
+`.koda-agent` if absent. Refuse an existing destination and any path in the data directory.
+Verify file digests and sanitize the portable package before writing it. A cancelled dialog
+returns `export.cancelled`. A failed export removes only its own checked directory (R277).
 
 **Import** is two-phase. `importStage` copies the source into a fresh staging dir
 `tmp/imports/<imp>/` in the data dir (L02 §5.1; `tmp/` is emptied at boot, which also expires
@@ -659,6 +830,13 @@ staged imports) applying, for a folder or a zip:
 - `agent.json` ≤ 1 MB, parsed by the Zod schema; unknown fields dropped; `kodaAgent` must be 1;
 - each `skills/*` folder is validated by L12 §5.7.
 
+Storage validates the full package listing before returning file bytes to the importer.
+The skill and agent limits apply to directories as well as files for the entry count.
+Each disk file stays on one checked descriptor. ZIP entries must also match their local
+name, decoded size and CRC, without padding the compressed size. Script mode bits are
+review metadata only. The importer stages only these checked bytes in a private directory
+and applies the format-specific manifest checks above (R270).
+
 `ImportReview` lists: identity, model (mapped to a connected model with the same id, else
 `modelUnavailable`), instructions (full text), each requested tool grant, permissions (including
 the requested `external_memory`, `external_knowledge` and `fallback_allow_crossing`), skills with
@@ -669,6 +847,21 @@ full text and whether the file asked to pin it** (work4#18, core4#13), and warni
 `trustScripts` box of a skill is enabled only after that skill's files were listed this way (L12
 §5.7); the skill's instructions are shown as source text, never rendered.
 
+Show sanitized skill text, mark redacted scripts ineligible for trust and verify the
+reviewed hashes again at commit. An explicit skill approval applies only to the named,
+accepted skills. A changed staged file invalidates the review. The original folder is never
+reopened. Recheck the connected model choice at commit. A name conflict or a failed
+participant rolls back every new owner and leaves the verified review available for retry.
+A new name needs a new explicit commit on that review.
+
+Resolve exported library opt-outs against the destination by exact skill name (R520).
+Warn about each missing name during review. Import the matching opt-outs without
+requiring the destination to install other libraries. Compare the reviewed mapping
+of names to active library IDs again in the commit transaction. If a requested
+name appears, disappears or changes identity, reject the stale selection with
+`import.invalid` before creating an agent. Unrelated library changes do not affect
+the review. Direct edits still reject unknown names (L12 §5.9).
+
 **From an archive** (`fromArchive`; L02 §5.10 "Add agents"). L02's `storage.importAgents` calls
 `importStage` inside the Core once per chosen agent, after `storage.inspectImport` has validated the
 archive. The Core opens the archive's database read-only from the staging copy and writes that
@@ -678,13 +871,65 @@ its sessions and messages with blob refs, no `session_events`, no approvals, no 
 package then goes through every check of a folder import (paths, counts, Zod schemas, L12 §5.7);
 only the 200 MB total and 50 MB per-file caps are replaced by the archive's own caps (L02 §5.10),
 because the bytes come from an archive already within them. `ImportReview` adds the conversation
-count and their total size. The package stays untrusted input: the clamps below apply unchanged.
-On `importCommit`, in the commit transaction, each conversation is inserted through L06's
-`Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
+count and their total size (`conversationBytes`, zero for empty archive history). A knowledge
+entry may identify its `origin`. A routine may show the portable fields of its `trigger`,
+without credentials, account binding or `payloadIsRequest`. None of those fields enables a
+routine (R307). The package remains untrusted and subject to the clamps below. Publish all chosen agents'
+reviews in one transaction after every selected package has passed validation. On failure,
+release all temporary owners and directories created for this batch. At M4 the archive's
+`lead_agent_id` identifies membership. When L19 adds channel membership, include those
+additional memberships in the selection.
+
+Stream each archive conversation into its private JSON file (R460). Check each session,
+message, source owner and byte charge as it arrives. Include the other package files and
+each distinct history blob in the archive allowance. Stop on the first overflow before
+reading the next record. Reserve the workspace bytes before writing each batch. Yield
+between batches so other clients can keep reading during staging. Keep the message
+bodies on disk during review. Verify the tree again at commit and replay only the
+reviewed records from checked descriptors. A changed file invalidates its review even
+if it changes during the commit. Release staged files, the private index and reservations
+on failure of staging, discard, expiration, shutdown or successful commit.
+See [ADR 0045](../../adr/0045-archive-history-staging.md).
+
+A later record can change after the initial verification and after an earlier message
+has acquired its attachment. Roll back the whole agent transaction, including knowledge
+jobs, quota, history and attachment ownership, before discarding that changed review
+(R500). Clear its client binding, review payload and temporary files and references.
+The failed attempt must leave no searchable messages. A fresh review can use the same
+agent name. Once staged, a valid commit needs no access to the original archive.
+On restart the copied messages and untrusted knowledge must remain searchable with
+their new IDs, and the measured storage must agree with a full recount.
+
+After replaying the last conversation, recheck the staged root, the parent paths
+and each reviewed file's identity, link count, size and change stamp before
+committing. A later callback may have changed an earlier file after its descriptor
+closed. On a mismatch roll back and discard the review. Use the existing verified
+metadata without rereading the archive or retaining message bodies (R514).
+
+Check the new agent’s allocation after binding the reviewed content and before
+committing. The target folder is new and empty. Include every category already
+charged in this transaction and reject excess with `storage.quota_exceeded`.
+A quota or duplicate rejection leaves the unchanged review available for retry or
+discard, without committing any new agent, item, job or owner (R512).
+
+On `importCommit` the history is written first, in short transactions of about 3 ms (R5503). Its
+conversations have no agent and a time of deletion meanwhile, so nothing shows or finds them. The
+commit transaction creates the agent and publishes them all. An error removes them, and so does the
+next start after a cut; the review stays for a retry. Each conversation is inserted as L06's
+`Conversations.importHistory` says (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or
 resumed; sending in it fails `conversation.read_only`, forking it works). Before the call L10 copies
 the referenced blobs into the content-addressed blob store (`blb_<sha256>`, L02 §5.6), so a blob the
 workspace already holds is not duplicated and the message blocks keep valid refs.
+During review, a temporary `export` reference with owner `agent-import:<import id>:<ordinal>`
+prevents collection of the copied bytes. This hold never permits a read on desktop, through
+the local media scheme, or from another device. Any independent visible owner of the same
+digest continues to authorize its own use (R277).
+
+Each archived message file and structured media reference must match a source owner.
+A digest anywhere else in the archive is insufficient. Copied attachments and generated
+media use the L14 owner kinds. Only inbound bridge attachment ordinals count toward
+the agent's attachment quota. A displayed image does not incur a second charge (R331).
 
 `importCommit` applies these clamps regardless of the file: permission mode `ask`, every `can*`
 flag false, audience `only-me`, `external_memory` `off`, `external_knowledge` 0,
@@ -730,7 +975,8 @@ model when no provider is connected. Name clashes get ` 2`. The call is idempote
 run (the `idempotencyKey`, required: a call without it fails `rpc.invalid_input`) and records each created agent in `onboarding_created_agents`. A repeated
 call in the same run with a different selection creates the newly selected starters, keeps those
 still selected, and archives (never deletes) agents it created earlier in that run whose starter
-was deselected. Each created agent gets a DM conversation (L06 `conversations.create`), and the
+was deselected. If a deselected agent still has non-terminal work, the entire selection fails with
+`agent.busy`. A selection change cannot cancel runs. Each created agent gets a DM conversation (L06 `conversations.create`), and the
 result lists them in starter order so the onboarding landing opens the first one's DM. An agent
 without a model shows `modelStatus: 'missing'` and sending to it returns `agent.no_model`.
 
@@ -778,7 +1024,7 @@ snapshot they started with.
 | `rev` mismatch on update                         | `db.conflict`, nothing written                                                                                                                                                        | editor reloads the agent and keeps the draft diff; toast |
 | Crash during delete cascade                      | resumed at boot from `state = 'deleting'` (not in safe mode, L01 §5.3: boot recovery waits for a normal start); one failing cascade is logged and retried next boot, the others go on | agent stays hidden; cascade completes                    |
 | Crash during create                              | single transaction; output folder created after commit and retried at boot if missing (when its parent exists)                                                                        | nothing or the whole agent                               |
-| Output folder missing or unwritable later        | `storage.dir_unavailable` on writes; folder recreated if the parent exists; `agent.output_dir_unavailable` once per episode                                                           | Storage section shows the error state; inbox item (L25)  |
+| Output folder missing or unwritable later        | `storage.dir_unavailable` on writes and when a run opens the folder; folder recreated if the parent exists (`~/Koda` always, R4724); `agent.output_dir_unavailable` once per episode  | Storage section shows the error state; inbox item (L25)  |
 | Model deleted, disabled or provider disconnected | `modelStatus: 'missing' \| 'provider-disconnected'` (a model the user disabled reads `missing`); runs fail fast with `model.unavailable` (L04 §6) unless a fallback is set (L04 §5.9) | warning on card and editor Model section                 |
 | Recount worker fails                             | counters kept; retried next cycle; logged                                                                                                                                             | stale numbers with "counted <time>"                      |
 | Import staging hits a limit                      | stage removed, error code                                                                                                                                                             | dialog error with the code's message                     |
@@ -811,36 +1057,51 @@ snapshot they started with.
 
 ## 8. Performance
 
-| Operation             | Budget (p95, 200 agents)  | Technique                                                               |
-| --------------------- | ------------------------- | ----------------------------------------------------------------------- |
-| `agents.list`         | 30 ms                     | one query + grouped counts; no collections                              |
-| `agents.get`          | 60 ms                     | parallel port reads; previews capped                                    |
-| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events                                     |
-| `stats`               | 50 ms cold, 1 ms cached   | worker read connection; token and cost fields from L21's `usage_hourly` |
-| Recount               | off the Core thread       | worker with `fs.stat` walk, yields every 500 entries                    |
-| Delete cascade        | ≤ 5 s for 10 000 rows     | batched deletes of 500 rows per transaction                             |
+| Operation             | Budget (p95, 200 agents)  | Technique                                                          |
+| --------------------- | ------------------------- | ------------------------------------------------------------------ |
+| `agents.list`         | 30 ms                     | one query + one statement per kind of fact (R5686); no collections |
+| `agents.get`          | 60 ms                     | parallel port reads; previews capped                               |
+| `agents.live` fan-out | ≤ 1 item / agent / 250 ms | coalesced in memory from run events                                |
+| `stats`               | 50 ms                     | two indexed reads on the writer connection                         |
+| Recount               | off the Core thread       | worker with `fs.stat` walk, yields every 500 entries               |
+| Delete cascade        | ≤ 5 s for 10 000 rows     | batched deletes of 500 rows per transaction                        |
 
 ## 9. UI mapping
 
-| Screen / store                                           | Fed by                                                                                        | UI change required                                                                                                   |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `agents-store` (`created`, `saved`, `removed`, `paused`) | `agents.list/get/create/update/delete/pause` with optimistic update and rollback (L30)        | store becomes a cache of Core results; `paused` derived from `state`                                                 |
-| `draft-store` (`AgentDraft` extras)                      | `fallbackModelId`, `temperature`, `maxOutputTokens`, `autoCompact` become real `Agent` fields | `temperature` is `number \| null` ("Default"); `toDraft` defaults removed                                            |
-| `templates-store`                                        | `agents.templates` + template commands                                                        | `remove` → `deleteTemplate`, `restore` → `restoreTemplate`                                                           |
-| Create page                                              | `agents.saveDraft` every 1 s of idle, `agents.validate`, `agents.create`                      | resume an open draft on entry                                                                                        |
-| Editor header Pause, Duplicate, Save as template         | commands above                                                                                | —                                                                                                                    |
-| Instructions version dropdown                            | `agents.instructionVersions`, `restoreInstructions`                                           | replaces `instruction-versions.ts` mocks; shows author                                                               |
-| Model section                                            | fallback, credential, temperature, max tokens, compact toggle (`auto`/`off`)                  | fallback shows L04's "may be billed / may send to <provider>" flag when the hop crosses that boundary                |
-| Limits section                                           | `limits` patch; daily budget via L09's budget command and `guardrails.budgets`                | budget field reads and writes L09's `agent_day` row                                                                  |
-| Permissions section                                      | `permissions` patch, `browserProfile`, `guardrails.enforcement` (L09)                         | widening controls disabled on remote devices (local-only); the `audience = anyone` dialog of §5.5.1                  |
-| Overview section                                         | `stats` (L21 `usage.agentStats`), `recentActivity`, `agents.activity`                         | `summary` becomes `{ key, params }`; cost labels as L21 §9 defines                                                   |
-| Settings → Agents                                        | archived agents, workspace lead picker (§5.11)                                                | new lead picker                                                                                                      |
-| Storage section                                          | `storage`, `agents.storage { recount }`, `storage.clearCache` (L02)                           | —                                                                                                                    |
-| Danger zone                                              | `memory.clear` (L11), `archive`, `delete`                                                     | —                                                                                                                    |
-| `live-store`, avatars                                    | `agents.live`                                                                                 | `activity` rendered from a message ref                                                                               |
-| Agents grid                                              | `agents.list` (`AgentSummary`)                                                                | add a `modelStatus` warning on cards; new "Archived" filter not required (archived listed in Settings → Agents, L26) |
-| Agent menu                                               | `agents.export`, `agents.importStage/Commit`                                                  | new: "Export…" in `⋯`; "Import agent" in the grid header menu with a review dialog                                   |
-| `/welcome` step 3                                        | `onboarding.starterTeam`, `onboarding.createTeam`                                             | —                                                                                                                    |
+Use the same eligibility check when displaying an audience option and
+when acting on it. Keep narrowing available when widening is blocked.
+
+Apply the external audience, memory, knowledge and runtime rows in one
+agent edit. Require a saved model and account before widening, then reopen
+review for an existing public agent if that target is uncovered. Cancelling
+leaves external events subject to the existing limits. The M6 editor
+reviews the local target. Host attachments are introduced in M10.
+
+The web harness stages knowledge and owned skills under the new agent identity before publishing any rows or consuming uploads. A failed validation leaves no partial agent or claim (R379).
+
+The storage section uses the measured breakdown, supports recount and reports freed bytes from cache cleanup. Agent summaries use counts even when the corresponding collection is omitted. Reattach pending files when resuming a creation draft (R362).
+
+The agent grid accepts files and folders via picker grants. The review dialog is shared with archive restores. Users choose the memories to activate and which active entries to pin. Exporting memory and knowledge files requires opting in (R360).
+
+| Screen / store                                           | Fed by                                                                                                                                            | UI change required                                                                                                                                                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agents-store` (`created`, `saved`, `removed`, `paused`) | `agents.list/get/create/update/delete/pause` with optimistic update and rollback (L30)                                                            | store becomes a cache of Core results; `paused` derived from `state`                                                                                                                                      |
+| `draft-store` (`AgentDraft` extras)                      | `fallbackModelId`, `temperature`, `maxOutputTokens`, `autoCompact` become real `Agent` fields                                                     | `temperature` is `number \| null` ("Default"); `toDraft` defaults removed                                                                                                                                 |
+| `templates-store`                                        | `agents.templates` + template commands                                                                                                            | `remove` → `deleteTemplate`, `restore` → `restoreTemplate`                                                                                                                                                |
+| Create page                                              | `agents.saveDraft` every 1 s of idle, `agents.create`; the rules of §5.1 run in the page                                                          | resume an open draft on entry; "Start over" asks, then calls `agents.discardDraft` (R5602)                                                                                                                |
+| Editor header Pause, Duplicate, Save as template         | commands above                                                                                                                                    | —                                                                                                                                                                                                         |
+| Instructions version dropdown                            | `agents.instructionVersions`, read when it opens                                                                                                  | shows version, author and time; a choice fills the editor and what the person was writing stays in the list (R5596)                                                                                       |
+| Model section                                            | fallback, credential, temperature, max tokens, compact toggle (`auto`/`off`)                                                                      | fallback shows L04's "may be billed / may send to <provider>" flag when the hop crosses that boundary                                                                                                     |
+| Limits section                                           | `limits` patch: runs at once, steps and minutes of a run, saved with the save bar; daily budget via L09's budget command and `guardrails.budgets` | the budget field reads and writes L09's `agent-day` row and is saved by itself; without its own row the agent shows the one for every agent, and can go back to it; a paired device reads it only (R5634) |
+| Permissions section                                      | `permissions` patch, `browserProfile`, `guardrails.enforcement` (L09)                                                                             | widening controls disabled on remote devices (local-only); the `audience = anyone` dialog of §5.5.1                                                                                                       |
+| Overview section                                         | `stats`, `usage.agentStats` (L21), `agents.activity` in pages of 10                                                                               | `summary` becomes `{ key, params }`; cost labels as L21 §9 defines                                                                                                                                        |
+| Settings → Agents                                        | archived agents, workspace lead picker (§5.11)                                                                                                    | new lead picker                                                                                                                                                                                           |
+| Storage section                                          | `storage`, `agents.storage { recount }`, `storage.clearCache` (L02)                                                                               | —                                                                                                                                                                                                         |
+| Danger zone                                              | `memory.clear` (L11), `archive`, `delete`. `agent.busy` on `archive` is a second question; its yes sends `cancelRuns` (R5637)                     | —                                                                                                                                                                                                         |
+| `live-store`, avatars                                    | `agents.live`                                                                                                                                     | `activity` rendered from a message ref                                                                                                                                                                    |
+| Agents grid                                              | `agents.list` (`AgentSummary`)                                                                                                                    | add a `modelStatus` warning on cards; new "Archived" filter not required (archived listed in Settings → Agents, L26)                                                                                      |
+| Agent menu                                               | `agents.export`, `agents.importStage/Commit`                                                                                                      | new: "Export…" in `⋯`; "Import agent" in the grid header menu with a review dialog                                                                                                                        |
+| `/welcome` step 3                                        | `onboarding.starterTeam`, `onboarding.createTeam`                                                                                                 | —                                                                                                                                                                                                         |
 
 ## 10. Acceptance criteria
 
@@ -858,7 +1119,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 10. Delete with a wrong `confirmName` returns `agent.confirm_mismatch`; from a `device:` principal it is refused.
 11. Mood follows the §5.6.1 table for each scripted fake-provider run phase, including `sleeping` when every non-terminal run is held, `success` expiring after 8 s (fake clock) and `error` after the inbox item is read.
 12. `workingCount` counts running and waiting runs and excludes queued and held runs.
-13. `stats.tasksDone` over a seeded task history counts a task moved to done, reopened and moved to done again once, and does not count a task whose latest done transition had another assignee; the ledger fields equal L21's `usage.agentStats` for the same seed.
+13. `stats.tasksDone` over a seeded task history counts a task moved to done, reopened and moved to done again once, and does not count a task whose latest done transition had another assignee; `usage.agentStats` gives the ledger fields for the same agent (R4124, R4507).
 14. Storage counters equal a full recount after a scripted sequence of artifact, knowledge and memory writes and two inbound bridge attachments to the agent's bridge conversation (counted under `artifacts`); deleting that conversation releases them, and the counters still equal a recount.
 15. At 100 % of the limit a `create_artifact` call returns `storage.quota_exceeded` to the model and the run completes; exactly one `agent.storage_status_changed` to `full` is emitted per crossing.
 16. Clear cache removes cache files except those held by an active run and sets `lastCleanedAt`.
@@ -877,11 +1138,15 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 29. Agents with host installs (R78, work4#4): pausing an agent whose automation is installed on an unreachable fake host sets the install's desired state `paused`; after the host links and reconciles it fires no run; resuming sets it back to `installed`. Archiving does the same with reason `agent-archived` and unarchive restores it; deleting sets `removed`.
 30. While the vault is locked, `agents.duplicate` of a `full-access` agent and an `agents.create` at `local-desktop` whose form sets `canSend` each return `vault.locked` and insert nothing; an `agents.create` at the defaults succeeds and is inserted `unsigned`. While locked, `agents.delete` succeeds and writes a `revoked` overlay row for the agent (no `vault.locked`), and the decision cache treats the agent's covered row as absent; at the next unlock the overlay is merged. While unlocked, an `agents.update` raising the mode signs through `vault.prepareCovered` and `vault.rowMac`, and a ticket made stale by a concurrent covered write fails the first attempt with `db.conflict`.
 31. From a `device:` principal, `agents.update` changing `credentialId` from a `cli` credential to an `api-key` credential, or `modelId` to a model of another connection, waits for a `remote_call` approval and writes nothing when it is denied; a model change within the same connection and source applies at once. Until L04 (M2) can classify a hop, every change of `providerId`, `modelId` or `credentialId` counts as crossing (fails closed: a device's model change needs approval, which M1 cannot grant); a patch that repeats the stored values is no change.
-32. `agents.importStage({ path })` over RPC returns `import.invalid` (a plain path is not accepted), `{ grant }` with a grant minted for another client returns `path.grant_invalid`, and `{ fromArchive }` over RPC returns `import.invalid`; a grant minted from `os.pickFolder` stages the folder.
+32. `agents.importStage({ path })` over RPC returns `rpc.invalid_input` (a plain path is not accepted), `{ grant }` with a grant minted for another client returns `path.grant_invalid`, and `{ fromArchive }` over RPC returns `import.invalid`; a grant minted from `os.pickFolder` stages the folder.
 33. `audience = anyone` dialog (§5.5.1): for an agent on a fake `codex` adapter whose `local` column has `scope` and `denylist` `N`, `guardrails.enforcement` returns those rows and the dialog lists them without the line "It never sees your memory, knowledge or files"; `agents.update({ audience: 'anyone' })` without an `externalRuntimeAcks` entry for (`codex`, `local`) leaves external events not run (recorded, one inbox item); with the entry written at `local-desktop` an external event runs; the same patch from a device returns `rpc.forbidden`; switching the agent to a native model needs no entry; a `.koda-agent` import stores `[]`.
 34. No tool changes instructions: every `agent_instruction_versions` row written by a scripted run that calls every L08 tool has author `user`, `import` or `template`, and the tool catalogue has no instruction-writing tool.
 
 ## 11. Open contract additions
+
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
 
 Satisfied and removed: L02 §11 (`import.sanitize` uses this document's column names, L02 §5.10;
 `agents.importStage` accepts `fromArchive`, §3.2 and §5.9 here), L03 §11 (covered columns and their

@@ -1,3 +1,5 @@
+import type { GitRefs } from '../paths/git-refs';
+
 /**
  * What the argv checks need to know about paths (L09 §5.7.3, §5.7.4): the session's working
  * root, its read and write roots, and git internals. `decide` builds one per call from the run's
@@ -17,6 +19,8 @@ export interface PathJudge {
   isWriteRoot(abs: string): boolean;
   /** True when `abs` is inside a `.git` directory. */
   insideGit(abs: string): boolean;
+  /** The branches and tags of the repository that a folder is in. Null where nobody can tell. */
+  gitRefs?(folder: string): GitRefs | null;
 }
 
 /** True when `text` has a `.git` component (`.git/config`, `a/.git`). */

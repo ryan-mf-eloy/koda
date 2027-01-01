@@ -1,17 +1,25 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar, Button, Textarea } from '@/design-system/primitives';
 
+export interface ReplyDraft {
+  open: boolean;
+  body: string;
+}
+
 export interface ThreadReplyProps {
   userName: string;
+  /** Held by the thread, so that collapsing it does not lose the text. */
+  draft: ReplyDraft;
+  onDraft: (draft: ReplyDraft) => void;
+  busy: boolean;
   onSubmit: (body: string) => void;
 }
 
 /** Collapsed "Reply…" field that expands into a small composer. */
-export function ThreadReply({ userName, onSubmit }: ThreadReplyProps) {
+export function ThreadReply({ userName, draft, onDraft, busy, onSubmit }: ThreadReplyProps) {
   const { t } = useTranslation('code');
-  const [open, setOpen] = useState(false);
-  const [body, setBody] = useState('');
+  const { open, body } = draft;
+  const setOpen = (next: boolean) => onDraft({ open: next, body });
   if (!open) {
     return (
       <button
@@ -24,12 +32,9 @@ export function ThreadReply({ userName, onSubmit }: ThreadReplyProps) {
       </button>
     );
   }
-  const submit = () => {
-    if (!body.trim()) return;
-    onSubmit(body.trim());
-    setBody('');
-    setOpen(false);
-  };
+  function submit() {
+    if (!busy && body.trim()) onSubmit(body.trim());
+  }
   return (
     <div className="flex flex-col gap-2">
       <Textarea
@@ -37,19 +42,24 @@ export function ThreadReply({ userName, onSubmit }: ThreadReplyProps) {
         autoGrow
         minRows={2}
         value={body}
+        disabled={busy}
+        maxLength={131072}
         aria-label={t('review.reply')}
         placeholder={t('review.replyPlaceholder')}
-        onChange={(event) => setBody(event.target.value)}
+        onChange={(event) => onDraft({ open, body: event.target.value })}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit();
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            submit();
+          }
           if (event.key === 'Escape') setOpen(false);
         }}
       />
       <div className="flex justify-end gap-1.5">
-        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>
           {t('common:actions.cancel')}
         </Button>
-        <Button size="sm" variant="primary" disabled={!body.trim()} onClick={submit}>
+        <Button size="sm" variant="primary" disabled={!body.trim()} loading={busy} onClick={submit}>
           {t('review.reply')}
         </Button>
       </div>

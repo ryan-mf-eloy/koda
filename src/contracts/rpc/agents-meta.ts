@@ -1,3 +1,5 @@
+import { requiresLocalReading } from '../context-data-meta';
+import type { CreationForm } from '../entities/agent';
 import { defineAccessFor, defineTopics, type ProcedureMeta } from '../procedure-meta';
 import { entityTopic } from '../topics';
 import type { UpdateInput, agentsContract, onboardingTeamContract } from './agents';
@@ -74,6 +76,9 @@ export const agentsMeta = {
     allowedAtCriticalDisk: true,
   },
   'agents.create': {
+    accessFor: defineAccessFor<{ form: CreationForm }>(({ form }) =>
+      form.knowledge.some(requiresLocalReading) ? 'local-only' : 'remote-with-approval',
+    ),
     kind: 'command',
     access: 'remote-with-approval',
     scope: 'manage',

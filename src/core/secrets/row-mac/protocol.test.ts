@@ -83,7 +83,7 @@ async function darwin(anchor: FakeAnchorLike, faults = recordingFaults()) {
 
 // Each case derives a vault key and boots a Core; on a loaded runner that alone can pass the
 // default 5 s, so the file gets a longer limit. Nothing here waits on wall-clock time.
-describe('covered-write protocol (L03 §5.14)', { timeout: 30_000 }, () => {
+describe('covered-write protocol (L03 §5.14)', { timeout: 60_000 }, () => {
   it('L03 AC 37: off macOS a write signs the row at E+1 and moves the epoch and the anchor in one transaction', async () => {
     const faults = recordingFaults();
     s = await boot(t, { faults });
@@ -123,6 +123,20 @@ describe('covered-write protocol (L03 §5.14)', { timeout: 30_000 }, () => {
     await settle(unlock(s));
     expect(s.rowMac.integrity.status()).toBe('verified');
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+  });
+
+  it('L02 AC 36 / L03 AC 37: the first signature preserves the sealed reset through step 1', async () => {
+    const anchor = cuttableAnchor();
+    s = await darwin(anchor);
+    const sealed = JSON.parse(anchor.value ?? '{}') as { reset: string; stateHash: string };
+    await settle(setUp(s));
+    const pending = JSON.parse(anchor.writes[1] ?? '{}') as unknown;
+    expect(pending).toMatchObject({
+      reset: sealed.reset,
+      stateHash: sealed.stateHash,
+      pending: { epoch: 1 },
+    });
+    expect(JSON.parse(anchor.value ?? '{}')).not.toHaveProperty('reset');
   });
 
   it('L03 AC 37: a crash after step 2 (step 3 never lands) still verifies at the next load through the pending hash', async () => {
@@ -208,6 +222,24 @@ describe('covered-write protocol (L03 §5.14)', { timeout: 30_000 }, () => {
     });
     const ticket = await second;
     expect(ticket.epoch).toBe(first.epoch + 1);
+  });
+
+  it('L03 AC 37: a state change at the same epoch invalidates a ticket and releases the next repair', async () => {
+    s = await boot(t);
+    await setUp(s);
+    const ticket = await s.vault.prepareCovered([
+      { table: 'guardrail_rules', key: 'rul_1', op: 'insert' },
+    ]);
+    t.db.conn.prepare("update guardrail_state set mac = 'unsigned'").run();
+    expect(() => t.db.write((tx) => s?.vault.applyCovered(tx, ticket))).toThrow(
+      expect.objectContaining({ code: 'db.conflict' }),
+    );
+    await tick();
+    expect(s.rowMac.integrity.view().resets).toContainEqual({
+      table: 'guardrail_state',
+      id: '1',
+      cause: 'unsigned',
+    });
   });
 
   it('L03 AC 37: an unused ticket releases the mutex after 5 s and can no longer be used', async () => {

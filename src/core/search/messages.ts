@@ -1,6 +1,13 @@
-import type { Db } from '../db';
-import type { MessageMatch } from './ports';
-import { prefixQuery } from './query-text';
+import { Buffer } from 'node:buffer';
+import * as z from 'zod';
+import {
+  MESSAGE_MATCH_MAX,
+  type MessageMatch as DatedMatch,
+} from '@koda/contracts/entities/search';
+import { KodaError, toIso } from '../kernel';
+import type { IndexReader, MessageMatch, MessagePage, MessagePageInput } from './ports';
+import { ofKind, prefixQuery } from './query-text';
+import { messagesRead } from './reads';
 import { snippetOf } from './snippet';
 
 /**
@@ -11,21 +18,64 @@ import { snippetOf } from './snippet';
  * matches.
  */
 
-export function messageMatches(
-  db: Pick<Db, 'conn'>,
+export async function messageMatches(
+  read: IndexReader,
   conversationId: string,
   q: string,
   limit: number,
-): MessageMatch[] {
+): Promise<MessageMatch[]> {
   const match = prefixQuery(q, ['body']);
   if (!match) return [];
-  const rows = db.conn
-    .prepare(
-      `select d.entity_id, d.body from search_fts f
-         join search_docs d on d.rowid = f.rowid
-        where f.search_fts match ? and d.kind = 'message' and d.parent_id = ?
-        order by bm25(f.search_fts, 10.0, 1.0, 4.0) limit ?`,
-    )
-    .all(match, conversationId, limit) as { entity_id: string; body: string }[];
-  return rows.map((row) => ({ messageId: row.entity_id, ...snippetOf(row.body, q) }));
+  const rows = await read(messagesRead, {
+    match: ofKind('message', match),
+    conversationId,
+    after: null,
+    limit,
+  });
+  return rows.map((row) => ({ messageId: row.id, ...snippetOf(row.body, q) }));
+}
+
+const LIMIT_DEFAULT = 50;
+const CursorSchema = z.tuple([z.number().int(), z.string()]);
+
+function decodeCursor(text: string): [number, string] {
+  try {
+    const parsed = CursorSchema.safeParse(JSON.parse(Buffer.from(text, 'base64url').toString()));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // fall through
+  }
+  throw new KodaError('rpc.invalid_input', { detail: 'cursor' });
+}
+
+/** `search.inConversation` (L25 §3.1): the same matches, newest first and page by page. */
+export async function messagePage(
+  read: IndexReader,
+  input: MessagePageInput,
+): Promise<MessagePage> {
+  const limit = Math.min(input.limit ?? LIMIT_DEFAULT, MESSAGE_MATCH_MAX);
+  const after: [number, string] = input.cursor
+    ? decodeCursor(input.cursor)
+    : [Number.MAX_SAFE_INTEGER, ''];
+  const match = prefixQuery(input.q, ['body']);
+  if (!match) return { items: [], nextCursor: null };
+  const rows = await read(messagesRead, {
+    match: ofKind('message', match),
+    conversationId: input.conversationId,
+    after,
+    limit: limit + 1,
+  });
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    items: page.map((row) => ({
+      messageId: row.id as DatedMatch['messageId'],
+      ...snippetOf(row.body, input.q),
+      at: toIso(row.at),
+    })),
+    nextCursor:
+      last && rows.length > limit
+        ? Buffer.from(JSON.stringify([last.at, last.id])).toString('base64url')
+        : null,
+  };
 }

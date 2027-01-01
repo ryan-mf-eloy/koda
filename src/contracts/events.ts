@@ -1,9 +1,18 @@
+import { M6_EVENT_CATALOGUE } from './events-m6';
+import { M7_EVENT_CATALOGUE } from './events-m7';
+import { M8_EVENT_CATALOGUE } from './events-m8';
+import { M9_EVENT_CATALOGUE } from './events-m9';
+import { M10_EVENT_CATALOGUE } from './events-m10';
+import { M11_EVENT_CATALOGUE } from './events-m11';
+import { M5_EVENT_CATALOGUE } from './events-m5';
 import * as z from 'zod';
+import { M4_EVENT_CATALOGUE } from './events-m4';
 import { M3_EVENT_CATALOGUE } from './events-m3';
 import { isRemotePrincipal, type Principal } from './principal';
 import { ErrorCodeSchema } from './schemas/error';
 import { idSchema } from './schemas/id-schema';
 import { PrincipalSchema } from './schemas/principal';
+import { WIPE_RESULTS_MAX, WipeStepResultSchema } from './entities/storage';
 
 /**
  * Domain events of the M1 and M2 producers (L18 §2.6 is the single catalogue; L00 §4.6). Names are
@@ -75,7 +84,7 @@ const FolderPath = z.string().min(1).max(4_096);
 interface EventSpec {
   /** The L-doc section that defines the payload. */
   producer: string;
-  stored: boolean;
+  stored: boolean | 'agent-author';
   /** `remote-principal`: audit only when the event's principal is remote (L01 §3.5). */
   audit: boolean | 'remote-principal';
   payload: z.ZodType;
@@ -185,6 +194,12 @@ export const EVENT_CATALOGUE = {
     audit: false,
     payload: z.strictObject({ freeBytes: Bytes }),
   },
+  'storage.disk_recovered': {
+    producer: 'L02 §3',
+    stored: true,
+    audit: false,
+    payload: z.strictObject({ freeBytes: Bytes }),
+  },
   'storage.exported': {
     producer: 'L02 §3',
     stored: true,
@@ -214,23 +229,19 @@ export const EVENT_CATALOGUE = {
     stored: true,
     audit: true,
     payload: z.strictObject({
-      results: z
-        .array(
-          z.strictObject({
-            step: z.string().min(1).max(64),
-            target: z.string().max(256),
-            ok: z.boolean(),
-            errorKey: MessageKey.optional(),
-          }),
-        )
-        // = `WIPE_RESULTS_MAX` of entities/storage.ts (not imported: schemas/ids imports this file).
-        .max(256),
+      results: z.array(WipeStepResultSchema.strict()).max(WIPE_RESULTS_MAX),
     }),
   },
 
   // L03 §3.2 (all audit)
   'secret.created': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
-  'secret.updated': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
+  'secret.updated': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    /** Present when the switch "Allow on hosts" changed: what it is now (L03 §5.3). */
+    payload: SecretPayload.extend({ allowOnHosts: z.boolean().optional() }),
+  },
   'secret.deleted': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
   'secret.revealed': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
   'secret.copied': { producer: 'L03 §3.2', stored: true, audit: true, payload: SecretPayload },
@@ -283,6 +294,18 @@ export const EVENT_CATALOGUE = {
     stored: true,
     audit: true,
     payload: z.strictObject({ keyId: idSchema('vk'), orphaned: Count }),
+  },
+  'media.host_added': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ host: z.string().min(1).max(253) }),
+  },
+  'media.host_removed': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ host: z.string().min(1).max(253) }),
   },
   'folder.trusted': {
     producer: 'L03 §3.2',
@@ -371,24 +394,6 @@ export const EVENT_CATALOGUE = {
       version: z.number().int().min(1),
       author: z.enum(['user', 'import', 'template']),
     }),
-  },
-  'agent.duplicated': {
-    producer: 'L10 §3.4',
-    stored: false,
-    audit: false,
-    payload: AgentPayload.extend({ sourceAgentId: AgentId }),
-  },
-  'template.saved': {
-    producer: 'L10 §3.4',
-    stored: false,
-    audit: false,
-    payload: z.strictObject({ templateId: idSchema('tpl') }),
-  },
-  'template.deleted': {
-    producer: 'L10 §3.4',
-    stored: false,
-    audit: false,
-    payload: z.strictObject({ templateId: idSchema('tpl') }),
   },
 
   // L04 §3 (M2). Persisted rows are in the L18 §2.6 catalogue; the rest are bus-only.
@@ -543,6 +548,14 @@ export const EVENT_CATALOGUE = {
 
   // M3 producers: L03 row MAC, L06, L07, L08, L09, L25 (events-m3.ts)
   ...M3_EVENT_CATALOGUE,
+  ...M4_EVENT_CATALOGUE,
+  ...M5_EVENT_CATALOGUE,
+  ...M6_EVENT_CATALOGUE,
+  ...M7_EVENT_CATALOGUE,
+  ...M8_EVENT_CATALOGUE,
+  ...M9_EVENT_CATALOGUE,
+  ...M10_EVENT_CATALOGUE,
+  ...M11_EVENT_CATALOGUE,
 } as const satisfies Record<string, EventSpec>;
 
 export type EventName = keyof typeof EVENT_CATALOGUE;
@@ -562,6 +575,12 @@ export function parseEventPayload<N extends EventName>(
   const schema: z.ZodType = EVENT_CATALOGUE[name].payload;
   // The catalogue entry for `name` is the schema whose output is `EventPayload<N>`.
   return schema.safeParse(payload) as z.ZodSafeParseResult<EventPayload<N>>;
+}
+
+/** L18 §2.6 footnote 2. Call after payload validation. */
+export function shouldStoreEvent<N extends EventName>(name: N, payload: EventPayload<N>): boolean {
+  const { stored } = EVENT_CATALOGUE[name];
+  return stored === 'agent-author' ? 'author' in payload && payload.author === 'agent' : stored;
 }
 
 /** Whether a row for `name` emitted by `principal` is written with `audit = 1`. */

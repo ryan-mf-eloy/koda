@@ -37,7 +37,7 @@ describe('FTS escaping (L25 §7)', () => {
 
   it('uses the trigram table only from three characters, as a literal string', () => {
     expect(trigramQuery('ab')).toBeNull();
-    expect(trigramQuery('NEAR(')).toBe('"NEAR("');
-    expect(trigramQuery('"q"')).toBe('"""q"""');
+    expect(trigramQuery('NEAR(')).toBe('{title} : "NEAR("');
+    expect(trigramQuery('"q"')).toBe('{title} : """q"""');
   });
 });

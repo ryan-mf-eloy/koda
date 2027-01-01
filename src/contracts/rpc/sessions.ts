@@ -1,3 +1,4 @@
+import { ModelIdSchema as TranscriptionModel } from '../entities/model';
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
 import { ConversationIdSchema } from '../entities/conversation';
@@ -15,6 +16,7 @@ import {
   SessionIdSchema,
   SessionViewSchema,
 } from '../entities/session';
+import { WaveformSchema } from '../schemas/waveform';
 import { idSchema } from '../schemas/ids';
 import {
   CursorSchema,
@@ -93,20 +95,40 @@ export const listSessions = oc
 /** L06 §3.2 `sessions.send` `disposition` (L06 wins over the breakdown's `outcome`; R107). */
 export const SendDispositionSchema = z.enum(['started', 'queued', 'steered', 'queued_no_steer']);
 
+function attachedOnce(ids: string[], entries?: { uploadId: string }[]) {
+  const chosen = entries?.map((t) => t.uploadId) ?? [];
+  return chosen.length === new Set(chosen).size && chosen.every((id) => ids.includes(id));
+}
+
 /**
- * `sessions.send`. `uploadIds` is refused with `upload.not_found` until L14 (M4; Q8). Errors:
+ * `sessions.send`. Each receipt is claimed once by this message (L14). Errors:
  * `conversation.not_found`, `conversation.read_only`, `message.empty`, `upload.not_found`,
- * `queue.full`, `agent.archived`, `agent.audience_denied`, `agent.no_lead`, `agent.no_model`,
- * `guardrail.killed`.
+ * `queue.full`, `agent.archived`, `agent.no_lead`, `agent.no_model`, `guardrail.killed`.
  */
 export const SendInputSchema = commandInput({
   conversationId: ConversationIdSchema,
   text: z.string().max(SEND_LIMITS.textMax),
   uploadIds: z.array(idSchema('upl')).max(SEND_LIMITS.uploadsMax).default([]),
+  waveforms: z
+    .array(z.strictObject({ uploadId: idSchema('upl'), waveform: WaveformSchema }))
+    .max(SEND_LIMITS.uploadsMax)
+    .optional(),
+  transcriptions: z
+    .array(z.strictObject({ uploadId: idSchema('upl'), modelId: TranscriptionModel }))
+    .max(SEND_LIMITS.uploadsMax)
+    .optional(),
   replyToId: MessageIdSchema.optional(),
   bringIn: z.array(idSchema('agt')).max(SEND_LIMITS.bringInMax).optional(),
   delivery: z.enum(['queue', 'steer']),
-});
+})
+  .refine(({ uploadIds, waveforms }) => attachedOnce(uploadIds, waveforms), {
+    path: ['waveforms'],
+    message: 'Each waveform must refer to one attached upload.',
+  })
+  .refine(({ uploadIds, transcriptions }) => attachedOnce(uploadIds, transcriptions), {
+    path: ['transcriptions'],
+    message: 'Each choice must refer to one attached upload.',
+  });
 export type SendInput = z.infer<typeof SendInputSchema>;
 
 export const send = oc.input(SendInputSchema).output(
@@ -133,6 +155,10 @@ export const RewindInputSchema = commandInput({
   toMessageId: MessageIdSchema,
   files: z.enum(['restore', 'keep']),
   force: z.boolean().optional(),
+  expectedConflictDigest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
 });
 export type RewindInput = z.infer<typeof RewindInputSchema>;
 
@@ -141,6 +167,8 @@ export const rewind = oc.input(RewindInputSchema).output(
     z.object({
       sessionId: SessionIdSchema,
       restoredPaths: z.array(z.string().max(4_096)).max(10_000),
+      /** Files no checkpoint of the range holds. The restore left them as they are (R4068). */
+      skippedPaths: z.array(z.string().max(4_096)).max(10_000),
       composerText: z.string().max(SEND_LIMITS.textMax),
     }),
   ),

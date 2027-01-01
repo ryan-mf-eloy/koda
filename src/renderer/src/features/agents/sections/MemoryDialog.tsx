@@ -1,15 +1,28 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemoryEntry } from '@/domain';
-import { Button, Dialog, Field, Input, Select, Textarea } from '@/design-system/primitives';
+import { changedFields } from '@/shared/lib/edits';
+import { MemoryHistory } from './MemoryHistory';
+import {
+  Checkbox,
+  Button,
+  Dialog,
+  Field,
+  Input,
+  Select,
+  Textarea,
+} from '@/design-system/primitives';
 import { memoryKinds } from '../lib/memory';
 
+type Fields = Pick<MemoryEntry, 'title' | 'content' | 'kind'>;
+type Input = Fields & { scope: 'workspace' | 'agent' };
 export interface MemoryDialogProps {
   /** Entry to edit, or null to add a new one. */
   entry: MemoryEntry | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (entry: MemoryEntry) => void;
+  /** `patch` is what changed since the form was opened (R5448). */
+  onSave: (entry: Input, patch: Partial<Fields>) => Promise<unknown>;
 }
 
 export function MemoryDialog({ entry, open, onOpenChange, onSave }: MemoryDialogProps) {
@@ -27,12 +40,10 @@ export function MemoryDialog({ entry, open, onOpenChange, onSave }: MemoryDialog
           key={entry?.id ?? 'new'}
           entry={entry}
           onCancel={() => onOpenChange(false)}
-          onSave={(next) => {
-            onSave(next);
-            onOpenChange(false);
-          }}
+          onSave={onSave}
         />
       ) : null}
+      {open && entry && <MemoryHistory id={entry.id} close={() => onOpenChange(false)} />}
     </Dialog>
   );
 }
@@ -44,13 +55,23 @@ function MemoryForm({
 }: {
   entry: MemoryEntry | null;
   onCancel: () => void;
-  onSave: (entry: MemoryEntry) => void;
+  /** `patch` is what changed since the form was opened (R5448). */
+  onSave: (entry: Input, patch: Partial<Fields>) => Promise<unknown>;
 }) {
   const { t } = useTranslation('agents');
-  const [title, setTitle] = useState(entry?.title ?? '');
-  const [content, setContent] = useState(entry?.content ?? '');
-  const [kind, setKind] = useState<MemoryEntry['kind']>(entry?.kind ?? 'fact');
-  const valid = title.trim().length > 0 && content.trim().length > 0;
+  const [opened] = useState<Fields>({
+    title: entry?.title ?? '',
+    content: entry?.content ?? '',
+    kind: entry?.kind ?? 'fact',
+  });
+  const [title, setTitle] = useState(opened.title);
+  const [content, setContent] = useState(opened.content);
+  const [kind, setKind] = useState(opened.kind);
+  const [shared, share] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState(false);
+  const canShare = !entry && (kind === 'fact' || kind === 'preference');
+  const valid = !busy && title.trim().length > 0 && content.trim().length > 0;
 
   return (
     <form
@@ -58,19 +79,21 @@ function MemoryForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!valid) return;
-        onSave({
-          id: entry?.id ?? `mem-${Date.now().toString(36)}`,
-          title: title.trim(),
-          content: content.trim(),
-          kind,
-          source: entry?.source ?? 'user',
-          pinned: entry?.pinned,
-          updatedAt: new Date().toISOString(),
-        });
+        const fields = { title: title.trim(), content: content.trim(), kind };
+        const patch = changedFields(opened, fields);
+        if (entry && Object.keys(patch).length === 0) return onCancel();
+        setBusy(true);
+        void onSave({ ...fields, scope: shared && canShare ? 'workspace' : 'agent' }, patch)
+          .then(() => onCancel())
+          .catch(() => {
+            fail(true);
+            setBusy(false);
+          });
       }}
     >
       <Field label={t('memory.titleLabel')}>
         <Input
+          maxLength={120}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           placeholder={t('memory.titlePlaceholder')}
@@ -80,11 +103,20 @@ function MemoryForm({
         <Textarea
           autoGrow
           minRows={3}
+          maxLength={4000}
           value={content}
           onChange={(event) => setContent(event.target.value)}
           placeholder={t('memory.contentPlaceholder')}
         />
       </Field>
+      {canShare && (
+        <Checkbox
+          label={t('recall.workspace')}
+          checked={shared}
+          onCheckedChange={(v) => share(v === true)}
+        />
+      )}
+      {error && <p role="alert">{t('library.failed')}</p>}
       <Field label={t('memory.kindLabel')}>
         <Select
           value={kind}

@@ -18,9 +18,3 @@ export function useEffortLabels(): Record<ReasoningEffort, string> {
     [t],
   );
 }
-
-/** Captions for the two ends of the effort scale ("Faster" / "Smarter"). */
-export function useEffortEnds(): { start: string; end: string } {
-  const { t } = useTranslation('common');
-  return useMemo(() => ({ start: t('effortEnds.faster'), end: t('effortEnds.smarter') }), [t]);
-}

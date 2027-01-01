@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { attempt } from './sqlite';
 import { migratedTestDb } from './testing';
 
 let t: ReturnType<typeof migratedTestDb>;
@@ -61,6 +62,24 @@ describe('change feed', () => {
     expect(heads).toEqual([1]);
   });
 
+  it('tells once for a transaction, however many parts of it wrote rows (R5681)', () => {
+    const heads: number[] = [];
+    t.bus.on('feed.appended', ({ head }) => heads.push(head));
+    t.db.write((tx) => {
+      t.feed.append(tx, [upsert('agents')]);
+      t.feed.append(tx, [upsert('tasks'), upsert('inbox')]);
+      expect(() =>
+        attempt(tx, () => {
+          t.feed.append(tx, [upsert('settings')]);
+          throw new Error('forced');
+        }),
+      ).toThrow('forced');
+    });
+    expect(heads).toEqual([3]);
+    // The part that failed was the last one to ask, and the others are told all the same.
+    expect(t.feed.head()).toBe(3);
+  });
+
   it('answers resync when the position was pruned (L01 §10.15)', () => {
     for (let i = 0; i < 10; i++) {
       t.db.write((tx) => t.feed.append(tx, [upsert('agents', `agt_${i}`)]));
@@ -89,5 +108,7 @@ describe('change feed', () => {
       t.feed.append({ conn: t.db.conn, afterCommit: () => {} }, [upsert('agents')]),
     ).toThrow(expect.objectContaining({ code: 'core.internal' }));
     expect(() => t.db.write((tx) => t.feed.append(tx, [upsert('agent:agt_1')]))).toThrow(/topic/);
+    // A name of `PLAIN_COLLECTIONS` can have a capital letter.
+    expect(() => t.db.write((tx) => t.feed.append(tx, [upsert('taskSources')]))).not.toThrow();
   });
 });

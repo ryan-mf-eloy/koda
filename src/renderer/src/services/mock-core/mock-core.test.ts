@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isProcedurePath, PROCEDURE_PATHS } from '../procedures';
 import { KodaError } from '@koda/contracts/errors';
 import {
   KODA_MOCK_CORE_SENTINEL,
@@ -41,8 +42,17 @@ describe('mock Core (L30 §5.2)', () => {
     expect(hello.capabilities).toHaveLength(MOCK_PATHS.length);
   });
 
-  it('answers rpc.not_found for a procedure it does not implement', async () => {
-    expect((await failure(core().client.audit.list({}))).code).toBe('rpc.not_found');
+  it('L28 AC 12: the normal web target omits the test namespace entirely', () => {
+    expect(mockCapabilities().some((path) => path.startsWith('test.'))).toBe(false);
+    expect(PROCEDURE_PATHS.some((path) => path.startsWith('test.'))).toBe(false);
+    const mock = core();
+    try {
+      expect('test' in mock.client).toBe(false);
+      for (const path of ['test.crash', 'test.fakeModel.load', 'test.fakeModel.calls'])
+        expect(isProcedurePath(path)).toBe(false);
+    } finally {
+      mock.dispose();
+    }
   });
 
   it('honours idempotency keys: a repeat returns the stored result and applies nothing', async () => {
@@ -82,6 +92,29 @@ describe('mock Core (L30 §5.2)', () => {
       ['profile', 'usr_local'],
       ['conversations', fixtureId('cnv', 'dm-nova')],
     ]);
+  });
+
+  it('L26 AC 22 removes only reviewed settings successfully written or reset', async () => {
+    const mock = core();
+    const { settings } = mock.client;
+    await settings.importLegacy({
+      settings: {
+        permissionMode: 'full-access',
+        worktreePath: '/review/git',
+        workspaceFolder: '/review/workspace',
+      },
+    });
+    expect(await settings.legacyReview({})).toHaveLength(3);
+    await expect(settings.set({ key: 'workspaceFolder', value: false })).rejects.toMatchObject({
+      code: 'settings.invalid_value',
+    });
+    await settings.set({ key: 'permissionMode', value: 'full-access' });
+    expect(await settings.legacyReview({})).toHaveLength(2);
+    await settings.reset({ keys: ['git.worktreePath'] });
+    expect(await settings.legacyReview({})).toEqual([
+      { key: 'workspaceFolder', value: '/review/workspace' },
+    ]);
+    mock.dispose();
   });
 
   it('?seed=empty starts with no agents or conversations, as a first run', async () => {

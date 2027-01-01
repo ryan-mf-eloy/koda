@@ -1,7 +1,10 @@
+import { removeRoutines } from './import-routines';
 import { dirname } from 'node:path';
+import type { ChangeEntry, WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import {
   agentChange,
+  assertIdleForArchive,
   assertRoomForAgents,
   claimLeadIfNone,
   emit,
@@ -46,7 +49,10 @@ export function transition(ctx: AgentsContext, id: string, kind: Transition, cal
     });
     emit(ctx, tx, EVENTS[kind], call.principal, { agentId: id });
     // §5.11: an agent back from the archive while no lead is set becomes the lead.
-    if (kind === 'unarchive') claimLeadIfNone(ctx, tx, id, call.principal);
+    if (kind === 'unarchive') {
+      claimLeadIfNone(ctx, tx, id, call.principal);
+      tx.afterCommit(() => ctx.artifacts?.outputChanged?.(id));
+    }
     return ctx.feed.append(tx, [agentChange(id)]);
   });
   return { value: agentOf(requireAgent(ctx, id), ctx.views), changeSeq };
@@ -61,26 +67,26 @@ export async function archive(
   input: { id: string; cancelRuns?: boolean | undefined },
   call: CallContext,
 ) {
-  const row = requireAgent(ctx, input.id);
-  if (row.state === 'archived') {
-    throw new KodaError('agent.invalid_transition', {
-      params: { from: row.state, transition: 'archive' },
-    });
-  }
-  if (ctx.runs.activeRuns(row.id) > 0) {
-    if (!input.cancelRuns) throw new KodaError('agent.busy');
-    await ctx.runs.cancelRuns(row.id);
-  }
   const changeSeq = ctx.db.write((tx) => {
     const current = requireAgent(ctx, input.id);
-    if (current.state === 'archived') throw new KodaError('agent.invalid_transition');
+    if (current.state === 'archived') {
+      throw new KodaError('agent.invalid_transition', {
+        params: { from: current.state, transition: 'archive' },
+      });
+    }
+    if (!input.cancelRuns) assertIdleForArchive(ctx, current.id);
     releaseLead(ctx, tx, current, call.principal);
+    if (input.cancelRuns) {
+      ctx.runs.cancelRuns(current.id, tx);
+      assertIdleForArchive(ctx, current.id);
+    }
     ctx.store.update(current.id, {
       state: 'archived',
       state_before_archive: current.state === 'paused' ? 'paused' : 'active',
       rev: current.rev + 1,
       updated_at: ctx.clock.now(),
     });
+    tx.afterCommit(() => ctx.artifacts?.outputChanged?.(current.id));
     emit(ctx, tx, 'agent.archived', call.principal, { agentId: current.id });
     return ctx.feed.append(tx, [agentChange(current.id)]);
   });
@@ -111,11 +117,10 @@ export async function remove(
 }
 
 /**
- * The cascade of §5.4 for a `deleting` row, M1 part: runs (none until M3), DMs (L06 port), own
+ * The cascade of §5.4 for a `deleting` row: runs, DMs, memory, knowledge, artifacts and own
  * skills (L12 port, M4), then the row (its versions, extra folders, activity and onboarding rows
  * cascade), the tombstone and `agent.deleted`. Every step is idempotent. Steps whose owners land
- * later (routines, automations, tasks, memory, knowledge, artifacts, trash of the output folder)
- * join at their milestone; the output folder is left in place until main offers a trash call.
+ * later (routines, automations and tasks) join at their milestone.
  */
 export async function finishDelete(
   ctx: AgentsContext,
@@ -124,10 +129,13 @@ export async function finishDelete(
 ): Promise<number> {
   const row = ctx.store.getAny(id);
   if (!row || row.state !== 'deleting') return ctx.feed.head();
-  await ctx.runs.cancelRuns(id);
+  ctx.runs.cancelRuns(id);
+  await ctx.removeAgentServers?.(id, principal);
   await ctx.conversations.deleteDms(id);
   await ctx.skills.deleteForAgent(id);
-  return ctx.db.write((tx) => {
+  await ctx.artifacts?.trashAgent(id);
+  await ctx.cleanupFolders?.(id);
+  const finish = (tx: WriteTx) => {
     const current = ctx.store.getAny(id);
     if (!current || current.state !== 'deleting') return ctx.feed.head();
     ctx.db.conn
@@ -137,10 +145,22 @@ export async function finishDelete(
          deleted_at = excluded.deleted_at`,
       )
       .run(id, current.name, JSON.stringify(mascotOf(current)), ctx.clock.now());
+    removeRoutines(tx, id);
+    ctx.memory?.deleteForAgent(tx, id);
+    ctx.knowledge?.deleteForAgent(tx, id);
+    ctx.artifacts?.releaseAgent(tx, id);
+    const grants = ctx.grants.list(id);
     ctx.store.remove(id);
     emit(ctx, tx, 'agent.deleted', principal, { agentId: id });
-    return ctx.feed.append(tx, [agentChange(id, 'delete')]);
-  });
+    const changes: ChangeEntry[] = grants.map(({ integrationId }) => ({
+      topic: 'integrations',
+      entityId: integrationId,
+      op: 'upsert',
+    }));
+    if (changes.length) changes.push({ topic: 'tools', entityId: null, op: 'upsert' });
+    return ctx.feed.append(tx, [...changes, agentChange(id, 'delete')]);
+  };
+  return ctx.covered ? ctx.covered.remove(id, principal, finish) : ctx.db.write(finish);
 }
 
 /** Resumes every cascade a crash interrupted (§6). */

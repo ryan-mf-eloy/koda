@@ -1,9 +1,14 @@
 import { ChevronRight, CircleX } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { FrameThumb } from '@/features/computer';
 import type { MascotSpec, ToolCall } from '@/domain';
+import { Button } from '@/design-system/primitives';
 import { MascotLoader } from '@/design-system/mascots';
 import { Collapse, Shimmer } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
+import { useBlocksT } from '../use-blocks-t';
+import { ToolCallDetails } from './ToolCallDetails';
 import { toolIcons } from './tool-icons';
 
 export interface ToolCallRowProps {
@@ -12,13 +17,18 @@ export interface ToolCallRowProps {
   mascot?: MascotSpec;
 }
 
-/** `icon  Verb  target-in-mono        +6 −2`; rows with output expand to a mono inset. */
+/** `icon  Verb  target-in-mono        +6 −2`; rows with output or a record expand. */
 export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
+  const { t } = useTranslation('computer');
+  const { t: tb } = useBlocksT();
   const [open, setOpen] = useState(false);
+  const [details, setDetails] = useState(false);
   const Icon = toolIcons[call.kind];
   const failed = call.status === 'failed';
   const running = call.status === 'running';
-  const expandable = Boolean(call.output);
+  // A thought is a step without a call. A row that an agent wrote by itself has no step.
+  const recorded = call.kind !== 'think' && call.id.startsWith('stp_');
+  const expandable = Boolean(call.output ?? call.frame) || recorded;
 
   const content = (
     <>
@@ -36,6 +46,9 @@ export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
       <span className={cn('shrink-0 text-xs', failed ? 'text-danger' : 'text-fg-secondary')}>
         {running ? <Shimmer>{call.label}</Shimmer> : call.label}
       </span>
+      {call.actionClass ? (
+        <span className="shrink-0 text-xs text-fg-muted">{t(`class.${call.actionClass}`)}</span>
+      ) : null}
       {call.target ? (
         <span
           className={cn(
@@ -81,15 +94,39 @@ export function ToolCallRow({ call, mascot }: ToolCallRowProps) {
         <div className={rowClass}>{content}</div>
       )}
       <Collapse open={open}>
-        <pre
-          className={cn(
-            'mx-1.5 mt-0.5 mb-1.5 max-h-48 overflow-auto rounded-md border bg-inset px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap',
-            failed ? 'border-danger-line text-danger' : 'border-line text-fg-secondary',
-          )}
-        >
-          {call.output}
-        </pre>
+        {open && call.frame ? (
+          <div className="mx-1.5 mt-0.5 mb-1.5">
+            <FrameThumb blobId={call.frame} />
+          </div>
+        ) : null}
+        {call.output ? (
+          <pre
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable text must be reachable by keyboard
+            tabIndex={0}
+            aria-label={call.label}
+            className={cn(
+              'mx-1.5 mt-0.5 mb-1.5 max-h-48 overflow-auto rounded-md border border-line bg-inset px-3 py-2 font-mono text-xs leading-5 whitespace-pre-wrap',
+              failed ? 'text-danger' : 'text-fg-secondary',
+            )}
+          >
+            {call.output}
+          </pre>
+        ) : null}
+        {recorded ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mb-1.5 ml-1.5"
+            aria-label={tb('call.detailsOf', {
+              label: `${call.label} ${call.target ?? ''}`.trim(),
+            })}
+            onClick={() => setDetails(true)}
+          >
+            {tb('call.details')}
+          </Button>
+        ) : null}
       </Collapse>
+      {details ? <ToolCallDetails call={call} close={() => setDetails(false)} /> : null}
     </li>
   );
 }

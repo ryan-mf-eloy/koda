@@ -3,7 +3,7 @@ import { createEventStore } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { DEVICE, TEST_LIMITS, fakeVault } from '../approvals/testing';
-import { createKillSwitchHost, toAccelerator } from './host';
+import { createKillSwitchHost } from './host';
 import { createKillSwitch, type KillSwitchService } from './service';
 import {
   fakeApprovalCanceller,
@@ -167,6 +167,113 @@ describe('engage', () => {
     await kill.engage(DEVICE);
     expect(heard).toEqual([true, true]);
   });
+
+  it('R5616: who engages it is told first and every time, also while it is engaged', async () => {
+    kill.onAsked((by) => order.push(by));
+    kill.onAsked(() => {
+      throw new Error('a listener that fails');
+    });
+    await kill.engage(DEVICE);
+    expect(order).toEqual([DEVICE, 'cancel', 'pause', 'abort']);
+    await kill.engage(DEVICE);
+    expect(order.filter((one) => one === DEVICE)).toHaveLength(2);
+    expect(kill.isEngaged()).toBe(true);
+  });
+
+  it('R5616: a release that is refused in its transaction changes nothing', async () => {
+    await kill.engage(DEVICE);
+    const heard: boolean[] = [];
+    kill.subscribe((engaged) => heard.push(engaged));
+    await kill.release('local-desktop', () => false);
+    expect(kill.isEngaged()).toBe(true);
+    expect(stored()).toMatchObject({ kill_engaged: 1, engaged_by: DEVICE });
+    expect(events('guardrails.kill_released')).toBe(0);
+    expect(heard).not.toContain(false);
+    await kill.release('local-desktop', () => true);
+    expect(kill.isEngaged()).toBe(false);
+    expect(heard).toEqual([false]);
+  });
+});
+
+describe('an engage while a release is being signed (L09 §5.16, R5754)', () => {
+  let signed: () => void;
+  /** The next signature waits, as it waits for the vault and its anchor. */
+  function hold(): void {
+    const wait = new Promise<void>((resolve) => (signed = resolve));
+    const { prepare } = covered;
+    covered.prepare = async (changes) => {
+      covered.prepare = prepare;
+      const ticket = await prepare(changes);
+      await wait;
+      return ticket;
+    };
+  }
+
+  it('L09 §5.16: it wins, with its pauses, its abort and its narrowing, and its answer stays true', async () => {
+    await kill.engage('local-desktop');
+    hold();
+    const releasing = kill.release('local-desktop');
+    await Promise.resolve();
+    order = [];
+    const answer = await kill.engage(DEVICE);
+    expect(answer.value.killSwitch).toMatchObject({ engaged: true });
+    expect(order).toEqual(['cancel', 'pause', 'abort']);
+    signed();
+    expect((await releasing).value.killSwitch).toMatchObject({ engaged: true, engagedBy: DEVICE });
+    expect(kill.isEngaged()).toBe(true);
+    expect(stored()).toMatchObject({ kill_engaged: 1, engaged_by: DEVICE });
+    expect(events('guardrails.kill_released')).toBe(0);
+    kill = build();
+    expect(kill.isEngaged()).toBe(true);
+  });
+
+  it('L09 §5.16: it wins although its write fails, and nobody hears that the switch is off', async () => {
+    await kill.engage('local-desktop');
+    hold();
+    const heard: boolean[] = [];
+    kill.subscribe((engaged) => heard.push(engaged));
+    const releasing = kill.release('local-desktop');
+    await Promise.resolve();
+    const { pauseAll } = runs;
+    runs.pauseAll = () => {
+      throw new Error('the disk is full');
+    };
+    await kill.engage(DEVICE);
+    runs.pauseAll = pauseAll;
+    signed();
+    await releasing;
+    expect(kill.isEngaged()).toBe(true);
+    expect(stored().kill_engaged).toBe(1);
+    expect(inFlight.state.aborts).toBe(2);
+    expect(heard).not.toContain(false);
+  });
+
+  it('L09 §5.16: a release that is asked after it releases, and the one before it does not', async () => {
+    await kill.engage('local-desktop');
+    hold();
+    const first = kill.release('local-desktop');
+    await Promise.resolve();
+    await kill.engage(DEVICE);
+    const second = kill.release('local-desktop');
+    signed();
+    await Promise.all([first, second]);
+    expect(kill.isEngaged()).toBe(false);
+    expect(stored().kill_engaged).toBe(0);
+    expect(overlayRows()).toBe(0);
+  });
+
+  it('two releases at the same time release it, and an engage after them pauses again', async () => {
+    await kill.engage('local-desktop');
+    hold();
+    const both = [kill.release('local-desktop'), kill.release('local-desktop')];
+    signed();
+    for (const { value } of await Promise.all(both)) expect(value.killSwitch.engaged).toBe(false);
+    expect(kill.isEngaged()).toBe(false);
+    await kill.engage(DEVICE);
+    expect(kill.isEngaged()).toBe(true);
+    expect(runs.state.calls).toBe(2);
+    expect(stored()).toMatchObject({ kill_engaged: 1, engaged_by: DEVICE });
+  });
 });
 
 describe('locked vault', () => {
@@ -242,24 +349,5 @@ describe('host', () => {
     expect(bridge.calls.some((c) => c.method === 'tray.setState')).toBe(true);
     expect(host.handle({ type: 'tray.action', action: 'engage-kill-switch' })).toBe(true);
     host.stop();
-  });
-
-  it('registers the catalogue shortcut with main', async () => {
-    const bridge = fakeBridge();
-    const host = createKillSwitchHost({
-      killSwitch: kill,
-      bridge,
-      logger: t.logger,
-      activity: undefined,
-    });
-    expect(toAccelerator(['ctrl', 'alt', 'shift', 'K'])).toBe('Control+Alt+Shift+K');
-    await expect(host.register(['ctrl', 'alt', 'shift', 'K'])).resolves.toBe(true);
-    expect(bridge.calls).toEqual([
-      {
-        method: 'os.globalShortcut.register',
-        params: { accelerator: 'Control+Alt+Shift+K', id: 'kill-switch' },
-      },
-    ]);
-    await expect(host.register([])).resolves.toBe(false);
   });
 });

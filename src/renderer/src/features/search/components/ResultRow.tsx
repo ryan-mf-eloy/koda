@@ -1,7 +1,6 @@
 import { Command } from 'cmdk';
-import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Kbd } from '@/design-system/primitives';
-import { formatRelative } from '@/shared/lib/format';
 import type { MatchRange } from '@/services';
 import type { SearchItem } from '../lib/results';
 import { HighlightedText } from './HighlightedText';
@@ -18,7 +17,7 @@ export interface ResultRowProps {
 
 /** 40px result: leading visual, highlighted title, muted subtitle and right-aligned meta. */
 export function ResultRow({ value, item, ranges = [], onPick }: ResultRowProps) {
-  const { i18n } = useTranslation();
+  const dates = useDates();
   const meta = item.meta;
   return (
     <Command.Item
@@ -32,14 +31,20 @@ export function ResultRow({ value, item, ranges = [], onPick }: ResultRowProps) 
           <HighlightedText text={item.title} ranges={ranges} />
         </span>
         {item.subtitle ? (
-          <span className="min-w-0 truncate text-xs text-fg-muted">{item.subtitle}</span>
+          <span className="min-w-0 truncate text-xs text-fg-muted">
+            {item.subtitleRanges?.length ? (
+              <HighlightedText text={item.subtitle} ranges={item.subtitleRanges} />
+            ) : (
+              item.subtitle
+            )}
+          </span>
         ) : null}
       </span>
       {meta?.kind === 'shortcut' ? (
         <Kbd keys={meta.keys} />
       ) : meta?.kind === 'time' ? (
         <span className="shrink-0 text-xs text-fg-muted tabular">
-          {formatRelative(meta.at, new Date(clockNow()), i18n.language)}
+          {dates.relative(meta.at, clockNow())}
         </span>
       ) : meta?.kind === 'text' ? (
         <span className="shrink-0 text-xs text-fg-muted tabular">{meta.text}</span>

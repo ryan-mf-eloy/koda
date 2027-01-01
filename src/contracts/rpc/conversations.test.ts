@@ -178,6 +178,13 @@ describe('conversations input limits', () => {
     ).toBe(false);
   });
 
+  it('binds only coding sessions to a typed worktree', () => {
+    const worktreeId = 'wtr_01JH0000000000000000000000';
+    const base = { agentIds: [AGT], worktreeId, kind: 'session' };
+    expect(CreateInputSchema.safeParse(base).success).toBe(true);
+    expect(CreateInputSchema.safeParse({ ...base, kind: 'channel' }).success).toBe(false);
+    expect(CreateInputSchema.safeParse({ ...base, worktreeId: CNV }).success).toBe(false);
+  });
   it('create: accepts an idempotency key and rejects a malformed one', () => {
     const base = { kind: 'dm', agentIds: [AGT] };
     expect(

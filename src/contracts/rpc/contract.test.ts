@@ -2,6 +2,7 @@ import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
 import { isValidTopic } from '../topics';
+import { IntegrationDetailsSchema } from '../entities/integrations';
 import { contract } from './index';
 import { meta } from './meta';
 
@@ -53,26 +54,28 @@ describe('contract', () => {
     }
   });
 
-  it('has the M1, M2 and M3 procedure count per namespace (m1/m2/m3-work-breakdown §2.2)', () => {
+  it('has the M1 through M7 procedure count per namespace', () => {
     expect(countBy(paths)).toEqual({
       system: 11,
       feed: 1,
       streams: 2,
       vault: 6,
-      secrets: 8,
+      secrets: 9,
       folders: 3,
       audit: 1,
-      agents: 24,
+      agents: 30,
       onboarding: 4,
       conversations: 13,
       settings: 8,
-      profile: 3,
-      app: 4,
-      search: 2,
+      profile: 4,
+      app: 9,
+      search: 4,
       inbox: 7,
       storage: 15,
       jobs: 1,
-      providers: 28,
+      providers: 29,
+      runtimes: 13,
+      code: 75,
       // M3 (contract 0.4): 75 new = the breakdown's 73 + `needsYou.list`/`count` (Q5, R110)
       messages: 6,
       sessions: 6,
@@ -85,19 +88,84 @@ describe('contract', () => {
       toolInputs: 1,
       guardrails: 21,
       approvals: 5,
-      usage: 1,
-      status: 4,
+      usage: 4,
+      status: 7,
       needsYou: 2,
-      // M3 closing (R129): click-to-load remote images.
-      media: 2,
+      // M3 closing (R129, R203): click-to-load remote images.
+      media: 5,
+      links: 1,
       test: 3,
+      memory: 14,
+      knowledge: 20,
+      skills: 19,
+      artifacts: 13,
+      frames: 1,
+      voice: 3,
+      blobs: 2,
+      uploads: 5,
+      context: 5,
+      mcp: 35,
+      integrations: 20,
+      // M7 (contract 0.8): 94 new, with the two of `search`
+      tasks: 29,
+      taskSources: 8,
+      workflow: 9,
+      automations: 23,
+      routines: 4,
+      eventSubscriptions: 5,
+      bridge: 4,
+      channels: 5,
+      workers: 5,
+      notifications: 3,
+      // M8 (contract 0.9): 12 new, with three of `usage` and three of `status`
+      reports: 6,
+      // M9 (contract 0.10)
+      computer: 12,
+      browser: 5,
+      // M10 (L24, L24b)
+      remote: 22,
+      hosts: 29,
+      // M11 (L27, L29), with four of `app`
+      updates: 7,
+      diagnostics: 3,
     });
-    expect(paths).toHaveLength(212);
+    expect(paths).toHaveLength(642);
+    // The three test hooks are not in the production contract.
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(639);
+    expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
+    expect(Object.values(all).filter((entry) => entry.since === '0.12')).toHaveLength(15);
+    expect(Object.values(all).filter((entry) => entry.since === '0.11')).toHaveLength(54);
+    expect(Object.values(all).filter((entry) => entry.since === '0.10')).toHaveLength(17);
+    expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(95);
+    expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);
+    expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);
+    expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);
   });
 
-  it('has 77 procedures `since: 0.4` (the M3 freeze + `media.*`, R129), none of them sensitive', () => {
+  it('has 81 procedures `since: 0.4` (the M3 freeze plus media and links), none of them sensitive', () => {
     const m3 = Object.entries(all).filter(([, m]) => m.since === '0.4');
-    expect(m3).toHaveLength(77);
+    expect(m3).toHaveLength(81);
     for (const [path, m] of m3) expect(m.sensitive ?? false, path).toBe(false);
   });
+});
+
+it('L16 AC 31: exposes only unresolved public host grant details without credentials', () => {
+  const views = IntegrationDetailsSchema.shape.owedHostGrants;
+  const grant = {
+    id: 'ihg_01JBN45KXW5M3S6HFQKZ4E2J5W',
+    hostId: 'hst_01JBN45KXW5M3S6HFQKZ4E2J5W',
+    kind: 'copy',
+    status: 'revoke_owed',
+    revocation: 'none',
+    integrationId: 'github',
+    accountLabel: 'Work',
+  };
+  expect(views.parse(undefined)).toBeUndefined();
+  expect(views.parse([grant])).toEqual([grant]);
+  for (const change of [
+    { status: 'active' },
+    { ref: 'local-only' },
+    { revokeUrl: 'file:///local' },
+  ])
+    expect(views.safeParse([{ ...grant, ...change }]).success).toBe(false);
 });

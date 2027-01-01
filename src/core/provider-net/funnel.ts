@@ -5,9 +5,10 @@ import { KodaError, isKodaError, type Clock, type CancelTimer } from '../kernel'
 import type { SecretStore } from '../secrets';
 import { toResponse } from './body';
 import { ERROR_BODY_MAX } from './error-map';
+import type { MediaDelivery } from './ports';
 import type { Egress } from './egress';
-import type { RawRequest, Transport } from './transport';
-import { cleartextKeyAllowed } from './url-policy';
+import type { RawRequest, ServerWay, Transport } from './transport';
+import { checkBaseUrl, cleartextKeyAllowed } from './url-policy';
 
 /**
  * The HTTP funnel (M2 breakdown §3 D item 1; L04 §5.10, §7): the one way provider-net sends a
@@ -24,6 +25,7 @@ export interface AuthBinding {
 }
 
 export interface CallPolicy {
+  delivery?: MediaDelivery | undefined;
   auth?: AuthBinding | undefined;
   /** Fixed brand headers (Anthropic's API version). */
   extraHeaders?: Readonly<Record<string, string>> | undefined;
@@ -65,7 +67,14 @@ export interface FunnelDeps {
   transport: Transport;
   secrets: Pick<SecretStore, 'resolve'>;
   clock: Clock;
+  desktopServer?: DesktopServer | undefined;
 }
+
+/**
+ * On the Core of a host, a local server on a loopback address is one of the desktop (L24b §5.15).
+ * This gives the way to it, or nothing while there is none.
+ */
+export type DesktopServer = (origin: string) => Promise<ServerWay | undefined>;
 
 /** Headers a caller (or an SDK) may not set: credentials, cookies, framing, encoding. */
 const STRIPPED = new Set([
@@ -119,8 +128,31 @@ function toBytes(body: FunnelRequest['body']): Uint8Array | undefined {
   return typeof body === 'string' ? new TextEncoder().encode(body) : body;
 }
 
+// A reset after the complete request left the socket can conceal a billable result.
+// A refusal before that point or an explicit HTTP rejection can be retried normally.
+function trackDelivery(req: ClientRequest, delivery: MediaDelivery) {
+  const sent = () => {
+    delivery.possibleCharge = true;
+  };
+  req.once('finish', sent);
+  req.once('response', (res) => {
+    req.off('finish', sent);
+    delivery.possibleCharge =
+      res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300;
+  });
+}
+
 export function createFunnel(deps: FunnelDeps): Funnel {
-  const { egress, transport, secrets, clock } = deps;
+  const { egress, transport, secrets, clock, desktopServer } = deps;
+
+  async function wayTo(url: URL, policy: CallPolicy): Promise<ServerWay | undefined> {
+    if (!desktopServer || !policy.local) return undefined;
+    if (!checkBaseUrl(url.origin, { hasKey: false }).loopback) return undefined;
+    const way = await desktopServer(url.origin);
+    // Whatever listens on that port of the host is not the server that the person chose.
+    if (!way) throw new KodaError('provider.local_unreachable', { detail: 'no way to it' });
+    return way;
+  }
 
   async function exchange(
     url: URL,
@@ -152,6 +184,7 @@ export function createFunnel(deps: FunnelDeps): Funnel {
           fail(new KodaError('provider.timeout', { detail: 'first byte' })),
         );
         const go = async (): Promise<IncomingMessage> => {
+          const way = await wayTo(url, policy);
           const pinned = await egress.pin(url.hostname, policy.draftHost);
           if (cut.signal.aborted) throw abortError();
           const sent: Record<string, string> = { ...headers };
@@ -163,8 +196,15 @@ export function createFunnel(deps: FunnelDeps): Funnel {
             const key = secrets.resolve(policy.auth.ref, { targetOrigin: policy.auth.origin });
             Object.assign(sent, authHeaders(policy.auth.style, key));
           }
-          const raw: RawRequest = { url, method, headers: sent, body, pinned };
-          return transport.send(raw, (r) => (req = r), cut.signal);
+          const raw: RawRequest = { url, method, headers: sent, body, pinned, way };
+          return transport.send(
+            raw,
+            (r) => {
+              req = r;
+              if (policy.delivery) trackDelivery(r, policy.delivery);
+            },
+            cut.signal,
+          );
         };
         go().then(resolve, reject);
       });
@@ -252,10 +292,16 @@ export function createFunnel(deps: FunnelDeps): Funnel {
         headers[name] = value;
       });
       const rawBody = init?.body ?? request?.body ?? undefined;
-      const body =
-        rawBody === undefined || rawBody === null
-          ? undefined
-          : new Uint8Array(await new Response(rawBody).arrayBuffer());
+      let body: Uint8Array | undefined;
+      if (rawBody !== null && rawBody !== undefined) {
+        // Encoding FormData twice generates two unrelated multipart boundaries.
+        const encoded = new Response(rawBody);
+        if (rawBody instanceof FormData) {
+          const type = encoded.headers.get('content-type');
+          if (type) headers['content-type'] = type;
+        }
+        body = new Uint8Array(await encoded.arrayBuffer());
+      }
       const signal = init?.signal ?? request?.signal ?? undefined;
       const result = await send(
         { url, method: init?.method ?? request?.method, headers, body, signal },

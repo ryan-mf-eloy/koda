@@ -1,10 +1,19 @@
 /**
  * `koda-core serve` (L01 §5.13): runs a headless Core until a signal. With `--dev-attach` it
  * serves the RPC contract to the `dev:web` browser over loopback WebSocket (`dev-attach.ts`);
- * without it there is no listener before L24 adds remote access. SIGINT/SIGTERM run the drain of
+ * with `--socket` it is the Core of a host and listens for its desktop (L24b §5.13). SIGINT/SIGTERM run the drain of
  * §5.5 with a 15 s deadline.
  */
-import { createWsServer, openCore, type Core, type CorePorts } from '../api';
+import { dirname } from 'node:path';
+import {
+  createWsServer,
+  listenForDesktop,
+  onStopFile,
+  openCoreWithRestore,
+  type Core,
+  type CorePorts,
+  type LinkListener,
+} from '../api';
 import {
   EXIT_CODES,
   KodaError,
@@ -21,6 +30,8 @@ export interface Serving {
   readonly devAttach: DevAttachServer | undefined;
   /** Drains and closes; resolves with the exit code. */
   stop(): Promise<number>;
+  /** The Core ended without a signal: idle for long, or its desktop asked for it. */
+  readonly ended: Promise<number>;
 }
 
 /**
@@ -39,9 +50,16 @@ export async function startServe(
     }
     if (check.warning) ports.logger.warn('dev attach on a data dir without the dev marker');
   }
-  const core = openCore(config, ports);
+  const core = await openCoreWithRestore(config, ports);
   let devAttach: DevAttachServer | undefined;
+  let link: LinkListener | undefined;
   try {
+    const { hostSide } = core;
+    if (serve.link && hostSide)
+      link = await listenForDesktop(serve.link, {
+        accept: (socket) => hostSide.accept(socket),
+        logger: ports.logger,
+      });
     if (serve.devAttach) {
       const ws = createWsServer(core, 'dev-attach');
       devAttach = await startDevAttach({
@@ -59,21 +77,34 @@ export async function startServe(
   core.markReady();
 
   let stopping: Promise<number> | undefined;
-  return {
+  let unwatch = (): void => undefined;
+  const serving: Serving = {
     core,
     devAttach,
-    stop() {
-      stopping ??= (async () => {
-        try {
-          await devAttach?.close();
-          await core.drain('signal', SIGNAL_DRAIN_DEADLINE_MS);
-          return EXIT_CODES.clean;
-        } catch (error) {
-          ports.logger.error('shutdown failed', { error });
-          return EXIT_CODES.internal;
-        }
-      })();
-      return stopping;
-    },
+    ended: new Promise((resolve) => {
+      core.hostSide?.onExit((drain) => resolve(end(drain ? SIGNAL_DRAIN_DEADLINE_MS : 0)));
+      if (serve.link && ports.runtime.platform === 'win32')
+        unwatch = onStopFile(dirname(serve.link.socket), ports.clock, () =>
+          resolve(end(SIGNAL_DRAIN_DEADLINE_MS)),
+        );
+    }),
+    stop: () => end(SIGNAL_DRAIN_DEADLINE_MS),
   };
+  function end(deadlineMs: number): Promise<number> {
+    unwatch();
+    stopping ??= (async () => {
+      try {
+        await devAttach?.close();
+        await core.drain('signal', deadlineMs);
+        return EXIT_CODES.clean;
+      } catch (error) {
+        ports.logger.error('shutdown failed', { error });
+        return EXIT_CODES.internal;
+      } finally {
+        link?.close();
+      }
+    })();
+    return stopping;
+  }
+  return serving;
 }

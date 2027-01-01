@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import { cn } from '@/shared/lib/cn';
 import type { LogoArt } from './art/parse';
-import { isChromatic } from './color';
-import type { BrandMark } from './marks';
+import { isChromatic } from './chromatic';
+import type { BrandMark } from './shell-marks';
 import { Monogram } from './Monogram';
 
 /** Space around a logo, in its own grid units, so filled marks sit at the optical size of lucide icons. */

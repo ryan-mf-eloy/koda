@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { ID } from '@/domain';
 import { Button, Menu, MenuCheckboxItem, MenuLabel, toast } from '@/design-system/primitives';
 import { setDefault } from '../lib/actions';
-import { useDefaults } from '../lib/data';
+import { useOneShotProviders } from '../runtimes/roles';
+import { useProvidersData } from '../lib/data';
 import type { DefaultRole } from '../store';
 
 export interface SetDefaultMenuProps {
@@ -16,7 +17,9 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 /** "Set as default for…" with a checkmark on the roles this model already fills. */
 export function SetDefaultMenu({ modelId, disabled }: SetDefaultMenuProps) {
   const { t } = useTranslation('providers');
-  const defaults = useDefaults();
+  const { defaults, providers } = useProvidersData();
+  const { choices, local } = useOneShotProviders(providers);
+  const once = local && choices.some((p) => p.models.some((m) => m.id === modelId));
 
   return (
     <Menu
@@ -37,6 +40,7 @@ export function SetDefaultMenu({ modelId, disabled }: SetDefaultMenuProps) {
       {roles.map((role) => (
         <MenuCheckboxItem
           key={role}
+          disabled={(role === 'fast' || role === 'title') && !once}
           checked={defaults[role] === modelId}
           onCheckedChange={() => {
             if (defaults[role] === modelId) return;

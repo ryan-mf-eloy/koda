@@ -1,9 +1,14 @@
 import type { ProcedureClientInterceptorOptions } from '@orpc/server';
-import { resolveMeta, type ResolvedProcedureMeta } from '@koda/contracts/procedure-meta';
+import {
+  resolveMeta,
+  USER_WAIT_TIMEOUT_MS,
+  type ResolvedProcedureMeta,
+} from '@koda/contracts/procedure-meta';
 import { principalKind, type Principal } from '@koda/contracts/principal';
 import { procedureMeta, type ProcedurePath } from '@koda/contracts/rpc';
 import { KodaError, type Clock, type Logger } from '../kernel';
 import { authorizeCall, authorizeInput } from './access';
+import { askFirst } from './ask-first';
 import type { RpcContext } from './context';
 import { assertAccepting, type Lifecycle } from './lifecycle';
 import type { RpcGuards, StreamHandle } from './ports';
@@ -100,7 +105,8 @@ function settleLate(
  * §3.2, §4.2, §5.7, §5.9 and §5.10, in this order: principal, base `access` and static `scope`;
  * the per-client rate limit; `maxInputBytes`; the draining gate; `scopeFor` and `accessFor` on
  * parsed input for remote principals; the idempotency store for commands with a key (never for a
- * `sensitive` procedure); the stream registry for streams; `timeoutMs`. Maps every failure to a
+ * `sensitive` procedure); for a device the lock of L24 §5.9 and the question of L24 §3.4, which no
+ * `timeoutMs` cuts short; the stream registry for streams; `timeoutMs`. Maps every failure to a
  * `KodaError` on the wire and logs one line per call, never with input or output, and for a
  * `sensitive` procedure without any error text.
  *
@@ -111,7 +117,9 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
   return async ({ next, ...options }) => {
     const procedure = options.path.join('.');
     const { principal, clientId } = options.context;
-    const started = deps.clock.now();
+    const started = deps.clock.monotonic();
+    /** The time of a person, or of a dialog, says nothing about the Core. */
+    let waited = false;
     let meta: ResolvedProcedureMeta | undefined;
     let code = 'ok';
     let issues: string | undefined;
@@ -127,6 +135,8 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       if (retryAfterMs !== null) {
         throw new KodaError('rpc.rate_limited', { params: { retryAfterMs } });
       }
+      const { devices } = deps.guards;
+      if (meta.kind === 'command') devices?.checkOpen(principal, path);
       if (
         meta.kind === 'command' &&
         !meta.allowedAtCriticalDisk &&
@@ -140,6 +150,15 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         });
       }
       if (deps.lifecycle) assertAccepting(deps.lifecycle, meta);
+      // The archive capability exists only on the private storage port (L10 §5.9).
+      if (
+        path === 'agents.importStage' &&
+        typeof options.input === 'object' &&
+        options.input !== null &&
+        'fromArchive' in options.input
+      ) {
+        throw new KodaError('import.invalid');
+      }
       const rawKey =
         meta.kind === 'command' && !meta.sensitive && !meta.ownsIdempotencyKey
           ? idempotencyKeyOf(options.input)
@@ -148,7 +167,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
       if (needsInput || rawKey !== undefined || meta.kind === 'stream') {
         input = await parseInput(options);
       }
-      if (needsInput) await authorizeInput(path, meta, principal, input, deps.guards);
+      const asks = needsInput && (await authorizeInput(path, meta, principal, input, deps.guards));
       if (rawKey !== undefined) {
         const stored = await deps.guards.idempotency.lookup({
           key: rawKey,
@@ -158,6 +177,15 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         });
         if (stored) return stored.result;
         claimed = { key: rawKey, input };
+      }
+      if (meta.kind === 'command') devices?.accepted(principal, path);
+      waited = asks || meta.nativeConfirm === true || meta.timeoutMs === USER_WAIT_TIMEOUT_MS;
+      if (asks && devices && !devices.askedByOwner(path)) {
+        await askFirst(devices, deps, {
+          ...{ path, meta, principal, input },
+          signal: options.signal,
+          readAgain: () => parseInput(options),
+        });
       }
       let context = options.context;
       let handle: StreamHandle | undefined;
@@ -211,6 +239,7 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         const sensitive = meta.sensitive === true;
         return releasing(result, handle, (error) => {
           const koda = toKoda(error);
+          if (koda.code === 'db.corrupt') deps.guards.damaged?.();
           if (koda.code === 'core.internal')
             deps.logger.error('rpc stream failed', { procedure, ...(sensitive ? {} : { error }) });
           return toWireError(sensitive ? withoutDetail(koda) : koda);
@@ -233,11 +262,13 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         deps.logger.error('rpc call failed', { procedure, error });
       }
       code = koda.code;
+      if (code === 'db.corrupt') deps.guards.damaged?.();
       // Issue paths only: `invalidInput` never puts a value in `detail` (L01 §10.12).
       if (koda.code === 'rpc.invalid_input') issues = koda.detail;
       throw toWireError(koda);
     } finally {
-      const ms = deps.clock.now() - started;
+      const ms = deps.clock.monotonic() - started;
+      if (meta && meta.kind !== 'stream' && !waited) deps.guards.timed?.(procedure, ms);
       const fields = {
         procedure,
         principal: principalKind(principal),

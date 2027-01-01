@@ -44,8 +44,14 @@ export interface NetCredential {
   secretRef: SecretRef | null;
 }
 
+/** A fresh receipt per billed knowledge call. Contains no provider or request data. */
+export interface MediaDelivery {
+  possibleCharge: boolean;
+}
+
 /** A model to call: package B resolves `modelId` to its row, connection and selected credential. */
 export interface ModelTarget {
+  delivery?: MediaDelivery;
   /** `<prv_id>:<slug>`; a draft's 1-token test uses the slug alone. */
   modelId: string;
   slug: string;
@@ -68,6 +74,7 @@ export interface ListedModel {
   /** The listing states tool support (OpenRouter `supported_parameters`, Ollama `capabilities`). */
   tools?: boolean | undefined;
   vision?: boolean | undefined;
+  webSearch?: boolean | undefined;
   thinking?: boolean | undefined;
   /** Google `supportedGenerationMethods`, LM Studio `type`: non-chat models are not `chat`. */
   kind?: 'chat' | 'embedding' | undefined;
@@ -131,11 +138,13 @@ export interface CatalogueFetch {
 }
 
 export interface OneShotInput {
+  delivery?: MediaDelivery | undefined;
   /** `<prv_id>:<slug>`, resolved through `ModelTargets` (package B). */
   modelId: string;
   /** Required: a model call without a ledger purpose does not compile (L21 §5.1, AC 2). */
   purpose: UsagePurpose;
   prompt: string;
+  file?: { bytes: Uint8Array; mime: string };
   system?: string | undefined;
   maxOutputTokens: number;
   /** Rounded to the model's levels and mapped to `providerOptions` by `Effort` (package A). */
@@ -144,6 +153,11 @@ export interface OneShotInput {
   /** L21 §5.2 key; default `<purpose>:<ulid>:0:1:<slug>:0`. */
   idempotencyKey?: string | undefined;
   signal?: AbortSignal | undefined;
+  /**
+   * Called in the turn that writes the ledger row, with the part of the call (0 to 1) that is still
+   * to come: until then the call counts in the budgets as it was estimated (L09 §5.13, R5755).
+   */
+  settle?: ((left?: number) => void) | undefined;
 }
 
 export interface OneShotResult {
@@ -153,7 +167,21 @@ export interface OneShotResult {
   latencyMs: number;
 }
 
+type MediaInput = Pick<OneShotInput, 'modelId' | 'signal' | 'attribution' | 'settle'>;
+export interface ModelMedia {
+  transcribe(
+    input: MediaInput & {
+      delivery?: MediaDelivery | undefined;
+      audio: Uint8Array;
+      mime: string;
+      language?: string | undefined;
+    },
+  ): Promise<string>;
+  speak(input: MediaInput & { text: string; voice?: string | undefined }): Promise<Uint8Array>;
+  embed(input: MediaInput & { texts: string[]; mode: 'query' | 'passage' }): Promise<number[][]>;
+}
 export interface ProviderNet extends CatalogueFetch {
+  media: ModelMedia;
   /** L04 §5.5 connection test. Never throws: failures come back as `{ ok: false, error }`. */
   probe(input: ProbeInput): Promise<ProbeResult>;
   /** L04 §5.4 step 1 listing (15 s, ≤ 2,000 models). Throws `KodaError` (`provider.*`). */
@@ -212,7 +240,11 @@ export interface EffortMapper {
 /** Package B: resolves a model id to its call target (row, connection, selected credential). */
 export interface ModelTargets {
   /** Throws `provider.model_not_found` / `model.unavailable` like B's commands. */
-  target(modelId: string): ModelTarget | Promise<ModelTarget>;
+  target(
+    modelId: string,
+    credentialId?: string,
+    runId?: string,
+  ): ModelTarget | Promise<ModelTarget>;
 }
 
 /** Package B: hosts of user-configured base URLs as stored (the egress allow-list's user part). */

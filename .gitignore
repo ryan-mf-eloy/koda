@@ -1,10 +1,11 @@
 node_modules
 out
 dist-web
-release
+/release/
 coverage
 test-results
 test-results-electron
+perf-history.json
 .koda-dev
 .koda-dev-data
 playwright-report

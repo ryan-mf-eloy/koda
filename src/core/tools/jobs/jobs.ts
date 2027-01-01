@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ChangeFeed, Db, EventStore } from '../../db';
-import { KodaError, type Clock, type IdGenerator } from '../../kernel';
+import { KodaError, type CancelTimer, type Clock, type IdGenerator } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 import type { ProcessHandle, Workspace } from '../../workspace';
 import { PERSIST_EVERY_BYTES, RingFile, ringPathOf } from './ring';
@@ -16,6 +16,7 @@ import { jobChange, readJobRow, type JobRow } from './rows';
 export const MAX_JOBS_PER_SESSION = 8;
 export const MAX_JOBS_TOTAL = 32;
 export const JOB_LIFETIME_MS = 8 * 3_600_000;
+export const MAX_JOB_LIFETIME_MS = 24 * 3_600_000;
 
 export interface JobDeps {
   db: Db;
@@ -39,9 +40,12 @@ export interface StartJob {
   command: string;
   cwd: string;
   env: Readonly<Record<string, string>>;
+  /** Names in `env` that a person or the call declared. */
+  envKeys?: readonly string[];
   sandboxed: boolean;
   pty: boolean;
   untrusted: boolean;
+  lifetimeMs: number;
 }
 
 interface LiveJob {
@@ -50,7 +54,7 @@ interface LiveJob {
   ring: RingFile;
   controller: AbortController;
   proc: ProcessHandle | null;
-  killed: boolean;
+  cancelExpiry?: CancelTimer;
   exit: { exitCode: number | null; status: JobRow['status'] } | null;
   wake: Set<() => void>;
 }
@@ -60,6 +64,8 @@ export interface JobManager {
   kill(jobId: string, sessionId?: string): number;
   killForSession(sessionId: string): number;
   killAll(): void;
+  /** Before the end of the Core: ends every job and waits for that, but not for ever. */
+  drain(budgetMs: number): Promise<void>;
   /** Boot: rows still `running` belong to a previous Core; their pids are gone (or reaped by V). */
   reconcileAtBoot(): number;
   get(jobId: string): JobRow;
@@ -79,14 +85,20 @@ export function createJobManager(deps: JobDeps): JobManager {
     [...live.values()].filter((j) => j.exit === null && (!sessionId || j.sessionId === sessionId))
       .length;
 
+  /** The Core ends. A job that still goes on is `lost` at the next start. */
+  let drained = false;
+
   const notify = (job: LiveJob) => {
     for (const w of job.wake) w();
     job.wake.clear();
   };
 
-  function finish(job: LiveJob, exitCode: number | null, signal: string | null, reason: string) {
-    const status: JobRow['status'] = job.killed ? 'killed' : 'exited';
+  function finish(job: LiveJob, exitCode: number | null, signal: string | null) {
+    job.cancelExpiry?.();
+    const { aborted, reason } = job.controller.signal;
+    const status: JobRow['status'] = aborted ? 'killed' : 'exited';
     job.exit = { exitCode, status };
+    if (drained) return;
     deps.db.write((tx) => {
       tx.conn
         .prepare(
@@ -102,7 +114,7 @@ export function createJobManager(deps: JobDeps): JobManager {
           sessionId: job.sessionId,
           exitCode,
           signal: signal?.slice(0, 16) ?? null,
-          reason: job.killed ? 'killed' : reason,
+          reason: reason === 'timeout' ? 'timeout' : status,
         },
         entityKind: 'shell_job',
         entityId: job.id,
@@ -110,6 +122,13 @@ export function createJobManager(deps: JobDeps): JobManager {
       deps.feed.append(tx, [jobChange(job.sessionId)]);
     });
     notify(job);
+  }
+
+  function failJob(job: LiveJob) {
+    if (job.exit) return;
+    // A failed write can strand a running child after its output reader has stopped.
+    if (job.proc) job.controller.abort('stop');
+    finish(job, null, null);
   }
 
   async function pump(job: LiveJob, proc: ProcessHandle) {
@@ -141,8 +160,7 @@ export function createJobManager(deps: JobDeps): JobManager {
         tx.conn.prepare('update shell_jobs set untrusted = 1 where id = ?').run(job.id),
       );
     }
-    const timedOut = !job.killed && job.controller.signal.aborted;
-    finish(job, result.exitCode, result.signal, timedOut ? 'timeout' : 'exited');
+    finish(job, result.exitCode, result.signal);
   }
 
   const manager: JobManager = {
@@ -158,7 +176,6 @@ export function createJobManager(deps: JobDeps): JobManager {
         ring: new RingFile(ringPathOf(deps.dir, id) ?? join(deps.dir, 'invalid.log')),
         controller: new AbortController(),
         proc: null,
-        killed: false,
         exit: null,
         wake: new Set(),
       };
@@ -166,8 +183,8 @@ export function createJobManager(deps: JobDeps): JobManager {
         tx.conn
           .prepare(
             `insert into shell_jobs (id, session_id, step_id, command, cwd, pty, untrusted, status,
-               started_at, expires_at, output_path)
-             values (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+               started_at, expires_at, output_path, host_id)
+             values (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)`,
           )
           .run(
             id,
@@ -178,8 +195,9 @@ export function createJobManager(deps: JobDeps): JobManager {
             s.pty ? 1 : 0,
             s.untrusted ? 1 : 0,
             now,
-            now + JOB_LIFETIME_MS,
+            now + s.lifetimeMs,
             job.ring.path,
+            s.workspace.target.kind === 'host' ? s.workspace.target.hostId : null,
           );
         deps.events.append(tx, {
           name: 'shell_job.started',
@@ -192,29 +210,35 @@ export function createJobManager(deps: JobDeps): JobManager {
       });
       live.set(id, job);
       try {
+        // Only the job owns this deadline. A workspace timeout would kill the child without
+        // recording why, making a timed-out job indistinguishable from a natural exit.
+        const left = Math.max(0, now + s.lifetimeMs - deps.clock.now());
+        const cancelExpiry = deps.clock.setTimer(left, () => job.controller.abort('timeout'));
+        job.cancelExpiry = cancelExpiry;
         const proc = await s.workspace.spawn(s.argv, {
           cwd: s.cwd,
           env: s.env,
-          timeoutMs: JOB_LIFETIME_MS,
+          ...(s.envKeys ? { shellEnvKeys: s.envKeys } : {}),
+          timeoutMs: 0,
           signal: job.controller.signal,
           sandboxed: s.sandboxed,
+          background: true,
           owner: 'tool',
           runId: s.runId,
           stepId: s.stepId,
           ...(s.pty ? { pty: { cols: 120, rows: 40, term: 'xterm-256color' } } : {}),
         });
         job.proc = proc;
+        // A completed child can still have unread output. Its exit wins over a later timeout.
+        void proc.exited.then(cancelExpiry, cancelExpiry);
         deps.db.write(({ conn }) =>
           conn
             .prepare('update shell_jobs set pid = ?, pgid = ? where id = ?')
             .run(proc.pid, proc.pgid, id),
         );
-        // A failure of the pump ends the job: never a row left `running` forever (#22).
-        void pump(job, proc).catch(() => {
-          if (job.exit === null) finish(job, null, null, 'exited');
-        });
+        void pump(job, proc).catch(() => failJob(job));
       } catch (error) {
-        finish(job, null, null, 'exited');
+        failJob(job);
         throw error;
       }
       return id;
@@ -226,7 +250,7 @@ export function createJobManager(deps: JobDeps): JobManager {
       }
       const job = live.get(jobId);
       if (!job || job.exit) return deps.feed.head();
-      job.killed = true;
+      job.cancelExpiry?.();
       job.controller.abort('stop');
       return deps.db.write((tx) => {
         tx.conn.prepare(`update shell_jobs set status = 'killed' where id = ?`).run(jobId);
@@ -240,6 +264,18 @@ export function createJobManager(deps: JobDeps): JobManager {
     },
     killAll() {
       for (const j of live.values()) if (!j.exit) manager.kill(j.id);
+    },
+    async drain(budgetMs) {
+      manager.killAll();
+      const enough = new AbortController();
+      const cancel = deps.clock.setTimer(Math.max(0, budgetMs), () => enough.abort());
+      await Promise.all(
+        [...live.keys()].map(async (id) => {
+          while (await manager.waitForChange(id, enough.signal));
+        }),
+      );
+      cancel();
+      drained = true;
     },
     reconcileAtBoot() {
       return deps.db.write((tx) => {

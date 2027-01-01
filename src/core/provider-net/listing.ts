@@ -71,7 +71,12 @@ export function createListing(deps: JsonDeps & { testBase: string | undefined })
       );
       latencyMs ||= res.latencyMs;
       models.push(
-        ...res.value.data.map((m) => ({ slug: m.id, name: m.display_name, kind: 'chat' as const })),
+        ...res.value.data.map((m) => ({
+          slug: m.id,
+          name: m.display_name,
+          kind: 'chat' as const,
+          webSearch: m.capabilities?.server_tools.web_search.supported,
+        })),
       );
       if (!res.value.has_more || !res.value.last_id) break;
       after = res.value.last_id;

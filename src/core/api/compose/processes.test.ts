@@ -3,6 +3,7 @@ import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
 import { toKodaError } from '@koda/contracts/errors';
 import { createEventStore } from '../../db';
 import { migratedTestDb } from '../../db/testing';
+import { buildChildEnv } from '../../secrets';
 import { createUnsandboxedTargets, type CoveredWriter } from '../../sandbox';
 import { createInProcessClient } from '../client';
 import type { SandboxFacade } from '../routes/guardrails';
@@ -14,6 +15,63 @@ import { egressEvents, sandboxFacade } from './processes';
  * (with a stand-in for G's state reader), and the stored `egress.blocked` event.
  */
 
+it('L03 AC 53 L05 AC 17 scopes special launch keys to the individual runtime child', async () => {
+  const { childEnvironment } = await import('./processes');
+  const runtime = {
+    owner: 'runtime',
+    runtimeEnvKeys: ['COPILOT_CONNECTION_TOKEN', 'GEMINI_API_KEY'],
+  } as const;
+  for (const name of runtime.runtimeEnvKeys) {
+    expect(childEnvironment.isAllowedName(name, runtime)).toBe(true);
+    expect(childEnvironment.isAllowedName(name, { owner: 'runtime' })).toBe(false);
+    expect(childEnvironment.isAllowedName(name, { ...runtime, owner: 'tool' })).toBe(false);
+    expect(childEnvironment.isAllowedName(name.toLowerCase(), runtime)).toBe(false);
+  }
+  for (const name of [
+    'NODE_OPTIONS',
+    'GIT_ASKPASS',
+    'LD_PRELOAD',
+    'COPILOT_CONNECTION_TOKEN'.toLowerCase(),
+  ]) {
+    expect(childEnvironment.isAllowedName(name, { owner: 'runtime', runtimeEnvKeys: [name] })).toBe(
+      false,
+    );
+  }
+  expect(childEnvironment.isAllowedName('CLAUDE_CONFIG_DIR', { owner: 'runtime' })).toBe(true);
+});
+
+it('L08 §5.10: a shell command gets the names that its call set, and nothing else gets more', async () => {
+  const { childEnvironment } = await import('./processes');
+  const shellEnvKeys = [
+    ...['STAGE', 'LD_PRELOAD', 'LD_AUDIT', 'NODE_OPTIONS', 'KODA_TOKEN', 'BASH_ENV', 'ENV'],
+    ...['GIT_EXEC_PATH', 'GIT_EXTERNAL_DIFF', 'GIT_CONFIG_COUNT', 'git_exec_path'],
+    ...['COPILOT_CONNECTION_TOKEN', 'XAUTHORITY'],
+  ];
+  const allowed = (name: string, owner: 'tool' | 'mcp' | 'runtime' | 'terminal') =>
+    childEnvironment.isAllowedName(name, { owner, shellEnvKeys });
+  expect(shellEnvKeys.filter((name) => allowed(name, 'tool'))).toEqual(['STAGE']);
+  expect(allowed('OTHER', 'tool')).toBe(false);
+  for (const owner of ['mcp', 'runtime', 'terminal'] as const)
+    expect(allowed('STAGE', owner)).toBe(false);
+});
+
+it('R4499: a shell command, an MCP server and a CLI runtime never get the X authority file', async () => {
+  const { childEnvironment } = await import('./processes');
+  const source = { PATH: '/usr/bin', XAUTHORITY: '/run/user/1000/gdm/Xauthority' };
+  const set = { XAUTHORITY: source.XAUTHORITY };
+  for (const consumer of ['agent-shell', 'mcp-stdio', 'agent-cli'] as const) {
+    expect(buildChildEnv({ consumer, source, platform: 'linux' })).toEqual({ PATH: '/usr/bin' });
+    expect(() => buildChildEnv({ consumer, source, platform: 'linux', set })).toThrow();
+  }
+  expect(buildChildEnv({ consumer: 'browser-driver', source, platform: 'linux', set })).toEqual(
+    source,
+  );
+  // The spawner asks again. The browser is started by its library and never passes here.
+  for (const owner of ['tool', 'terminal', 'mcp', 'runtime'] as const)
+    expect(
+      childEnvironment.isAllowedName('XAUTHORITY', { owner, runtimeEnvKeys: ['XAUTHORITY'] }),
+    ).toBe(false);
+});
 const DEVICE = 'device:dev_01JF0000000000000000000000';
 const KEY = '01JM0CK00000000000000000C1';
 
@@ -52,7 +110,7 @@ function coreWithFacade() {
     clock: t.clock,
     platform: 'linux',
     sandbox: { status: () => 'unavailable', reasonKey: () => null },
-    hosts: { status: () => null },
+    hosts: { status: () => null, reasonKey: () => null, ids: () => [] },
     covered,
     feed: t.core.feed,
   });

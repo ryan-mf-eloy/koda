@@ -14,6 +14,8 @@ export interface StatusItemProps {
   iconLabel?: string;
   /** Extra spoken detail, exposed through aria-describedby. */
   description?: string;
+  /** The same detail for the pointer, when what is on screen does not explain itself. */
+  tooltip?: string;
   /** Contents of the popover opened above the item. */
   popover?: ReactNode;
   tone?: StatusTone;
@@ -55,6 +57,7 @@ export function Hidden({ children, space }: { children: ReactNode; space: 'befor
 export function StatusItem({
   iconLabel,
   description,
+  tooltip,
   popover,
   tone = 'neutral',
   measure,
@@ -69,6 +72,7 @@ export function StatusItem({
   const button = (
     <button
       type="button"
+      title={tooltip}
       aria-label={iconLabel}
       aria-describedby={description ? descriptionId : undefined}
       className={cn(
@@ -94,6 +98,7 @@ export function StatusItem({
       side="top"
       align={align}
       sideOffset={6}
+      focusPanel
       className={cn('w-80 p-0', popoverClassName)}
     >
       {popover}

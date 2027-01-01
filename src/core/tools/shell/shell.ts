@@ -2,7 +2,7 @@ import * as z from 'zod';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import { KodaError } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
-import type { JobManager } from '../jobs/jobs';
+import { JOB_LIFETIME_MS, MAX_JOB_LIFETIME_MS, type JobManager } from '../jobs/jobs';
 import type { ToolGuardrails } from '../ports';
 import { GROUP_TIMEOUTS, defineTool, type ToolCtx } from '../registry/spec';
 import { MAX_STORED_BYTES, stripAnsi } from '../truncate/truncate';
@@ -19,7 +19,13 @@ export interface ShellDeps {
   jobs: JobManager;
   redactor: SecretRedactor;
   /** L03 §5.5 `agent-shell` row; throws `env.secret_name` for a secret-looking user variable. */
-  childEnv(ctx: ToolCtx, userVars: Readonly<Record<string, string>>): Record<string, string>;
+  childEnv(
+    ctx: ToolCtx,
+    userVars: Readonly<Record<string, string>>,
+    given?: Readonly<Record<string, string>>,
+  ): Record<string, string>;
+  /** What a person declared for the shell of this run on this machine (L24b §5.5). */
+  given?(runId: string): Readonly<Record<string, string>>;
   /** `/bin/bash`, or `/bin/sh` where bash is absent; `pwsh` or `powershell.exe` on Windows. */
   shellPath: string;
   /** The flags before the command line: `-c` (default), on Windows `-NoProfile -NonInteractive -Command`. */
@@ -32,7 +38,7 @@ const ShellInput = z
   .object({
     command: z.string().min(1).max(65_536),
     cwd: z.string().min(1).max(4096).optional(),
-    timeout_ms: z.number().int().min(1).max(GROUP_TIMEOUTS.shell.maxMs).optional(),
+    timeout_ms: z.number().int().min(1).max(MAX_JOB_LIFETIME_MS).optional(),
     background: z.boolean().default(false),
     tty: z.boolean().default(false),
     stdin: z.string().max(1_048_576).optional(),
@@ -40,7 +46,14 @@ const ShellInput = z
       .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(4096))
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      value.background ||
+      value.timeout_ms === undefined ||
+      value.timeout_ms <= GROUP_TIMEOUTS.shell.maxMs,
+    { path: ['timeout_ms'] },
+  );
 type Input = z.infer<typeof ShellInput>;
 
 export interface ShellOutput {
@@ -54,7 +67,8 @@ export interface ShellOutput {
 }
 
 async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
-  const env = deps.childEnv(ctx, input.env ?? {});
+  const given = deps.given?.(ctx.runId) ?? {};
+  const env = deps.childEnv(ctx, input.env ?? {}, given);
   const cwd = (await ctx.scope.resolvePath(input.cwd ?? '.', 'read')).real;
   const sandbox = ctx.scope.workspace.capabilities.sandbox;
   if (sandbox === 'unavailable') {
@@ -63,18 +77,21 @@ async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
   const flags = deps.shellArgs ?? ['-c'];
   return {
     env,
+    // Their names are of nobody's list. `childEnv` has checked them.
+    envKeys: [...Object.keys(input.env ?? {}), ...Object.keys(given)].filter((name) => name in env),
     cwd,
     sandboxed: sandbox === 'active',
-    argv: [deps.shellPath, ...flags, input.command],
+    argv: ctx.scope.shell?.argv(input.command) ?? [deps.shellPath, ...flags, input.command],
   };
 }
 
 async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
-  const { env, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
+  const { env, envKeys, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
   const started = ctx.clock.now();
   const opts = {
     cwd,
     env,
+    shellEnvKeys: envKeys,
     timeoutMs: 0,
     signal: ctx.signal,
     sandboxed,
@@ -100,14 +117,16 @@ async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
     ctx.emitOutput(text);
   }
   output += decoder.decode();
-  const { exitCode } = await proc.exited;
+  const resultCode = await proc.exited;
+  // A shell trap can return zero during group termination.
+  const exitCode = ctx.signal.aborted ? null : resultCode.exitCode;
   const clean = stripAnsi(output);
   const blocked = [...(proc.egress?.blockedHosts() ?? [])];
   const result: ShellOutput = {
     exit_code: exitCode,
     output: clean,
     duration_ms: ctx.clock.now() - started,
-    timed_out: false,
+    timed_out: ctx.signal.aborted && ctx.signal.reason === 'timeout',
     ...(blocked.length > 0 ? { blocked_hosts: blocked } : {}),
   };
   const blockedLine = blocked.length > 0 ? `\n[blocked hosts: ${blocked.join(', ')}]` : '';
@@ -122,7 +141,7 @@ async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
 }
 
 async function background(deps: ShellDeps, input: Input, ctx: ToolCtx) {
-  const { env, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
+  const { env, envKeys, cwd, sandboxed, argv } = await prepare(deps, input, ctx);
   const jobId = await deps.jobs.start({
     sessionId: ctx.sessionId,
     agentId: ctx.agentId,
@@ -133,9 +152,11 @@ async function background(deps: ShellDeps, input: Input, ctx: ToolCtx) {
     command: deps.redactor.redact(input.command).text,
     cwd,
     env,
+    envKeys,
     sandboxed,
     pty: input.tty,
     untrusted: !sandboxed,
+    lifetimeMs: input.timeout_ms ?? JOB_LIFETIME_MS,
   });
   const result: ShellOutput = {
     exit_code: null,
@@ -156,13 +177,14 @@ export function shellTool(deps: ShellDeps) {
     group: 'shell',
     origin: 'native',
     description:
-      'Run a shell command (bash -c) in the working directory. Output is stdout and stderr merged; stdin is empty unless given. Set background: true for long-running processes (dev servers, watchers) and read them with job_output.',
+      'Run a shell command (bash -c) in the working directory. Output is stdout and stderr merged; stdin is empty unless given. Temporary files go to $TMPDIR, also with mktemp (mktemp "$TMPDIR/x.XXXXXX"). Set background: true for long-running processes (dev servers, watchers) and read them with job_output. timeout_ms limits foreground execution (120 s by default, 600 s maximum) or background lifetime (8 h by default, 24 h maximum).',
     input: ShellInput,
-    classes: (input) => Promise.resolve(deps.guardrails.shellClasses(input.command)),
+    classes: (input, { scope }) =>
+      Promise.resolve(deps.guardrails.shellClasses(input.command, scope.shell?.platform)),
     listedClasses: ['read', 'execute', 'network', 'write'] as readonly ToolClass[],
     taints: false,
     timeout: GROUP_TIMEOUTS.shell,
-    requestedTimeoutMs: (input) => input.timeout_ms,
+    requestedTimeoutMs: (input) => (input.background ? undefined : input.timeout_ms),
     maxResultTokens: 8_000,
     concurrency: 'serial',
     deferred: false,
@@ -171,7 +193,8 @@ export function shellTool(deps: ShellDeps) {
       kind: 'run',
       labelKey: 'tool.label.ran',
       activityKey: 'tool.activity.running',
-      target: (input) => input.command.slice(0, 512),
+      // prepareCall applies the display limit after redacting the entire line.
+      target: (input) => input.command,
     },
     available: () => true,
     execute: (input, ctx) =>

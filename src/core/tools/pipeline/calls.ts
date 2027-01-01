@@ -5,10 +5,14 @@ import type { ToolCallState } from '@koda/contracts/entities/tool';
 import type { Db, WriteTx } from '../../db';
 import type { ToolCallRequest, ToolSessionLog } from '../ports';
 
+/** The canonical form that `args_digest` is computed over (L08 §5.3 step 3). */
+export { canonicalJson } from '../../kernel';
+
 /** `tool_calls` rows (L08 §2.2) and the session events written with them (L08 §3.4). */
 
 export interface NewCall {
   request: ToolCallRequest;
+  accountId?: string | null;
   argsJson: string;
   argsDigest: string;
   classes: readonly string[];
@@ -38,6 +42,7 @@ export const CallRowSchema = z.object({
   run_id: z.string(),
   session_id: z.string(),
   agent_id: z.string(),
+  integration_account_id: z.string().nullable(),
   executor: z.enum(['koda', 'runtime']),
   tool_name: z.string(),
   args_json: z.string(),
@@ -89,12 +94,17 @@ export function event(
 
 export function insertCall(log: ToolSessionLog, tx: WriteTx, c: NewCall) {
   const r = c.request;
-  log.openToolStep(tx, { runId: r.runId, sessionId: r.sessionId, stepId: r.stepId });
+  log.openToolStep(tx, {
+    ...(r.app ? { mcpApp: true as const } : {}),
+    runId: r.runId,
+    sessionId: r.sessionId,
+    stepId: r.stepId,
+  });
   tx.conn
     .prepare(
       `insert into tool_calls (step_id, run_id, session_id, agent_id, tool_name, provider_call_id,
-         args_json, args_digest, classes, unknown_class, status, target, view_kind, requested_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+         args_json, args_digest, classes, unknown_class, status, target, view_kind, requested_at,integration_account_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?,?)`,
     )
     .run(
       r.stepId,
@@ -108,8 +118,9 @@ export function insertCall(log: ToolSessionLog, tx: WriteTx, c: NewCall) {
       JSON.stringify(c.classes),
       c.unknownClass ? 1 : 0,
       c.target,
-      c.viewKind,
+      r.app ? 'mcp-app' : c.viewKind,
       c.now,
+      c.accountId ?? null,
     );
   log.setStepStatus(tx, r.stepId, 'pending', null);
   event(log, tx, r, 'tool.requested', {
@@ -136,6 +147,10 @@ export function setStatus(
     .prepare(`update tool_calls set ${sets.join(', ')} where step_id = @stepId`)
     .run({ ...extra, status, now, stepId });
   log.setStepStatus(tx, stepId, status, terminal ? now : null);
+  // A concluded call is never replayed: its sealed exact args go with it (L08 §5.6 "Replay").
+  if (status === 'done' || status === 'failed' || status === 'cancelled' || status === 'skipped') {
+    tx.conn.prepare('delete from tool_call_sealed_args where step_id = ?').run(stepId);
+  }
 }
 
 export function endCall(
@@ -158,16 +173,4 @@ export function endCall(
     exit_code: end.exitCode,
     ...(end.viewKind ? { view_kind: end.viewKind } : {}),
   });
-}
-
-/** Sorted-key JSON: the canonical form `args_digest` is computed over (L08 §5.3 step 3). */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
-  }
-  return JSON.stringify(value ?? null);
 }

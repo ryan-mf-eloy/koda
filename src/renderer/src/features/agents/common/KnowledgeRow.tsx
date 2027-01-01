@@ -5,22 +5,23 @@ import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { Button, IconButton } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { KnowledgeKindIcon } from './KnowledgeKindIcon';
+import { ReadingSummary } from './ReadingSummary';
 import { KnowledgeStatus } from './KnowledgeStatus';
-import { useIndexing } from './use-indexing';
+import type { ReactNode } from 'react';
 
 export interface KnowledgeRowProps {
   item: KnowledgeItem;
   onRemove: () => void;
   /** Shown for failed items; omit to hide the retry button. */
   onRetry?: () => void;
-  /** A new item finished indexing: store it as indexed. */
-  onIndexed?: () => void;
+  children?: ReactNode;
+  staged?: boolean;
 }
 
 /** One file, link or connected source: icon, name, where it comes from, size and status. */
-export function KnowledgeRow({ item: stored, onRemove, onRetry, onIndexed }: KnowledgeRowProps) {
+export function KnowledgeRow({ item, onRemove, onRetry, children, staged }: KnowledgeRowProps) {
   const { t } = useTranslation('agents');
-  const item = useIndexing(stored, onIndexed);
+
   const { source } = item;
 
   return (
@@ -45,12 +46,15 @@ export function KnowledgeRow({ item: stored, onRemove, onRetry, onIndexed }: Kno
             {item.location}
           </span>
         )}
+        {staged && <ReadingSummary item={item} />}
       </div>
       <span className="hidden w-16 shrink-0 text-right text-xs text-fg-muted tabular sm:block">
         {item.sizeBytes ? formatBytes(item.sizeBytes) : '—'}
       </span>
       <div className="flex min-w-28 shrink-0 justify-end">
-        {item.status === 'failed' && onRetry ? (
+        {staged ? (
+          <span className="text-xs text-fg-secondary">{t('indexing.staged')}</span>
+        ) : item.status === 'failed' && onRetry ? (
           <Button
             size="sm"
             variant="ghost"
@@ -64,6 +68,7 @@ export function KnowledgeRow({ item: stored, onRemove, onRetry, onIndexed }: Kno
           <KnowledgeStatus item={item} />
         )}
       </div>
+      {children}
       <IconButton
         size="sm"
         label={t('knowledge.removeNamed', { name: item.name })}

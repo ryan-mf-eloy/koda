@@ -37,7 +37,12 @@ export interface HarnessDb {
 
 export function engineHarness(
   t: HarnessDb,
-  options: { globalLimit?: number; connectionLimit?: number } = {},
+  options: {
+    globalLimit?: number;
+    connectionLimit?: number;
+    channels?: EngineRunsDeps['channels'];
+    hosts?: EngineRunsDeps['hosts'];
+  } = {},
 ) {
   const directory = fakeAgentDirectory(t.db, t.ids);
   const bus = recordingBus();
@@ -55,6 +60,7 @@ export function engineHarness(
   let globalLimit = options.globalLimit ?? 6;
   let autoResume: 'off' | 'safe' = 'safe';
   const connectionLimits = new Map<string, number>();
+  let hostLimit = 2;
   const holds = new Map<string, HoldReason>();
   const taintSeeds: [string, string][] = [];
   const driverCalls: DriverCall[] = [];
@@ -78,9 +84,12 @@ export function engineHarness(
     taint: { seed: (from, to) => void taintSeeds.push([from, to]) },
     limits: {
       maxConcurrentRuns: (id) => connectionLimits.get(id) ?? options.connectionLimit ?? 4,
+      maxOnHost: () => hostLimit,
     },
     settings: { globalLimit: () => globalLimit, autoResume: () => autoResume },
     holds: { blocking: (run) => holds.get(run.agentId) ?? null },
+    ...(options.channels ? { channels: options.channels } : {}),
+    ...(options.hosts ? { hosts: options.hosts } : {}),
     exportTarget: {
       write: (fileName, content) => {
         exported.push({ fileName, content });
@@ -95,6 +104,7 @@ export function engineHarness(
   };
   core.attachDriver(driver);
   conversationsModule.attachRuns({
+    maintaining: (id) => core.ctx.maintenance.has(id),
     nonTerminal: (id) => core.store.nonTerminal(id),
     stopAll(id, principal) {
       for (const run of core.store.nonTerminal(id))
@@ -161,6 +171,25 @@ export function engineHarness(
       );
       return id;
     },
+    /** An automation row, and the envelope its runs reach the engine with. */
+    automation(kind: 'aut' | 'rtn' = 'aut') {
+      const automationId = kind === 'aut' ? t.ids.next('aut') : t.ids.next('rtn');
+      t.db.write((tx) =>
+        tx.conn
+          .prepare(
+            `insert into automations (id, owner_kind, name, prompt, trigger_kind, webhook_token,
+               overlap, created_at, updated_at) values (?, ?, 'Hook', 'Go', 'webhook', ?, 'queue', 0, 0)`,
+          )
+          .run(automationId, kind === 'aut' ? 'workspace' : 'agent', automationId),
+      );
+      return {
+        kind: 'automation' as const,
+        automationId,
+        automationRunId: t.ids.next('arn'),
+        principal: `webhook:${automationId}` as const,
+        chainDepth: 0,
+      };
+    },
     send(conversationId: string, text: string, principal: Principal = 'local-desktop', extra = {}) {
       return core.send(
         {
@@ -185,6 +214,9 @@ export function engineHarness(
     },
     setGlobalLimit(n: number) {
       globalLimit = n;
+    },
+    setHostLimit(n: number) {
+      hostLimit = n;
     },
     setConnectionLimit(id: string, n: number) {
       connectionLimits.set(id, n);

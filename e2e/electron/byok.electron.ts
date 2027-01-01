@@ -1,15 +1,13 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { expectProviderAuth, test } from './desktop';
 import {
   defaultRoutes,
-  startFakeProviderServer,
   type FakeProviderServer,
   type FakeRoute,
 } from '../../test/fake-provider-http';
-import { launch, mainWindow, rpc } from './launch';
+import { mainWindow, rpc } from './launch';
 
 /**
  * M2 exit gate "BYOK works on its own" (M2 breakdown §4; L04 §5.2–§5.5, §5.8): in the packaged
@@ -21,8 +19,6 @@ import { launch, mainWindow, rpc } from './launch';
  * (`src/main/test-rpc.ts`) is kept only for what has no screen here: setting up the vault and
  * reading back what the Core stored.
  */
-
-const KEY = 'sk-proj-E2EBYOKCANARY-0123456789ABCDEF';
 
 /** Two current OpenAI models of the bundled catalogue, so the first sync enables them (§5.4). */
 const KNOWN_OPENAI: FakeRoute = (r) =>
@@ -58,17 +54,6 @@ interface Model {
 let app: ElectronApplication;
 let page: Page;
 let server: FakeProviderServer;
-let dataDir: string;
-
-function filesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    const stat = statSync(path);
-    if (stat.isDirectory()) return filesUnder(path);
-    return stat.isFile() ? [path] : [];
-  });
-}
-
 async function provider(brand: string, name?: string): Promise<Provider> {
   const found = (await rpc<Provider[]>(app, 'providers.list')).find(
     (p) => p.brand === brand && (name === undefined || p.name === name),
@@ -87,25 +72,21 @@ async function openProviders(): Promise<void> {
   });
 }
 
-test.beforeAll(async () => {
-  server = await startFakeProviderServer([KNOWN_OPENAI, ...defaultRoutes]);
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-byok-'));
-  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
+test.beforeEach(async ({ desktop }) => {
+  server = await desktop.provider([KNOWN_OPENAI, ...defaultRoutes]);
+  app = await desktop.launch({ provider: server });
   page = await mainWindow(app);
 });
 
-test.afterAll(async () => {
-  await app?.close();
-  await server?.close();
-  rmSync(dataDir, { recursive: true, force: true });
-});
-
-test('BYOK works on its own: key, test, sync, chat default, one ledger row', async () => {
+test('BYOK works on its own: key, test, sync, chat default, one ledger row', async ({
+  desktop,
+}) => {
   test.setTimeout(120_000);
+  const key = desktop.providerKey('sk-proj-');
   // Harness only: the vault is set up by onboarding, which this case does not walk through.
   const vault = await rpc<{ state: string }>(app, 'vault.status');
   if (vault.state !== 'unlocked') {
-    await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: 'correct horse battery' });
+    await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: desktop.passphrase });
   }
   // A fresh workspace opens onboarding (L26 §9) once; go to the providers screen after it.
   await expect.poll(() => page.url(), { timeout: 15_000 }).toMatch(/#\/welcome/);
@@ -114,7 +95,7 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
   // OpenAI's seeded row → "Connect" → the key (Secure Form), its draft test, then the saved
   // credential (L04 §5.2, §5.5). The Core tests it again, syncs and fills the defaults (§5.4).
   await page.getByRole('button', { name: 'Connect · OpenAI' }).click();
-  await page.getByPlaceholder('Paste your OpenAI API key').fill(KEY);
+  await page.getByPlaceholder('Paste your OpenAI API key').fill(key);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByText('OpenAI connected')).toBeVisible({ timeout: 20_000 });
 
@@ -122,7 +103,7 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
     .poll(async () => (await provider('openai')).status, { timeout: 20_000 })
     .toBe('connected');
   const openai = await provider('openai');
-  expect(openai.maskedKey).toBe('sk-proj-…CDEF');
+  expect(openai.maskedKey === 'sk-proj-…' + key.slice(-4)).toBe(true);
   await expect
     .poll(
       async () =>
@@ -152,7 +133,8 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'OpenAI-compatible endpoint' }).click();
   await dialog.getByLabel('Name').fill('Fake custom');
-  await dialog.getByPlaceholder('Paste a new key').fill(KEY);
+  const customKey = desktop.providerKey('sk-');
+  await dialog.getByPlaceholder('Paste a new key').fill(customKey);
   await dialog.getByPlaceholder('https://llm.acme.dev/v1').fill(`${server.url}/v1`);
   await dialog.getByRole('button', { name: 'Test and add' }).click();
   await expect(dialog.getByText('Fake custom is ready')).toBeVisible({ timeout: 20_000 });
@@ -191,7 +173,7 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
   await page.getByRole('button', { name: 'Test connection' }).click();
   await expect(page.getByText(/^Connected · \d+ ms$/)).toBeVisible({ timeout: 20_000 });
 
-  const db = new Database(join(dataDir, 'koda.db'), { readonly: true });
+  const db = new Database(join(desktop.dataDir, 'koda.db'), { readonly: true });
   try {
     const rows = db
       .prepare(
@@ -214,14 +196,6 @@ test('BYOK works on its own: key, test, sync, chat default, one ledger row', asy
     db.close();
   }
 
-  // Canary (L03 §5.6): the key reached the vendor only as the bearer token, and no file in the
-  // data dir (database, logs) holds it in clear.
-  for (const request of server.requests) {
-    const { authorization, ...rest } = request.headers;
-    expect(JSON.stringify([request.path, request.body, rest])).not.toContain(KEY);
-    if (authorization !== undefined) expect(authorization).toBe(`Bearer ${KEY}`);
-  }
-  for (const file of filesUnder(dataDir)) {
-    expect(readFileSync(file).includes(Buffer.from(KEY)), file).toBe(false);
-  }
+  expectProviderAuth(server, { authorization: [key, customKey] });
+  await desktop.captureRenderer(page);
 });

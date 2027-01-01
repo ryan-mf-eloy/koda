@@ -1,43 +1,51 @@
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Link } from 'react-router';
-import type { Agent, Automation } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
+import type { AgentView, CoreAutomation } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { formatRelative } from '@/shared/lib/format';
+import { useNow } from '@/shared/live';
 import { formatNextRun } from '../lib/stats';
 import { AutomationMenu } from './AutomationMenu';
 import { AutomationSwitch } from './AutomationSwitch';
+import { HostOwedNote } from './host/HostOwedNote';
 import { RunSparkline } from './RunSparkline';
 import { RunStatusGlyph } from './RunStatusGlyph';
 import { useTriggerLabel } from './use-trigger-label';
 
 export interface AutomationRowProps {
-  automation: Automation;
-  agent: Agent | undefined;
+  automation: CoreAutomation;
+  agent: AgentView | undefined;
 }
 
 /**
- * 60px row inside the list card: the agent who runs it (its mood shows on the avatar), name and
+ * Row of 60px inside the list card: the agent who runs it (its mood shows on the avatar), name and
  * trigger, last run, next run, recent history, switch and `⋯`.
  */
 export function AutomationRow({ automation, agent }: AutomationRowProps) {
-  const { t, i18n } = useTranslation('automations');
+  const { t } = useTranslation('automations');
+  const dates = useDates();
   const triggerLabel = useTriggerLabel();
+  const now = useNow();
   const last = automation.runs[0];
   const paused = !automation.enabled;
 
   const next = paused
-    ? t('nextRun.paused')
+    ? t(
+        automation.pausedReason && automation.pausedReason !== 'user'
+          ? `paused.${automation.pausedReason}.short`
+          : 'nextRun.paused',
+      )
     : automation.trigger.kind !== 'schedule'
       ? t('nextRun.onEvent')
       : automation.nextRunAt
-        ? formatNextRun(automation.nextRunAt, t)
+        ? formatNextRun(automation.nextRunAt, t, now)
         : t('nextRun.none');
 
   return (
     <div
       className={cn(
-        'group relative flex h-15 items-center gap-3 px-4 @lg:gap-4',
+        'group relative flex min-h-15 items-center gap-3 px-4 py-1 @lg:gap-4',
         'transition-colors duration-(--duration-fast) hover:bg-hover',
       )}
     >
@@ -64,13 +72,16 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
           </Link>
           <p className="truncate text-xs text-fg-muted">
             {[triggerLabel(automation), agent?.name].filter(Boolean).join(' · ')}
+            {/* Without the width for a column of its own. */}
+            <span className="@md:hidden"> · {next}</span>
           </p>
+          <HostOwedNote install={automation.hostInstall} className="truncate" />
         </div>
         <span className="hidden w-16 shrink-0 items-center gap-1.5 text-xs text-fg-muted tabular @lg:flex">
           {last ? (
             <>
               <RunStatusGlyph status={last.status} size={12} />
-              {formatRelative(last.startedAt, new Date(), i18n.language)}
+              {dates.relative(last.startedAt, now)}
             </>
           ) : (
             t('run.never')
@@ -78,9 +89,10 @@ export function AutomationRow({ automation, agent }: AutomationRowProps) {
         </span>
         <span
           className={cn(
-            'w-20 shrink-0 truncate text-xs tabular',
+            'hidden w-24 shrink-0 truncate text-xs tabular @md:block',
             paused ? 'text-fg-muted' : 'text-fg-secondary',
           )}
+          title={paused ? next : undefined}
         >
           <span className="sr-only">{t('row.nextRun')}: </span>
           {next}

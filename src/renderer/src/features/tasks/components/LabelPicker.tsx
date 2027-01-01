@@ -3,7 +3,8 @@ import { Plus } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { groupLabels, normalizeLabel, palette } from '../lib/workflow';
-import { useWorkflowStore } from '../store/workflow-store';
+import { useLabels } from '../store/use-team-workflow';
+import { changeWorkflow } from '../store/workflow-commands';
 import { PickerItem } from './PickerItem';
 import { PickerPopover } from './PickerPopover';
 import { hueColor } from './StateGlyph';
@@ -24,8 +25,7 @@ const hues = palette.filter((hue): hue is number => hue !== null);
  */
 export function LabelPicker({ value, onChange, trigger, align }: LabelPickerProps) {
   const { t } = useTranslation('tasks');
-  const labels = useWorkflowStore((state) => state.labels);
-  const addLabel = useWorkflowStore((state) => state.addLabel);
+  const labels = useLabels();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const groups = groupLabels(labels);
@@ -45,10 +45,12 @@ export function LabelPicker({ value, onChange, trigger, align }: LabelPickerProp
       unknown.some((name) => name.includes(q)));
   const canCreate = draft.length > 0 && !matches;
 
-  const create = () => {
+  const create = async () => {
     const hue = hues[labels.length % hues.length]!;
-    const label = addLabel({ name: draft, hue });
-    onChange([...value, label.name]);
+    const workflow = await changeWorkflow('workflow.addLabel', { name: draft, hue });
+    // Refused: what was typed stays, the reason is in a toast.
+    if (!workflow) return;
+    onChange([...value, draft]);
     setQuery('');
   };
 
@@ -106,7 +108,7 @@ export function LabelPicker({ value, onChange, trigger, align }: LabelPickerProp
         <Command.Item
           value={`create ${draft}`}
           forceMount
-          onSelect={create}
+          onSelect={() => void create()}
           className="flex h-control-md cursor-default items-center gap-2 rounded-sm px-2 text-sm text-fg-secondary select-none data-[selected=true]:bg-hover data-[selected=true]:text-fg"
         >
           <Plus strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />

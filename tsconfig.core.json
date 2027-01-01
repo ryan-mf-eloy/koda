@@ -9,5 +9,6 @@
       "@koda/contracts/*": ["./src/contracts/*"]
     }
   },
-  "include": ["src/core", "src/contracts", "test"]
+  "include": ["src/core", "src/contracts", "test", "perf"],
+  "exclude": ["perf/electron", "perf/*.config.ts"]
 }

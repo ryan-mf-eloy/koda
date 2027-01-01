@@ -99,7 +99,8 @@ function getHighlighter(): Promise<Highlighter> {
 /** Per hunk, per line index: the tokens of that line (undefined when not highlighted). */
 export type HunkTokens = (SyntaxToken[] | undefined)[][];
 
-const cache = new Map<string, HunkTokens>();
+// A path can be present in both indexes and change while the same tab is open.
+const cache = new WeakMap<DiffHunk[], Map<string, HunkTokens>>();
 
 /**
  * Highlights every line of a file's hunks. Each side (old = context + deletions, new = context +
@@ -114,7 +115,8 @@ export async function highlightHunks(
   const grammar = GRAMMARS[language.toLowerCase()];
   if (!grammar) return null;
   const key = `${cacheKey}|${grammar}|${theme}`;
-  const cached = cache.get(key);
+  const variants = cache.get(hunks) ?? new Map<string, HunkTokens>();
+  const cached = variants.get(key);
   if (cached) return cached;
 
   const shiki = await getHighlighter();
@@ -146,6 +148,7 @@ export async function highlightHunks(
       return newTokens[newIndex++];
     });
   });
-  cache.set(key, result);
+  variants.set(key, result);
+  cache.set(hunks, variants);
   return result;
 }

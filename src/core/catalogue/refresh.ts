@@ -1,5 +1,4 @@
-import type { Clock, DomainBus, Logger } from '../kernel';
-import { isKodaError } from '../kernel';
+import { asKodaError, type Clock, type DomainBus, type Logger } from '../kernel';
 import type { ChangeFeed, Db, KernelMeta } from '../db';
 import { canonical, type PriceRuleStore } from './price-rules';
 import type { CatalogueFetch, CatalogueSettings } from './ports';
@@ -7,6 +6,7 @@ import { effectiveEntries, type CatalogueReader, type CatalogueState } from './r
 import { MAX_CATALOGUE_BYTES } from './models-dev';
 import { parseSnapshot } from './snapshot';
 import type { SnapshotStore } from './snapshot-store';
+import type { CatalogueJob } from './sync-job';
 
 /**
  * The models.dev refresh (L04 §5.3): `If-None-Match`, 15 s, 25 MB; the body is validated before
@@ -61,10 +61,11 @@ export interface RefreshDeps {
   reader: CatalogueReader;
   state: () => CatalogueState;
   swap: (next: CatalogueState) => void;
+  job: CatalogueJob;
 }
 
 export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome> {
-  const { db, feed, meta, clock, logger, snapshots } = deps;
+  const { db, feed, meta, clock, logger, snapshots, job } = deps;
   const none = (): RefreshOutcome => ({
     changedModels: 0,
     newPriceVersions: 0,
@@ -74,40 +75,33 @@ export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome
   const fail = (error: unknown): never => {
     const now = clock.now();
     const count = failuresToday(meta, now) + 1;
-    db.write((tx) => meta.set(tx, META_FAILURES, { day: utcDay(now), count }));
-    logger.warn('catalogue refresh failed', {
-      code: isKodaError(error) ? error.code : 'core.internal',
-      failuresToday: count,
+    const failure = asKodaError(error);
+    db.write((tx) => {
+      meta.set(tx, META_FAILURES, { day: utcDay(now), count });
+      job.failed(tx, failure);
     });
+    logger.warn('catalogue refresh failed', { code: failure.code, failuresToday: count });
     throw error;
   };
 
-  const run = async (): Promise<RefreshOutcome> => {
-    // Settings → Privacy: no network refresh at all, also on request (L04 §5.3).
-    if (!(await deps.settings.networkRefresh())) return none();
+  const download = async (): Promise<RefreshOutcome> => {
     const current = snapshots.active('remote');
-    const answer = await deps.fetch
-      .fetchCatalogue({
-        etag: current?.etag ?? null,
-        timeoutMs: REFRESH_TIMEOUT_MS,
-        maxBytes: MAX_CATALOGUE_BYTES,
-      })
-      .catch(fail);
+    const answer = await deps.fetch.fetchCatalogue({
+      etag: current?.etag ?? null,
+      timeoutMs: REFRESH_TIMEOUT_MS,
+      maxBytes: MAX_CATALOGUE_BYTES,
+    });
     const now = clock.now();
     const touch = (etag: string | null) => {
       db.write((tx) => {
         if (current) snapshots.touchRemote(tx, current.id, etag, now);
         meta.set(tx, META_LAST_REFRESH, now);
+        job.succeeded(tx);
       });
       return none();
     };
     if (answer.notModified) return touch(null);
-    let parsed;
-    try {
-      parsed = parseSnapshot(answer.body);
-    } catch (error) {
-      return fail(error);
-    }
+    const parsed = parseSnapshot(answer.body);
     if (current?.sha256 === parsed.sha256) return touch(answer.etag);
     const before = deps.state();
     const next: CatalogueState = { ...before, remote: parsed.entries };
@@ -124,6 +118,7 @@ export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome
       snapshots.activateRemote(tx, id);
       const versions = deps.priceRules.syncCatalogue(tx, effectiveEntries(next).values());
       meta.set(tx, META_LAST_REFRESH, now);
+      job.succeeded(tx);
       const seq =
         keys.length > 0 || versions.length > 0
           ? feed.append(tx, [{ topic: 'providers', entityId: null, op: 'invalidate' }])
@@ -144,6 +139,16 @@ export function createRefresher(deps: RefreshDeps): () => Promise<RefreshOutcome
     });
     if (keys.length > 0) deps.reader.notify({ reason: 'refresh', keys });
     return { changedModels: keys.length, newPriceVersions: added.length, changeSeq };
+  };
+
+  const run = async (): Promise<RefreshOutcome> => {
+    // Settings → Privacy: no network refresh at all, also on request (L04 §5.3).
+    if (!(await deps.settings.networkRefresh())) {
+      job.remove();
+      return none();
+    }
+    job.started();
+    return download().catch(fail);
   };
 
   let inFlight: Promise<RefreshOutcome> | undefined;

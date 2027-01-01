@@ -1,6 +1,9 @@
 import { motion } from 'motion/react';
-import type { Agent, Model, UsageReport } from '@/domain';
 import { stagger, listItem, useVariants } from '@/design-system/motion';
+import type { UsageReport } from '@/services';
+import { defaultBasis } from '../lib/report-utils';
+import { useReportsStore } from '../lib/reports-store';
+import type { Names } from '../lib/use-names';
 import { ActivityHeatmapCard } from './ActivityHeatmapCard';
 import { BudgetCard } from './BudgetCard';
 import { CostByAgentCard } from './CostByAgentCard';
@@ -14,17 +17,19 @@ const sections = stagger({ step: 0.04 });
 
 export interface OverviewTabProps {
   report: UsageReport;
-  agents: Agent[];
-  models: Model[];
+  names: Names;
 }
 
 /**
  * Plans vs API per provider, spend by provider per day, headline stats, the usage chart, cost
  * breakdowns, activity heatmap and budget.
  */
-export function OverviewTab({ report, agents }: OverviewTabProps) {
-  // Changes whenever the visible data changes, so charts replay their entrance.
-  const animationKey = `${report.range}-${Math.round(report.totals.tokens)}`;
+export function OverviewTab({ report, names }: OverviewTabProps) {
+  // Another range or filter replays the entrance; a call that finishes only moves the numbers.
+  const filters = useReportsStore((s) => s.filters);
+  const animationKey = [report.range, ...Object.values(filters)].join();
+  const chosen = useReportsStore((s) => s.basis);
+  const basis = chosen ?? defaultBasis(report);
   const container = useVariants(sections);
   const item = useVariants(listItem);
 
@@ -36,10 +41,10 @@ export function OverviewTab({ report, agents }: OverviewTabProps) {
       animate="visible"
     >
       <motion.div variants={item}>
-        <ProviderPlansCard rows={report.byProvider} />
+        <ProviderPlansCard rows={report.byProvider} totals={report.totals} names={names} />
       </motion.div>
       <motion.div variants={item}>
-        <SpendCard report={report} animationKey={animationKey} />
+        <SpendCard report={report} basis={basis} names={names} animationKey={animationKey} />
       </motion.div>
       <motion.div variants={item}>
         <StatRow report={report} animationKey={animationKey} />
@@ -50,10 +55,17 @@ export function OverviewTab({ report, agents }: OverviewTabProps) {
       <motion.div variants={item} className="grid gap-4 @4xl:grid-cols-2">
         <CostByModelCard
           rows={report.byModel}
-          total={report.totals.costUsd}
+          totals={report.totals}
+          basis={basis}
+          names={names}
           animationKey={animationKey}
         />
-        <CostByAgentCard rows={report.byAgent} agents={agents} animationKey={animationKey} />
+        <CostByAgentCard
+          rows={report.byAgent}
+          basis={basis}
+          names={names}
+          animationKey={animationKey}
+        />
       </motion.div>
       <motion.div
         variants={item}

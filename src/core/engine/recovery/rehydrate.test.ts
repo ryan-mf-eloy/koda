@@ -80,6 +80,27 @@ describe('native waits after a restart (L06 §6.1 step 6)', () => {
     expect(h.status(runId)).toBe('running');
   });
 
+  it('N1: recovery passes only the recorded identity, never the stored display copy', async () => {
+    const runId = r.runIn(dm, 'waiting_approval');
+    const stepId = r.callIn(runId, { status: 'awaiting_approval', classes: ['write'] });
+    const approvalId = r.approvalFor(runId, stepId);
+    h.db.write((tx) =>
+      tx.conn
+        .prepare('update tool_calls set args_json = ? where step_id = ?')
+        .run(JSON.stringify({ truncated: true }), stepId),
+    );
+    const observed = vi.spyOn(fakeCalls, 'run');
+    try {
+      r.boot.recover(BOOT);
+      answer(runId, approvalId);
+      await vi.waitFor(() => expect(observed).toHaveBeenCalledOnce());
+      expect(observed.mock.calls[0]?.[0]).toMatchObject({ runId, stepId });
+      expect(observed.mock.calls[0]?.[0].args).toEqual({});
+    } finally {
+      observed.mockRestore();
+    }
+  });
+
   it('L06 AC 67 (row 23a): an answer while interrupted is applied when the run is resumed, before the model', async () => {
     finish = () => undefined;
     const runId = r.runIn(dm, 'running');

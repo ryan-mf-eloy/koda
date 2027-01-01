@@ -54,6 +54,17 @@ describe('M3 stream items as frames (L06 §3.3, L10 §3.3, L22 §3.2)', () => {
     });
   });
 
+  it('the output of a job goes on after the bytes that came', () => {
+    const chunk = { kind: 'chunk', offset: 10, text: 'olá' };
+    expect(itemFrame('shellJobs.output', chunk, 10)).toEqual({
+      type: 'items',
+      items: [chunk],
+      cursor: 14,
+    });
+    const exit = { kind: 'exited', exitCode: 0, status: 'exited' };
+    expect(itemFrame('shellJobs.output', exit, 14)).toMatchObject({ cursor: 14 });
+  });
+
   it('passes L01 frames of the other streams through unchanged', () => {
     const frame = { type: 'heartbeat', at: 'now' };
     expect(itemFrame('jobs.watch', frame, null)).toBe(frame);

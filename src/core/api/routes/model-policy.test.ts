@@ -1,3 +1,4 @@
+import { refusedHere } from '../../../../test/fixtures/parked-call';
 import { afterEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
@@ -181,19 +182,14 @@ describe('providers.setDefault access from a device (L04 §3, §7)', () => {
   it('L04 AC 41 (classification half): chat to another connection waits for approval and writes nothing; within the connection it applies at once', async () => {
     const { local, device } = coreWithDirectory();
     await local.providers.setDefault({ role: 'chat', modelId: GPT });
-    const crossing = await failure(device.providers.setDefault({ role: 'chat', modelId: OPUS }));
-    expect(crossing).toMatchObject({
-      code: 'rpc.forbidden',
-      messageRef: { params: { reason: 'approval' } },
-    });
+    const path = 'providers.setDefault';
+    await refusedHere(local, path, device.providers.setDefault({ role: 'chat', modelId: OPUS }));
     expect((await local.providers.defaults({})).chat).toBe(GPT);
     const same = await device.providers.setDefault({ role: 'chat', modelId: MINI });
     expect(same.value.chat).toBe(MINI);
     // No stored coding default: the hop is measured from what coding resolves to now, the chat
     // default (L04 §3), so going to another connection still waits for approval.
-    expect(
-      await failure(device.providers.setDefault({ role: 'coding', modelId: OPUS })),
-    ).toMatchObject({ code: 'rpc.forbidden' });
+    await refusedHere(local, path, device.providers.setDefault({ role: 'coding', modelId: OPUS }));
     expect((await device.providers.setDefault({ role: 'coding', modelId: GPT })).value.coding).toBe(
       GPT,
     );

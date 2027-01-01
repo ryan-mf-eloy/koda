@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fullDisk, migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { MAX_PENDING_INPUTS, createAgentInputs, type AgentInputsService } from './agent-inputs';
 import { DEFAULT_INPUT_EXPIRY } from './deps';
 import { askUserTool, requestDecisionTool } from './input-tools';
@@ -74,7 +74,13 @@ describe('ask_user and request_decision (L08 §5.9, §5.10)', () => {
     await flush();
     const id = pendingId('dec_');
     expect(ctx.blocks).toEqual([
-      { type: 'decision', id, title: 'Which branch?', options: decisionArgs.options },
+      {
+        type: 'decision',
+        id,
+        expiresAt: new Date(t.clock.now() + DEFAULT_INPUT_EXPIRY.expiryMs(false)).toISOString(),
+        title: 'Which branch?',
+        options: decisionArgs.options,
+      },
     ]);
     const answers = await Promise.allSettled([
       Promise.resolve().then(() =>
@@ -147,6 +153,29 @@ describe('ask_user and request_decision (L08 §5.9, §5.10)', () => {
       expect.objectContaining({ code: 'tool.input_not_pending' }),
     );
   });
+
+  it.each(['expired', 'cancelled'] as const)(
+    'R5768: an input that is %s while the disk is full ends when it has room',
+    async (reason) => {
+      seedToolCall(t.db, 'stp_1', 1, 'request_decision', decisionArgs);
+      const tool = requestDecisionTool({ db: t.db, inputs });
+      const ctx = fakeCtx({ unattended: true });
+      const call = tool.execute(tool.input.parse(decisionArgs), ctx);
+      const settled = vi.fn();
+      void call.then(settled);
+      await flush();
+      const room = fullDisk(t.db);
+      if (reason === 'expired') t.clock.advance(30 * 60_000);
+      else ctx.abort();
+      t.clock.advance(5_000);
+      await flush();
+      expect(settled).not.toHaveBeenCalled();
+      room();
+      t.clock.advance(30_000);
+      await expect(call).resolves.toMatchObject({ output: { answered: false, reason } });
+      expect(t.clock.pendingTimers()).toBe(0);
+    },
+  );
 
   it('an attended input waits 24 hours', async () => {
     seedToolCall(t.db, 'stp_1', 1, 'request_decision', decisionArgs);

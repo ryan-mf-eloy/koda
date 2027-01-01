@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,25 @@ import { openCore } from './compose';
 import { fakeOsUser, openTestCore } from './testing';
 
 describe('openCore', () => {
+  it.each(['close', 'crash'] as const)(
+    'L28 AC 9: catches a planted parent marker before %s cleanup',
+    (mode) => {
+      const dir = tempDir();
+      try {
+        const t = openTestCore({}, dir.path);
+        const key = Object.keys(process.env).find((name) =>
+          name.startsWith('KODA_FIXTURE_PARENT_'),
+        );
+        const marker = key ? process.env[key] : undefined;
+        if (marker) writeFileSync(join(dir.path, 'fixture'), marker);
+        expect(() => t[mode]()).toThrow('L28 I2: synthetic marker in file');
+        expect(key && Object.hasOwn(process.env, key)).toBe(false);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
+
   it('refuses a second Core on the same data dir and writes nothing (L01 §10.2)', () => {
     const first = openTestCore();
     const boots = first.core.settings.all();
@@ -46,7 +65,11 @@ describe('openCore', () => {
     dir.cleanup();
   });
 
-  it('names the pre-migrate backup with the app version from the Core config (L02 §5.4)', () => {
+  it.each([
+    ['the pre-migrate backup', '1.2.3', 'backups/pre-migrate', `_${SCHEMA_HEAD}_1.2.3.db`],
+    // Another version is an update, and its copy is the one that a person can go back to (§5.8).
+    ['the copy before an update', '1.2.4', 'backups', '1.2.3'],
+  ])('names %s with the app version from the Core config (L02 §5.4)', (_, now, folder, name) => {
     const dir = tempDir();
     openTestCore({ appVersion: '1.2.3' }, dir.path).core.close();
     const extra = {
@@ -58,7 +81,7 @@ describe('openCore', () => {
         flavour: 'headless',
         dataDir: dir.path,
         coreEpoch: 1,
-        appVersion: '1.2.4',
+        appVersion: now,
         safeMode: false,
         logLevel: 'debug',
       },
@@ -71,9 +94,8 @@ describe('openCore', () => {
       },
     );
     core.close();
-    const backups = readdirSync(join(dir.path, 'backups', 'pre-migrate'));
-    expect(backups).toHaveLength(1);
-    expect(backups[0]).toMatch(new RegExp(`_${SCHEMA_HEAD}_1\\.2\\.4\\.db$`));
+    const backups = readdirSync(join(dir.path, folder)).filter((file) => file.endsWith('.db'));
+    expect(backups).toEqual([expect.stringContaining(name)]);
     dir.cleanup();
   });
 
@@ -107,18 +129,18 @@ describe('openCore', () => {
     };
     // A new database: no backup, every migration a step.
     const fresh = open();
-    expect(fresh).toHaveLength(MIGRATIONS.length);
+    expect(fresh).toHaveLength(MIGRATIONS.length + 1);
     expect(fresh[0]).toEqual({ phase: 'migrate', step: 0, of: MIGRATIONS.length });
-    expect(fresh.at(-1)).toEqual({
-      phase: 'migrate',
-      step: MIGRATIONS.length - 1,
-      of: MIGRATIONS.length,
-    });
+    // The last one says that the steps are over.
+    const all = MIGRATIONS.length;
+    expect(fresh.at(-2)).toEqual({ phase: 'migrate', step: all - 1, of: all });
+    expect(fresh.at(-1)).toEqual({ phase: 'migrate', step: all, of: all });
     // An existing database: the backup first, then each pending migration as it starts.
     expect(open([...MIGRATIONS, ...extra])).toEqual([
       { phase: 'backup', step: 0, of: 1 },
       { phase: 'migrate', step: 0, of: 2 },
       { phase: 'migrate', step: 1, of: 2 },
+      { phase: 'migrate', step: 2, of: 2 },
     ]);
     // Nothing pending: no progress at all.
     expect(open([...MIGRATIONS, ...extra])).toEqual([]);

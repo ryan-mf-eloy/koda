@@ -2,6 +2,7 @@ import Markdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useTranslation } from 'react-i18next';
 import type { Agent } from '@/domain';
+import { ExternalMarkdownLink } from '@/features/chat';
 import { splitMentions } from '../lib/mentions';
 import { MentionChip } from './MentionChip';
 
@@ -24,10 +25,10 @@ const components: Components = {
     href?.startsWith(MENTION) ? (
       <MentionChip agentId={href.slice(MENTION.length)}>{children}</MentionChip>
     ) : (
-      <a href={href} className="text-info underline-offset-2 hover:underline">
-        {children}
-      </a>
+      <ExternalMarkdownLink href={href}>{children}</ExternalMarkdownLink>
     ),
+  // An image of a remote issue can be a tracking pixel: its text says what it is.
+  img: ({ alt }) => <>{alt}</>,
 };
 
 /** Turns `@Name` into a link the renderer draws as a mention (outside code spans). */

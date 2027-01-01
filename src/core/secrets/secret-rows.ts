@@ -67,6 +67,7 @@ export function toMeta(row: SecretRow): SecretMeta {
     requestedByAgent: row.requested_by_agent,
     status: row.status,
     revealable: row.revealable === 1,
+    allowOnHosts: row.allow_on_hosts === 1,
     expiresAt: row.expires_at === null ? null : toIso(row.expires_at),
     lastUsedAt: row.last_used_at === null ? null : toIso(row.last_used_at),
     updatedAt: toIso(row.updated_at),

@@ -264,6 +264,23 @@ describe('model listings (L04 §5.4 step 1, §5.7)', () => {
     expect(server.requests[0]?.path).toBe('/api/v0/models');
   });
 
+  it('L04 §2.6: reads only the explicit server search capability on first-party listings', async () => {
+    const { net } = testNet(server.url);
+    const model = (id: string, supported: unknown) => ({
+      id,
+      capabilities: { server_tools: { web_search: { supported } } },
+    });
+    server.script('GET', '/v1/models', {
+      status: 200,
+      json: { data: [model('a', true), model('b', false), model('c', 'true'), { id: 'unknown' }] },
+    });
+    expect((await net.listModels(connection('anthropic'), KEYED)).map((m) => m.webSearch)).toEqual([
+      true,
+      false,
+      undefined,
+      undefined,
+    ]);
+  });
   it('pages Anthropic by after_id and stops at has_more = false', async () => {
     const { net } = testNet(server.url);
     const model = (id: string) => ({

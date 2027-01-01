@@ -34,31 +34,33 @@ afterEach(() => {
   t.close();
 });
 
-const hits = (q: string) =>
-  search.query({ q }, 'local-desktop').groups.flatMap((g) => g.items.map((i) => i.entityId));
+const hits = async (q: string) =>
+  (await search.query({ q }, 'local-desktop')).groups.flatMap((g) =>
+    g.items.map((i) => i.entityId),
+  );
 
-describe('conversations in the search index (L06 §5.19, L25 §2.1)', () => {
-  it('indexes the title, tag and member names, and follows renames', () => {
+describe('conversations in the search index (L06 §5.19, L25 §2.1)', async () => {
+  it('indexes the title, tag and member names, and follows renames', async () => {
     const ada = directory.add('Ada Lovelace');
     const c = engine.service.openDm(ada).conversation;
-    expect(hits('lovelace')).toEqual([c.id]);
+    expect(await hits('lovelace')).toEqual([c.id]);
     engine.service.update({ id: c.id, title: 'Engine notes', tag: 'analytical' }, 'local-desktop');
-    expect(hits('engine')).toEqual([c.id]);
-    expect(hits('analytical')).toEqual([c.id]);
+    expect(await hits('engine')).toEqual([c.id]);
+    expect(await hits('analytical')).toEqual([c.id]);
     // The member name stays a keyword after the title changed.
-    expect(hits('lovelace')).toEqual([c.id]);
+    expect(await hits('lovelace')).toEqual([c.id]);
   });
 
-  it('re-reads the conversations an agent leads when that agent is renamed', () => {
+  it('re-reads the conversations an agent leads when that agent is renamed', async () => {
     const ada = directory.add('Ada Lovelace');
     const c = engine.service.openDm(ada).conversation;
     directory.rename(ada, 'Ada Byron');
     // What the agents module appends when it renames an agent.
     t.db.write((tx) => t.feed.append(tx, [{ topic: 'agents', entityId: ada, op: 'upsert' }]));
-    expect(hits('byron')).toEqual([c.id]);
+    expect(await hits('byron')).toEqual([c.id]);
   });
 
-  it('L25 AC 4: hidden run and worker conversations never appear in unscoped results', () => {
+  it('L25 AC 4: hidden run and worker conversations never appear in unscoped results', async () => {
     const ada = directory.add('Ada');
     engine.service.create({
       kind: 'session',
@@ -75,18 +77,18 @@ describe('conversations in the search index (L06 §5.19, L25 §2.1)', () => {
       origin: 'worker',
     });
     const visible = engine.service.create({ kind: 'session', agentIds: [ada], title: 'Nightly' });
-    expect(hits('nightly')).toEqual([visible.id]);
+    expect(await hits('nightly')).toEqual([visible.id]);
   });
 
-  it('L25 AC 19: after deleting a conversation, a term only it had returns nothing', () => {
+  it('L25 AC 19: after deleting a conversation, a term only it had returns nothing', async () => {
     const ada = directory.add('Ada');
     const c = engine.service.openDm(ada).conversation;
     engine.service.update({ id: c.id, title: 'Zebra migration' }, 'local-desktop');
-    expect(hits('zebra')).toEqual([c.id]);
+    expect(await hits('zebra')).toEqual([c.id]);
     engine.service.remove(c.id, 'local-desktop');
-    expect(hits('zebra')).toEqual([]);
+    expect(await hits('zebra')).toEqual([]);
     expect(t.db.conn.prepare('select count(*) from search_docs').pluck().get()).toBe(0);
     search.rebuild();
-    expect(hits('zebra')).toEqual([]);
+    expect(await hits('zebra')).toEqual([]);
   });
 });

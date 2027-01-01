@@ -1,6 +1,7 @@
 import type { AgentPermissions, PermissionMode } from '@/domain';
 
-export const permissionModes: PermissionMode[] = ['ask', 'auto-edit', 'full-access', 'plan'];
+/** From "only looks" to "works alone": the order of the scale. */
+export const permissionModes: PermissionMode[] = ['plan', 'ask', 'auto-edit', 'full-access'];
 
 export const permissionSwitches = [
   'canSendMessages',

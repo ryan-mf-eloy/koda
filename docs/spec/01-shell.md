@@ -46,8 +46,15 @@ Left to right:
 
 Everything interactive is `no-drag`.
 
+**The way back.** A page that opens from another one has an arrow in front of its title. It leads to
+the place the person came from (settings remember the page before them), or to the parent page when
+there is none; the arrows of the title bar go through the whole history (R5773).
+
 ## Right panel
 
+- Two kinds, each remembered on its own (R5774): **context** (a chat, a project), open at first, and
+  **overview** (agents, tasks, automations, reports, models, integrations), closed until asked for,
+  because it repeats in numbers what the page already lists.
 - Shows what the current page passes through `<RightPanelContent>` (agent home in chats, task
   detail, source control…). Hidden entirely when the page provides nothing.
 - Width 360 by default, resizable 280–640 by dragging its left edge; double-click resets.

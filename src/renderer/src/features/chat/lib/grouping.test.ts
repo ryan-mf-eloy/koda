@@ -59,6 +59,20 @@ describe('groupMessages', () => {
     expect(items.filter((item) => item.kind === 'group')).toHaveLength(3);
   });
 
+  it('folds a rewind across dates into one row between two current groups', () => {
+    const items = groupMessages(
+      [
+        msg('1', '2026-12-09T23:58:00', me),
+        msg('2', '2026-12-09T23:59:00', me, { branch: 'rewound' }),
+        msg('3', '2026-12-10T00:00:00', nova, { branch: 'rewound' }),
+        msg('4', '2026-12-10T00:01:00', nova),
+      ],
+      now,
+    );
+    expect(items.map((item) => item.kind)).toEqual(['day', 'group', 'rewound', 'day', 'group']);
+    expect(items[2]).toMatchObject({ messages: [{ id: '2' }, { id: '3' }] });
+  });
+
   it('dayKind handles the boundary just after midnight', () => {
     expect(dayKind(at('2026-12-09T23:59:00'), new Date('2026-12-10T00:01:00'))).toBe('yesterday');
     expect(dayKind(at('2026-12-10T00:00:30'), new Date('2026-12-10T00:01:00'))).toBe('today');

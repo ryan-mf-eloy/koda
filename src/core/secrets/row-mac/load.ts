@@ -4,10 +4,10 @@ import { isKodaError, type Clock, type Logger } from '../../kernel';
 import type { CoveredRows } from '../covered-rows';
 import { canonicalRow, isWider, keyOf, readCoveredRows } from '../covered-rows';
 import type { AnchorStore } from './anchor';
-import { classify, type Finding, type Judgement } from './classify';
+import { classify, type Judgement } from './classify';
 import { applyOverlay, readOverlay } from './overlay';
 import { buildPlan, isEmptyPlan, type Plan } from './plan';
-import type { Protocol } from './protocol';
+import type { PrepareOptions, Protocol } from './protocol';
 import {
   UNCONFIRMED_META_KEY,
   unconfirmedRows,
@@ -17,8 +17,8 @@ import {
 } from './report';
 import { dataEpochOf } from './seal';
 import { deleteCovered, insertRow, updateCovered } from './sql';
-import { STATE_TABLE, readState, stateHash, stateMacValid } from './state';
-import type { Trusted } from './trusted';
+import { MISSING_STATE, STATE_TABLE, readState, stateHash, stateMacValid } from './state';
+import { rememberVerified, restorable, type Trusted } from './trusted';
 import type { Anchor, CoveredChangeInput, StateRow } from './types';
 
 /**
@@ -63,7 +63,7 @@ function judge(
     const marked = [anchor, anchor.pending].some(
       (a) => a !== undefined && a.reset === dataEpoch && a.stateHash === hash,
     );
-    if (marked) return { status: 'reset_case' as const, pending: false };
+    if (marked) return { status: 'reset_case' as const, pending: false, priorReset: dataEpoch };
   }
   return { status: 'full_failure' as const, pending: false };
 }
@@ -153,13 +153,14 @@ export async function executePlan(
   plan: Plan,
   extra?: (tx: WriteTx) => void,
   fromLoad = false,
-  expectStateHash?: string,
+  verification?: Pick<PrepareOptions, 'expectStateHash' | 'priorReset'>,
 ) {
   for (let attempt = 0; ; attempt++) {
     const ticket = await deps.protocol.prepare(changesOf(plan), {
       replaceVersions: plan.replaceVersions,
+      ...(plan.verifiedEpoch !== undefined ? { verifiedEpoch: plan.verifiedEpoch } : {}),
       fromLoad,
-      ...(expectStateHash !== undefined ? { expectStateHash } : {}),
+      ...verification,
     });
     try {
       deps.db.write((tx) => {
@@ -174,6 +175,20 @@ export async function executePlan(
   }
 }
 
+function loadContext(deps: LoadDeps, state: StateRow, status: ReturnType<typeof judge>['status']) {
+  const snap = deps.trusted.get();
+  const prior = status === 'full_failure' && snap?.mode === 'versions' ? snap : undefined;
+  const judgement: Judgement =
+    status === 'verified'
+      ? { mode: 'verified', versions: state.row_versions }
+      : prior
+        ? { mode: 'full_failure', versions: prior.versions }
+        : { mode: status };
+  // Merge pending kill-switch narrowings only after recovering the previous switch state.
+  const keepSwitch = prior && (prior.state.kill_engaged === 1 || state.mac === MISSING_STATE);
+  return { prior, judgement, recovered: keepSwitch ? { ...state, ...prior.state } : state };
+}
+
 export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
   const store = await deps.anchor();
   const read = await store.read();
@@ -181,51 +196,48 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
   const overlay = readOverlay(deps.db.conn);
   if (read.status !== 'ok') return unconfirmed(deps, state);
 
-  const verdict = judge(state, read.anchor, dataEpochOf(deps.db.conn), deps.keyFor);
-  const judgement: Judgement =
-    verdict.status === 'verified'
-      ? { mode: 'verified', versions: state.row_versions }
-      : { mode: verdict.status };
+  const dataEpoch = dataEpochOf(deps.db.conn);
+  const verdict = judge(state, read.anchor, dataEpoch, deps.keyFor);
+  const { prior, judgement, recovered } = loadContext(deps, state, verdict.status);
   const findings = classify(deps.db.conn, deps.registry, judgement, overlay, deps.keyFor);
   const plan = buildPlan({
     registry: deps.registry,
     judgement,
     findings,
     overlay,
-    state,
+    state: recovered,
     merge: true,
+    known: deps.trusted.known,
+    restore: (entry, key) => restorable(deps, entry, key),
   });
+  if (verdict.status === 'full_failure') {
+    plan.verifiedEpoch = Math.max(
+      read.anchor.epoch,
+      read.anchor.pending?.epoch ?? 0,
+      prior?.epoch ?? 0,
+    );
+  }
   if (!isEmptyPlan(plan, state)) {
     // The commit records the signed state as what decisions verify against.
     // Judged on `state`: a covered write committed meanwhile makes the plan stale (db.conflict).
-    await executePlan(deps, plan, undefined, true, stateHash(state));
-    rememberVerified(deps, findings);
+    await executePlan(deps, plan, undefined, true, {
+      expectStateHash: stateHash(state),
+      ...(verdict.status === 'reset_case' ? { priorReset: verdict.priorReset } : {}),
+    });
+    rememberVerified(deps, findings, state);
   } else {
     // Nothing to write: the state judged above is the reference — unless a covered write
     // committed while the load awaited the anchor, whose own commit already set a newer one.
     if (stateHash(readState(deps.db.conn)) === stateHash(state)) {
-      rememberVerified(deps, findings);
+      rememberVerified(deps, findings, state);
       deps.trusted.fromState(state);
     }
     if (verdict.pending && store.kind === 'bridge') {
       // Finish write-protocol step 3 of a commit whose step 3 never ran.
-      await store.writeAsync({ v: 1, epoch: state.epoch, stateHash: stateHash(state) });
+      await deps.protocol.finishPending(store, state);
     }
   }
   return verdict.status;
-}
-
-/** The covered values of every row the load found verified (adv-m3 tools #2). */
-function rememberVerified(deps: LoadDeps, findings: readonly Finding[]) {
-  for (const f of findings) {
-    if (f.status !== 'ok' || f.row === null) continue;
-    const row = f.row;
-    deps.trusted.remember(
-      f.entry.table,
-      f.key,
-      Object.fromEntries(f.entry.columns.map((c) => [c, row[c] ?? null])),
-    );
-  }
 }
 
 /** "Anchor unreadable": rows by MAC only, the wider rows listed, every mode capped. */
@@ -241,6 +253,7 @@ async function unconfirmed(deps: LoadDeps, state: StateRow): Promise<LoadStatus>
       overlay: [],
       state,
       merge: false,
+      known: deps.trusted.known,
     });
     if (plan.resets.length > 0) {
       try {

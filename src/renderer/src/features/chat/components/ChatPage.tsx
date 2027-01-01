@@ -1,69 +1,53 @@
 import { CodeXml, Hash, MessageSquare } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
-import { EmptyState } from '@/design-system/primitives';
+import { EmptyState, toast } from '@/design-system/primitives';
 import type { ComposerSettings, Conversation, Agent } from '@/domain';
 import {
+  chatRoute,
+  directChatRoute,
   errorCode,
   isLegacyUnavailable,
   loadAgentViews,
   loadConversationView,
   loadConversationViews,
   loadProviderViews,
-  services,
+  useQuery,
   useResource,
 } from '@/services';
+import { treeInput, useProjects } from '@/services/code';
 import { usePageTab } from '@/shared/layout';
-import { loadTranscript } from '../store/chat-load';
+import { askTranscript, loadTranscript } from '../store/chat-load';
 import { ChatSkeleton } from './ChatSkeleton';
-import { ChatView } from './ChatView';
+import { ChatView, type ChatViewProps } from './ChatView';
 
 function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerSettings {
   const lead = agents.find(
     (agent) => agent.id === (conversation.leadAgentId ?? conversation.agentIds[0]),
   );
   return {
-    modelId: conversation.modelId ?? lead?.modelId ?? 'claude-opus-5-5',
+    modelId: conversation.modelId ?? lead?.modelId ?? '',
     effort: lead?.effort ?? 'medium',
     permissionMode: conversation.kind === 'session' ? 'auto-edit' : 'ask',
   };
 }
 
-/** A screen's extra data that the Core does not serve yet is left out, not faked (L30 §5.3). */
-function optional<T>(load: Promise<T>, fallback: T): Promise<T> {
-  return load.catch((error: unknown) => {
-    if (isLegacyUnavailable(error) || errorCode(error) === 'rpc.not_found') return fallback;
-    throw error;
-  });
-}
-
+/** Everything is asked for at once: a new window would otherwise wait for one answer after another. */
 async function loadChat(conversationId: string) {
+  askTranscript(conversationId);
+  const lists = Promise.all([loadProviderViews().catch(() => []), loadConversationViews()]);
+  // An unknown conversation is told as that, whatever the lists say.
+  lists.catch(() => {});
   const [conversation, agents] = await Promise.all([
     loadConversationView(conversationId),
     loadAgentViews(),
   ]);
-  if (conversation) await loadTranscript(conversationId, defaultComposer(conversation, agents));
-  const [commands, providers, repos, contextUsage, conversations] = await Promise.all([
-    optional(services.chat.slashCommands(conversationId), []),
-    loadProviderViews().catch(() => []),
-    optional(services.code.repos(), []),
-    optional(services.chat.contextUsage(conversationId), undefined),
-    loadConversationViews(),
-  ]);
-  const sourceControl = conversation?.worktreeId
-    ? await optional(services.code.sourceControl(conversation.worktreeId), undefined)
-    : undefined;
-  return {
-    conversation,
-    agents,
-    commands,
-    providers,
-    repos,
-    sourceControl,
-    contextUsage,
-    conversations,
-  };
+  if (!conversation) return undefined;
+  await loadTranscript(conversationId, defaultComposer(conversation, agents));
+  const [providers, conversations] = await lists;
+  return { conversation, agents, providers, conversations };
 }
 
 /** The Core serves no `messages.list` yet (a build ahead of its Core): "Coming soon", not "lost". */
@@ -76,12 +60,59 @@ const kindIcon = {
   session: <CodeXml strokeWidth={1.75} />,
 } as const;
 
+function MissingConversation({ id }: { id: string }) {
+  const { t } = useTranslation('chat');
+  const navigate = useNavigate();
+  const linked = Boolean(chatRoute(`koda://chat/${id}`));
+  useEffect(() => {
+    if (!linked) return;
+    toast({ id: 'missing-conversation', title: t('notFound.title'), tone: 'warning' });
+    void navigate('/home', { replace: true });
+  }, [linked, navigate, t]);
+  return linked ? null : <ConversationNotFound />;
+}
+
+/** `/chat/dm-<agent>`: links name the agent, because a screen of agents knows no conversation. */
+const DIRECT = 'dm-';
+
+/** The direct chat with an agent, made by the Core when there is none yet. */
+function DirectChat({ agentId }: { agentId: string }) {
+  const navigate = useNavigate();
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void directChatRoute(agentId).then((route) => {
+      if (!current) return;
+      if (route) void navigate(route, { replace: true });
+      else setMissing(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [agentId, navigate]);
+  return missing ? <ConversationNotFound /> : <ChatSkeleton />;
+}
+
+function projectState(projects: ReturnType<typeof useProjects>): ChatViewProps['sourceQuery'] {
+  if (projects.status !== 'ready' || projects.error) return projects;
+  if (projects.hasMore || projects.refetching) return { ...projects, status: 'loading' };
+  return undefined;
+}
+
 /** `/chat/:conversationId` — a dm, a channel or a coding session. */
 export function ChatPage() {
   const { t } = useTranslation('chat');
   const { conversationId = '' } = useParams();
   const data = useResource(() => loadChat(conversationId), [conversationId]);
   const conversation = data.data?.conversation;
+  const repos = useProjects();
+  const id = conversation?.worktreeId;
+  const ready =
+    !!id &&
+    !!repos.data?.some((repo) =>
+      repo.worktrees.some((tree) => tree.id === id && tree.state === 'ready'),
+    );
+  const source = useQuery('code.sourceControl', treeInput(id ?? ''), { enabled: ready });
 
   usePageTab({
     title: conversation
@@ -100,22 +131,36 @@ export function ChatPage() {
       </div>
     );
   }
-  if (data.status === 'error' || !conversation) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <EmptyState
-          icon={
-            <Mascot
-              spec={{ seed: 'lost', shape: 'bean', hue: 'sky', accessory: 'none' }}
-              mood="sleeping"
-              size="xl"
-            />
-          }
-          title={t('notFound.title')}
-          description={t('notFound.description')}
-        />
-      </div>
-    );
-  }
-  return <ChatView key={conversation.id} {...data.data} conversation={conversation} />;
+  if (data.status === 'error') return <ConversationNotFound />;
+  if (!data.data && conversationId.startsWith(DIRECT))
+    return <DirectChat key={conversationId} agentId={conversationId.slice(DIRECT.length)} />;
+  if (!data.data) return <MissingConversation id={conversationId} />;
+  return (
+    <ChatView
+      key={data.data.conversation.id}
+      {...data.data}
+      repos={repos.data ?? []}
+      sourceControl={ready && source.status === 'ready' && !source.error ? source.data : undefined}
+      sourceQuery={ready ? source : id ? projectState(repos) : undefined}
+    />
+  );
+}
+
+function ConversationNotFound() {
+  const { t } = useTranslation('chat');
+  return (
+    <div className="flex h-full items-center justify-center">
+      <EmptyState
+        icon={
+          <Mascot
+            spec={{ seed: 'lost', shape: 'bean', hue: 'sky', accessory: 'none' }}
+            mood="sleeping"
+            size="xl"
+          />
+        }
+        title={t('notFound.title')}
+        description={t('notFound.description')}
+      />
+    </div>
+  );
 }

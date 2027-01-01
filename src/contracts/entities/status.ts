@@ -7,15 +7,26 @@ import { ProviderBrandSchema } from './provider';
 
 /**
  * The status bar snapshot (L22 §3.1 with the §9.1 changes) and the live agent item of
- * `agents.live` (L10 §3.3, §5.6). This is the wire schema; `views/reports.ts` `StatusSnapshot` is
- * the renderer's older view shape, kept until the status bar is wired (R-b), and is deprecated.
- * Unknown values are `null` (AGENTS.md rule 12).
+ * `agents.live` (L10 §3.3, §5.6). Unknown values are `null` (AGENTS.md rule 12).
  */
 
 const IsoTime = z.iso.datetime();
 const Count = z.number().int().min(0);
 const Usd = z.number().min(0);
 const Percent = z.number().min(0).max(100);
+
+export const PROCESS_CATEGORIES = ['main', 'renderer', 'core', 'agents', 'terminals'] as const;
+
+/** What `sync_jobs` holds (L22 §5.6). */
+export const SYNC_JOB_KINDS = [
+  'forge',
+  'knowledge',
+  'integration-events',
+  'task-sync',
+  'host-log',
+  'host-autonomy',
+  'catalogue',
+] as const;
 
 export const UsageChipSchema = z.object({
   providerId: idSchema('prv'),
@@ -87,6 +98,8 @@ export const StatusSnapshotSchema = z.object({
         label: z.string().max(80),
         pid: z.number().int().min(0).nullable(),
         hostId: z.string().max(64).nullable(),
+        /** Where this computer reaches a port of a host that a person opened (L24b §5.9). */
+        localUrl: z.string().max(256).optional(),
       }),
     )
     .max(200)
@@ -96,7 +109,7 @@ export const StatusSnapshotSchema = z.object({
   processes: z
     .array(
       z.object({
-        category: z.enum(['main', 'renderer', 'core', 'agents', 'terminals']),
+        category: z.enum(PROCESS_CATEGORIES),
         bytes: Count,
         count: Count,
         cpuPercent: Percent.nullable(),

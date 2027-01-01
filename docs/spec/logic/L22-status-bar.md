@@ -40,6 +40,16 @@ owned by other documents or sampled in memory.
 | `network_error`   | INTEGER | no   | 0        | 1 when the last failure was DNS/connect/TLS/offline                                                           |
 | `next_due_at`     | INTEGER | yes  | null     | ms, set by the owning module                                                                                  |
 
+For a forge job, set `network_error` on `net.unreachable` or a timeout identified
+by the network layer as a connection timeout. A server response, a rate limit and a
+general consumer timeout do not establish that the machine is offline. Use the
+reported failure even when a concurrent resource completed successfully. Keep the
+retry schedule separate from this flag (L20 §4.4, R3312).
+
+A knowledge or catalogue job follows the same rule (R4420): `net.unreachable`,
+`provider.unreachable` and a connection timeout set the flag, and a server that answered with an
+error status does not.
+
 Rows are created, updated and removed only by their owners (table in §5.6), each of which updates
 its row on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
 `last_error`, `network_error`) and emits `sync_job.changed { id }` (bus-only). L22 reads them and
@@ -95,7 +105,10 @@ interface StatusSnapshot {
   ci?: 'passing' | 'failing' | 'pending' | 'unknown'; // absent: no checks for HEAD
   worktreeId?: ID;
   terminals: number | null; // null = no source (no PTY registry yet)
-  ports: { port: number; label: string; pid: number | null; hostId: ID | null }[] | null; // null = unknown
+  // null = unknown. `localUrl`: where a port of a host is open on this computer (L24b §5.9).
+  ports:
+    | { port: number; label: string; pid: number | null; hostId: ID | null; localUrl?: string }[]
+    | null;
   memoryBytes: number | null; // null = unknown
   cpuPercent: number | null; // 0–100 of the whole machine
   processes:
@@ -134,7 +147,7 @@ interface StatusSnapshot {
     lastSyncAt: ISODate | null;
     leaseEndsAt: ISODate | null; // the host's install lease end: last reconcile + autonomy_max_offline_days (R83); null for "until I change it"
   }[];
-  remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent until M10 / when remote access was never set up
+  remote?: { enabled: boolean; devicesConnected: number; state: string }; // absent when remote access was never set up
   version: string;
   sampledAt: ISODate | null; // last process sample
 }
@@ -160,15 +173,15 @@ L24 `remote.status`. L22 copies them and defines no values of its own.
 
 ### 3.2 Procedures
 
-| Name                   | Kind    | Input                                                       | Output                                                                     | Principal      | Errors                        |
-| ---------------------- | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- | ----------------------------- |
-| `status.snapshot`      | query   | `{ focus? }`                                                | `StatusSnapshot`                                                           | remote-allowed | —                             |
-| `status.watch`         | stream  | `{ clientId, focus?, visible, focused, after?: seq }`       | `{ seq, full: StatusSnapshot } \| { seq, patch: Partial<StatusSnapshot> }` | remote-allowed | `status.too_many_subscribers` |
-| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId? }`                | `{ ok }`                                                                   | remote-allowed | —                             |
-| `status.setVisibility` | command | `{ clientId, visible, focused, detail?: 'memory' \| null }` | `{ ok }`                                                                   | remote-allowed | —                             |
-| `status.syncNow`       | command | `{ kinds? }`                                                | `{ started: number }`                                                      | remote-allowed | —                             |
-| `status.openPort`      | command | `{ port }`                                                  | `{ ok }`                                                                   | local-only     | `status.port_not_listed`      |
-| `status.processes`     | query   | —                                                           | per-process list `{ pid, name, category, bytes }[]` (top 50 by memory)     | local-only     | —                             |
+| Name                   | Kind    | Input                                                       | Output                                                                     | Principal      | Errors                                              |
+| ---------------------- | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| `status.snapshot`      | query   | `{ focus? }`                                                | `StatusSnapshot`                                                           | remote-allowed | —                                                   |
+| `status.watch`         | stream  | `{ clientId, focus?, visible, focused, after?: seq }`       | `{ seq, full: StatusSnapshot } \| { seq, patch: Partial<StatusSnapshot> }` | remote-allowed | `status.too_many_subscribers`                       |
+| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId?, project? }`      | `{ ok }`                                                                   | remote-allowed | —                                                   |
+| `status.setVisibility` | command | `{ clientId, visible, focused, detail?: 'memory' \| null }` | `{ ok }`                                                                   | remote-allowed | —                                                   |
+| `status.syncNow`       | command | `{ kinds? }`                                                | `{ started: number }`                                                      | remote-allowed | —                                                   |
+| `status.openPort`      | command | `{ port, hostId? }`                                         | `{ ok }`                                                                   | local-only     | `status.port_not_listed`, those of a forward (L24b) |
+| `status.processes`     | query   | —                                                           | per-process list `{ pid, name, category, bytes }[]` (top 50 by memory)     | local-only     | —                                                   |
 
 `status.watch` sends `full` first (also after any `after` value: status keeps no history, a full
 snapshot is small), then `patch` messages that replace whole top-level fields. Remote principals
@@ -201,12 +214,12 @@ as unknown, except in `background`, where > 45 s is stale).
 
 ### 4.2 Aggregate sync state
 
-| Condition (evaluated in order on every `sync_job.changed` and network change)                        | `sync`                                                                         |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| no rows in `sync_jobs`                                                                               | `none`                                                                         |
-| main reports the OS offline (L01 network event), or every job's last attempt has `network_error = 1` | `offline`                                                                      |
-| any job `running`                                                                                    | `syncing`                                                                      |
-| otherwise                                                                                            | `synced` (with `syncDetail.failing` = jobs in `failing` without network error) |
+| Condition (evaluated in order on every `sync_job.changed` and network change)                                                                                                  | `sync`                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| no rows in `sync_jobs`                                                                                                                                                         | `none`                                                                         |
+| main reports the OS offline (`network.changed`, or `os.appMetrics` before the first event; unknown is not offline, R4415), or every job's last attempt has `network_error = 1` | `offline`                                                                      |
+| any job `running`                                                                                                                                                              | `syncing`                                                                      |
+| otherwise                                                                                                                                                                      | `synced` (with `syncDetail.failing` = jobs in `failing` without network error) |
 
 ## 5. Rules and limits
 
@@ -236,13 +249,11 @@ as unknown, except in `background`, where > 45 s is stale).
 **As built at M3** (`core/status`, `compose/live.ts`): `runningAgents` and `running[]` read runs in
 state `running` only (waiting runs are `needsYou`'s); `running[].activity` is the run's
 `agent.activity.*` reference (replying, the open tool, thinking). `needsYou` is a count of the
-`needs_you` projection until package A's `needsYou.count` replaces the read; `notificationsUnread`
-is `inbox.counts().all`. Not yet sourced, so honest: `ports`, `memoryBytes`, `cpuPercent` and
-`processes` are `null` and `sampledAt` is `null` (no sampler: nothing is probed at M3), `sync` is
-`none`, `branch`, `worktreeId`, `ci` and `remote` are absent, `terminals`, `hostsOnline` and
-`hostsTotal` are `null` until L20 and L24b serve them (the bar hides those items rather than show "0"
-or "1/1" above an empty list; adv-m3 #31), and `usage`, `autonomousHosts` and
-`owedOnHosts` are empty. The stream recomputes on every change-feed append (leading edge, then at
+`needs_you` projection; `notificationsUnread`
+is `inbox.counts().all`. `remote` is absent until remote access was set up, and `autonomousHosts` and
+`owedOnHosts` come from the autonomy of the hosts since M10. `hostsOnline` and `hostsTotal` count this computer, always online, and the
+hosts that are neither archived nor a hidden jump host, on both the Core and the mock (M10; they were
+`null` before, adv-m3 #31). The stream recomputes on every change-feed append (leading edge, then at
 most once per 250 ms), reads `usage.today` at most once a second between `usage.recorded` events,
 and attaches its handlers only while a stream is open. `setVisibility.detail` is stored for local
 clients and read by the M8 sampler.
@@ -254,28 +265,64 @@ Reset countdowns are not pushed: the snapshot carries `resetsAt`; the renderer d
 subscription-only user sees "$0.00", not an API-equivalent figure. `todayEquivalentUsd` appears only
 in the Today popover, as "≈ $x at API prices (estimate)", on its own line. The two are never added.
 
+**As built at M8.** `compose/m8-status.ts` gives the stream the sampler, the sync rows, the chips and
+the focused worktree. Each part tells when its value changed. The Core computes the focus fields for
+each client after the shared snapshot (R4416). `ci` reads what L20 stored. The open pull of the
+worktree gives its checks when its head is this commit, else the last run of each pipeline of the
+commit does. A failed or cancelled
+check gives `failing`, then a running or queued one gives `pending`. A commit without checks has no
+`ci` (R4426).
+
 ### 5.2 Focus
 
-A subscriber's focus is set by the renderer on navigation: the open conversation (its session's
+R2393. Each window reports the project in its current Code route and only
+the pull number, pipeline or worktree selected by that route. Ignore invalid
+routes. Resolve a branch by the focused worktree id when present and never
+choose an ambiguous branch by name. The terminal menu reads the global list
+once and uses the live PTY count from the status snapshot when available.
+
+A subscriber's focus is set by the renderer on navigation and each time its connection becomes ready,
+and goes in the input
+of `status.watch` with each opening, also one that replaces a stream on a live connection after `lagged`,
+`resync` or 45 quiet seconds (R4730), because the Core forgets it with the last stream of the window (R4666): the open conversation (its session's
 worktree, if a code session) or the open worktree route (`/code/:repo/changes/:worktree`). Focus
 precedence: worktree route > conversation's worktree > none. With no focus the Branch item is hidden.
 Focus is per client, so two windows can show different branches; the Core computes only the
 focus-dependent fields per client.
+
+A visible window on this computer keeps the watch of its worktree and asks L20 once a minute for
+its open pull and for the pipelines of the project, not for its lists (R4426). The branch comes from the row of the worktree.
+A detached head shows the first 7 characters of its commit. A hidden window and a device start no
+work, and read what is stored.
+
+Code navigation may also supply `project: {repoId, number?, pipelineId?}`
+on watch and focus. A pull number and pipeline ID are mutually exclusive.
+Isolate the state by principal, transport connection and window. One or
+more visible desktop subscribers for that window hold one interest in
+L20 polling. Reuse it on duplicate focus, release it when hidden, when
+leaving the route, on final disconnect and at shutdown. Remote focus
+cannot change local polling (R2374).
 
 ### 5.3 Process-tree CPU and memory
 
 **Roots.** The Core asks main for `os.appMetrics` (L01 main bridge) at each tick; main is the only
 process that may call `app.getAppMetrics()`. It lists Browser (main), Tab (renderers), GPU and
 Utility processes (the Core is a Utility). The Core adds the **descendants of its own pid** (CLI
-runtimes, MCP stdio servers, PTY shells and their children, git, Playwright browsers).
+runtimes, MCP stdio servers, git, Playwright browsers). The shells are children of a process of main,
+so the Core also adds the pid of each live local terminal and its descendants (R4428).
 
 **Enumerating descendants** (one pass per tick, async, off the hot path):
 
-| OS      | Method                                                                                | Per process                                                 |
-| ------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Linux   | read `/proc/[0-9]*/stat` (ppid, utime+stime) and `/proc/<pid>/statm` (resident pages) | RSS = resident × page size; CPU time from ticks / `CLK_TCK` |
-| macOS   | one `ps -A -o pid=,ppid=,rss=,time=` (2 s timeout)                                    | RSS (KB); cumulative CPU time                               |
-| Windows | `@vscode/windows-process-tree` `getProcessTree` + `getProcessCpuUsage` + memory flag  | working set; CPU %                                          |
+| OS      | Method                                                                                                        | Per process                                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Linux   | read `/proc/[0-9]*/stat` (ppid, utime+stime) and, for its own processes, `/proc/<pid>/statm` (resident pages) | RSS = resident × page size; CPU time from ticks / `CLK_TCK` |
+| macOS   | one `ps -A -o pid=,ppid=,rss=,time=,ucomm=` (2 s timeout)                                                     | RSS (KB); cumulative CPU time                               |
+| Windows | one PowerShell process that stays open while the sampler runs; one `Win32_Process` pass per tick (R4412)      | working set; kernel and user time                           |
+
+The PowerShell helpers of Windows (this one and the ports of a terminal, L20 §5.14) load their
+modules at their start, and from the folder of the system alone. Otherwise the first command searches
+every module of the machine, which can take longer than a pass may. The sampler also reads the table
+once before it says that it is ready, for at most 30 s (R4839).
 
 On macOS this spawns one `ps` per tick: every 15 s while the bar is visible, every 2 s only while
 the Memory popover is open (work#42).
@@ -286,8 +333,9 @@ the Memory popover is open (work#42).
   are counted once per process, so this over-counts; it matches what OS task managers show per
   process, and the Memory popover says "Resident memory".
 - `cpuPercent` = Σ Δ CPU time ÷ (Δ wall time × logical cores) × 100, clamped 0–100 (share of the
-  whole machine, so it never exceeds 100). Electron's `percentCPUUsage` (per core) is divided by the
-  core count for the same scale. Per category, the same Δ CPU time is summed over the category's
+  whole machine, so it never exceeds 100). Main sends the share of each Electron process on the same
+  scale, from its processor time. Electron's `percentCPUUsage` covers the time since any caller last
+  asked (R4427). Per category, the same Δ CPU time is summed over the category's
   members (Electron processes by their type, descendants by §5.3's membership) and reported as
   `processes[].cpuPercent` on the same scale, so the categories add up to `cpuPercent` (± rounding).
   A category whose members' CPU time cannot be read in a tick gets `null`.
@@ -305,22 +353,39 @@ Membership comes from L06's `processes` table (`owner` of each spawned child); a
 its nearest known ancestor's category; an unknown descendant of the Core counts as `core`. Empty
 categories are omitted.
 
-**Limits.** At most 2,000 descendants walked per tick; a sample taking > 500 ms is dropped and the
-interval doubles until a sample takes < 100 ms. Two failed samples in a row → fields `null` until
+**Limits.** At most 2,000 descendants walked per tick; a sample taking > 500 ms is dropped and
+doubles the interval, up to 40 s (20 s with the Memory list open), which is below the age at which the
+window calls the value unknown (§4.1). Each shorter sample halves the interval again, and `stopped`
+sets it back (R4675). Two failed samples in a row → fields `null` until
 the next success.
 
 ### 5.4 Listening ports
+
+M6 binds the local PTY registry to status and quit activity. Live terminals
+are counted across owners. An idle registry reports zero terminals and
+an empty port list. Unavailable samples remain null. Devices receive no
+port details. A change of availability wakes status watchers without any
+persistent write (R2382).
+
+Notify status watchers when the live PTY count changes. Stop counting
+a process on exit, even while its tab waits for the final screen or for
+a tmux status check (R3907). The local exit test covers the process count
+while the final screen is pending. AC 27 also needs the remote host source
+from L24b in M10 (R4003).
 
 Detection is L20's (§5.14 there: ports owned by terminal process trees and agent shell background
 processes, its own sampling cadence, `ports.changed`); forwarded ports from remote hosts are L24b's.
 L22 does not probe sockets. It:
 
-- merges L20's list and L24b's forwarded ports; IPv4 and IPv6 listeners on the same port are one
-  entry; sorted by port; at most 50;
+- merges L20's list of this computer, its list of each host and L24b's open forwards; IPv4 and IPv6
+  listeners on the same port are one entry, and so are a port of a host and its forward (`localUrl`);
+  sorted by port; at most 50. A forward to another machine behind the host is not in the list. While
+  the ports of this computer are unknown, those of hosts are still shown (R4687);
 - builds the display label from L20's `label`: suffixed with ` · <worktree name>` when the process
-  belongs to a known worktree, and prefixed with `<host name> · ` for forwarded ports;
-- serves "Open" (`status.openPort`): allowed only for a port in the current list; main opens
-  `http://localhost:<port>/` with `shell.openExternal`. It is `local-only`.
+  belongs to a known worktree, and prefixed with `<host name> · ` for a port of a host;
+- serves "Open" (`status.openPort { port, hostId? }`): allowed only for a port in the current list;
+  main opens `http://localhost:<port>/` with `shell.openExternal`. A port of a host is forwarded
+  first (L24b §5.9), and main opens its `localUrl`. It is `local-only`.
 
 Koda's own listeners (remote server, webhook listener, OAuth loopback, bridge MCP, CDP) are not in
 L20's trees and therefore never listed.
@@ -339,6 +404,7 @@ L20's trees and therefore never listed.
   only. These are display tones, not alerts; alert rules are L21 §5.11.
 - Unknown chip renders the provider icon and "?" (no bar); the popover says the CLI does not report
   usage limits, with "Manage providers". Stale renders values with "as of {time}" in the popover.
+  A time that is not of today gives its day as well, here and for an old sample of Memory (R4676).
 - "Refresh" in the popover calls `providers.refreshUsage` (only effective for request-based
   sources; L04).
 
@@ -347,19 +413,22 @@ L20's trees and therefore never listed.
 Koda has no cloud, so `sync` no longer means "synced to a server". It summarises **background
 synchronisation with outside sources** that Koda performs:
 
-| Job kind             | Row id                        | Owner | What it syncs                                                          |
-| -------------------- | ----------------------------- | ----- | ---------------------------------------------------------------------- |
-| `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos                       |
-| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily)                                    |
-| `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers                                 |
-| `task-sync`          | `task-sync:<tsl_id>`          | L17   | two-way pushes and MCP-transport refresh of a Linear or Jira link      |
-| `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores                                   |
-| `host-autonomy`      | `host-autonomy:<hst_id>`      | L24b  | sync back of runs an autonomous host fired (L24b §5.33.9, L18 §5.13.4) |
-| `catalogue`          | `catalogue:models.dev`        | L04   | model catalogue refresh (L04 §5.3)                                     |
+| Job kind             | Row id                        | Owner | What it syncs                                                        |
+| -------------------- | ----------------------------- | ----- | -------------------------------------------------------------------- |
+| `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos                     |
+| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily); an upload only while it is read |
+| `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers                               |
+| `task-sync`          | `task-sync:<tsl_id>`          | L17   | two-way pushes and MCP-transport refresh of a Linear or Jira link    |
+| `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores                                 |
+| `host-autonomy`      | `host-autonomy:<hst_id>`      | L24b  | not written: those runs come with `host-log` (R5170)                 |
+| `catalogue`          | `catalogue:models.dev`        | L04   | model catalogue refresh (L04 §5.3)                                   |
 
-"Sync now" (`status.syncNow`) marks every job (or the given kinds) due now; each owner still enforces
-its own minimum interval (no job runs more than once per 30 s from "Sync now"). The popover lists job
-kinds with state and last success, and "{n} failing" when `failing > 0`.
+"Sync now" (`status.syncNow`) starts every job, or the jobs of the given kinds, through the `SyncOwner`
+port of each owner (R4413). A job that started less than 30 s ago does not start again. A due time
+alone would start nothing, because each owner has its own timer. The popover lists job
+kinds with state and last success. A row stands for something that "Sync now" can start or that is at
+work, so an uploaded file has none once it was read or failed (R4669, L13 §2), and a
+project without a usable account has none (R4731, L20 §4.4). The popover also shows "{n} failing" when `failing > 0`.
 
 ### 5.7 Streaming and coalescing
 
@@ -375,9 +444,11 @@ kinds with state and last success, and "{n} failing" when `failing > 0`.
   (`status.too_many_subscribers` beyond that; adv-m3 #12); a stream idle without a heartbeat for
   60 s is dropped (L01 transport heartbeat). A client's window state is forgotten with its last
   stream.
-- While a stream is open, a timer at the next local midnight (workspace zone, L21 §5.6) recomputes
-  the today fields and appends a `usage` feed row, so "today" rolls over on an idle Core
-  (adv-m3 #10).
+- While a stream is open the Core tracks the next local midnight (workspace zone, L21 §5.6).
+  The timer, each dispatch, and `power.resumed` check that boundary. When it passes, the Core
+  recomputes the today fields and appends a single `usage` feed row, including after a suspended
+  machine misses one or more midnights. A wake also schedules the next midnight from the current
+  clock (adv-m3 #10, r2 N5).
 
 ### 5.8 Hosts that run on their own (R62)
 
@@ -388,7 +459,7 @@ For each remote-core host with "Run on its own" on (L24b §5.33), `autonomousHos
 | `linked`                       | Core link up                                                                                                                                                            | host dot as today; "N automations installed" in the popover       |
 | `running-on-its-own`           | link down, and `leaseEndsAt` is null ("until I change it") or later than now                                                                                            | "<host> is running N automations on its own · last synced <time>" |
 | `likely-stopped-offline-limit` | link down and now is past `leaseEndsAt` (L24b §5.33.8: the host stops at its last reconcile + the limit); the desktop cannot see the host, so the wording says "likely" | "<host> has likely stopped (offline limit reached <leaseEndsAt>)" |
-| `paused-envelope`              | the last sync reported the budget envelope exhausted (L24b §5.33.7)                                                                                                     | "<host> paused: autonomy budget used up" with "Raise"             |
+| `paused-envelope`              | the last sync reported the budget envelope exhausted: it shows a run of the host that is held with `budget` (L24b §5.33.7)                                              | "<host> paused: autonomy budget used up" with "Raise"             |
 
 When more than one condition holds, `state` is the first in this order: `linked` >
 `paused-envelope` > `likely-stopped-offline-limit` > `running-on-its-own` (a host past its lease
@@ -408,7 +479,9 @@ when it reconnects"; while uninstalls are owed (L24b §4.8 `uninstall_owed`, §5
 the user, an agent pause or archive, a needs-confirmation pause or an auto-pause the host has not
 reconciled, R78, L18 §5.13.4) it shows "<host> may still run N paused automations until it
 reconnects", and owed control changes such as Start fresh (`control`) "N changes will reach <host>
-when it reconnects". The counts are L24b's `HostOwedView` (`uninstalls`, `pausesOwed`,
+when it reconnects". `control` also counts runs that the host has to stop and a release of the kill
+switch that it has not heard. A host that never had a Core of this desktop is not listed: nothing of
+Koda runs there (R5124). The counts are L24b's `HostOwedView` (`uninstalls`, `pausesOwed`,
 `controlsOwed`, L24b §3.1), kept current by `host.automation_install_changed` and the reconcile. All are sent within 250 ms like the rest of `guardrails` (§5.7).
 
 ## 6. Failure and recovery
@@ -416,7 +489,7 @@ when it reconnects". The counts are L24b's `HostOwedView` (`uninstalls`, `pauses
 | Failure                                              | User sees                                                                  | Recovery                    |
 | ---------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
 | `os.appMetrics` bridge unavailable (main restarting) | Memory shows "—" after 2 failed samples                                    | next sample                 |
-| `ps` missing or timing out (macOS)                   | Memory shows "—" with tooltip "Not available on this system"               | retried every 60 s          |
+| `ps` missing or timing out (macOS)                   | Memory shows "—" with tooltip "Not available on this system"               | retried at the next sample  |
 | L20 port probe unavailable                           | Ports shows "—" with the same tooltip                                      | L20 retries                 |
 | Process exits mid-sample (ESRCH, ENOENT)             | nothing                                                                    | skipped for that tick       |
 | Forge unreachable                                    | CI glyph `unknown` (neutral) with tooltip                                  | L20 retries                 |
@@ -432,8 +505,10 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
   see `guardrails.killSwitch` and engage it through L09 (devices cannot release it, L09 §4.2).
 - `status.openPort` only opens loopback URLs for ports currently listed, from main, via
   `shell.openExternal`; the renderer never builds the URL.
-- Process enumeration reads only pid, ppid, cpu time and memory; no argv or environment is read or
-  sent. Port labels come from L20 (process names), not from command lines.
+- Process enumeration reads only pid, ppid, cpu time, memory and the name of the executable; no argv
+  or environment is read or sent. `status.processes` names a process by what Koda started it for, else
+  by its executable (R4411). The window has a text in both languages for each purpose and each Electron
+  type, and shows an executable as it is (R4677). Port labels come from L20 (process names), not from command lines.
 
 ## 8. Performance
 
@@ -442,16 +517,17 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 - One metrics tick ≤ 15 ms of Core CPU on Linux, ≤ 30 ms on macOS/Windows (child process exec), all
   async.
 - Snapshot assembly for a client ≤ 2 ms; `usage.today` (L21) ≤ 10 ms and at most once per second.
-- Renderer: patches update the existing store; `AnimatedNumber` tweens; the 1 s countdown runs only
-  while the document is visible.
+- Renderer: patches and the clock change the bar together and at most once a second (L27 B21);
+  `AnimatedNumber` tweens; the clock moves every 5 s, because the bar prints minutes, and only while
+  the document is visible.
 
 ## 9. UI mapping
 
 | Component / hook                                     | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useStatusData`                                      | `services.session.status()` → `status.watch` subscription; providers, hosts, repos no longer fetched by the bar (snapshot carries what it needs)                                                                                                                                                                                                                                                                                                                                                                                              |
+| `useStatusWatch`                                     | the `status.watch` subscription and the visibility report. Providers, hosts and repos are not read by the bar. A popover reads its list when it opens (R4503)                                                                                                                                                                                                                                                                                                                                                                                 |
 | `useLiveStatus`, `lib/live.ts` (`tick`, `applyLive`) | **deleted**: no simulated increments; countdown derives from `resetsAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `useStatusModel` `running`                           | from `snapshot.running`; `busySince`, `loadedAt` fabricated start times deleted Stop in the Agents popover is `runs.stop` (final: no Undo).                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `useStatusModel` `running`                           | from `snapshot.running` with the agent list for names; `busySince`, `loadedAt` fabricated start times deleted Stop in the Agents popover is `runs.stop` (final: no Undo).                                                                                                                                                                                                                                                                                                                                                                     |
 | `useStatusModel` `pending`                           | from L25 `needsYou.list` (popover) and `snapshot.needsYou` (count); the agent-mood fallback is deleted                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `UsageChip`, `UsageOverflow`, `UsagePopover`         | read `snapshot.usage`; render `unknown` and `stale`; Refresh calls `providers.refreshUsage` instead of a toast                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `TodayItem`, `TodayPopover`                          | item shows `todayCostUsd` (billed; "—" when `null`); popover: `today` breakdown replaces the fixed `split`, top models from `today.topModels`, a separate "≈ $x at API prices (estimate)" line from `todayEquivalentUsd`, "partial" marker when `unpricedRequests > 0`, "N CLI turns" note when `cliTurns > 0`, and, for each `autonomousHosts` entry whose `state` is not `linked`, a line "does not include work on <host> since <lastSyncAt>" (key `status.today_excludes_host`; its spend reaches the ledger at the next sync, L21 §5.12) |
@@ -464,8 +540,13 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 | `NotificationsItem`                                  | latest 5 from L25 `inbox.latest`; dot from `notificationsUnread`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | kill-switch item (new, per L09 §9)                   | `guardrails.killSwitch`; engage calls `guardrails.engageKillSwitch`; release opens L09's confirmation (desktop only); sandbox status in its tooltip; `owedOnHosts` lines (§5.8)                                                                                                                                                                                                                                                                                                                                                               |
 | remote item (new, per L24)                           | `remote`; hidden when absent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `status-items.tsx`                                   | `sync = 'none'` omits the Sync entry; Ports omitted when `ports` is an empty list                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| renderer app shell                                   | calls `status.setFocus` on route change and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `status-items.tsx`                                   | `sync = 'none'` omits the Sync entry; Ports omitted when `ports` is an empty list; Terminals and Hosts omitted when `null`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| renderer app shell                                   | sends the focus with each `status.watch`, calls `status.setFocus` on route change and when the connection becomes ready, and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                                                                                                                                                                          |
+
+The bar derives two things from its own clock: the time to `resetsAt`, and whether the sample is
+older than the limit of §4.1. Memory and the processor then show "—" and the popover says since when
+they were not measured. No other number changes without an item of the stream. While the Core cannot
+be reached the bar keeps its last snapshot, dimmed (R4504).
 
 `ActivitySimulator` and `shared/live` drive nothing in the desktop build (mock transport only).
 
@@ -475,7 +556,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
    `worktreeId`, `cpuPercent`, `processes`, `syncDetail`, `usage`, `notificationsUnread`,
    `guardrails`, `remote?`, `sampledAt`; `todayCostUsd` becomes billed-only and nullable; `ports`
    and `memoryBytes` become nullable; `ci` gains `'unknown'`; `sync` gains `'none'`.
-2. `KodaServices.session.status()` becomes the `status.watch` stream plus `status.snapshot`;
+2. The status read is the `status.watch` stream plus `status.snapshot`;
    commands `status.setFocus`, `status.setVisibility`, `status.syncNow`, `status.openPort`,
    `status.processes`.
 
@@ -496,7 +577,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
    over 60 s (spy).
 8. Sampler rates (fake clock): one sample per 15 s while visible with no Memory popover open; one
    per 2 s while a local client has `detail = 'memory'`; back to 15 s when it closes; a `device:`
-   client setting `detail` changes nothing.
+   client changing `detail` has no effect.
 9. Linux: with a fixture `/proc` tree containing the Core, a CLI child (`processes.owner =
 runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of Electron metrics +
    the descendants, and categories are `agents` and `terminals` respectively.
@@ -555,10 +636,14 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 
 ## 11. Open contract additions
 
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
+
 Every request made of this document is applied (L01, L09, L13, L17, L18, L20, L24, L24b, L25, the
 pid roles of L06 `processes.owner`; L24b's kill-switch and owed-uninstall texts, §5.8; L02's sealing
-question, §2.1). Its own requests are answered: L24b keeps `host-autonomy:<hst_id>` rows and reports
-the envelope state (L24b §5.33.9), and L17 owns `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8).
+question, §2.1). Its own requests are answered: L24b reports
+the envelope state (L24b §5.33.9) and has one row for each host (R5170), and L17 owns `task-sync:<tsl_id>` rows (L17 §5.10.5, §5.10.8).
 
 Round 6: L24b's `HostOwedView` carries the owed-pause and owed-control counts read by §5.8.
 
@@ -569,6 +654,6 @@ Round 8 (review 06): tasks-usage #15 (§3.1, §3.2, §5.8, §9, ACs 13, 25, 27�
 - The view and contract type changes of §9.1 (R18) and the error codes of §6 (R17).
 - Round 8: `autonomousHosts.offlineLimitAt` is removed (never shipped); message key
   `status.today_excludes_host` (en, pt-BR).
-- Not yet in §9.1: `StatusSnapshot.autonomousHosts` (with `leaseEndsAt`), `guardrails.owedOnHosts`
+- Beside §9.1: `StatusSnapshot.autonomousHosts` (with `leaseEndsAt`), `guardrails.owedOnHosts`
   (with `what` `pause` and `control`),
   `processes[].cpuPercent`; `sync_jobs.kind` values `task-sync` and `host-autonomy`.

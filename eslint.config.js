@@ -24,6 +24,22 @@ const nondeterminism = [
   },
 ];
 
+/** L26 §5.5: a screen writes dates and numbers as the person set them, so one place does it. */
+const ownFormats = [
+  {
+    selector: "NewExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']",
+    message: 'Use useDates() of shared/preferences (L26 §5.5).',
+  },
+  {
+    selector: "CallExpression[callee.object.name='Intl'][callee.property.name='DateTimeFormat']",
+    message: 'Use useDates() of shared/preferences (L26 §5.5).',
+  },
+  {
+    selector: 'CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]',
+    message: 'Use useDates() of shared/preferences, or formatNumber of shared/lib/format.',
+  },
+];
+
 /**
  * Process-side boundaries (L30 §5.12): `contracts` imports only itself (plus zod and
  * @orpc/contract); Core modules import other modules only through `index.ts`/`ports.ts`; the
@@ -33,18 +49,24 @@ function coreConfig() {
   const core = 'src/core';
   return [
     {
-      files: ['src/{contracts,core,main,preload}/**/*.ts'],
+      files: ['src/{contracts,core,main,preload,driver}/**/*.ts'],
       plugins: { boundaries },
       settings: {
-        'boundaries/include': ['src/{contracts,core,main,preload}/**/*'],
+        'boundaries/include': ['src/{contracts,core,main,preload,driver}/**/*'],
         'boundaries/elements': [
           { type: 'contracts', pattern: 'src/contracts/**' },
           { type: 'core-kernel', pattern: `${core}/kernel/**` },
           { type: 'core-api', pattern: `${core}/api/**` },
           { type: 'core-host', pattern: `${core}/host/**` },
+          // Each area of `core/work` (L17 to L19, L25) is a module of its own. The first match wins.
+          { type: 'core-module', pattern: `${core}/work/*`, capture: ['module'] },
+          // The same for what only the Core of a host does (L24b §5.12 to §5.33, R4871).
+          { type: 'core-module', pattern: `${core}/host-side/*`, capture: ['module'] },
           { type: 'core-module', pattern: `${core}/*`, capture: ['module'] },
           { type: 'main', pattern: 'src/main/**' },
           { type: 'preload', pattern: 'src/preload/**' },
+          // The process that moves the pointer (L23 §5.4). Main starts it by its path.
+          { type: 'driver', pattern: 'src/driver/**' },
         ],
         'import/resolver': { typescript: { project: './tsconfig.core.json' } },
       },
@@ -78,20 +100,25 @@ function coreConfig() {
               allow('core-module', ['core-kernel', 'contracts']),
               allow('core-api', ['core-api', 'core-kernel', 'contracts']),
               {
+                // `reads.ts` holds the reads of a module for the reader threads (L02 §5.3).
                 from: { element: { type: 'core-api' } },
                 allow: {
                   to: {
-                    element: { type: 'core-module', fileInternalPath: ['index.ts', 'ports.ts'] },
+                    element: {
+                      type: 'core-module',
+                      fileInternalPath: ['index.ts', 'ports.ts', 'reads.ts'],
+                    },
                   },
                 },
               },
               allow('core-host', ['core-host', 'core-api', 'core-kernel', 'contracts']),
-              // Test helpers: only `*.test.ts` files may reach `db/testing.ts` (migratedTestDb) and
-              // `api/testing.ts` (openTestCore), so modules share one helper instead of copies.
+              // Test helpers: only test files may reach `db/testing.ts` (migratedTestDb),
+              // `hosts/posix/testing.ts` (a host on this computer) and `api/testing.ts`
+              // (openTestCore), so modules share one helper instead of copies.
               {
                 from: {
                   element: { types: ['core-module', 'core-api', 'core-host'] },
-                  file: { path: '**/*.test.ts' },
+                  file: { path: '**/*.{test,ssh,ssh-win}.ts' },
                 },
                 allow: {
                   to: [
@@ -102,12 +129,20 @@ function coreConfig() {
                         fileInternalPath: 'testing.ts',
                       },
                     },
+                    {
+                      element: {
+                        type: 'core-module',
+                        captured: { module: 'hosts' },
+                        fileInternalPath: 'posix/testing.ts',
+                      },
+                    },
                     { element: { type: 'core-api', fileInternalPath: 'testing.ts' } },
                   ],
                 },
               },
               allow('main', ['main', 'contracts']),
               allow('preload', ['preload', 'contracts']),
+              allow('driver', ['driver', 'contracts']),
             ],
           },
         ],
@@ -141,15 +176,45 @@ function coreConfig() {
     },
     {
       // The shared fakes of `test/` (fake model, fake provider server) are for tests only.
-      files: [`${core}/**/*.test.ts`],
+      files: [`${core}/**/*.{test,ssh,ssh-win}.ts`],
       rules: {
         'no-restricted-imports': ['error', coreImportRules({ network: false, testHelpers: true })],
       },
     },
     {
-      files: [`${core}/provider-net/**/*.test.ts`],
+      files: [`${core}/{host,provider-net,remote}/**/*.test.ts`],
       rules: {
         'no-restricted-imports': ['error', coreImportRules({ network: true, testHelpers: true })],
+      },
+    },
+    {
+      // L23 §5.1: only computer use drives a browser. Its tests serve the pages it opens.
+      files: [`${core}/computer/**/*.ts`],
+      rules: {
+        'no-restricted-imports': ['error', coreImportRules({ network: false, browser: true })],
+      },
+    },
+    {
+      files: [`${core}/computer/**/*.test.ts`],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          coreImportRules({ network: true, testHelpers: true, browser: true }),
+        ],
+      },
+    },
+    {
+      // L24b §5.1: one folder holds the SSH client. Every other module asks for a channel.
+      files: [`${core}/hosts/ssh/**/*.ts`],
+      rules: { 'no-restricted-imports': ['error', coreImportRules({ network: true, ssh: true })] },
+    },
+    {
+      files: [`${core}/hosts/ssh/**/*.{test,ssh,ssh-win}.ts`],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          coreImportRules({ network: true, testHelpers: true, ssh: true }),
+        ],
       },
     },
     {
@@ -187,13 +252,20 @@ const NETWORK_MESSAGE =
   'Only core/provider-net reaches the network or a model SDK (M2 breakdown §4.1); use its ports.';
 const FETCH_GLOBAL = { name: 'fetch', message: NETWORK_MESSAGE };
 /**
- * The Core files that may open sockets: provider-net, the dev-attach loopback listener and the
- * egress proxy (L09 §5.11: the loopback listener of sandboxed commands and its upstream dialer).
+ * The Core files that may open sockets: provider-net, the dev-attach loopback listener, the
+ * egress proxy (L09 §5.11: the loopback listener of sandboxed commands and its upstream dialer)
+ * and the servers of remote access (L24 §5.2) and of the link of a host Core (L24b §5.14).
  */
 const NETWORK_FILES = [
   'src/core/provider-net/**/*.ts',
   'src/core/host/dev-attach.ts',
   'src/core/egress-proxy/**/*.ts',
+  'src/core/host-side/link/listener.ts',
+  // The clock of a test build (R4472).
+  'src/core/host/test-clock.ts',
+  // The stream through SSH of its tests is one of this computer.
+  'src/core/hosts/link/testing.ts',
+  'src/core/remote/**/*.ts',
 ];
 
 const PROCESS_MESSAGE =
@@ -201,16 +273,29 @@ const PROCESS_MESSAGE =
 /**
  * The Core files that may import `child_process`: core/processes, and the M1 first-boot profile
  * reader (`git config`, `id`; allow-listed env, L26 §5.3), which predates ProcessSpawner and moves
- * onto it when package P lands.
+ * onto it when package P lands. The PTY host runs in a process of its own, without a spawner, and
+ * asks `ps` for the members of a terminal's session (R4081). `detach.ts` starts this same program
+ * again before there is a Core (L24b §5.13).
  */
-const PROCESS_FILES = ['src/core/processes/**/*.ts', 'src/core/settings/host-sources.ts'];
+const PROCESS_FILES = [
+  'src/core/processes/**/*.ts',
+  'src/core/settings/host-sources.ts',
+  'src/core/host/terminal-session.ts',
+  'src/core/host/detach.ts',
+];
 
 /**
  * The Core's import rule. `network: false` also forbids the network modules and model SDKs;
  * `testHelpers: false` forbids the shared fakes under `test/` (tests only); `processes: false`
- * forbids `child_process`.
+ * forbids `child_process`; `browser: false` forbids `playwright-core`; `ssh: false` forbids `ssh2`.
  */
-function coreImportRules({ network, testHelpers = false, processes = false }) {
+function coreImportRules({
+  network,
+  testHelpers = false,
+  processes = false,
+  browser = false,
+  ssh = false,
+}) {
   const patterns = [
     { group: ['electron/*', 'react', 'react-dom', 'react/*'], message: 'Not in the Core.' },
     { group: ['@/*', '**/renderer/**'], message: 'The Core never imports the renderer.' },
@@ -218,6 +303,11 @@ function coreImportRules({ network, testHelpers = false, processes = false }) {
   const paths = [
     { name: 'electron', message: 'The Core runs in plain Node; never import electron.' },
   ];
+  for (const name of ['robotjs', '@homebridge/dbus-native'])
+    paths.push({ name, message: 'Only the driver process (src/driver) moves the pointer.' });
+  if (!browser)
+    paths.push({ name: 'playwright-core', message: 'Only core/computer drives a browser.' });
+  if (!ssh) paths.push({ name: 'ssh2', message: 'Only core/hosts/ssh opens an SSH connection.' });
   if (!testHelpers) {
     patterns.push({
       group: [
@@ -258,7 +348,20 @@ const allow = (from, to) => ({
  * stays out of the renderer bundle.
  */
 const CONTRACT_VALUE_IMPORTS = [
+  'ids',
   'meta',
+  'connection-meta',
+  'code-meta',
+  'context-data-meta',
+  'work-meta',
+  'work-rows',
+  'automation-meta',
+  'team-meta',
+  'report-meta',
+  'computer-meta',
+  'remote-meta',
+  'release-meta',
+  'host-meta',
   'errors',
   'topics',
   'version',
@@ -266,6 +369,20 @@ const CONTRACT_VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  'lib/git-profiles',
+  'lib/pull-query',
+  'lib/attachment-input',
+  'lib/form-answer',
+  'lib/usage-cost',
+  'integration-summary',
+  'mcp-settings',
+  'security/acp-env',
+  'security/credential-check',
+  'security/ip',
+  'security/media-host',
+  'security/deep-link',
+  'security/external-url',
+  'security/frame-csp',
   // M2: the zod-free brand table (default base URLs, key hints), shared with the Core.
   'providers/brands',
 ];
@@ -315,7 +432,7 @@ export default tseslint.config(
       '.koda-dev-data',
       'out',
       'dist-web',
-      'release',
+      'release/**',
       'node_modules',
       'test-results',
       'playwright-report',
@@ -334,6 +451,24 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
       'no-console': ['error', { allow: ['warn', 'error'] }],
+    },
+  },
+  {
+    // The workspace packages stand alone: the relay runs on a machine without Koda (L24 §5.8).
+    files: ['packages/*/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@koda/contracts|^electron$|(^|/)\\.\\./(.*/)?(src|noise|relay)/',
+              message: 'A package of packages/ imports only its own files and its dependencies.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': ['error', ...nondeterminism],
     },
   },
   {
@@ -421,7 +556,7 @@ export default tseslint.config(
   ...coreConfig(),
   {
     // Mocks are legitimately imported by the service layer and by tests.
-    files: [`${renderer}/services/**`, `${renderer}/mocks/**`, '**/*.test.{ts,tsx}'],
+    files: [`${renderer}/services/**`, `${renderer}/mocks/**`, '**/*.{test,ssh,ssh-win}.{ts,tsx}'],
     rules: { 'no-restricted-imports': 'off' },
   },
   {
@@ -440,7 +575,13 @@ export default tseslint.config(
     // simulator into the mock Core (`services/mock-core/simulator`), so no file outside
     // `app/activity` may import it, `App.tsx` included.
     files: [`${renderer}/**/*.{ts,tsx}`],
-    ignores: [`${renderer}/app/activity/**`, '**/*.test.{ts,tsx}'],
+    ignores: [
+      `${renderer}/app/activity/**`,
+      '**/*.test.{ts,tsx}',
+      // The one place that formats, and the mock Core, which knows no person.
+      `${renderer}/shared/lib/dates.ts`,
+      `${renderer}/services/mock-core/**`,
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -449,6 +590,7 @@ export default tseslint.config(
             'ImportDeclaration[source.value=/^(@\\/app\\/activity|(\\.{1,2}\\/)+(.*\\/)?app\\/activity)(\\/|$)/]',
           message: 'app/activity is browser-only and never in the desktop build (L06 AC 30).',
         },
+        ...ownFormats,
       ],
     },
   },
@@ -464,6 +606,7 @@ export default tseslint.config(
             'ImportDeclaration[source.value=/^(@\\/app\\/activity|(\\.{1,2}\\/)+(.*\\/)?activity)(\\/|$)/]',
           message: 'app/activity is browser-only and never in the desktop build (L06 AC 30).',
         },
+        ...ownFormats,
       ],
     },
   },

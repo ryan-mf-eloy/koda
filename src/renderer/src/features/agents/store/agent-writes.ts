@@ -1,4 +1,4 @@
-import { agentPatch, runCommand, setAgentExtras, type AgentView, type CoreAgent } from '@/services';
+import { agentPatch, runCommand, type AgentView, type CoreAgent } from '@/services';
 
 function same(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -49,18 +49,18 @@ function inTurn(
 
 /**
  * Saves an edit of an agent (L30 §5.9 rows 4, 7, 8): the keys the Core owns go to
- * `agents.update` with the `rev` the edit started from; memory, knowledge, skills, routines,
- * artifacts and usage go to the extras (a later milestone's, so kept by the web demo only).
+ * `agents.update` with the `rev` the edit started from.
  * Resolves the Core's new agent, or undefined when nothing the Core owns changed. Rejects with
  * the command's `KodaError` (`db.conflict` when someone else saved first); `conflictNotice: false`
- * when the caller shows the conflict itself (the editor's save bar), so only one notice shows.
+ * when the caller shows the conflict itself (the editor's save bar), so only one notice shows; the
+ * same for the codes in `handled`.
  */
 export async function saveAgentEdit(
   next: AgentView,
   changed: readonly string[],
   rev: number,
   base?: AgentView,
-  { conflictNotice = true }: { conflictNotice?: boolean } = {},
+  notices: { conflictNotice?: boolean; handled?: readonly string[] } = {},
 ): Promise<CoreAgent | undefined> {
   const keys = changed.filter(
     (key) =>
@@ -68,15 +68,10 @@ export async function saveAgentEdit(
       !base ||
       !same(storageSettings(base.storage), storageSettings(next.storage)),
   );
-  const { patch, extras } = agentPatch(next, keys);
-  if (changed.includes('storage')) {
-    const { usedBytes, breakdown, lastCleanedAt } = next.storage;
-    extras.usage = { usedBytes, breakdown, ...(lastCleanedAt ? { lastCleanedAt } : {}) };
-  }
-  if (Object.keys(extras).length > 0) setAgentExtras(next.coreId, extras);
+  const patch = agentPatch(next, keys);
   if (Object.keys(patch).length === 0) return undefined;
   return inTurn(next.coreId, rev, (current) =>
-    runCommand('agents.update', { id: next.coreId, rev: current, patch }, { conflictNotice }),
+    runCommand('agents.update', { id: next.coreId, rev: current, patch }, notices),
   );
 }
 

@@ -1,14 +1,24 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import { legacyEntityId, usePagedQuery } from '@/services';
 import type { Skill } from '@/domain';
-import { useSkillsStore } from '../store/skills-store';
-
-/** The skill library (served + this session's edits); loads it on first use. */
-export function useSkillLibrary(): { ready: boolean; unavailable: boolean; skills: Skill[] } {
-  const status = useSkillsStore((state) => state.status);
-  const skills = useSkillsStore((state) => state.skills);
-  const load = useSkillsStore((state) => state.load);
+export function skillView(skill: Skill): Skill {
+  return skill.agentId ? { ...skill, agentId: legacyEntityId(skill.agentId) } : skill;
+}
+export function useSkillLibrary() {
+  const { status, items, hasMore, fetchNext, refetch, refetching, error } = usePagedQuery(
+    'skills.list',
+    {
+      limit: 500,
+    },
+  );
+  const skills = useMemo(() => items.map(skillView), [items]);
   useEffect(() => {
-    void load();
-  }, [load]);
-  return { ready: status === 'ready', unavailable: status === 'unavailable', skills };
+    if (hasMore && !refetching && !error) void fetchNext();
+  }, [hasMore, refetching, error, fetchNext, items]);
+  return {
+    skills,
+    ready: status === 'ready' && !hasMore,
+    unavailable: !!error || status === 'unavailable' || status === 'error',
+    refetch,
+  };
 }

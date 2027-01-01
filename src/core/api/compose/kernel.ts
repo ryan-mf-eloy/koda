@@ -1,13 +1,23 @@
+import { tmpdir } from 'node:os';
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import { createDomainBus, createEventBus, type CoreConfig, type KernelEvents } from '../../kernel';
+import {
+  createDomainBus,
+  createEventBus,
+  workerEntry,
+  type CoreConfig,
+  type KernelEvents,
+} from '../../kernel';
 import {
   createChangeFeed,
   createEventStore,
   createKernelMeta,
+  createReaderPool,
   createSettingsRepository,
+  keepCheckpoints,
 } from '../../db';
+import { createRunTemp } from '../../storage';
 import { recordBoot } from '../boot-record';
 import type { CoreOverrides, CorePorts, Kernel, Opened } from './types';
 
@@ -28,8 +38,16 @@ export function buildKernel(
   );
   const meta = createKernelMeta({ db, clock });
   const events = createEventStore({ db, clock, ids });
-  const feed = createChangeFeed({ db, clock, bus });
+  const feed = createChangeFeed({ db, clock, bus, drops: ports.faults?.drops });
   const settings = createSettingsRepository({ db, feed, clock });
+  // It starts a thread at the first read (L01 §5.2 step 9).
+  const readers = createReaderPool({
+    file: opened.layout.db,
+    entry: workerEntry(import.meta.url, 'reader-entry.ts', 'reader-entry.js'),
+    clock,
+    logger,
+  });
+  keepCheckpoints({ db, readers, clock });
   const record = recordBoot({
     db,
     meta,
@@ -57,18 +75,24 @@ export function buildKernel(
     ids,
     logger,
     db,
+    readers,
     bus,
     domainBus,
     meta,
     events,
     feed,
     settings,
+    runTemp: createRunTemp({
+      ...{ temp: overrides.storage?.osTmpDir ?? tmpdir(), dataDir: opened.layout.root, clock },
+      instanceId: () => record.instanceId,
+    }),
     instanceId: record.instanceId,
     dataEpoch: record.dataEpoch,
     facts: {
       bootId: record.bootId,
       previousShutdown: record.previousShutdown,
       previousBootStable: record.previousBootStable,
+      ...(record.previousVersion ? { previousVersion: record.previousVersion } : {}),
       startedAt: opened.startedAt,
     },
   };

@@ -1,11 +1,13 @@
+import { AttachmentImage } from '../attachments/AttachmentImage';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MediaItem, Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
+import { AttachmentPreview } from '../attachments/AttachmentPreview';
 import { useOpenFile, type SharedFileRef } from '../attachments/use-open-file';
 import { Lightbox } from '../blocks/media/Lightbox';
 import { AttachmentChip } from '../composer/AttachmentChip';
-import { imageGrid, isImageAttachment } from '../model';
+import { imageGrid, isImageAttachment, attachmentImageRef } from '../model';
 
 export interface MessageAttachmentsProps {
   message: Message;
@@ -29,12 +31,12 @@ export function MessageAttachments({ message }: MessageAttachmentsProps) {
   }));
   const images = refs.filter((ref) => isImageAttachment(ref.attachment));
   const files: SharedFileRef[] = refs.filter((ref) => !isImageAttachment(ref.attachment));
-  const openFile = useOpenFile(files);
+  const { openFile, preview, closePreview } = useOpenFile(files);
   const grid = imageGrid(images.length);
   const single = images.length === 1;
   const media: MediaItem[] = images.map(({ attachment, index }) => ({
     id: `${message.id}-${index}`,
-    src: attachment.url ?? '',
+    src: attachmentImageRef(attachment) ?? '',
     alt: attachment.name,
     width: attachment.width ?? 1200,
     height: attachment.height ?? 800,
@@ -67,8 +69,8 @@ export function MessageAttachments({ message }: MessageAttachmentsProps) {
                   single ? 'rounded-xl' : 'aspect-square rounded-lg',
                 )}
               >
-                <img
-                  src={attachment.url}
+                <AttachmentImage
+                  src={attachmentImageRef(attachment)}
                   alt=""
                   width={attachment.width}
                   height={attachment.height}
@@ -93,6 +95,9 @@ export function MessageAttachments({ message }: MessageAttachmentsProps) {
             <AttachmentChip key={file.id} attachment={file.attachment} onOpen={openFile(file)} />
           ))}
         </div>
+      ) : null}
+      {preview ? (
+        <AttachmentPreview key={preview.blobId} file={preview} close={closePreview} />
       ) : null}
       <Lightbox images={media} index={open} onIndexChange={setOpen} />
     </div>

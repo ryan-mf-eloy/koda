@@ -9,7 +9,9 @@ import { READ_PAGE, toEventItem } from '../log/log';
 import type { EngineCtx } from '../runs/context';
 import { liveFactsOf } from '../runs/live';
 import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
-import { activeSession, ensureActive, readSession } from '../sessions/sessions';
+import { transcriptHead, ensureActive, readSession } from '../sessions/sessions';
+import { readMirror } from '../mirror/rows';
+import { pendingItem } from '../mirror/view';
 import { createCursorPositions } from './cursor-positions';
 import type { LiveItem } from './hub';
 import { Waker } from '../../kernel';
@@ -111,7 +113,7 @@ export async function* sessionEvents(
 
   try {
     const active =
-      activeSession(ctx.db, conversationId) ??
+      transcriptHead(ctx.db, conversationId) ??
       ctx.db.write((tx) => ensureActive(ctx, tx, conversationId, 'system'));
     const after = options.after;
     const from = after ? readSession(ctx.db, after.sessionId) : undefined;
@@ -150,7 +152,7 @@ export async function* sessionEvents(
           break;
         }
       }
-      const now = activeSession(ctx.db, conversationId);
+      const now = transcriptHead(ctx.db, conversationId);
       if (!now || now.id === at.sessionId) break;
       const switched = emit(
         {
@@ -189,6 +191,16 @@ export async function* sessionEvents(
     }
     yield snapshot;
 
+    // What waits for the host of a mirror (L06 §5.17). Later changes come as whole lists too.
+    if (readMirror(ctx.db, at.sessionId)) {
+      const waiting = emit(pendingItem(ctx, at.sessionId));
+      if (waiting === 'lagged') {
+        yield lagged();
+        return;
+      }
+      yield waiting;
+    }
+
     // Live (step 4).
     while (!signal.aborted) {
       while (buffer.length > 0) {
@@ -203,8 +215,9 @@ export async function* sessionEvents(
           }
           yield out;
           at = { sessionId: at.sessionId, seq: item.seq };
-        } else if (item.kind === 'tool.output') {
-          // Live tool output (L08 §3.4): only for the session the client reads; never replayed.
+        } else if (item.kind === 'tool.output' || item.kind === 'session.pending') {
+          // Live tool output (L08 §3.4) and what waits: only for the session the client reads;
+          // never replayed.
           if (item.sessionId !== at.sessionId) continue;
           const out = emit(item);
           if (out === 'lagged') {

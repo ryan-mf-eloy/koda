@@ -4,7 +4,8 @@ import type { Message, MessageBlock, MessageBlockType } from '@/domain';
 // eslint-disable-next-line no-restricted-imports -- gallery preview of feature internals
 import { BlockRenderer, DecisionBlock, FormBlock } from '@/features/chat/components/blocks';
 import { ComingSoon, Skeleton } from '@/design-system/primitives';
-import { isUnavailable, services, useResource } from '@/services';
+import { coreEntityId, toMessageView, usePagedQuery, type Id } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
 
@@ -38,12 +39,34 @@ const typeIndex = {
   work: true,
   worker: true,
   plan: true,
+  'mcp-app': true,
+  computer: true,
 } satisfies Record<MessageBlockType, true>;
 const allTypes = Object.keys(typeIndex) as MessageBlockType[];
 
 const missing: MessageBlock[] = [
   { type: 'task', taskId: 'task-999' },
   { type: 'pull-request', repoId: 'acme-web', number: 9999 },
+];
+
+/** Sessions that ended or that this window does not know: nothing here is live. */
+const computers: MessageBlock[] = [
+  {
+    type: 'computer',
+    computerSessionId: 'cus_01JM0CK0000000000000000001',
+    kind: 'browser',
+    state: 'paused',
+    pausedBy: 'user_input',
+    agentId: 'rune',
+  },
+  {
+    type: 'computer',
+    computerSessionId: 'cus_01JM0CK0000000000000000002',
+    kind: 'desktop',
+    state: 'ended',
+    endReason: 'hotkey',
+    agentId: 'rune',
+  },
 ];
 
 function Transcript({ messages }: { messages: Message[] }) {
@@ -69,11 +92,15 @@ function Transcript({ messages }: { messages: Message[] }) {
 }
 
 function ChatBlocks() {
-  const messages = useResource(() => services.chat.messages('dm-rune'), []);
-  if (isUnavailable(messages)) return <ComingSoon />;
-  if (messages.status !== 'ready') return <Skeleton lines={6} />;
+  const page = usePagedQuery('messages.list', {
+    conversationId: coreEntityId('cnv', 'dm-rune') as Id<'cnv'>,
+    limit: 100,
+  });
+  if (page.status === 'loading') return <Skeleton lines={6} />;
+  if (page.items.length === 0) return <ComingSoon />;
+  const messages = page.items.map((item) => toMessageView(item, translateMessage));
 
-  const blocks = messages.data.flatMap((message) => message.blocks);
+  const blocks = messages.flatMap((message) => message.blocks);
   const covered = new Set(blocks.map((block) => block.type));
   const decision = blocks.find((block) => block.type === 'decision' && !block.resolvedOptionId);
   const form = blocks.find((block) => block.type === 'form');
@@ -95,7 +122,7 @@ function ChatBlocks() {
         ))}
       </Specimen>
       <Specimen title="dm-rune" description="Every block from the showcase conversation." column>
-        <Transcript messages={messages.data} />
+        <Transcript messages={messages} />
       </Specimen>
       <Specimen
         title="Compact requests"
@@ -105,6 +132,13 @@ function ChatBlocks() {
         <div className="mx-auto flex w-full max-w-190 flex-col gap-3" data-block="compact">
           {decision?.type === 'decision' ? <DecisionBlock block={decision} compact /> : null}
           {form?.type === 'form' ? <FormBlock block={form} compact /> : null}
+        </div>
+      </Specimen>
+      <Specimen title="Computer use" description="Cards of a page and of the screen." column>
+        <div className="mx-auto flex w-full max-w-190 flex-col gap-3" data-block="computer">
+          {computers.map((block, index) => (
+            <BlockRenderer key={index} block={block} context={context} />
+          ))}
         </div>
       </Specimen>
       <Specimen title="Unavailable references" column>

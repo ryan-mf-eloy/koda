@@ -1,8 +1,8 @@
 # Contributing to Koda
 
-Open source desktop app (Electron, macOS + Windows) for working with a team of AI agents.
-**Current phase: logic.** Every screen still runs on mock data; the headless Core (`src/core`) is
-being built behind a typed contract (`src/contracts`). Read `AGENTS.md` and
+Open source desktop app (Electron, for macOS, Windows and Linux) for working with a team of AI agents.
+The headless Core (`src/core`) owns all data and work, and the screens reach it through a typed contract
+(`src/contracts`). In the browser the same screens run on a mock of the Core. Read `AGENTS.md` and
 `docs/spec/logic/L00-overview.md` before touching the Core.
 
 ## Commands
@@ -14,6 +14,7 @@ pnpm check         # typecheck + lint + unit tests — run before saying work is
 pnpm e2e           # Playwright smoke tests against the web build
 pnpm e2e:electron  # Electron smoke test with the real Core (Linux: xvfb-run -a pnpm e2e:electron)
 pnpm screenshots   # writes PNGs of every route to e2e/__screenshots__/ for visual review
+node scripts/docs-pictures.mjs   # with `pnpm dev:web --port 5199` running: writes docs/screenshots and docs/media for the README
 pnpm format        # Prettier
 ```
 
@@ -22,15 +23,15 @@ Useful URLs: `/#/_ds` is the design system gallery. Startup overrides for testin
 
 ## Where things live (`src/renderer/src`)
 
-| Folder             | Holds                                                              | May import                                       |
-| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------ |
-| `app/`             | shell, router, feature registry                                    | everything below                                 |
-| `features/<name>/` | one product area: `components/`, `i18n/`, `routes.tsx`, `index.ts` | other features' `index.ts`, and everything below |
-| `design-system/`   | tokens, primitives, mascots, charts, motion                        | `shared`, `domain`                               |
-| `services/`        | the data API (`services.*`, `useResource`)                         | `mocks`, `domain`                                |
-| `mocks/`           | typed fixtures                                                     | `domain`                                         |
-| `shared/`          | i18n, layout stores, preferences, hooks, `cn`, formatters          | `domain`                                         |
-| `domain/`          | pure TypeScript types                                              | nothing                                          |
+| Folder             | Holds                                                                             | May import                                       |
+| ------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `app/`             | shell, router, feature registry                                                   | everything below                                 |
+| `features/<name>/` | one product area: `components/`, `i18n/`, `routes.tsx`, `manifest.ts`, `index.ts` | other features' `index.ts`, and everything below |
+| `design-system/`   | tokens, primitives, mascots, charts, motion                                       | `shared`, `domain`                               |
+| `services/`        | the data API (queries, commands, streams) and the mock Core                       | `mocks`, `domain`                                |
+| `mocks/`           | typed fixtures                                                                    | `domain`                                         |
+| `shared/`          | i18n, layout stores, preferences, hooks, `cn`, formatters                         | `domain`                                         |
+| `domain/`          | pure TypeScript types                                                             | nothing                                          |
 
 ESLint enforces this table. `src/main` and `src/preload` are the Electron side and stay tiny.
 
@@ -42,22 +43,22 @@ Outside the renderer: `src/contracts` (types, Zod schemas, the oRPC contract), `
 ## Rules
 
 1. **Tokens only.** No hex colors, no `px` font sizes, no Tailwind palette colors (`bg-zinc-900` does not exist here). Use `bg-surface`, `text-fg-muted`, `border-line`, `rounded-lg`, `text-sm`… See `docs/design-system.md`.
-2. **No hard-coded UI text.** Every string goes in the feature's `i18n/en.json` **and** `i18n/pt-BR.json` (same keys — a test checks). Read with `useTranslation('<feature id>')`; shared words live in the `common` namespace (`t('common:actions.save')`).
-3. **Data comes from `@/services`.** Features never import `@/mocks`. Load with `useResource(() => services.x.y(), [deps])` and render a skeleton while `status !== 'ready'`.
+2. **No hard-coded UI text.** Every string goes in the feature's `i18n/en.json` **and** `i18n/pt-BR.json` (same keys — a test checks). The manifest names the English file only; `app/portuguese.ts` finds the other one by its folder. Read with `useTranslation('<feature id>')`; shared words live in the `common` namespace (`t('common:actions.save')`).
+3. **Data comes from `@/services`.** Features never import `@/mocks`. Read with `useQuery` or `usePagedQuery`, render a skeleton while nothing has arrived, and write with `useCommand` or `runCommand`.
 4. **Reuse primitives.** Before writing a button, menu, dialog, badge or input, look in `design-system/primitives`. If something is missing and generic, add it there (with a gallery entry); don't build a one-off in a feature.
 5. **Every routed page calls `usePageTab({ title, icon })`** and gives contextual side content through `<RightPanelContent>`.
 6. **Motion** uses the presets in `design-system/motion` and durations from tokens. Nothing over 300ms except ambient loops. Honour `useReducedMotion()`.
 7. **Accessibility.** Real `<button>`s, labels on icon buttons (`aria-label`), visible focus, keyboard reachable, WCAG AA contrast in both themes.
-8. Format numbers, dates, tokens and money with `shared/lib/format.ts`.
+8. Format numbers, tokens and money with `shared/lib/format.ts`, and every date or time with `useDates()`.
 9. Components: one per file, PascalCase file name, named export, props interface above it, under ~200 lines — split when larger. No default exports. No `any`.
 10. Tests sit next to the code as `*.test.ts(x)`. Test behaviour that can break (state, formatting, generators), not markup.
 
 ## Adding things
 
-- **Feature:** create `features/<name>/` with `index.ts` exporting a `FeatureManifest`, then add it to `app/registry.ts`. Routes, translations and ⌘K commands all flow from the manifest.
+- **Feature:** create `features/<name>/` with a `FeatureManifest` in `manifest.ts`, export it from `index.ts`, then add it to `app/registry.ts`. Write each route with `lazyPage` and each dialog that the shell shows with `lazyPart` (`parts.ts`), so their code is not in what a window loads first (L27 B19). `index.ts` holds only re-exports. Routes, translations and ⌘K commands all flow from the manifest.
 - **Primitive:** add to `design-system/primitives/<Name>.tsx`, export from `primitives/index.ts`, add a section in `features/gallery/sections/`.
-- **Data:** add the type to `domain/`, the method to `services/types.ts` + `services/mock.ts`, and fixtures to `mocks/`.
+- **Data:** read a Core procedure with `useQuery`, `usePagedQuery` or `readQuery` from `@/services` and write with `runCommand` (L30). For the web demo, answer the procedure in `services/mock-core/handlers/`, list it in `services/mock-core/implemented.ts`, and keep fixtures in `mocks/`.
 
 ## Docs
 
-`docs/spec/` (what each screen is and does) · `docs/design-system.md` · `docs/architecture.md` · `docs/adr/`.
+`docs/spec/` (what each screen is and does) · `docs/spec/logic/` (how the Core works) · `docs/release.md` · `docs/design-system.md` · `docs/architecture.md` · `docs/adr/`.

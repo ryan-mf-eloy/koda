@@ -1,7 +1,7 @@
-import type { Clock, IdGenerator } from '../kernel';
+import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { SecretRedactor, SecretStore } from '../secrets';
 import { createEgress, systemResolver, type HostResolver } from './egress';
-import { createFunnel } from './funnel';
+import { createFunnel, type DesktopServer } from './funnel';
 import { createConcurrencyLimiter } from './limiter';
 import { createListing } from './listing';
 import { createLocal } from './local';
@@ -16,6 +16,15 @@ import type {
 import { createProbe } from './probe';
 import { createRemote } from './remote';
 import type { ScriptedModels } from './scripted/registry';
+import { createModelMedia } from './model-media';
+export {
+  listenLoopback,
+  type ListenLoopback,
+  type LoopbackRequest,
+  type LoopbackResponse,
+  type LoopbackServer,
+} from './loopback-http';
+export { embeddingText, supportsModelMedia } from './model-media';
 import { createSdkFactory, type TestModelFactory } from './sdk';
 import { endpointOf } from './targets';
 import { createTransport, type ProxyConfig } from './transport';
@@ -35,14 +44,18 @@ export interface ProviderNetDeps {
   redactor: Pick<SecretRedactor, 'redact'>;
   /** Package F (late-bound in compose). */
   usage: UsageRecorder;
+  logger?: Pick<Logger, 'error'> | undefined;
   /** Package A (late-bound in compose). */
   effort: EffortMapper;
   /** Package B (late-bound in compose). */
   targets: ModelTargets;
+  pin?: OneShotDeps['pin'];
   /** Package B: hosts of stored user base URLs (the egress allow-list's user part). */
   userHosts: UserEndpointHosts;
   /** `HTTPS_PROXY` / `NO_PROXY` as the Core's environment gives them. */
   proxy?: ProxyConfig | undefined;
+  /** Only on the Core of a host (L24b §5.15). */
+  desktopServer?: DesktopServer | undefined;
   /** DNS; tests inject one. Default: the system resolver. */
   resolver?: HostResolver | undefined;
   /** `KODA_TEST_PROVIDER_BASE`: honoured only in test builds (`__KODA_TEST_HOOKS__`). */
@@ -69,7 +82,10 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     testBaseHost: testBase === undefined ? undefined : new URL(testBase).hostname,
   });
   const transport = createTransport(deps.proxy ?? {});
-  const funnel = createFunnel({ egress, transport, secrets: deps.secrets, clock: deps.clock });
+  const funnel = createFunnel({
+    ...{ egress, transport, secrets: deps.secrets, clock: deps.clock },
+    desktopServer: deps.desktopServer,
+  });
   const json = { funnel, redactor: deps.redactor, clock: deps.clock };
   const limiter = createConcurrencyLimiter(deps.clock);
   const languageModel = createSdkFactory({
@@ -82,8 +98,10 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
   const oneShotDeps: OneShotDeps = {
     languageModel,
     targets: deps.targets,
+    pin: deps.pin,
     effort: deps.effort,
     usage: deps.usage,
+    logger: deps.logger,
     clock: deps.clock,
     ids: deps.ids,
     redactor: deps.redactor,
@@ -125,6 +143,7 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     fetchCatalogue: remote.fetchCatalogue,
     languageModel,
     oneShot: createOneShot(oneShotDeps),
+    media: createModelMedia(oneShotDeps, { funnel, limiter, testBase }),
     keyOrigin: (connection) => endpointOf(connection, null, testBase).origin,
     checkBaseUrl,
     close: () => transport.close(),
@@ -135,6 +154,8 @@ export { checkBaseUrl, type CheckedBaseUrl } from './url-policy';
 export {
   RETRY_LIMITS,
   backoffDelay,
+  createRunRetry,
+  type RunRetry,
   decideRetry,
   isRetryable,
   withRetry,
@@ -145,7 +166,8 @@ export {
 export type { ProviderFailure } from './error-map';
 export { createConcurrencyLimiter, AIMD, type ConcurrencyLimiter, type Slot } from './limiter';
 export type { HostResolver } from './egress';
-export type { ProxyConfig } from './transport';
+export type { DesktopServer } from './funnel';
+export { secureSocket, type ProxyConfig, type ServerWay } from './transport';
 export type { TestModelFactory } from './sdk';
 export {
   SCRIPTED_MODEL_SENTINEL,
@@ -153,7 +175,11 @@ export {
   type ScriptedModels,
 } from './scripted/registry';
 export * from './guarded';
+export type * from './connection-transport';
+export { markUnsent, neverSent } from './connection-transport';
 export type * from './ports';
+export { publicSearchUrl, type ConnectedOffer } from './native-search';
+export type { NativeSearch, SearchReceipt, SearchRequest } from './native-search';
 export {
   createStepStream,
   type StepFinishReason,
@@ -164,3 +190,17 @@ export {
   type StepStreamPart,
   type StepTool,
 } from './stream-step';
+export {
+  createConnectionTransport,
+  createSocketTransport,
+  listenOAuth,
+  type ConnectionTransportDeps,
+  type GuardedSocket,
+  type SocketRequest,
+  type SocketTransport,
+} from './connections';
+
+export { credentialChannel } from './credential-channel';
+export { listenRuntimeBridge } from './runtime-bridge/listener';
+export { sendRuntimeRequest, type BridgeEndpoint } from './runtime-bridge/client';
+export * from './postgres';

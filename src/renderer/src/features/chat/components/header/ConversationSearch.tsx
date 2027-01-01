@@ -8,28 +8,19 @@ import {
   PopoverClose,
   SearchInput,
   Spinner,
+  Timestamp,
 } from '@/design-system/primitives';
-import { legacyEntityId, splitByRanges } from '@/services';
-import { useReducedMotion } from '@/shared/preferences';
-import { loadUntil, revealMessage } from '../model';
-import { useChat } from '../chat-context';
+import { splitByRanges } from '@/services';
+import { useSearchParams } from 'react-router';
 import { useMessageSearch } from './use-message-search';
 
 /** Find a message in this conversation with the Core's search and jump to it. */
 export function ConversationSearch() {
   const { t } = useTranslation('chat');
-  const { conversation, agentById } = useChat();
-  const reduced = useReducedMotion();
+  const [, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const { hits, waiting } = useMessageSearch(query);
   const items = hits.data?.items ?? [];
-
-  /** A hit above what is loaded is read in first, then shown. */
-  const reveal = async (messageId: string) => {
-    if (revealMessage(messageId, reduced)) return;
-    if (await loadUntil(conversation.id, messageId))
-      requestAnimationFrame(() => revealMessage(messageId, reduced));
-  };
 
   return (
     <Popover
@@ -71,13 +62,11 @@ export function ConversationSearch() {
               <PopoverClose asChild key={hit.messageId}>
                 <button
                   type="button"
-                  onClick={() => void reveal(hit.messageId)}
+                  onClick={() => setParams({ message: hit.messageId })}
                   className="flex flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-hover"
                 >
                   <span className="text-xs font-medium text-fg-secondary">
-                    {hit.author.kind === 'agent'
-                      ? agentById(legacyEntityId(hit.author.agentId))?.name
-                      : t('common:you')}
+                    <Timestamp date={hit.at} />
                   </span>
                   <span className="line-clamp-2 text-sm text-fg-secondary">
                     {splitByRanges(
@@ -97,6 +86,9 @@ export function ConversationSearch() {
               </PopoverClose>
             ))
           )}
+          {hits.data?.nextCursor && !waiting ? (
+            <p className="px-2 pt-1 text-xs text-fg-muted">{t('header.searchNewest')}</p>
+          ) : null}
         </div>
       ) : null}
     </Popover>

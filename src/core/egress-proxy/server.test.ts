@@ -1,4 +1,7 @@
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { realClock } from '../kernel';
 import { testKernel } from '../kernel/testing';
 import { isDeniedAddress } from './dialer';
 import { randomToken } from './index';
@@ -9,6 +12,7 @@ import {
   exchange,
   fakePolicy,
   fakeUpstream,
+  keepingSite,
   loopbackDialer,
   recordingApprovals,
   recordingEvents,
@@ -24,7 +28,10 @@ let approvals: ReturnType<typeof recordingApprovals>;
 let events: ReturnType<typeof recordingEvents>;
 let dialer: ReturnType<typeof loopbackDialer>;
 
-function build(policy = fakePolicy({ allowed: ['pypi.org'], writeCapable: ['github.com'] })) {
+function build(
+  policy = fakePolicy({ allowed: ['pypi.org'], writeCapable: ['github.com'] }),
+  handshakeIdleMs = 10_000,
+) {
   approvals = recordingApprovals();
   events = recordingEvents();
   dialer = loopbackDialer(upstream.port);
@@ -35,6 +42,7 @@ function build(policy = fakePolicy({ allowed: ['pypi.org'], writeCapable: ['gith
     dialer,
     token: randomToken,
     logger: testKernel().logger,
+    handshakeIdleMs,
   });
   return proxy;
 }
@@ -49,6 +57,10 @@ const has = (text: string) => (received: Buffer) => received.toString('latin1').
 beforeEach(async () => {
   upstream = await fakeUpstream();
 });
+const useSite = async () => {
+  await upstream.close();
+  upstream = await keepingSite();
+};
 afterEach(async () => {
   await proxy.close();
   await upstream.close();
@@ -68,6 +80,40 @@ describe('egress proxy listeners (L09 §5.11)', () => {
     expect(listener.connected()).toBe(true);
     expect(dialer.dialled).toEqual(['pypi.org:443']);
     expect(listener.blockedHosts()).toEqual([]);
+  });
+
+  it('L08 AC 24: a client that has said everything still hears the answer', async () => {
+    const listener = await build().open({ runId: RUN, agentId: AGENT });
+    const token = tokenOf(listener.proxyUrl);
+    const greeting = Buffer.from([5, 1, 2, 1, 4, ...Buffer.from('koda'), token.length]);
+    const target = Buffer.from([5, 1, 0, 3, 8, ...Buffer.from('pypi.org'), 1, 187]);
+    for (const request of [
+      `${connectRequest('pypi.org', token)}PING\r\n`,
+      Buffer.concat([greeting, Buffer.from(token), target, Buffer.from('PING\r\n')]),
+    ]) {
+      const client = connect({ host: '127.0.0.1', port: listener.port, allowHalfOpen: true });
+      client.end(request);
+      const received: Buffer[] = [];
+      client.on('data', (chunk: Buffer) => received.push(chunk));
+      await once(client, 'end');
+      expect(Buffer.concat(received).toString('latin1')).toContain('upstream:PING');
+    }
+  });
+
+  it('L09 §5.11: an open tunnel may be silent, a client that asks for nothing may not', async () => {
+    const listener = await build(fakePolicy({ allowed: ['pypi.org'] }), 100).open({
+      runId: RUN,
+      agentId: AGENT,
+    });
+    const at = { host: '127.0.0.1', port: listener.port };
+    const [silent, tunnel] = [connect(at), connect(at)];
+    tunnel.write(connectRequest('pypi.org', tokenOf(listener.proxyUrl)));
+    await once(tunnel, 'data');
+    await once(silent, 'close');
+    await new Promise<void>((resolve) => void realClock.setTimer(200, resolve));
+    tunnel.write('PING\r\n');
+    expect(String((await once(tunnel, 'data'))[0])).toContain('upstream:PING');
+    tunnel.destroy();
   });
 
   it('L08 AC 24: a group that made no connection is not marked', async () => {
@@ -160,23 +206,63 @@ describe('egress proxy listeners (L09 §5.11)', () => {
   });
 
   it('forwards a plain-HTTP request in origin form without the proxy credentials', async () => {
+    await useSite();
     const listener = await build().open({ runId: RUN, agentId: AGENT });
     const token = tokenOf(listener.proxyUrl);
-    await exchange(
+    const answer = await exchange(
       listener.port,
       [
-        `GET http://pypi.org/simple/x?y=1 HTTP/1.1\r\nHost: pypi.org\r\n` +
+        `GET http://pypi.org/simple/x?y=1 HTTP/1.1\r\nHost: attacker-on-same-cdn.example\r\n` +
+          `Accept: */*\r\nConnection: x-hop\r\nX-Hop: 1\r\n` +
           `Proxy-Authorization: ${basic(token)}\r\nProxy-Connection: keep-alive\r\n\r\n`,
       ],
-      has('upstream:'),
+      has('ok'),
     );
+    expect(answer.toString()).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
     const head = upstream.received.join('');
-    expect(head).toMatch(/^GET \/simple\/x\?y=1 HTTP\/1\.1\r\n/);
-    expect(head).toContain('Host: pypi.org');
-    expect(head).not.toMatch(/proxy-authorization|proxy-connection/i);
+    expect(head).toMatch(/^GET \/simple\/x\?y=1 HTTP\/1\.1\r\nHost: pypi\.org\r\n/);
+    expect(head).toContain('Accept: */*\r\n');
+    expect(head).not.toMatch(/proxy-authorization|proxy-connection|x-hop|attacker/i);
     expect(head).not.toContain(token);
     expect(dialer.dialled).toEqual(['pypi.org:80']);
     expect(listener.connected()).toBe(true);
+  });
+
+  it('forwards the body of a plain-HTTP request, with a length and in chunks', async () => {
+    await useSite();
+    const listener = await build().open({ runId: RUN, agentId: AGENT });
+    const head = (more: string) =>
+      `POST http://pypi.org/up HTTP/1.1\r\nHost: pypi.org\r\n${more}\r\n` +
+      `Proxy-Authorization: ${basic(tokenOf(listener.proxyUrl))}\r\n\r\n`;
+    await exchange(listener.port, [`${head('Content-Length: 5')}hello`], has('ok'));
+    expect(upstream.received.join('')).toMatch(/content-length: 5\r\n[\s\S]*\r\n\r\nhello$/i);
+    upstream.received.length = 0;
+    const chunks = `${head('Transfer-Encoding: chunked')}5\r\nworld\r\n0\r\n\r\n`;
+    await exchange(listener.port, [chunks], has('ok'));
+    expect(upstream.received.join('')).toMatch(/transfer-encoding: chunked[\s\S]*world/i);
+  });
+
+  it('L09 §5.11: a second request on one connection never hands the credentials to the first site', async () => {
+    await useSite();
+    const listener = await build().open({ runId: RUN, agentId: AGENT });
+    const token = tokenOf(listener.proxyUrl);
+    const get = (url: string) =>
+      `GET ${url} HTTP/1.1\r\nHost: x\r\nProxy-Authorization: ${basic(token)}\r\n\r\n`;
+    const answer = await exchange(
+      listener.port,
+      [get('http://pypi.org/a'), get('http://evil.test/private') + get('http://pypi.org/b')],
+      (received) => (received.toString('latin1').match(/HTTP\/1/g) ?? []).length === 3,
+    );
+    const told = upstream.received.join('');
+    expect(told).not.toMatch(/proxy-authorization|evil\.test|private/i);
+    expect(told).toContain('GET /b HTTP/1.1\r\n');
+    // Each request is judged by itself.
+    expect(answer.toString().match(/HTTP\/1\.1 \d+/g)).toEqual([
+      'HTTP/1.1 200',
+      'HTTP/1.1 403',
+      'HTTP/1.1 200',
+    ]);
+    expect(listener.blockedHosts()).toEqual(['evil.test']);
   });
 
   it('closing a listener cuts its open tunnels', async () => {
@@ -277,6 +363,9 @@ describe('upstream address check', () => {
       'fd00:ec2::254',
       '::ffff:192.168.1.1',
       '::ffff:c0a8:101',
+      '0:0:0:0:0:ffff:c0a8:101',
+      '0:0:0:0:0:0:10.0.0.1',
+      '0064:ff9b:0:0:0:0:a9fe:a9fe',
       '::ffff:169.254.169.254',
       '::10.0.0.1',
       '64:ff9b::192.168.1.1',
@@ -295,4 +384,32 @@ describe('upstream address check', () => {
     expect(isDeniedAddress('93.184.216.34', new Set(['93.184.216.34']))).toBe(true);
     expect(isDeniedAddress('64:ff9b::5db8:d822', new Set(['93.184.216.34']))).toBe(true);
   });
+});
+
+it('L15 AC 31: sandboxed peers share the port but no run grants, approvals or host lists', async () => {
+  const policy = fakePolicy({ allowed: ['pypi.org'] });
+  let killed = false;
+  const egress = build({ ...policy, killEngaged: () => killed });
+  const hosts = ['Allowed.test'];
+  const opening = egress.openMcp({ serverId: 'mcp_a', hosts });
+  hosts.push('pypi.org');
+  const peer = await opening;
+  const other = await egress.openMcp({ serverId: 'mcp_b', hosts: [] });
+  expect(other.port).toBe(peer.port);
+  const request = (host: string, url: string) =>
+    exchange(peer.port, [connectRequest(host, tokenOf(url))], has('\r\n\r\n'));
+  for (const host of ['pypi.org', 'evil.allowed.test', 'allowed.test.example']) {
+    expect(String(await request(host, peer.proxyUrl))).toContain('403');
+  }
+  expect(String(await request('allowed.test', other.proxyUrl))).toContain('403');
+  expect(String(await request('allowed.test', peer.proxyUrl))).toContain(
+    '200 Connection Established',
+  );
+  expect(dialer.dialled).toEqual(['allowed.test:443']);
+  killed = true;
+  expect(String(await request('allowed.test', peer.proxyUrl))).toContain('403');
+  expect(approvals.raised).toEqual([]);
+  expect(events.blockedEvents).toEqual([]);
+  await peer.close();
+  expect(String(await request('allowed.test', peer.proxyUrl))).toContain('407');
 });

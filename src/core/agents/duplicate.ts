@@ -11,32 +11,13 @@ import {
 import { agentsRoot, pickOutputDir } from './folders';
 import { refuseWiderWhileLocked, signNewAgents } from './covered';
 import { insertAgent } from './insert';
+import { copyRoutines } from './import-routines';
 import { freshSeed, uniqueName } from './names';
 import type { CallContext } from './ports';
 import { agentOf, mascotOf } from './view';
 
-/**
- * `agents.duplicate` (L10 §5.3), M1 part: identity (`<name> copy`, fresh mascot seed), brain, the
- * current instructions as version 1, tool grants and own skills (through their ports),
- * permissions, limits, `disabledSkills`, storage settings with a new default output folder (extra
- * folders are not copied: two agents never share a folder, §5.5).
- * Memory, artifacts, activity, conversations and tasks are not copied. Knowledge, routines and the
- * agent-day budget join at their milestones (L13, L18, L09).
- */
-export async function duplicate(
-  ctx: AgentsContext,
-  input: { id: string; name?: string | undefined },
-  call: CallContext,
-) {
-  const pickName = () => {
-    const taken = takenNames(ctx);
-    const source = requireAgent(ctx, input.id);
-    if (input.name === undefined) return uniqueName(source.name, taken, { first: ' copy' });
-    if (uniqueName(input.name, taken) !== input.name.trim())
-      throw new KodaError('agent.name_taken');
-    return input.name;
-  };
-  const original = requireAgent(ctx, input.id);
+function duplicateSource(ctx: AgentsContext, id: string) {
+  const original = requireAgent(ctx, id);
   refuseWiderWhileLocked(ctx, {
     mode: original.perm_mode,
     send: original.perm_send === 1,
@@ -45,14 +26,41 @@ export async function duplicate(
     publish: original.perm_publish === 1,
     audience: original.perm_audience,
   });
-  pickName();
+  return original;
+}
+
+/**
+ * `agents.duplicate` (L10 §5.3), M1 part: identity (`<name> copy`, fresh mascot seed), brain, the
+ * current instructions as version 1, tool grants and own skills (through their ports),
+ * permissions, limits, `disabledSkills`, storage settings with a new default output folder (extra
+ * folders are not copied: two agents never share a folder, §5.5).
+ * The agent's own daily limit is copied in this transaction. Memory, artifacts, activity,
+ * conversations and tasks are not copied. Knowledge rows are copied in this write.
+ */
+export async function duplicate(
+  ctx: AgentsContext,
+  input: { id: string; name?: string | undefined },
+  call: CallContext,
+) {
+  const pickName = (sourceName: string) => {
+    const taken = takenNames(ctx);
+    if (input.name === undefined) return uniqueName(sourceName, taken, { first: ' copy' });
+    if (uniqueName(input.name, taken) !== input.name.trim())
+      throw new KodaError('agent.name_taken');
+    return input.name;
+  };
+  pickName(duplicateSource(ctx, input.id).name);
   assertRoomForAgents(ctx);
   const root = await agentsRoot(ctx.folders);
+  const reserved = ctx.ids.next('agt');
+  const batch = ctx.grants.plan(reserved, ctx.grants.list(input.id), call.principal, input.id);
+  const copyBudget = await ctx.budgets.copyAgentDay(input.id, batch);
 
   const result = ctx.db.write((tx) => {
-    // Under the write lock (the root was awaited): the source, the name, limits and folders.
-    const source = requireAgent(ctx, input.id);
-    const name = pickName();
+    // The folder lookup and signature reservation can yield to another edit or a vault lock.
+    const source = duplicateSource(ctx, input.id);
+    if (ctx.covered?.unlocked()) ctx.covered.assertVerified(input.id);
+    const name = pickName(source.name);
     assertRoomForAgents(ctx);
     const outputDir = pickOutputDir(ctx.folders, root, name, otherAgentDirs(ctx));
     const instructions = ctx.store.version(source.id, source.instructions_version)?.text ?? '';
@@ -102,13 +110,17 @@ export async function duplicate(
         },
       },
       call.principal,
+      reserved,
     );
-    ctx.grants.copy(tx, source.id, id);
-    ctx.skills.copy(tx, source.id, id);
+    copyBudget(id, tx);
+    copyRoutines(ctx, tx, source.id, id);
+    ctx.routines?.copy(tx, source.id, id, call.principal);
+    ctx.skills.copy(tx, source.id, id, call.principal);
+    ctx.knowledge?.copyItems(tx, source.id, id);
     ctx.skills.setDisabled(tx, id, ctx.skills.disabledSkills(source.id));
     return { id, outputDir, changeSeq: ctx.feed.head() };
   });
-  ensureOutputDir(ctx, result.outputDir);
   await signNewAgents(ctx, [result.id]);
+  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir, result.id);
   return { value: agentOf(requireAgent(ctx, result.id), ctx.views), changeSeq: result.changeSeq };
 }

@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { scaleIn, useVariants } from '@/design-system/motion';
@@ -31,6 +32,9 @@ export function ComposerMenu({
 }: ComposerMenuProps) {
   const { t } = useTranslation('chat');
   const variants = useVariants(scaleIn);
+  useLayoutEffect(() => {
+    document.getElementById(`${id}-${activeIndex}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [id, activeIndex]);
 
   return (
     <motion.div

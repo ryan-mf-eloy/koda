@@ -1,6 +1,8 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { WriteTx } from '../db';
+import { createAgents } from './agents';
 import { KodaError } from '../kernel';
 import type { Agent } from '@koda/contracts/entities/agent';
 import { DEVICE, LOCAL, agentsHarness, validForm, type AgentsHarness } from './testing';
@@ -175,6 +177,15 @@ describe('output and extra folders (L10 §5.5)', () => {
 
     const outside = join(h.home, 'Projects', 'out');
     expect(await dirError(outside, id, 1)).toBe('folder.untrusted');
+    const asked = await failure(
+      h.service.update({ id, rev: 1, patch: { storage: { outputDir: outside } } }, LOCAL),
+    );
+    // The question about the folder names it as it is on disk, with its config files (R5557).
+    expect(asked.messageRef.params).toEqual({
+      field: 'outputDir',
+      path: join(realpathSync.native(h.home), 'Projects', 'out'),
+      files: 'AGENTS.md, .mcp.json',
+    });
     h.trusted.add(join(realpathSync.native(h.home), 'Projects', 'out'));
     const { value } = await h.service.update(
       { id, rev: 1, patch: { storage: { outputDir: outside } } },
@@ -270,4 +281,37 @@ describe('output and extra folders (L10 §5.5)', () => {
     );
     expect(error.code).toBe('storage.invalid_dir');
   });
+});
+
+it('returns measured usage, updates status after a limit edit and invalidates a moved output folder', async () => {
+  h = agentsHarness();
+  const { id } = await newAgent();
+  const seen: string[] = [];
+  let measured = true;
+  const deps = {
+    ...h.deps,
+    accounting: {
+      summary: () =>
+        measured ? { usedBytes: 2048, status: 'ok' as const } : { usedBytes: null, status: null },
+      invalidate(tx: WriteTx, agent: string) {
+        tx.afterCommit(() => {
+          measured = false;
+          seen.push('invalidated ' + agent);
+        });
+      },
+      onLimitChanged(tx: WriteTx, agent: string) {
+        tx.afterCommit(() => seen.push('changed ' + agent));
+      },
+    },
+  };
+  const { service } = createAgents(deps);
+  const result = await service.update(
+    { id, rev: 1, patch: { storage: { limitBytes: 4 * 1024 ** 3 } } },
+    LOCAL,
+  );
+  expect(result.value.storage).toMatchObject({ usedBytes: 2048, status: 'ok' });
+  const outputDir = join(h.home, 'Koda', 'other');
+  await service.update({ id, rev: 2, patch: { storage: { outputDir } } }, LOCAL);
+  expect((await service.get({ id })).storage.usedBytes).toBeNull();
+  expect(seen).toEqual(['changed ' + id, 'invalidated ' + id]);
 });

@@ -1,18 +1,26 @@
+import { ApprovalWarning } from '@/features/providers';
+import { useAnswerGate } from '@/features/computer';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { ChevronLeft, ChevronRight, LocateFixed } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SkillApprovalReview } from '@/features/agents';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
+import { ON_THIS_COMPUTER } from '@/services';
+import { approvalFacts } from '@/shared/lib/approval-facts';
 import { useAnswerEntries } from '@/shared/lib/deferred-answers';
 import { useReducedMotion } from '@/shared/preferences';
+import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
 import { useNow } from '@/shared/live';
 import {
   answerDecision,
   canAnswer,
   canUndo,
+  cancelOf,
   deferDecision,
   pendingAnnouncement,
   revealMessage,
@@ -50,8 +58,10 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
   const current = pending[index];
   const local = useRef<HTMLDivElement | null>(null);
 
-  const decide = (optionId: string) =>
-    current ? answerDecision(current.block.id, optionId) : Promise.resolve(false);
+  const { screen } = useAnswerGate(current?.block.id);
+
+  const decide = (optionId: string, clickAt?: number) =>
+    current ? answerDecision(current.block.id, optionId, clickAt) : Promise.resolve(false);
   const submit = (values: Parameters<typeof submitForm>[1]) =>
     current ? submitForm(current.block.id, values) : Promise.resolve(false);
 
@@ -72,7 +82,9 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       ) {
         event.preventDefault();
         const option = block.options[digit - 1];
-        if (option && !answers[block.id]) deferDecision(block.id, option.id);
+        // Only the pointer answers while an agent has the screen: the open card says why.
+        if (screen) setOpen(current.key);
+        else if (option && !answers[block.id]) deferDecision(block.id, option.id, block.expiresAt);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         setCursor(
@@ -102,9 +114,12 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
 
   // A held answer opens the card so its Undo is in reach.
   const expanded = open === current.key || answers[current.block.id]?.phase === 'held';
-  const answerLabel =
-    current.block.type === 'form'
-      ? t('pending.fillIn', { count: current.block.fields.length })
+  const fields = current.block.type === 'form' ? current.block.fields : [];
+  const elsewhere = !ON_THIS_COMPUTER && fields.some((field) => field.kind === 'secret');
+  const answerLabel = elsewhere
+    ? t('common:actions.open')
+    : current.block.type === 'form'
+      ? t('pending.fillIn', { count: fields.length })
       : t('pending.answer');
 
   return (
@@ -117,17 +132,24 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       exit="exit"
       role="region"
       aria-label={label}
-      className="flex flex-col rounded-xl border border-warning-line bg-surface shadow-md outline-none focus-visible:ring-3 focus-visible:ring-hover"
+      className="flex flex-col rounded-xl bg-raised shadow-float outline-none focus-visible:ring-3 focus-visible:ring-hover"
     >
-      <div className="flex min-h-11 items-center gap-2.5 py-1.5 pr-1.5 pl-2.5">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5 pr-1.5 pl-2.5">
         {agent ? (
           <AgentAvatar agent={agent} mood="waiting" size="sm" label={null} animated={false} />
         ) : null}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium text-fg">{current.block.title}</span>
+        <div className="flex min-w-0 flex-1 basis-48 flex-col">
+          <span
+            className={cn('text-sm font-medium text-fg', expanded ? 'wrap-anywhere' : 'truncate')}
+          >
+            {current.block.id.startsWith('eli_')
+              ? translateMessage({ key: current.block.title })
+              : current.block.title}
+          </span>
+          <ApprovalWarning approval={current.approval?.source} />
           <span className="truncate text-xs text-fg-muted">
             {label}
-            {current.approval ? <Expiry expiresAt={current.approval.expiresAt} /> : null}
+            {current.block.expiresAt ? <Expiry expiresAt={current.block.expiresAt} /> : null}
             {pending.length > 1 ? (
               <span className="tabular">
                 {' · '}
@@ -136,60 +158,71 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
             ) : null}
           </span>
         </div>
-        {pending.length > 1 ? (
-          <>
-            <IconButton
-              label={t('pending.previous')}
-              size="sm"
-              onClick={() => setCursor((index - 1 + pending.length) % pending.length)}
-            >
-              <ChevronLeft strokeWidth={1.75} />
-            </IconButton>
-            <IconButton
-              label={t('pending.next')}
-              size="sm"
-              onClick={() => setCursor((index + 1) % pending.length)}
-            >
-              <ChevronRight strokeWidth={1.75} />
-            </IconButton>
-          </>
-        ) : null}
-        <IconButton
-          label={t('pending.show')}
-          size="sm"
-          disabled={!current.messageId}
-          onClick={() => current.messageId && revealMessage(current.messageId, reduced)}
-        >
-          <LocateFixed strokeWidth={1.75} />
-        </IconButton>
-        <Button
-          variant={expanded ? 'secondary' : 'primary'}
-          size="sm"
-          aria-expanded={expanded}
-          onClick={() => setOpen(expanded ? null : current.key)}
-        >
-          {expanded ? t('pending.hide') : answerLabel}
-        </Button>
+        <div className="ml-auto flex items-center gap-2.5">
+          {pending.length > 1 ? (
+            <>
+              <IconButton
+                label={t('pending.previous')}
+                size="sm"
+                onClick={() => setCursor((index - 1 + pending.length) % pending.length)}
+              >
+                <ChevronLeft strokeWidth={1.75} />
+              </IconButton>
+              <IconButton
+                label={t('pending.next')}
+                size="sm"
+                onClick={() => setCursor((index + 1) % pending.length)}
+              >
+                <ChevronRight strokeWidth={1.75} />
+              </IconButton>
+            </>
+          ) : null}
+          <IconButton
+            label={t('pending.show')}
+            title={t('pending.show')}
+            size="sm"
+            disabled={!current.messageId}
+            onClick={() => current.messageId && revealMessage(current.messageId, reduced)}
+          >
+            <LocateFixed strokeWidth={1.75} />
+          </IconButton>
+          <Button
+            variant={expanded ? 'secondary' : 'primary'}
+            size="sm"
+            aria-expanded={expanded}
+            onClick={() => setOpen(expanded ? null : current.key)}
+          >
+            {expanded ? t('pending.hide') : answerLabel}
+          </Button>
+        </div>
       </div>
       <PendingAnnouncer
-        expiresAt={current.approval?.expiresAt ?? null}
+        expiresAt={current.block.expiresAt ?? null}
         held={answers[current.block.id]?.phase === 'held'}
       />
       {expanded ? (
         <div key={current.key} className="max-h-[40vh] overflow-y-auto px-1.5 pb-1.5">
+          {current.approval?.skillId && (
+            <SkillApprovalReview id={current.approval.skillId} approvalId={current.approval.id} />
+          )}
           {current.block.type === 'decision' ? (
             <DecisionBlock
               block={current.block}
               onAnswer={decide}
-              expiresAt={() => current.approval?.expiresAt}
+              expiresAt={() =>
+                current.approval?.expiresAt ?? approvalFacts(current.block.id)?.expiresAt
+              }
               compact
+              facts={current.approval?.about !== undefined}
             />
           ) : (
             <FormBlock
               block={current.block}
               onSubmit={submit}
+              onCancel={cancelOf(current.block.id)}
               undoable={canUndo(current.block.id)}
               unavailable={!canAnswer(current.block.id)}
+              expiresAt={() => approvalFacts(current.block.id)?.expiresAt}
               compact
             />
           )}

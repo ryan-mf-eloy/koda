@@ -1,10 +1,10 @@
 import type { ContextCategoryId } from '@koda/contracts/entities/context';
-import type { Envelope, HistoryEntry, HistoryToolCall } from '../ports';
+import type { ContextRun, Envelope, HistoryEntry, HistoryToolCall } from '../ports';
 import * as T from '../prompts/templates';
 import type {
   AssistantPromptMessage,
   PromptMessage,
-  TextPart,
+  UserPart,
   ToolPromptMessage,
   ToolResultPart,
 } from './prompt';
@@ -18,9 +18,25 @@ import type {
  * its triggering message (§5.1.1 item 3); a missing blob leaves a one-line marker (§6).
  */
 
+function replayId(call: HistoryToolCall) {
+  return call.toolName === 'web_search' ? call.stepId : (call.providerCallId ?? call.stepId);
+}
+
 export type TurnOf = (runId: string) => string | 'missing' | null;
 
+function visible(call: HistoryToolCall, scope: HistoryInput['scope']) {
+  const origin = call.searchOrigin;
+  return (
+    origin === undefined ||
+    (origin !== null &&
+      origin.sessionId === scope.sessionId &&
+      origin.agentId === scope.agentId &&
+      origin.modelId === scope.modelId)
+  );
+}
+
 export interface HistoryInput {
+  scope: Pick<ContextRun, 'sessionId' | 'agentId' | 'modelId'>;
   entries: readonly HistoryEntry[];
   /** The run being assembled: its triggering message gets `currentTurn`. */
   currentRunId: string;
@@ -69,6 +85,16 @@ export function resultTextOf(call: HistoryToolCall): { text: string; error: bool
   return { text: T.NO_RESULT[call.status], error: true };
 }
 
+// Buffer.toJSON would expand the media before inspection can hash it.
+function mediaView(bytes: Uint8Array) {
+  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+function modelPart(part: UserPart): UserPart {
+  if (part.type === 'file') return { ...part, data: mediaView(part.data) };
+  if (part.type === 'image') return { ...part, image: mediaView(part.image) };
+  return part;
+}
+
 export function convertHistory(input: HistoryInput): HistoryOutput {
   const messages: PromptMessage[] = [];
   const categories: Partial<Record<ContextCategoryId, number>> = {};
@@ -82,13 +108,17 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
       continue;
     }
     if (entry.kind === 'user') {
-      const parts: TextPart[] = [];
+      const parts: UserPart[] = [];
       let text = entry.authorLabel ? `[${entry.authorLabel}]: ${entry.text}` : entry.text;
       if (entry.deliveredBy?.taint === 'tainted') {
         text = input.envelope.wrap(`run:${entry.deliveredBy.runId}`, text);
       }
       parts.push({ type: 'text', text });
       add('messages', input.count(text, entry.messageId));
+      for (const a of entry.attachments ?? []) {
+        parts.push(modelPart(a.part));
+        add('files', a.tokens);
+      }
       const isCurrent =
         entry.triggeredRunId === input.currentRunId ||
         (input.currentInputMessageId !== null && entry.messageId === input.currentInputMessageId);
@@ -119,8 +149,8 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
       add('messages', input.count(entry.text));
     }
     const results: ToolResultPart[] = [];
-    for (const call of entry.toolCalls) {
-      const id = call.providerCallId ?? call.stepId;
+    for (const call of entry.toolCalls.filter((c) => visible(c, input.scope))) {
+      const id = replayId(call);
       const argsText = JSON.stringify(call.args ?? {});
       content.push({
         type: 'tool-call',
@@ -134,8 +164,21 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
         type: 'tool-result',
         toolCallId: id,
         toolName: call.toolName,
-        output: { type: result.error ? 'error-text' : 'text', value: result.text },
+        output: call.image
+          ? {
+              type: 'content',
+              value: [
+                { type: 'text', text: result.text },
+                {
+                  type: 'file',
+                  mediaType: call.image.mediaType,
+                  data: { type: 'data', data: mediaView(call.image.bytes) },
+                },
+              ],
+            }
+          : { type: result.error ? 'error-text' : 'text', value: result.text },
       });
+      if (call.image) add('files', call.image.tokens);
       add(toolCategory(call.toolName), input.count(result.text));
     }
     if (content.length === 0) continue;

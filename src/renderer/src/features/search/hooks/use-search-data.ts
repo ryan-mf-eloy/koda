@@ -1,41 +1,58 @@
+import { useMemo } from 'react';
 import {
-  loadAgentViews,
-  loadConversationViews,
-  loadProviderViews,
-  services,
-  useResource,
+  legacyEntityId,
+  usePagedQueries,
+  useAgentViews,
+  useConversationViews,
+  useLeadAgent,
+  usePagedQuery,
+  useProviderViews,
+  useQuery,
+  useTaskList,
 } from '@/services';
+import { projectInput, useProjects, type Project } from '@/services/code';
 import type { SearchData } from '../lib/build-index';
 
-/**
- * A legacy list, or nothing when its module is not served yet (desktop before its milestone,
- * L30 §5.3): quick search still works with what is there instead of failing as a whole.
- */
-function orEmpty<T>(load: Promise<T[]>): Promise<T[]> {
-  return load.catch(() => []);
-}
+/** What the window already knows, for the empty query and to dress the hits of the Core. */
+const TASKS_INPUT = { sort: 'updated', limit: 50 } as const;
 
-async function loadSearchData(): Promise<SearchData> {
-  const [agents, conversations, tasks, automations, repos, providers, inbox] = await Promise.all([
-    orEmpty(loadAgentViews()),
-    orEmpty(loadConversationViews()),
-    orEmpty(services.tasks.list()),
-    orEmpty(services.automations.list()),
-    orEmpty(services.code.repos()),
-    orEmpty(loadProviderViews()),
-    orEmpty(services.inbox.list()),
-  ]);
-  const pullRequests = (
-    await Promise.all(repos.map((repo) => orEmpty(services.code.pullRequests(repo.id))))
-  ).flat();
-  return { agents, conversations, tasks, automations, repos, pullRequests, providers, inbox };
-}
+/** The review cache of the trusted projects. Opening search must never poll a forge (R3260). */
+const cachedPulls = (projects: Project[]) =>
+  projects
+    .filter((repo) => repo.trust === 'trusted' && repo.host !== 'local')
+    .map((repo) => ({ ...projectInput(repo.id), state: 'all', cacheOnly: true }) as const);
+
+const NONE: never[] = [];
 
 /**
- * Everything quick search ranks locally (commands, settings and the modules not served by
- * `search.query` yet). Agents and conversations for a typed query come from `search.query`
- * (`useCoreSearch`). The palette mounts on open, so this reloads each time.
+ * Each list fills in on its own: one that is late, fails or is not served leaves its rows out,
+ * and the commands work meanwhile. Typed queries are ranked by the Core (`useCoreSearch`).
  */
-export function useSearchData() {
-  return useResource(() => loadSearchData(), []);
+export function useSearchData(): SearchData {
+  const agents = useAgentViews().data ?? NONE;
+  const conversations = useConversationViews().data ?? NONE;
+  const providers = useProviderViews().data ?? NONE;
+  const repos = useProjects().data ?? NONE;
+  const tasks = useTaskList(TASKS_INPUT).items;
+  const automations = usePagedQuery('automations.list', {}).items;
+  const needsYou = useQuery('search.home', {}).data?.needsYou ?? NONE;
+  const lead = useLeadAgent();
+  const inputs = useMemo(() => cachedPulls(repos), [repos]);
+  const pulls = usePagedQueries('code.listPulls', inputs);
+  return useMemo(
+    () => ({
+      agents,
+      conversations,
+      providers,
+      repos,
+      tasks,
+      automations,
+      needsYou,
+      lead,
+      pullRequests: pulls.flatMap((list) =>
+        list.items.map((pull) => ({ ...pull, repoId: legacyEntityId(pull.repoId) })),
+      ),
+    }),
+    [agents, conversations, providers, repos, tasks, automations, needsYou, lead, pulls],
+  );
 }

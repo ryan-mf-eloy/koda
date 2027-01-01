@@ -1,7 +1,10 @@
 import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { formatNumber } from '@/shared/lib/format';
 import { Link } from 'react-router';
-import type { Pipeline, PullRequest, SourceControlState } from '@/domain';
+import type { SourceControlState } from '@/domain';
+import type { HomePull, HomePipeline } from '../lib/summary';
+import { conceptIcons } from '@/design-system/icons';
 import { Button } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { capRows, changeTotals, type CurrentWorktree } from '../lib/summary';
@@ -14,11 +17,12 @@ import { SubHeading } from './SubHeading';
 
 export interface GitSectionProps {
   current?: CurrentWorktree;
-  sourceControl?: SourceControlState;
+  sourceControl?: Pick<SourceControlState, 'changes' | 'branch'> & { truncated?: boolean };
+  partialActivity?: boolean;
   /** Open and draft pull requests across repositories, in reading order. */
-  pulls: PullRequest[];
+  pulls: HomePull[];
   /** Runs of the current repository, newest first. */
-  pipelines: Pipeline[];
+  pipelines: HomePipeline[];
   /** `owner/name` of a repository id. */
   repoLabel: (repoId: string) => string;
   maxPulls: number;
@@ -30,6 +34,7 @@ export interface GitSectionProps {
 export function GitSection({
   current,
   sourceControl,
+  partialActivity,
   pulls,
   pipelines,
   repoLabel,
@@ -38,13 +43,13 @@ export function GitSection({
   now,
 }: GitSectionProps) {
   const { t, i18n } = useTranslation('home');
-  const number = (value: number) => value.toLocaleString(i18n.language);
+  const number = (value: number) => formatNumber(value, i18n.language);
   const to = current ? `/code/${current.repo.id}` : '/code';
 
   if (!current) {
     return (
       <section aria-labelledby="home-git" className="flex min-w-0 flex-col gap-1">
-        <SectionHeading id="home-git" title={t('git.title')} to={to} linkLabel={t('git.open')} />
+        <SectionHeading id="home-git" title={t('git.title')} to={to} />
         <div className="flex flex-col items-start gap-3 py-2">
           <p className="max-w-96 text-sm text-fg-secondary">{t('git.empty')}</p>
           <Button asChild size="sm">
@@ -63,7 +68,8 @@ export function GitSection({
 
   return (
     <section aria-labelledby="home-git" className="flex min-w-0 flex-col gap-1">
-      <SectionHeading id="home-git" title={t('git.title')} to={to} linkLabel={t('git.open')} />
+      <SectionHeading id="home-git" title={t('git.title')} to={to} />
+      {partialActivity && <p className="text-xs text-fg-muted">{t('git.partial')}</p>}
       <Link to={`/code/${repo.id}/changes/${worktree.id}`} className={rowLink}>
         <GitBranch aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
         <span className="sr-only">{t('git.changes')}: </span>
@@ -76,9 +82,15 @@ export function GitSection({
         <span
           className={cn('shrink-0 text-xs', totals.files ? 'text-fg-secondary' : 'text-fg-muted')}
         >
-          {totals.files ? t('git.files', { count: totals.files }) : t('git.clean')}
+          {!sourceControl
+            ? '—'
+            : sourceControl.truncated
+              ? t('git.filesAtLeast', { count: totals.files })
+              : totals.files
+                ? t('git.files', { count: totals.files })
+                : t('git.clean')}
         </span>
-        {totals.files ? (
+        {totals.files && !sourceControl?.truncated ? (
           <span className="shrink-0 font-mono text-xs tabular">
             <span className="text-success">+{number(totals.added)}</span>{' '}
             <span className="text-danger">−{number(totals.removed)}</span>
@@ -87,7 +99,9 @@ export function GitSection({
       </Link>
 
       <div className="flex flex-col">
-        <SubHeading count={pulls.length}>{t('git.pulls')}</SubHeading>
+        <SubHeading icon={conceptIcons.pullRequest} count={pulls.length}>
+          {t('git.pulls')}
+        </SubHeading>
         {pullRows.shown.length ? (
           <ul className="flex flex-col">
             {pullRows.shown.map((pull) => (
@@ -105,7 +119,7 @@ export function GitSection({
       </div>
 
       <div className="flex flex-col">
-        <SubHeading>{t('git.pipelines')}</SubHeading>
+        <SubHeading icon={conceptIcons.pipeline}>{t('git.pipelines')}</SubHeading>
         {pipelineRows.shown.length ? (
           <ul className="flex flex-col">
             {pipelineRows.shown.map((pipeline) => (

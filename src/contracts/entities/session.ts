@@ -32,6 +32,8 @@ export const SessionViewSchema = z.object({
   conversationId: idSchema('cnv'),
   reason: SessionReasonSchema,
   seed: SessionSeedSchema,
+  parentSessionId: SessionIdSchema.optional(),
+  predecessorSessionId: SessionIdSchema.optional(),
   status: z.enum(['active', 'closed']),
   createdAt: IsoTime,
   closedAt: IsoTime.nullable(),
@@ -159,6 +161,8 @@ export const RunViewSchema = z.object({
    * reported (an older Core, the mock); treat as not clean. Additive at 0.4.0.
    */
   sessionTaint: z.enum(['clean', 'exposed', 'tainted']).optional(),
+  /** The host still has to hear of the stop (L24b §5.24). Additive at 0.11.0. */
+  stopping: z.literal(true).optional(),
 });
 
 /**

@@ -1,39 +1,43 @@
 import { useTranslation } from 'react-i18next';
 import { MascotLoader } from '@/design-system/mascots';
 import type { StarterAgent } from '@/domain';
-import { StepHeading } from './StepHeading';
 import { StarterCard } from './StarterCard';
+import { StepFrame } from './StepFrame';
 
 export interface TeamStepProps {
-  starters: StarterAgent[] | undefined;
-  selected: string[];
+  starters: readonly StarterAgent[] | undefined;
+  selected: readonly string[];
   onToggle: (id: string) => void;
+  onNext: () => void;
 }
 
 const SHOWN = 6;
 
 /** Step 3: choose the first teammates (three preselected). */
-export function TeamStep({ starters, selected, onToggle }: TeamStepProps) {
+export function TeamStep({ starters, selected, onToggle, onNext }: TeamStepProps) {
   const { t } = useTranslation('onboarding');
   return (
-    <div className="flex flex-col gap-5">
-      <StepHeading title={t('team.title')} description={t('team.description')} />
-      <div className="grid grid-cols-2 gap-2">
-        {starters ? (
-          starters
-            .slice(0, SHOWN)
-            .map((starter) => (
-              <StarterCard
-                key={starter.id}
-                starter={starter}
-                selected={selected.includes(starter.id)}
-                onToggle={() => onToggle(starter.id)}
-              />
-            ))
-        ) : (
-          <MascotLoader variant="inline" className="col-span-2 py-8" />
-        )}
-      </div>
-    </div>
+    <StepFrame
+      title={t('team.title')}
+      primaryLabel={
+        selected.length ? t('team.continue', { count: selected.length }) : t('team.skip')
+      }
+      onPrimary={onNext}
+    >
+      {starters ? (
+        <div className="grid w-full grid-cols-3 gap-x-2 gap-y-3">
+          {starters.slice(0, SHOWN).map((starter) => (
+            <StarterCard
+              key={starter.id}
+              starter={starter}
+              selected={selected.includes(starter.id)}
+              onToggle={() => onToggle(starter.id)}
+            />
+          ))}
+        </div>
+      ) : (
+        <MascotLoader variant="inline" className="py-8" />
+      )}
+    </StepFrame>
   );
 }

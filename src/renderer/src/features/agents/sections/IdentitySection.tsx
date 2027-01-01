@@ -27,7 +27,7 @@ export function IdentitySection() {
           <Input value={draft.role} onChange={(event) => set('role', event.target.value)} />
         </Field>
       </div>
-      <Field label={t('identity.description')} hint={t('identity.descriptionHint')}>
+      <Field label={t('identity.description')} info={t('identity.descriptionHint')}>
         <Textarea
           autoGrow
           minRows={2}

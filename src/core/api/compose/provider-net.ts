@@ -2,6 +2,7 @@ import type { CatalogueModule } from '../../catalogue';
 import {
   createProviderNet,
   createScriptedModels,
+  type DesktopServer,
   type EffortMapper,
   type ProviderNet,
   type ScriptedModels,
@@ -57,6 +58,8 @@ export function buildProviderNet(
     usage: UsageLedger;
     catalogue: CatalogueModule;
     providers: Late<Providers>;
+    pin: (agentId: string, modelId: string) => string | null;
+    desktopServer?: DesktopServer | undefined;
   },
 ): ProviderNet & { scripted: ScriptedModels | undefined } {
   const network = k.ports.network ?? {};
@@ -65,15 +68,20 @@ export function buildProviderNet(
   const scripted =
     __KODA_TEST_HOOKS__ && !k.ports.fakeModel ? createScriptedModels(k.clock) : undefined;
   const net = createProviderNet({
+    logger: k.logger,
     clock: k.clock,
     ids: k.ids,
     secrets: deps.secrets.store,
     redactor: deps.redactor,
     usage: { record: (event) => deps.usage.record(event) },
     effort: effortMapperOf(deps.catalogue),
-    targets: { target: (modelId) => deps.providers.get().targets.target(modelId) },
+    targets: {
+      target: (modelId, credentialId) => deps.providers.get().targets.target(modelId, credentialId),
+    },
+    pin: deps.pin,
     userHosts: userHostsOf(deps.providers),
     proxy: network.proxy,
+    desktopServer: deps.desktopServer,
     resolver: network.resolver,
     testBase: __KODA_TEST_HOOKS__ ? network.testProviderBase : undefined,
     testModels: __KODA_TEST_HOOKS__ ? network.testModels : undefined,

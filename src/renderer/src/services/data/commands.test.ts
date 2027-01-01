@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { KodaError } from '@koda/contracts/errors';
+import { KodaError } from '@koda/contracts/errors';
 import { fixtureId } from '../mock-core';
 import { COMMAND_LIMITS } from './commands';
 import { createHarness, delayReplies, wrapClient, type Harness } from './test-harness';
@@ -84,6 +84,19 @@ describe('runCommand (L30 §4.2, §5.4)', () => {
     expect(error?.code).toBe('agent.invalid_transition');
     expect(entry.data).toBe(previous);
     expect(h.toasts).toEqual([{ key: 'agent.invalid_transition' }]);
+  });
+
+  it('L23 §5.4: "no" to a question of the system shows no words where the caller needs none', async () => {
+    const h = createHarness();
+    const set = vi.spyOn(h.core.client.settings, 'set');
+    set.mockRejectedValue(new KodaError('rpc.cancelled'));
+    const input = { key: 'computer.desktop.uinputOptIn', value: true } as const;
+    await expect(
+      h.layer.runCommand('settings.set', input, { cancelNotice: false }),
+    ).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    expect(h.toasts).toEqual([]);
+    await expect(h.layer.runCommand('settings.set', input)).rejects.toThrow();
+    expect(h.toasts).toEqual([{ key: 'rpc.cancelled' }]);
   });
 
   it('L30 AC 9: a validation error is returned to the caller with no toast', async () => {
@@ -213,6 +226,27 @@ describe('runCommand (L30 §4.2, §5.4)', () => {
     expect(resume?.at).toBeGreaterThanOrEqual((pause?.at ?? 0) + 300);
   });
 
+  it('an immediate command (the page is leaving) is posted in the same task, ahead of the queue', async () => {
+    const h = createHarness({
+      client: (core) => delayReplies(core.client, ['agents.pause', 'agents.resume'], 300),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    void h.layer.runCommand('agents.pause', { id: nova });
+    await vi.advanceTimersByTimeAsync(10);
+    // `agents.pause` is still on its way; a queued command would wait for it.
+    void h.layer.runCommand('agents.resume', { id: nova }, { immediate: true });
+    expect(h.callsTo('agents.resume')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+
+  it('a queued command is not posted in the same task (the contrast of the immediate one)', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    void h.layer.runCommand('agents.pause', { id: nova });
+    expect(h.callsTo('agents.pause')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(10);
+  });
+
   it('commands on different entities run concurrently', async () => {
     const h = createHarness({ client: (core) => delayReplies(core.client, ['agents.pause'], 300) });
     await vi.advanceTimersByTimeAsync(0);
@@ -233,6 +267,20 @@ describe('runCommand (L30 §4.2, §5.4)', () => {
     expect(h.calls).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(COMMAND_LIMITS.offlineWindowMs * 40);
     await Promise.all(queued);
+  });
+
+  it('L03 R14, R5676: a paired device sends no secret, not even to be refused', async () => {
+    const h = createHarness({ target: 'pwa' });
+    await vi.advanceTimersByTimeAsync(0);
+    const { error } = await settle(
+      h.layer.runCommand('secrets.submitRequested', {
+        requestId: `sfm_${'0'.repeat(26)}`,
+        value: 'not-a-real-secret',
+      }),
+    );
+    expect(error?.code).toBe('rpc.forbidden');
+    expect(h.callsTo('secrets.submitRequested')).toEqual([]);
+    expect(h.toasts).toEqual([{ key: 'common.local_only' }]);
   });
 
   it('L30 AC 35: sensitive commands carry no key and are never resent; the entry rolls back, refetches and one toast shows', async () => {

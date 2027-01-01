@@ -1,6 +1,6 @@
 import { KodaError } from '../../kernel';
-import type { HostResolver } from '../egress';
-import { METADATA_HOSTNAMES, bareHost, classifyAddress } from '../ip';
+import { systemResolver, type HostResolver } from '../egress';
+import { METADATA_HOSTNAMES, bareHost, classifyAddress } from '@koda/contracts/security/ip';
 import type { ConsumerPolicy, GuardedConsumer } from './consumers';
 
 /**
@@ -13,6 +13,7 @@ import type { ConsumerPolicy, GuardedConsumer } from './consumers';
 
 /** One TCP listener: its bound address (as `/proc/net/tcp{,6}` shows it) and port. */
 export interface Listener {
+  inode: string;
   address: string;
   port: number;
 }
@@ -34,7 +35,7 @@ export interface KodaPorts {
 
 /** `media_allowlist` (L03 §5.10): host plus optional path prefix. */
 export interface MediaAllowlist {
-  allows(url: URL): boolean;
+  source(url: URL): 'default' | 'user' | null;
 }
 
 export interface TargetContext {
@@ -77,7 +78,7 @@ export function portOf(url: URL): number {
 }
 
 /** The checks that need no DNS: scheme, userinfo, metadata names. */
-export function checkShape(url: URL, policy: ConsumerPolicy): void {
+export function checkShape(url: URL, policy: Pick<ConsumerPolicy, 'httpsOnly'>): void {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new KodaError('net.blocked_scheme', { detail: 'scheme' });
   }
@@ -150,11 +151,13 @@ async function loopbackTarget(
   if (owned.length === 0) return undefined;
   const everyone = (await deps.sessionPorts.all()).filter((l) => l.port === port);
   for (const address of candidates) {
-    const mine = owned.filter((l) => accepts(l.address, address)).length;
-    if (mine === 0) continue;
-    // Another process listening where this connection could land: not the session's server.
-    const all = everyone.filter((l) => accepts(l.address, address)).length;
-    if (all > mine) return undefined;
+    const inodes = (listeners: readonly Listener[]) =>
+      new Set(listeners.filter((l) => accepts(l.address, address)).map((l) => l.inode));
+    const mine = inodes(owned);
+    if (mine.size === 0) continue;
+    // Sharing descriptors across processes must not hide a foreign SO_REUSEPORT listener.
+    const all = inodes(everyone);
+    if (all.size !== mine.size || [...all].some((id) => !mine.has(id))) return undefined;
     return { host, port, address, loopback: true };
   }
   return undefined;
@@ -172,11 +175,26 @@ export async function checkTarget(
   const exception = await loopbackTarget(host, port, ctx, deps);
   if (exception) return exception;
   if (!ctx.policy.ports.includes(port)) throw blocked('port');
+  return publicTarget(host, port, deps.resolver);
+}
+
+/** Repository fetches bind the exact reviewed port and disable redirects in Git. */
+export function pinRepository(url: URL, resolver: HostResolver = systemResolver) {
+  checkShape(url, { httpsOnly: true });
+  if (!portOf(url)) throw blocked('port');
+  return publicTarget(normalise(url.hostname), portOf(url), resolver);
+}
+
+async function publicTarget(
+  host: string,
+  port: number,
+  resolver: HostResolver,
+): Promise<CheckedTarget> {
   let addresses: readonly string[];
   if (classifyAddress(host) !== undefined) addresses = [host];
   else {
     try {
-      addresses = await deps.resolver(host);
+      addresses = await resolver(host);
     } catch {
       throw new KodaError('net.unreachable', { detail: 'dns lookup failed' });
     }

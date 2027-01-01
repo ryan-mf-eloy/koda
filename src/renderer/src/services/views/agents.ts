@@ -7,6 +7,7 @@ import type {
 } from '@koda/contracts/entities/agent';
 import type { Agent, AgentTemplate, MessageRef } from '@/domain';
 import { coreEntityId, coreModelId, legacyEntityId, legacyModelId } from '../legacy/fixture-ids';
+import { agentRuntimeView, applyRuntimePatch, type AgentRuntimeView } from './agent-runtime';
 import type { AgentExtras } from './agent-extras';
 
 /**
@@ -15,7 +16,10 @@ import type { AgentExtras } from './agent-extras';
  * `AgentExtras`. On the web target ids are the fixture slugs the unmigrated screens route by
  * (`legacyEntityId`); `coreId` is always the contract id.
  */
-export interface AgentView extends Agent {
+export interface AgentView extends Agent, AgentRuntimeView {
+  knowledgeAutoInject?: boolean;
+  /** L23 §5.2. Beside `permissions`, so that a change of another permission does not send it. */
+  browserProfile?: CoreAgent['permissions']['browserProfile'];
   coreId: CoreAgent['id'];
   rev: number;
   state: CoreAgent['state'];
@@ -25,6 +29,8 @@ export interface AgentView extends Agent {
   /** Null = model default. */
   maxOutputTokens: number | null;
   autoCompact: boolean;
+  /** L10 §2: runs at once, and the steps and minutes of one run. */
+  limits: CoreAgent['limits'];
   /** False while storage usage is unknown (the Core reports it from M4). */
   usageKnown: boolean;
 }
@@ -35,23 +41,33 @@ const noText: Translate = () => '';
 
 const ZERO_BREAKDOWN = { artifacts: 0, memory: 0, knowledge: 0, cache: 0 };
 
+function collections(row?: CoreAgent) {
+  return {
+    memory: row?.memory ?? [],
+    knowledge: row?.knowledge ?? [],
+    skills: (row?.skills ?? []).map((item) =>
+      item.agentId ? { ...item, agentId: legacyEntityId(item.agentId) } : item,
+    ),
+    artifacts: (row?.artifacts ?? []).map((item) => ({
+      ...item,
+      agentId: legacyEntityId(item.agentId),
+    })),
+  };
+}
 export function toAgentView(
   row: AgentSummary | CoreAgent,
   extras: AgentExtras,
   translate: Translate = noText,
 ): AgentView {
   const detailed = 'instructions' in row;
-  const coreActivity = detailed
-    ? row.recentActivity.map((item) => ({
-        id: item.id,
-        at: item.at,
-        kind: item.kind,
-        summary: translate(item.summary),
-      }))
-    : [];
   const activity = row.activity ? translate(row.activity) : extras.activity;
+  const stats = (detailed ? row.stats : undefined) ?? extras.stats;
   return {
     id: legacyEntityId(row.id),
+    counts: row.counts,
+    ...agentRuntimeView(row),
+    knowledgeAutoInject: row.knowledgeAutoInject,
+    browserProfile: row.permissions.browserProfile,
     coreId: row.id,
     rev: row.rev,
     state: row.state,
@@ -66,23 +82,20 @@ export function toAgentView(
     effort: row.effort as Agent['effort'],
     instructions: detailed ? row.instructions : '',
     memoryEnabled: row.memoryEnabled,
-    memory: extras.memory,
-    knowledge: extras.knowledge,
+    ...collections(detailed ? row : undefined),
     tools: row.tools,
-    skills: extras.skills,
     disabledSkills: row.disabledSkills,
-    routines: extras.routines,
-    artifacts: extras.artifacts,
+    // The rows come from `routines.list` (L18 §3.1); no screen reads them from the agent.
+    routines: [],
     storage: {
-      usedBytes: row.storage.usedBytes ?? extras.usage?.usedBytes ?? 0,
+      usedBytes: row.storage.usedBytes ?? 0,
       limitBytes: row.storage.limitBytes,
-      breakdown: extras.usage?.breakdown ?? ZERO_BREAKDOWN,
+      breakdown: ZERO_BREAKDOWN,
       outputDir: row.storage.outputDir,
       restrictToOutputDir: row.storage.restrictToOutputDir,
       extraDirs: row.storage.extraDirs,
-      ...(extras.usage?.lastCleanedAt ? { lastCleanedAt: extras.usage.lastCleanedAt } : {}),
     },
-    usageKnown: row.storage.usedBytes !== null || extras.usage !== undefined,
+    usageKnown: row.storage.usedBytes !== null,
     permissions: {
       mode: row.permissions.mode as Agent['permissions']['mode'],
       canSendMessages: row.permissions.canSendMessages,
@@ -91,15 +104,17 @@ export function toAgentView(
       canPublish: row.permissions.canPublish,
       audience: row.permissions.audience,
     },
-    recentActivity: coreActivity.length > 0 ? coreActivity : extras.recentActivity,
+    // The feed is `agents.activity`, one page after the other (`ActivityTimeline`).
+    recentActivity: [],
     contextUsage: extras.contextUsage ?? row.contextUsage,
     workingCount: extras.workingCount ?? row.workingCount,
     createdAt: row.createdAt,
-    ...(extras.stats ? { stats: extras.stats } : {}),
+    ...(stats ? { stats } : {}),
     fallbackModelId: row.fallbackModelId ? legacyModelId(row.fallbackModelId) : row.fallbackModelId,
     temperature: row.temperature,
     maxOutputTokens: row.maxOutputTokens,
     autoCompact: row.autoCompact === 'auto',
+    limits: row.limits,
   };
 }
 
@@ -142,7 +157,7 @@ export interface FormLike {
     title: string;
     description: string;
     instructions: string;
-    files: { name: string; sizeBytes: number }[];
+    files: { name: string; sizeBytes: number; uploadId?: string }[];
     tools: string[];
   }[];
   disabledSkills: string[];
@@ -167,7 +182,11 @@ export function toCoreForm(form: FormLike): CoreForm {
       title: skill.title,
       description: skill.description,
       instructions: skill.instructions,
-      files: skill.files.map((file) => ({ name: file.name, sizeBytes: file.sizeBytes })),
+      files: skill.files.map((file) => ({
+        name: file.name,
+        sizeBytes: file.sizeBytes,
+        ...(file.uploadId ? { uploadId: file.uploadId as `upl_${string}` } : {}),
+      })),
       tools: skill.tools,
     })),
     disabledSkills: form.disabledSkills,
@@ -175,28 +194,39 @@ export function toCoreForm(form: FormLike): CoreForm {
       kind: item.kind,
       name: item.name,
       location: item.location,
+      ...(item.uploadId
+        ? {
+            uploadId: item.uploadId as `upl_${string}`,
+            readImages: item.readImages,
+            ...(item.readImages === 'model' && item.ocrModelId
+              ? { ocrModelId: item.ocrModelId }
+              : {}),
+            transcribeMedia: item.transcribeMedia,
+          }
+        : {}),
+      ...(item.grant ? { grant: item.grant } : {}),
       ...(item.sizeBytes === undefined ? {} : { sizeBytes: item.sizeBytes }),
       ...(item.source ? { source: { ...item.source } } : {}),
     })),
   };
 }
 
-/** Keys of the view that live in `AgentExtras`, not in the Core (later milestones). */
-const EXTRA_KEYS = ['memory', 'knowledge', 'skills', 'routines', 'artifacts'] as const;
-
 /**
- * An `agents.update` patch (L10 §3.2) for the changed keys of an edited view, and the extras the
- * same edit changed. Keys the Core does not own yet are left to the extras; usage figures are
+ * An `agents.update` patch (L10 §3.2) for the changed keys of an edited view. Usage figures are
  * never sent (they are read-only).
  */
-export function agentPatch(
-  draft: AgentView,
-  changed: readonly string[],
-): { patch: AgentPatch; extras: Partial<AgentExtras> } {
+export function agentPatch(draft: AgentView, changed: readonly string[]): AgentPatch {
   const patch: AgentPatch = {};
-  const extras: Partial<AgentExtras> = {};
   const has = (key: string) => changed.includes(key);
-  for (const key of ['name', 'role', 'description', 'mascot', 'memoryEnabled'] as const) {
+  for (const key of [
+    'name',
+    'role',
+    'description',
+    'mascot',
+    'memoryEnabled',
+    'temperature',
+    'maxOutputTokens',
+  ] as const) {
     if (has(key)) Object.assign(patch, { [key]: draft[key] });
   }
   if (has('effort')) patch.effort = draft.effort as AgentPatch['effort'] & string;
@@ -206,8 +236,14 @@ export function agentPatch(
     patch.modelId = coreModelId(draft.modelId);
   }
   if (has('tools')) patch.tools = draft.tools;
+  if (has('knowledgeAutoInject') && draft.knowledgeAutoInject !== undefined)
+    patch.knowledgeAutoInject = draft.knowledgeAutoInject;
   if (has('disabledSkills')) patch.disabledSkills = draft.disabledSkills;
   if (has('permissions')) patch.permissions = { ...draft.permissions };
+  // A paired device needs an approval for it (`isSensitivePatch`), so only a change goes out.
+  if (has('browserProfile') && draft.browserProfile !== undefined)
+    patch.permissions = { ...patch.permissions, browserProfile: draft.browserProfile };
+  applyRuntimePatch(patch, draft, has);
   if (has('storage')) {
     patch.storage = {
       limitBytes: draft.storage.limitBytes,
@@ -219,9 +255,8 @@ export function agentPatch(
   if (has('fallbackModelId')) {
     patch.fallbackModelId = draft.fallbackModelId && coreModelId(draft.fallbackModelId);
   }
-  if (has('temperature')) patch.temperature = draft.temperature;
-  if (has('maxOutputTokens')) patch.maxOutputTokens = draft.maxOutputTokens;
+
+  if (has('limits')) patch.limits = { ...draft.limits };
   if (has('autoCompact')) patch.autoCompact = draft.autoCompact ? 'auto' : 'off';
-  for (const key of EXTRA_KEYS) if (has(key)) Object.assign(extras, { [key]: draft[key] });
-  return { patch, extras };
+  return patch;
 }

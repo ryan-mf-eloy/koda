@@ -1,16 +1,16 @@
-import { conceptIcons } from '@/design-system/icons';
 import { cn } from '@/shared/lib/cn';
+import { SkillIcon } from './SkillIcon';
 
 export interface SkillTileProps {
+  /** The skill it stands for: the icon says what the skill makes. */
+  skill?: { name?: string; title: string };
   /** sm 32 (agent editor rows) · md 44 (library rows, editor header). */
   size?: 'sm' | 'md';
   className?: string;
 }
 
-const SkillIcon = conceptIcons.skill;
-
-/** The neutral tile a skill row starts with, in the same family as the integration tiles. */
-export function SkillTile({ size = 'md', className }: SkillTileProps) {
+/** The neutral tile a skill starts with. */
+export function SkillTile({ skill, size = 'md', className }: SkillTileProps) {
   return (
     <span
       aria-hidden
@@ -20,7 +20,7 @@ export function SkillTile({ size = 'md', className }: SkillTileProps) {
         className,
       )}
     >
-      <SkillIcon strokeWidth={1.75} className={size === 'md' ? 'size-5' : 'size-4'} />
+      <SkillIcon skill={skill ?? { title: '' }} className={size === 'md' ? 'size-5' : 'size-4'} />
     </span>
   );
 }

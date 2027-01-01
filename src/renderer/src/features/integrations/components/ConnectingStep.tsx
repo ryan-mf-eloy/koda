@@ -5,12 +5,11 @@ import { KodaLink } from './KodaLink';
 export interface ConnectingStepProps {
   name: string;
   brand: string;
-  /** Checking an API key rather than waiting for a browser sign-in. */
-  apiKey: boolean;
+  state?: 'opening-browser' | 'awaiting-user' | 'exchanging' | 'probing-identity';
 }
 
 /** Step 2: waiting on the provider. */
-export function ConnectingStep({ name, brand, apiKey }: ConnectingStepProps) {
+export function ConnectingStep({ name, brand, state }: ConnectingStepProps) {
   const { t } = useTranslation('integrations');
   return (
     <div className="flex flex-col items-center gap-4 py-6 text-center" aria-live="polite">
@@ -19,10 +18,17 @@ export function ConnectingStep({ name, brand, apiKey }: ConnectingStepProps) {
       </KodaLink>
       <div className="flex flex-col items-center gap-1">
         <p className="flex items-center gap-2 text-base font-medium">
-          {t(apiKey ? 'connect.verifying' : 'connect.waiting', { name })}
+          {t('connect.waiting', { name })}
         </p>
         <p className="text-sm text-fg-muted">
-          {t(apiKey ? 'connect.verifyingHint' : 'connect.waitingHint', { name })}
+          {t(
+            state === 'awaiting-user'
+              ? 'connect.waitingHint'
+              : state === 'probing-identity'
+                ? 'core.identity'
+                : 'core.pending',
+            { name },
+          )}
         </p>
       </div>
     </div>

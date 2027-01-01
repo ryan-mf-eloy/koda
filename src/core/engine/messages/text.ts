@@ -8,11 +8,19 @@ import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks
 
 export const PREVIEW_MAX = 140;
 
+/**
+ * The card of an approval carries a message key as its title (L09 §5.8.2), which only the screen
+ * turns into words. It says nothing in a preview or in the search index (R5599).
+ */
+const isKey = (block: MessageBlockEntity) =>
+  block.type === 'decision' && block.title.startsWith('pending.approval.');
+
 export function textOf(blocks: readonly MessageBlockEntity[]): string {
   const parts: string[] = [];
   for (const block of blocks) {
     if (block.type === 'text') parts.push(block.markdown);
-    else if (block.type === 'decision' || block.type === 'form') parts.push(block.title);
+    else if ((block.type === 'decision' || block.type === 'form') && !isKey(block))
+      parts.push(block.title);
   }
   return parts.join('\n');
 }
@@ -44,7 +52,12 @@ export function previewOf(blocks: readonly MessageBlockEntity[]): string {
   const text = stripMarkdown(plainText(blocks));
   if (text.length > 0) return Array.from(text).slice(0, PREVIEW_MAX).join('');
   for (const block of blocks) {
-    if (TITLED.has(block.type) && 'title' in block && typeof block.title === 'string') {
+    if (
+      TITLED.has(block.type) &&
+      'title' in block &&
+      typeof block.title === 'string' &&
+      !isKey(block)
+    ) {
       return Array.from(block.title).slice(0, PREVIEW_MAX).join('');
     }
   }

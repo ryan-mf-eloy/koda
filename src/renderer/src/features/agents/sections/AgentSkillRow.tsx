@@ -1,10 +1,12 @@
+import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
 import type { Skill } from '@/domain';
 import { Switch } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { SkillIcon } from '../skills/SkillIcon';
 
 export interface AgentSkillRowProps {
-  skill: Pick<Skill, 'title' | 'description'>;
+  skill: Pick<Skill, 'name' | 'title' | 'description' | 'missingTools'>;
   /** Opens the skill in the editor; without it the title is plain text. */
   onOpen?: () => void;
   /** Library skills: on/off for this agent. Own skills have no switch. */
@@ -26,8 +28,13 @@ export function AgentSkillRow({
   trailing,
 }: AgentSkillRowProps) {
   const off = enabled === false;
+  const { t } = useTranslation('agents');
   return (
     <li className="flex min-h-14 items-center gap-4 px-4 py-2.5">
+      <SkillIcon
+        skill={skill}
+        className={cn('size-4.5 shrink-0', off ? 'text-fg-faint' : 'text-fg-secondary')}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         {onOpen ? (
           <button
@@ -48,6 +55,11 @@ export function AgentSkillRow({
           </span>
         )}
         <span className="truncate text-xs text-fg-muted">{skill.description}</span>
+        {!!skill.missingTools?.length && (
+          <span className="text-xs text-fg-secondary">
+            {t('transfer.missingTools', { tools: skill.missingTools.join(', ') })}
+          </span>
+        )}
       </div>
       {onEnabledChange ? (
         <Switch

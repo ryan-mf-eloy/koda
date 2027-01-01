@@ -33,10 +33,7 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
 
   return (
     <div>
-      <StepHeading
-        title={t('create.abilities.title')}
-        description={t('create.abilities.description')}
-      />
+      <StepHeading title={t('create.abilities.title')} />
       <div className="flex flex-col gap-8">
         <Group title={t('sections.tools')}>
           <div className="divide-y divide-line rounded-lg border border-line bg-surface">
@@ -83,10 +80,10 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
               <AgentSkillRow
                 key={skill.id}
                 skill={skill}
-                enabled={!form.disabledSkills.includes(skill.id)}
+                enabled={!form.disabledSkills.includes(skill.name)}
                 switchLabel={skill.title}
                 onEnabledChange={(on) =>
-                  onChange({ disabledSkills: toggleSkill(form.disabledSkills, skill.id, on) })
+                  onChange({ disabledSkills: toggleSkill(form.disabledSkills, skill.name, on) })
                 }
               />
             ))}
@@ -98,6 +95,7 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
           <KnowledgeBlock
             size="sm"
             items={form.knowledge}
+            wizardModelId={form.modelId}
             onChange={(knowledge) => onChange({ knowledge })}
           />
         </Group>

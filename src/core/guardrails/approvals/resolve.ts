@@ -2,7 +2,8 @@ import type { WriteTx } from '../../db';
 import type { CancelTimer } from '../../kernel';
 import type { ApprovalsContext } from './context';
 import type { CallDenial, CancelReason } from './ports';
-import { kindOf, type ApprovalRow } from './rows';
+import { tellRemote } from './remote-call';
+import { FLAG_PIN_LIMIT, blockingRun, kindOf, type ApprovalRow } from './rows';
 
 /**
  * Resolutions other than an answer (L09 §4.1): expiry (fails closed: the call is denied and the
@@ -13,10 +14,27 @@ import { kindOf, type ApprovalRow } from './rows';
 /** Kinds whose waiting call is denied when the approval ends without an answer. */
 const CALL_KINDS = new Set(['tool', 'instructions.write', 'egress']);
 
+function isProposal(row: ApprovalRow) {
+  return row.kind === 'memory.write' || row.kind === 'memory.delete' || row.kind === 'skill.write';
+}
+
+export function resolveProposal(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx) {
+  if (!isProposal(row)) return;
+  const warning = ctx.onResolved?.(tx, row.id);
+  if (warning === 'memory.pin_limit' && row.kind === 'memory.write') {
+    tx.conn
+      .prepare(
+        `update approvals set details=json_insert(details,'$[#]',json_object('labelKey',?,'value','true')) where id=?`,
+      )
+      .run(FLAG_PIN_LIMIT, row.id);
+  }
+}
+
 function closeLine(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx): void {
   if (row.session_id) {
     ctx.log.append(row.session_id, { type: 'approval.resolved', approvalId: row.id }, tx);
   }
+  resolveProposal(ctx, row, tx);
   ctx.touch(tx, row.id);
 }
 
@@ -27,12 +45,14 @@ function expireRow(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx): boolea
   if (CALL_KINDS.has(kind) && row.step_id) {
     ctx.calls.settle(row.step_id, { kind: 'deny', reason: 'approval_expired' }, tx);
   }
-  if (row.blocking === 1 && row.run_id) ctx.runs.expired(row.run_id, { id: row.id, kind }, tx);
+  const runId = blockingRun(ctx, row);
+  if (runId) ctx.runs.expired(runId, { id: row.id, kind }, tx);
   ctx.emit(tx, 'approval.expired', 'system', {
     approvalId: row.id,
     kind,
     ...(row.run_id ? { runId: row.run_id } : {}),
   });
+  tellRemote(ctx, tx, row, { answer: null, expired: true });
   closeLine(ctx, row, tx);
   return true;
 }
@@ -44,6 +64,76 @@ export function expireDue(ctx: ApprovalsContext): string[] {
     if (ctx.db.write((tx) => expireRow(ctx, row, tx))) expired.push(row.id);
   }
   return expired;
+}
+
+export function supersedeProposal(ctx: ApprovalsContext, tx: WriteTx, approvalId: string) {
+  const row = ctx.store.get(approvalId);
+  if (!row || row.blocking || !isProposal(row)) return false;
+  return cancelRow(ctx, row, 'superseded', tx);
+}
+
+/** A disconnected app must never settle another approval of the same run. */
+export function cancelApp(ctx: ApprovalsContext, tx: WriteTx, id: string) {
+  const row = ctx.store.get(id);
+  if (!row || row.blocking || row.kind !== 'tool' || !row.step_id) return false;
+  return cancelRow(ctx, row, 'superseded', tx);
+}
+
+/** A lost CLI request cannot consume a late answer or cancel a sibling's wait. */
+export function cancelRuntime(ctx: ApprovalsContext, tx: WriteTx, id: string, stepId: string) {
+  const row = ctx.store.get(id);
+  if (
+    !row ||
+    !row.blocking ||
+    row.step_id !== stepId ||
+    !row.run_id ||
+    (row.kind !== 'tool' && row.kind !== 'instructions.write')
+  )
+    return false;
+  const run = ctx.runs.facts(row.run_id);
+  if (run?.runtime !== 'external' || !cancelRow(ctx, row, 'superseded', tx)) return false;
+  if (run.status === 'waiting_approval' && ctx.store.pendingCount(run.id) === 0) {
+    ctx.runs.answered(run.id, { id, kind: kindOf(row), answer: 'deny' }, 'resume', tx);
+  }
+  return true;
+}
+
+/**
+ * The question of a call that asked by itself (`stepId: null`, L23 §5.5) is over before an answer.
+ * No other question of the run changes; the run goes on when nothing else waits.
+ */
+export function withdraw(ctx: ApprovalsContext, tx: WriteTx, id: string): boolean {
+  const row = ctx.store.get(id);
+  if (!row || row.blocking !== 1 || row.kind !== 'tool' || row.step_id !== null || !row.run_id)
+    return false;
+  if (!cancelRow(ctx, row, 'superseded', tx)) return false;
+  const run = ctx.runs.facts(row.run_id);
+  if (run?.status === 'waiting_approval' && ctx.store.pendingCount(run.id) === 0)
+    ctx.runs.answered(run.id, { id, kind: 'tool', answer: 'deny' }, 'resume', tx);
+  return true;
+}
+
+/** The run on a host that asked for a call of this computer is over, or must not go on (L24b §5.20). */
+export function cancelHostCall(
+  ctx: ApprovalsContext,
+  tx: WriteTx,
+  id: string,
+  reason: 'run_stopped' | 'kill_switch',
+): boolean {
+  const row = ctx.store.get(id);
+  return !!row && row.blocking === 0 && cancelRow(ctx, row, reason, tx);
+}
+
+/** The device, its connection or its call is gone, and an answer would run nothing. */
+export function withdrawCall(ctx: ApprovalsContext, tx: WriteTx, id: string): boolean {
+  const row = ctx.store.get(id);
+  return row?.kind === 'remote_call' && cancelRow(ctx, row, 'superseded', tx);
+}
+
+/** The calls of the Core before this one went with it. */
+export function loseCalls(ctx: ApprovalsContext, tx: WriteTx): void {
+  for (const row of ctx.store.pendingWhere({ all: true }))
+    if (row.kind === 'remote_call') cancelRow(ctx, row, 'core_restart', tx);
 }
 
 /** Cancels one pending row with `reason`, denying its waiting call. */
@@ -65,6 +155,7 @@ function cancelRow(
     answeredBy: null,
     resolutionReason: reason,
   });
+  tellRemote(ctx, tx, row, { answer: null, expired: false });
   closeLine(ctx, row, tx);
   return true;
 }
@@ -102,11 +193,18 @@ export function cancelPending(
   tx: WriteTx,
 ): string[] {
   const keepUnknown = reason === 'kill_switch' || reason === 'run_stopped';
-  return ctx.store
-    .pendingWhere(scope)
-    .filter((row) => !(keepUnknown && row.kind === 'outcome_unknown'))
-    .filter((row) => cancelRow(ctx, row, reason, tx))
-    .map((row) => row.id);
+  return (
+    ctx.store
+      .pendingWhere(scope)
+      // A completed command remains on disk. Its review can outlive the interrupted run.
+      .filter(
+        (row) =>
+          !(reason === 'core_restart' && row.kind === 'instructions.write' && row.blocking === 0),
+      )
+      .filter((row) => !(keepUnknown && row.kind === 'outcome_unknown'))
+      .filter((row) => cancelRow(ctx, row, reason, tx))
+      .map((row) => row.id)
+  );
 }
 
 /** Keeps one clock timer armed at the earliest `expires_at` of a pending row. */

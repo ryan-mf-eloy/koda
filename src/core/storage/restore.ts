@@ -1,9 +1,10 @@
-import { rmSync } from 'node:fs';
+import type Database from 'better-sqlite3';
 import { KodaError } from '../kernel';
 import type { BackupFile } from './backups';
 import type { ImportDeps } from './imports';
-import { stageNext, writeMarker } from './replace';
-import { sealNext } from './seal';
+import type { DeviceSeal, RestoredGrant } from './ports';
+import { stageNext } from './replace';
+import { sealReplacement } from './seal';
 import type { KnownSchemas } from './schema-hash';
 
 /**
@@ -11,34 +12,34 @@ import type { KnownSchemas } from './schema-hash';
  * `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, sealed with a new
  * `data.epoch`, and committed; the Core restarts and migrates it if it is older.
  *
- * M1 takes the foreign branch of §5.8 always: the same-machine test needs the row MAC (M3), and
- * the import sanitizers it would run are the empty M1 registry, so nothing is reset either way.
+ * With `confirmed` it takes the same-machine branch of L03 §5.14: the permissions of the backup come
+ * back, signed again, and the keys of the providers stay. Otherwise it takes the foreign branch.
  */
 export async function runRestore(
-  deps: Omit<ImportDeps, 'blobs' | 'workspaceFolder'> & { schemas: KnownSchemas },
+  deps: Omit<ImportDeps, 'blobs' | 'workspaceFolder'> & {
+    schemas: KnownSchemas;
+    devices?: { seal: DeviceSeal; current: Database.Database } | undefined;
+  },
   backup: BackupFile,
+  confirmed?: readonly RestoredGrant[],
 ): Promise<void> {
+  const { devices } = deps;
   const fault = async (point: string) => deps.fault?.(point);
   if (!deps.schemas.isKnown(backup.schemaHead)) {
     throw new KodaError('db.newer_than_app', { params: { appVersion: backup.appVersion } });
   }
   deps.disk.assertWritable();
-  deps.backups.create('pre-restore');
+  await deps.backups.create('pre-restore');
   await fault('replace.afterStaging');
   stageNext(deps.layout, backup.path);
-  try {
-    sealNext(deps.layout, deps, {
-      source: 'restore',
-      instanceId: deps.instanceId(),
-      sanitizers: deps.sanitizers(),
-      devicesRevoked: 0,
-    });
-  } catch (error) {
-    rmSync(deps.layout.next, { force: true });
-    throw error;
-  }
-  await fault('replace.afterSealing');
-  writeMarker(deps.layout, { op: 'swap' });
+  await sealReplacement(deps.layout, deps, {
+    source: 'restore',
+    instanceId: deps.instanceId(),
+    sanitizers: deps.sanitizers(confirmed ? 'same-machine' : 'foreign'),
+    confirmed,
+    sealDevices:
+      devices && ((next, sealing) => devices.seal.sealRestore(devices.current, next, sealing)),
+  });
   await fault('replace.afterRename');
   deps.restart.request('restore');
 }

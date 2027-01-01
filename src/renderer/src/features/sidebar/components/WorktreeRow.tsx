@@ -22,7 +22,9 @@ export function WorktreeRow({ worktree }: WorktreeRowProps) {
   const toggleExpanded = useSidebarStore((state) => state.toggleExpanded);
   const href = `/code/${worktree.repoId}/changes/${worktree.id}`;
   const active = pathname === href;
-  const sessions = worktree.sessionIds.flatMap((id) => conversations.get(id) ?? []);
+  const sessions = [...conversations.values()].filter(
+    (row) => row.worktreeId === worktree.id && row.kind === 'session',
+  );
 
   return (
     <SidebarRow

@@ -4,7 +4,16 @@ import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { assertInScope } from '../guard';
 import { mkdirVerified, readFileVerified, writeAtomic, type WriteEnv } from './fs-ops';
-import { errno, fsFailure, lstatOrNull, realpathDeep, recheckDir, withDir } from './verified';
+import {
+  errno,
+  fsFailure,
+  lstatOrNull,
+  realpathDeep,
+  recheckDir,
+  scopeRace,
+  withDir,
+  type FsEnv,
+} from './verified';
 
 /** Moves, copies, links and trash of `LocalWorkspace` (L08 §5.7; L09 §5.9 steps 4–6). */
 
@@ -15,6 +24,8 @@ export interface TrashEnv extends WriteEnv {
 }
 
 const META = '.koda-trash.json';
+/** Deleted artifacts of a Core without an app lie beside the runs, for 30 days (L14 §5.10). */
+const NOT_OF_RUNS = 'artifacts';
 const MetaSchema = z.object({ original: z.string(), trashedAt: z.number().int() });
 
 function parseMeta(text: string): number | null {
@@ -68,6 +79,33 @@ export async function countEntries(path: string): Promise<number> {
   return total;
 }
 
+/** Count physical file bytes, independent of the listing filter, without opening file contents. */
+export async function measureTreeVerified(env: WriteEnv, path: string, signal: AbortSignal) {
+  const check = () => {
+    if (signal.aborted) throw new KodaError('rpc.cancelled');
+  };
+  async function visit(path: string): Promise<number> {
+    check();
+    return withDir(env, path, 'write', async (dir) => {
+      let total = 0;
+      const entries = await fsp.opendir(dir.ref);
+      for await (const entry of entries) {
+        check();
+        const child = join(dir.ref, entry.name);
+        const stat = await lstatOrNull(child);
+        if (!stat) throw scopeRace(dir.real);
+        if (stat.isFile()) total += stat.size;
+        else if (stat.isDirectory()) total += await visit(child);
+      }
+      check();
+      await recheckDir(env, dir, 'write');
+      if ((await dir.fh.stat()).ctimeMs !== dir.stat.ctimeMs) throw scopeRace(dir.real);
+      return total;
+    });
+  }
+  return visit(path);
+}
+
 export async function copyVerified(
   env: WriteEnv,
   from: string,
@@ -93,6 +131,21 @@ export async function copyVerified(
   }
   const { bytes, stat } = await readFileVerified(env, from);
   await writeAtomic(env, to, bytes, { mode: stat.mode & 0o777 });
+}
+
+export function readNamesVerified(env: FsEnv, path: string) {
+  return withDir(env, path, 'read', (dir) => fsp.readdir(dir.ref));
+}
+
+export function readLinkVerified(env: FsEnv, path: string) {
+  return withDir(env, dirname(path), 'read', async (dir) => {
+    assertInScope(env.guard, join(dir.real, basename(path)), 'read');
+    try {
+      return await fsp.readlink(join(dir.ref, basename(path)));
+    } catch (error) {
+      throw fsFailure(error, path);
+    }
+  });
 }
 
 /** A link whose resolved target stays inside the write scope. */
@@ -155,6 +208,7 @@ export async function purgeTrash(trashDir: string, now: number, retentionDays: n
     return 0;
   }
   for (const run of runs) {
+    if (run === NOT_OF_RUNS) continue;
     const runDir = join(trashDir, run);
     for (const entry of await fsp.readdir(runDir).catch(() => [] as string[])) {
       const dir = join(runDir, entry);

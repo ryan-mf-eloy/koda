@@ -2,7 +2,7 @@ import type { BridgeParams, BridgeResult } from '@koda/contracts/host-bridge';
 
 /**
  * Main's side of the guardrail anchor (L01 §3.6, L03 §5.14): on macOS the Keychain item
- * `dev.koda.guardrail-anchor.<instance.id>` through the `koda-keychain` addon; everywhere else,
+ * `dev.koda.guardrail-anchor.<instance.id>` through the `koda-keychain` addon (`keychain.ts`); everywhere else,
  * and while no Keychain port is given, every call answers `{ unsupported: true }` and the Core
  * keeps the anchor in `kernel_meta`. The anchor is a state hash, never a secret; it is not logged.
  *

@@ -1,7 +1,7 @@
-import type { ModelDefaults, Provider, ReasoningEffort } from '@/domain';
+import type { MessageRef, ModelDefaults, Provider, ReasoningEffort } from '@/domain';
 import { toast } from '@/design-system/primitives';
 import { errorCode, providerCommands, type ProviderRole } from '@/services';
-import { i18n } from '@/shared/i18n';
+import { translateMessage } from '@/shared/i18n/translate-message';
 
 /**
  * Providers page changes (L04 §3), each one Core command through the data layer. The `providers`
@@ -10,10 +10,8 @@ import { i18n } from '@/shared/i18n';
  */
 
 /** The text of a refusal: the `errors` message of its code and params. */
-export function errorText(code: string, params: Record<string, unknown> = {}): string {
-  if (i18n.exists(code, { ns: 'errors' })) return i18n.t(code, { ...params, ns: 'errors' });
-  return i18n.t('core.internal', { ns: 'errors' });
-}
+export const errorText = (code: string, params: Record<string, unknown> = {}): string =>
+  translateMessage({ key: code, params: params as NonNullable<MessageRef['params']> });
 
 export function reportError(error: unknown): void {
   const params =
@@ -63,6 +61,12 @@ export async function setBaseUrl(providerId: string, baseUrl: string): Promise<s
     return null;
   }
 }
+
+/** How many runs and requests the connection takes at the same time (L04 §5.10). */
+export const setConcurrency = (
+  providerId: string,
+  patch: { maxInFlight?: number; maxConcurrentRuns?: number },
+) => attempt(() => providerCommands.updateConnection(providerId, patch));
 
 export const syncModels = (providerId: string) =>
   attempt(() => providerCommands.syncModels(providerId));

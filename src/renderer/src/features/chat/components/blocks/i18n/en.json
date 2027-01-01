@@ -1,4 +1,5 @@
 {
+  "largestParts": "The largest parts: {{list}}.",
   "markdown": {
     "taskDone": "Done",
     "taskOpen": "To do"
@@ -35,13 +36,12 @@
     "seek": "Playback position",
     "speed": "Playback speed {{speed}}×",
     "showTranscript": "Show transcript",
-    "hideTranscript": "Hide transcript"
+    "hideTranscript": "Hide transcript",
+    "unavailable": "This recording is unavailable."
   },
   "file": {
     "open": "Open",
-    "download": "Download",
-    "opening": "Opening {{name}}",
-    "downloaded": "Downloaded {{name}}",
+    "openName": "Open {{name}}",
     "kind": {
       "pdf": "PDF",
       "image": "Image",
@@ -57,15 +57,28 @@
   },
   "sources": {
     "count_one": "{{count}} source",
-    "count_other": "{{count}} sources"
+    "count_other": "{{count}} sources",
+    "unavailable": "Source unavailable"
   },
   "memory": {
     "saved": "Saved to memory",
     "removed": "Removed from memory",
-    "saveAgain": "Save again"
-  },
-  "error": {
-    "recovered": "Resolved on retry: {{title}}"
+    "saveAgain": "Save again",
+    "updated": "Memory updated",
+    "pending": "Approval required",
+    "rejected": "Memory rejected",
+    "pinLimit": "Not pinned because all 20 slots are in use.",
+    "loading": "Checking memory…",
+    "unavailable": "Memory unavailable",
+    "review": "Review approval",
+    "open": "View memory",
+    "redo": "Redo",
+    "restoreTitle": "Undo the last change to “{{title}}”?",
+    "forgetTitle": "Forget “{{title}}”?",
+    "previous": "Restore “{{title}}” with this text?\n{{content}}",
+    "restore": "Restore previous version",
+    "forget": "Forget memory",
+    "redoTitle": "Redo the change to “{{title}}”?"
   },
   "plan": {
     "progress": "{{done}} of {{total}}",
@@ -91,6 +104,7 @@
     "yes": "Yes",
     "no": "No",
     "secretSent": "Sent securely",
+    "onComputer": "Enter this in Koda on your computer. A secret is never typed on another device.",
     "secureTo": "Sent only to",
     "requestedBy": "requested by {{name}}",
     "requestedByUnknown": "requested by an agent"
@@ -157,10 +171,7 @@
     },
     "jobs": "Jobs",
     "jobFailed": "failed",
-    "viewLog": "View log",
-    "askBolt": "Ask Bolt to fix",
-    "boltAsked": "Bolt is on it",
-    "boltOnIt": "Bolt is looking into the failing job"
+    "viewLog": "View log"
   },
   "issue": {
     "state": {
@@ -169,6 +180,7 @@
     }
   },
   "artifact": {
+    "onHost": "on {{host}}",
     "kind": {
       "document": "Document",
       "page": "Page",
@@ -192,16 +204,37 @@
       "started": "Worker started",
       "update": "Worker update",
       "finished": "Worker finished",
-      "failed": "Worker failed"
+      "failed": "Worker failed",
+      "stopped": "Worker stopped",
+      "cancelled": "Worker cancelled"
     },
     "state": {
       "started": "Working",
       "update": "Update",
       "finished": "Done",
-      "failed": "Failed"
-    }
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "cancelled": "Cancelled"
+    },
+    "actions": "Actions for {{name}}",
+    "stop": "Stop",
+    "continue": "Continue",
+    "reassign": "Reassign",
+    "cancel": "Cancel this work",
+    "keep": "Keep working",
+    "cancelTitle": "Cancel the work of {{name}}?",
+    "cancelDescription": "It cannot continue later. What was written so far stays in its conversation.",
+    "continueTitle": "Continue {{name}}",
+    "note": "Note (optional)",
+    "noteHint": "Goes to the worker before it goes on.",
+    "reassignTitle": "Reassign the work of {{name}}",
+    "reassignDescription": "This worker ends. The other agent starts with a summary of what was done.",
+    "reassignTo": "Agent that takes over",
+    "nobodyElse": "Nobody else in this conversation can take the work."
   },
   "links": {
+    "showPreview": "Show preview",
+    "previewFailed": "Could not load the preview.",
     "title": "Links",
     "count_one": "{{count}} link",
     "count_other": "{{count}} links",
@@ -233,9 +266,7 @@
     "total": "Total"
   },
   "video": {
-    "play": "Play video: {{title}}",
-    "pause": "Pause",
-    "replay": "Play again"
+    "still": "Video, length"
   },
   "remoteImage": {
     "load": "Load image from {{host}}",
@@ -244,8 +275,39 @@
     "alwaysShort": "Always load from this host",
     "failed": "Could not load the image from {{host}}.",
     "alwaysTitle": "Always load images from {{host}}?",
-    "alwaysBody": "This allows every image on {{host}}, not only this one. Koda fetches them for you; the page never sees your address.",
+    "alwaysBody": "This allows every image on {{host}}. The site can see the IP address of your connection.",
     "alwaysConfirm": "Always load",
     "cancel": "Cancel"
+  },
+  "call": {
+    "details": "Details",
+    "detailsOf": "Details of {{label}}",
+    "tool": "Tool",
+    "state": "State",
+    "decision": "Decision",
+    "asked": "Asked at",
+    "took": "Took",
+    "exitCode": "Exit code",
+    "input": "Input",
+    "output": "Output",
+    "more": "Show more output",
+    "noOutput": "This call left no output.",
+    "outputLater": "The output comes when the call ends.",
+    "status": {
+      "pending": "Not started",
+      "awaiting_approval": "Waits for an answer",
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "denied": "Not allowed",
+      "cancelled": "Stopped",
+      "unknown": "Not known",
+      "skipped": "Not run"
+    },
+    "decided": {
+      "allow": "Allowed",
+      "ask": "Asked first",
+      "deny": "Blocked"
+    }
   }
 }

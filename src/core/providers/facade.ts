@@ -29,7 +29,7 @@ import { discoverLocal, type Found } from './discovery';
 import { listModels, setModelEnabled } from './models';
 import { pullModel, pullProgress, type PullControl, type PullFrame } from './pull';
 import { syncModels, targetOf, type SyncCounts } from './sync';
-import { applyOpenRouterKey, windowsOf } from './usage-windows';
+import { applyOpenRouterKey, cliUsage, windowsOf } from './usage-windows';
 import { credentialView, providerView } from './views';
 
 /**
@@ -37,7 +37,7 @@ import { credentialView, providerView } from './views';
  * arrive parsed by the contract; the principal comes from the channel (L01 §5.9).
  */
 
-type Ctx = { principal: Principal };
+type Ctx = { principal: Principal; clientId?: string };
 type Removed = CommandResult<{ ok: true; unpinnedAgents: string[] }>;
 
 export interface ProvidersModuleFacade {
@@ -146,7 +146,12 @@ export function createFacade(ctx: ProvidersContext, pulls: PullControl): Provide
       return { value: viewOf(ctx, out.value), changeSeq: out.changeSeq };
     },
     removeConnection: (input, c) => removeConnection(ctx, input, c.principal),
-    addCredential(input) {
+    addCredential(input, c) {
+      if (input.secretFormId)
+        ctx.secrets.authorizeForm(input.secretFormId, c.clientId ?? 'in-process', {
+          kind: 'provider-credential',
+          id: input.connectionId,
+        });
       const out = addCredential(ctx, input);
       const row = out.value;
       const conn = requireConnection(ctx, row.connection_id);
@@ -175,7 +180,7 @@ export function createFacade(ctx: ProvidersContext, pulls: PullControl): Provide
     removeCredential: (input, c) => removeCredential(ctx, input, c.principal),
     async test(input, c) {
       if ('draft' in input)
-        return { value: await testDraft(ctx, input.draft), changeSeq: ctx.feed.head() };
+        return { value: await testDraft(ctx, input.draft, c.clientId), changeSeq: ctx.feed.head() };
       const out = await testCredential(ctx, input.credentialId, c.principal);
       afterTest(ctx, input.credentialId, out.value);
       return out;
@@ -198,6 +203,10 @@ export function createFacade(ctx: ProvidersContext, pulls: PullControl): Provide
       const row = requireConnection(ctx, input.connectionId);
       const credentialId = row.default_credential_id;
       if (credentialId === null) return { value: [], changeSeq: ctx.feed.head() };
+      if (ctx.cli && ctx.store.credential(credentialId)?.runtime === 'codex') {
+        const windows = await ctx.cli.quota(credentialId).catch(() => []);
+        cliUsage(ctx, credentialId, windows);
+      }
       if (row.brand === 'openrouter') {
         try {
           applyOpenRouterKey(ctx, credentialId, await ctx.net.openRouterKey(targetOf(ctx, row)));

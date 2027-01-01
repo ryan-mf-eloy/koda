@@ -1,7 +1,7 @@
 import type { BudgetState } from '@koda/contracts/entities/guardrails';
 import type { WriteTx } from '../../db';
 import type { BudgetsContext } from './context';
-import { spentIn } from './evaluate';
+import { spentIn, type BudgetVerdict, type EvaluationInputs } from './evaluate';
 import { periodKey } from './periods';
 import type { SpendTotals } from './ports';
 import type { BudgetRow } from './store';
@@ -36,6 +36,19 @@ export function levelOf(
   if (spent >= limit || (tokenLimit !== null && totals.tokens >= tokenLimit)) return 'exceeded';
   const tokenRatio = tokenLimit === null ? 0 : totals.tokens / tokenLimit;
   return spent / limit >= row.warnRatio || tokenRatio >= row.warnRatio ? 'warned' : 'ok';
+}
+
+// A subscription reports what was spent. A projected API call cannot price its next turn.
+export function evaluateReported(inputs: EvaluationInputs): BudgetVerdict {
+  const exceeded = (row: BudgetRow) =>
+    row.enabled && levelOf(row, inputs.spendOf(row), inputs.extension) === 'exceeded';
+  for (const row of inputs.periodBudgets) {
+    if (row.scope !== 'run' && exceeded(row))
+      return { kind: 'hold', budgetId: row.id, scope: row.scope };
+  }
+  const run = inputs.runBudget;
+  if (run && exceeded(run)) return { kind: 'approval', budgetId: run.id };
+  return { kind: 'ok', maxOutputTokens: 0, clamped: false };
 }
 
 export function storedLevel(ctx: BudgetsContext, budgetId: string, key: string): BudgetState {
@@ -101,18 +114,23 @@ export function onUsageRecorded(ctx: BudgetsContext, event: UsageRecorded): void
   const now = ctx.clock.now();
   const zone = ctx.zone.zone();
   const subject = { rootRunId: event.rootRunId ?? '', agentId: event.agentId ?? '' };
+  // Nearly every call changes no level, and then nothing is written.
+  const raised = rows.flatMap((row) => {
+    const totals = ctx.totals(row, {
+      ...(event.rootRunId === undefined ? {} : { rootRunId: event.rootRunId }),
+      ...(event.agentId === undefined ? {} : { agentId: event.agentId }),
+    });
+    if (!totals) return [];
+    const extension = event.rootRunId
+      ? ctx.extension(event.rootRunId)
+      : { extraMicroUsd: 0, extraTokens: 0 };
+    const level = levelOf(row, totals, extension);
+    const key = periodKey(row, subject, now, zone);
+    return RANK[level] > RANK[storedLevel(ctx, row.id, key)] ? [{ row, key, level, totals }] : [];
+  });
+  if (raised.length === 0) return;
   ctx.db.write((tx) => {
-    for (const row of rows) {
-      const totals = ctx.totals(row, {
-        ...(event.rootRunId === undefined ? {} : { rootRunId: event.rootRunId }),
-        ...(event.agentId === undefined ? {} : { agentId: event.agentId }),
-      });
-      if (!totals) continue;
-      const extension = event.rootRunId
-        ? ctx.extension(event.rootRunId)
-        : { extraMicroUsd: 0, extraTokens: 0 };
-      const level = levelOf(row, totals, extension);
-      record(ctx, tx, row, periodKey(row, subject, now, zone), level, totals, event);
-    }
+    for (const { row, key, level, totals } of raised)
+      record(ctx, tx, row, key, level, totals, event);
   });
 }

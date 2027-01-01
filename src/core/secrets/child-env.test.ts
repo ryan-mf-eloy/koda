@@ -18,7 +18,7 @@ function coreSources(dir = CORE): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return coreSources(path);
-    return name.endsWith('.ts') && !name.endsWith('.test.ts') ? [path] : [];
+    return name.endsWith('.ts') && !/\.(?:test|ssh|ssh-win)\.ts$/.test(name) ? [path] : [];
   });
 }
 
@@ -124,6 +124,20 @@ describe('child environment (L03 §5.5)', () => {
     expect(env).toMatchObject({ TMPDIR: '/run/tmp', KODA_RUN: 'run_1', PAGER: 'cat', FOO: 'bar' });
   });
 
+  it('R4971: a variable of the shell never changes which program runs', () => {
+    const bad = ['PATH', 'LD_PRELOAD', 'NODE_OPTIONS', 'KODA_HOME', 'BASH_ENV', 'GIT_SSH_COMMAND'];
+    const vars = Object.fromEntries(
+      [...bad, 'GIT_COMMITTER_NAME', 'STAGE'].map((n) => [n, 'mine']),
+    );
+    const made = (more: object) =>
+      buildChildEnv({
+        ...{ consumer: 'agent-shell', source: { PATH: '/usr/bin' }, platform: 'linux', ...more },
+      });
+    const left = { PATH: '/usr/bin', GIT_COMMITTER_NAME: 'mine', STAGE: 'mine' };
+    expect(made({ userVars: vars })).toEqual(left);
+    expect(made({ serverEnv: vars })).toEqual(left);
+  });
+
   it('L03 AC 53: a spawn setting a name outside its row fails', () => {
     expect(() =>
       buildChildEnv({
@@ -133,6 +147,76 @@ describe('child environment (L03 §5.5)', () => {
         set: { SSH_AUTH_SOCK: '/tmp/s' },
       }),
     ).toThrow(KodaError);
+  });
+
+  it.each(['agent-cli', 'sign-in-terminal'] as const)(
+    'L03 AC 53: %s can select a private login home without admitting environment credentials',
+    (consumer) => {
+      const dir = '/koda/runtimes/acp/crd_one';
+      const set = {
+        HOME: dir,
+        XDG_CONFIG_HOME: dir,
+        XDG_DATA_HOME: dir,
+        XDG_CACHE_HOME: dir,
+        XDG_STATE_HOME: dir,
+      };
+      const source = {
+        HOME: '/user',
+        SESSION_TOKEN: 'untrusted',
+        NODE_OPTIONS: 'untrusted',
+        KODA_RUN: 'untrusted',
+      };
+      const linux = { source, platform: 'linux', consumer };
+      expect(buildChildEnv({ ...linux, set })).toEqual(set);
+      const windows = {
+        ...set,
+        USERPROFILE: dir,
+        APPDATA: dir,
+        LOCALAPPDATA: dir,
+        COPILOT_HOME: dir,
+      };
+      expect(buildChildEnv({ ...linux, platform: 'win32', set: windows })).toEqual(windows);
+      for (const name of [
+        'SESSION_TOKEN',
+        'UNKNOWN',
+        'ELECTRON_RUN_AS_NODE',
+        'KODA_RUN',
+        'APPDATA',
+      ]) {
+        expect(() => buildChildEnv({ ...linux, set: { [name]: dir } })).toThrow(KodaError);
+      }
+      expect(() => buildChildEnv({ ...linux, consumer: 'user-terminal', set })).toThrow(KodaError);
+      expect(buildChildEnv({ ...linux, consumer: 'user-terminal' })).toEqual({ HOME: source.HOME });
+    },
+  );
+
+  it('L03 AC 53 never inherits a Copilot handshake or supplies it to an ordinary terminal', () => {
+    const source = { COPILOT_CONNECTION_TOKEN: 'unrelated' };
+    for (const consumer of [
+      'agent-cli',
+      'sign-in-terminal',
+      'user-terminal',
+      'mcp-stdio',
+    ] as const) {
+      const options = { source, platform: 'linux', consumer };
+      expect(buildChildEnv(options)).toEqual({});
+      expect(() => buildChildEnv({ ...options, set: source })).toThrow();
+    }
+  });
+  it('admits Git source restrictions only from the Git consumer', () => {
+    const restricted = {
+      GIT_ALLOW_PROTOCOL: 'https',
+      GIT_CONFIG_GLOBAL: '/private/empty',
+      GIT_OPTIONAL_LOCKS: '0',
+      GIT_NO_LAZY_FETCH: '1',
+      GIT_CEILING_DIRECTORIES: '/private',
+    };
+    const base = { source: { GIT_ALLOW_PROTOCOL: 'ssh' }, platform: 'linux' };
+    expect(buildChildEnv({ ...base, consumer: 'git', set: restricted })).toEqual(restricted);
+    expect(buildChildEnv({ ...base, consumer: 'agent-shell' })).toEqual({});
+    expect(() => buildChildEnv({ ...base, consumer: 'agent-shell', set: restricted })).toThrow(
+      KodaError,
+    );
   });
 
   it('L03 AC 53: git calls have GIT_ASKPASS, SSH_ASKPASS and GIT_PROXY_COMMAND present and empty', () => {
@@ -173,3 +257,17 @@ describe('child environment (L03 §5.5)', () => {
     }
   });
 });
+
+it.each(['http://user:p@ss@proxy:8080', ' user:fixture@proxy:8080 '])(
+  'L03 AC 53: only the proxy endpoint survives ambiguous userinfo (%#)',
+  (proxy) => {
+    const env = buildChildEnv({
+      consumer: 'agent-shell',
+      platform: 'linux',
+      source: { HTTPS_PROXY: proxy, LC_KEY: 'fixture' },
+    });
+    expect(env.HTTPS_PROXY?.endsWith('proxy:8080')).toBe(true);
+    expect(env.HTTPS_PROXY?.includes('@')).toBe(false);
+    expect('LC_KEY' in env).toBe(false);
+  },
+);

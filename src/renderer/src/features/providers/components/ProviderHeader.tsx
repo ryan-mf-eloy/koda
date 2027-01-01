@@ -54,7 +54,11 @@ export function ProviderHeader({ provider }: ProviderHeaderProps) {
         open={confirming}
         onOpenChange={setConfirming}
         title={t('detail.removeTitle', { name: provider.name })}
-        description={t('detail.removeDescription')}
+        description={
+          provider.credentials.some((c) => c.kind === 'cli')
+            ? t('detail.removeDescription') + ' ' + t('runtime.removeAllLogins')
+            : t('detail.removeDescription')
+        }
         confirmLabel={t('common:actions.remove')}
         cancelLabel={t('common:actions.cancel')}
         tone="danger"

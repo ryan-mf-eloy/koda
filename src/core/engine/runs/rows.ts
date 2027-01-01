@@ -9,6 +9,7 @@ import {
   type RunView,
   type StepView,
 } from '@koda/contracts/entities/session';
+import type { Id } from '@koda/contracts/ids';
 import { KodaError, toIso } from '../../kernel';
 import type { Db } from '../../db';
 import type { ResumeTo, RunSnapshot } from './table';
@@ -25,6 +26,8 @@ export interface RunRow {
   resume_to: string | null;
   pause_requested: number;
   trigger: string;
+  purpose: string;
+  start_key: string | null;
   initiating_principal: string;
   instruction_source: string;
   unattended: number;
@@ -33,11 +36,20 @@ export interface RunRow {
   runtime: string;
   model_id: string;
   provider_connection_id: string;
+  /** The SSH host it works on. Null is this computer. */
+  host_id: string | null;
   effort: string;
   permission_mode: string;
+  mode_cap: string | null;
+  mode_cap_from: 'delegation' | 'origin' | null;
   retry_of_run_id: string | null;
   parent_run_id: string | null;
   root_run_id: string;
+  depth: number;
+  chain_depth: number;
+  task_id: string | null;
+  automation_run_id: string | null;
+  lender_run_id: string | null;
   steps_count: number;
   recovery_count: number;
   error_code: string | null;
@@ -67,25 +79,45 @@ export function readRun(db: Pick<Db, 'conn'>, id: string): RunRow | undefined {
   return db.conn.prepare('select * from runs where id = ?').get(id) as RunRow | undefined;
 }
 
+/** The retry of a run that has not ended yet (L06 §5.7). */
+export function openRetryOf(db: Pick<Db, 'conn'>, id: string): Id<'run'> | undefined {
+  return db.conn
+    .prepare(
+      `select id from runs where retry_of_run_id = ? and status in ${NON_TERMINAL_SQL}
+        order by queue_ord limit 1`,
+    )
+    .pluck()
+    .get(id) as Id<'run'> | undefined;
+}
+
 export function requireRun(db: Pick<Db, 'conn'>, id: string): RunRow {
   const row = readRun(db, id);
   if (!row) throw new KodaError('run.not_found', { params: { id } });
   return row;
 }
 
-/**
- * The request a paused run waits on is still open (row 20): a pending blocking approval (L09) or
- * a pending agent input (L08 §2.5) of the run.
- */
+/** These input waits belong to in-process tool calls, including L03 agent forms. */
+export function hasOpenAgentInput(db: Pick<Db, 'conn'>, runId: string): boolean {
+  return (
+    db.conn
+      .prepare(
+        `select 1 from agent_inputs where run_id = ? and state = 'pending'
+         union all
+         select 1 from secure_forms where run_id = ? and origin = 'agent' and state = 'pending'
+         union all select 1 from mcp_elicitations where run_id=? and state='pending' limit 1`,
+      )
+      .get(runId, runId, runId) !== undefined
+  );
+}
+
+/** A blocking approval (L09) or pending agent input (L08 §2.5) keeps a paused wait open (row 20). */
 export function hasOpenRequest(db: Pick<Db, 'conn'>, runId: string): boolean {
   return (
     db.conn
       .prepare(
-        `select 1 from approvals where run_id = ? and state = 'pending' and blocking = 1
-         union all
-         select 1 from agent_inputs where run_id = ? and state = 'pending' limit 1`,
+        "select 1 from approvals where run_id = ? and state = 'pending' and blocking = 1 limit 1",
       )
-      .get(runId, runId) !== undefined
+      .get(runId) !== undefined || hasOpenAgentInput(db, runId)
   );
 }
 
@@ -139,10 +171,12 @@ interface StepRow {
 function steps(db: Pick<Db, 'conn'>, runId: string): StepView[] {
   const rows = db.conn
     .prepare(
-      `select s.id, s.ord, s.kind, s.status, s.message_id, s.error_code, s.created_at, s.ended_at,
+      `select s.id, s.ord, s.kind, s.status, s.message_id, s.created_at, s.ended_at,
+              case when s.kind = 'tool' then c.error_code else s.error_code end as error_code,
               (select json_extract(e.payload, '$.toolName') from session_events e
                 where e.step_id = s.id and e.type = 'tool.requested' limit 1) as tool_name
-         from steps s where s.run_id = ? order by s.ord desc limit 20`,
+         from steps s left join tool_calls c on c.step_id = s.id
+        where s.run_id = ? order by s.ord desc limit 20`,
     )
     .all(runId) as StepRow[];
   return rows.reverse().flatMap((row) => {
@@ -174,6 +208,14 @@ function errorOf(row: RunRow) {
 const iso = (ms: number | null) => (ms === null ? null : toIso(ms));
 
 /** The contract `RunView` of a row, validated (a row the schema refuses is `core.internal`). */
+/** Its host has been asked to stop it and has not said so yet (L24b §4.6). */
+function stopsOnHost(db: Pick<Db, 'conn'>, runId: string): boolean {
+  const asked = db.conn.prepare(
+    "select 1 from host_runs where run_id = ? and state = 'accepted' and pending_control = 'stop'",
+  );
+  return asked.get(runId) !== undefined;
+}
+
 export function toRunView(db: Pick<Db, 'conn'>, row: RunRow): RunView {
   const resumeTo = resumeToOf(row);
   const unknown = db.conn
@@ -216,6 +258,7 @@ export function toRunView(db: Pick<Db, 'conn'>, row: RunRow): RunView {
     endedAt: iso(row.ended_at),
     updatedAt: toIso(row.updated_at),
     sessionTaint: taint ?? 'clean',
+    ...(row.host_id !== null && stopsOnHost(db, row.id) ? { stopping: true } : {}),
   });
   if (!parsed.success) {
     throw new KodaError('core.internal', { detail: `run row ${row.id} is invalid` });

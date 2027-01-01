@@ -1,12 +1,13 @@
-import { CalendarClock, GitPullRequest, Hand, Upload } from 'lucide-react';
+import { CirclePlay, CalendarClock, GitPullRequest, Hand, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Pipeline } from '@/domain';
+import type { PipelineView as Pipeline } from '@/services/code';
 
 const icons = {
   push: Upload,
   'pull-request': GitPullRequest,
   schedule: CalendarClock,
   manual: Hand,
+  other: CirclePlay,
 } as const;
 
 export interface TriggerLabelProps {

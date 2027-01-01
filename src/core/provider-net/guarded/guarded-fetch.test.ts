@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startConnectProxy, type ConnectProxy } from '../../../../test/fake-provider-http';
 import { FakeClock, KodaError } from '../../kernel';
 import { createTransport, type RawRequest, type Transport } from '../transport';
+import { pinRepository } from './address';
+import { modelDownloader } from './model-download';
 import { until } from '../testing';
 import type { GuardedConsumer } from './consumers';
 import { createGuardedFetch, type GuardedFetch } from './guarded-fetch';
@@ -38,6 +40,9 @@ afterEach(async () => {
 });
 
 const DNS: Record<string, string[]> = {
+  'huggingface.co': ['93.184.216.55'],
+  'us.aws.cdn.hf.co': ['93.184.216.56'],
+  'raw.githubusercontent.com': ['93.184.216.57'],
   'public.example': ['93.184.216.34'],
   'second.example': ['93.184.216.35'],
   'lan.example': ['10.0.0.5'],
@@ -93,12 +98,16 @@ function harness(
     transport: options.transport ?? remapTransport(createTransport({}), pinned),
     sessionPorts: {
       forSession: () =>
-        Promise.resolve((options.ports ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+        Promise.resolve(
+          (options.ports ?? []).map((p) => ({ inode: String(p), address: '127.0.0.1', port: p })),
+        ),
       all: () =>
-        Promise.resolve((options.ports ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+        Promise.resolve(
+          (options.ports ?? []).map((p) => ({ inode: String(p), address: '127.0.0.1', port: p })),
+        ),
     },
     kodaPorts: { list: () => [] },
-    mediaAllowlist: { allows: options.media ?? (() => false) },
+    mediaAllowlist: { source: (url) => (options.media?.(url) ? 'user' : null) },
   });
   return { guard, clock, pinned, lookups };
 }
@@ -252,6 +261,8 @@ describe('L03 AC 16: each consumer applies its own redirect count, timeout and s
       harness({ media: onlyCdn }).guard.fetch('image-proxy', 'http://cdn.example/a.png'),
     );
     expect(hop.code).toBe('net.ssrf_blocked');
+    expect(hop.detail).toBe('not on the media allow-list');
+    expect(JSON.stringify(hop)).not.toContain('public.example');
     expect(seen).toHaveLength(1);
     handler = (_req, res) => {
       res.writeHead(200, { 'content-type': 'image/svg+xml' });
@@ -273,6 +284,27 @@ describe('L03 AC 16: each consumer applies its own redirect count, timeout and s
     expect(partial.detail).toBe('image');
   });
 
+  it('L03 §5.10: an image redirect chain stops before resolving the first unlisted host', async () => {
+    handler = (req, res) => {
+      const host = req.url === '/a.png' ? 'second.example' : 'cdn.example';
+      res.writeHead(302, { location: `https://${host}/b.png` });
+      res.end();
+    };
+    const w = harness({
+      media: (url) => ['public.example', 'second.example'].includes(url.hostname),
+    });
+    const blocked: string[] = [];
+    const result = await failure(
+      w.guard.fetch('image-proxy', 'https://public.example/a.png', {
+        onBlockedMediaHost: (host) => blocked.push(host),
+      }),
+    );
+    expect(result.code).toBe('net.ssrf_blocked');
+    expect(blocked).toEqual(['cdn.example']);
+    expect(w.lookups).toEqual(['public.example', 'second.example']);
+    expect(seen.map((req) => req.url)).toEqual(['/a.png', '/b.png']);
+  });
+
   it('image-proxy under a media.allowOnce token needs no allow-list row on any hop (L03 §5.10)', async () => {
     let hops = 0;
     handler = (_req, res) => {
@@ -288,7 +320,7 @@ describe('L03 AC 16: each consumer applies its own redirect count, timeout and s
     const refused = await failure(
       harness().guard.fetch('image-proxy', 'http://public.example/a.png'),
     );
-    expect(refused.detail).toBe('not on the media allow-list: public.example');
+    expect(refused.detail).toBe('not on the media allow-list');
     hops = 0;
     const response = await harness().guard.fetch('image-proxy', 'http://public.example/a.png', {
       allowedOnce: true,
@@ -334,4 +366,72 @@ describe('L03 AC 16: HTTPS_PROXY tunnels to the checked IP literal', () => {
     expect(pinned).toEqual([{ host: 'public.example', address: '93.184.216.34' }]);
     inner.close();
   });
+});
+
+describe('M4 local model transport', () => {
+  const start = 'https://huggingface.co/model';
+  const cdn = 'https://us.aws.cdn.hf.co/data';
+  const signal = new AbortController().signal;
+  it('pins public addresses and allows a signed CDN hop without forwarding request state', async () => {
+    const h = harness();
+    handler = (req, res) => {
+      if (req.url === '/model') res.writeHead(302, { location: cdn, 'set-cookie': 'x=1' }).end();
+      else res.end('ok');
+    };
+    const data = await modelDownloader(h.guard)(start, 2, signal);
+    expect([...data]).toEqual([111, 107]);
+    expect(h.lookups).toEqual(['huggingface.co', 'us.aws.cdn.hf.co']);
+    for (const request of seen) {
+      expect(request.headers.cookie).toBeUndefined();
+      expect(request.headers.referer).toBeUndefined();
+      expect(request.headers.authorization).toBeUndefined();
+    }
+  });
+  it.each([
+    'https://public.example',
+    'https://huggingface.co.public.example',
+    cdn,
+    'http://huggingface.co',
+  ])('refuses an invalid starting origin before DNS (%s)', async (url) => {
+    const h = harness();
+    expect((await failure(modelDownloader(h.guard)(url, 3, signal))).code).toBe(
+      'embedding.download_failed',
+    );
+    expect(h.lookups).toEqual([]);
+  });
+  it('rejects an unlisted redirect without disclosing the location', async () => {
+    const h = harness();
+    handler = (_, res) =>
+      res.writeHead(302, { location: 'https://public.example/data?private-marker' }).end();
+    const err = await failure(modelDownloader(h.guard)(start, 4, signal));
+    expect(err.code).toBe('embedding.download_failed');
+    expect(JSON.stringify(err)).not.toContain('private-marker');
+    expect(h.lookups).toEqual(['huggingface.co']);
+  });
+  it('requires the exact manifest length, a successful status and an uncancelled signal', async () => {
+    const get = modelDownloader(harness().guard);
+    const ocr = 'https://raw.githubusercontent.com/ocr';
+    for (const length of [1, 3, 0, Number.NaN, 130 * 1024 * 1024]) {
+      expect((await failure(get(ocr, length, signal))).code).toBe('embedding.integrity');
+    }
+    await expect(get(ocr, 2, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
+    handler = (_, res) => res.writeHead(206).end('ok');
+    expect((await failure(get(ocr, 2, signal))).code).toBe('embedding.download_failed');
+  });
+});
+
+it('L03 AC 16: pins the reviewed HTTPS repository port and rejects a mixed DNS set', async () => {
+  const repo = new URL('https://public.example:8443/reference.git');
+  const resolved = ['93.184.216.34'];
+  const resolver = async () => resolved;
+  expect(await pinRepository(repo, resolver)).toMatchObject({
+    host: 'public.example',
+    address: resolved[0],
+    port: 8443,
+  });
+  resolved.push('10.0.0.5');
+  await expect(pinRepository(repo, resolver)).rejects.toMatchObject({ code: 'net.ssrf_blocked' });
+  expect(() => pinRepository(new URL('http://public.example/reference.git'), resolver)).toThrow(
+    expect.objectContaining({ code: 'net.blocked_scheme' }),
+  );
 });

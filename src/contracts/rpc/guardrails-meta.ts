@@ -46,14 +46,16 @@ export interface ApprovalAccessRow {
 }
 
 /**
- * `approvals.answer` / `retry`: an approval `answerable_by = 'local-desktop'` (L09 §5.8) and any
- * `ruleEdit` are local-only; without a stored row it fails closed.
+ * `approvals.answer`: a rule is edited on the desktop, and without a stored row it fails closed. Who
+ * may answer the row is for L09 §5.8.3 to say, with its own codes: a device may answer its own call.
  */
 export const answerAccessFor = defineAccessFor<Partial<AnswerInput>, ApprovalAccessRow | undefined>(
-  (input, stored) => {
-    if (!stored || stored.answerableBy === 'local-desktop') return 'local-only';
-    return input.ruleEdit === undefined ? 'remote-allowed' : 'local-only';
-  },
+  (input, stored) => (stored && input.ruleEdit === undefined ? 'remote-allowed' : 'local-only'),
+);
+
+/** `approvals.retry` / `continueWithout`: what only the desktop may answer is local-only. */
+export const retryAccessFor = defineAccessFor<unknown, ApprovalAccessRow | undefined>(
+  (_input, stored) => (stored?.answerableBy === 'any' ? 'remote-allowed' : 'local-only'),
 );
 
 /** Turning `allowUnsandboxed` on is a widening (local-only); turning it off narrows. */
@@ -105,7 +107,13 @@ export const guardrailsMeta = {
   'guardrails.reviewIntegrity': { ...local, nativeConfirm: true, timeoutMs: 600_000 },
   'approvals.list': read,
   'approvals.get': read,
-  'approvals.answer': { ...approve, idempotent: true, accessFor: answerAccessFor },
-  'approvals.retry': { ...approve, accessFor: answerAccessFor },
-  'approvals.continueWithout': { ...approve, accessFor: answerAccessFor },
+  /** The proof of a device is up to 22 KB (L24 §5.9). */
+  'approvals.answer': {
+    ...approve,
+    idempotent: true,
+    accessFor: answerAccessFor,
+    maxInputBytes: 32_768,
+  },
+  'approvals.retry': { ...approve, accessFor: retryAccessFor },
+  'approvals.continueWithout': { ...approve, accessFor: retryAccessFor },
 } as const satisfies Record<string, ProcedureMeta>;

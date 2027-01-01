@@ -144,6 +144,10 @@ describe('templates', () => {
     expect(agentToTemplate(agent, 'now', ['a', 'a', 'b']).skills).toEqual(['a', 'b']);
     expect(agentToTemplate({ ...agent, name: '  Iris ' }, 'now').name).toBe('Iris');
   });
+  it('builds a draft with no context usage: unknown, never 0% (adv-m3 r2 #1)', () => {
+    const agent = formToAgent(filled(), 'iris', '2026-12-10T00:00:00Z');
+    expect(agent.contextUsage).toBeNull();
+  });
   it('builds an agent with ids derived from its own id', () => {
     const agent = formToAgent(
       {

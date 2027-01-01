@@ -8,12 +8,18 @@ import { ALLOW_ONCE_TTL_MS, createMedia, normaliseHost } from './index';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
 /** A guarded fetch stand-in: records each fetch and its options; answers a PNG. */
-function fakeGuarded(answer?: (url: string) => never | undefined) {
+function fakeGuarded(
+  answer?: (url: string, onBlocked?: (host: string) => void) => never | undefined,
+) {
   const calls: { consumer: string; url: string; allowedOnce: boolean }[] = [];
   const guarded = {
-    fetch(consumer: string, url: string, options?: { allowedOnce?: boolean }) {
+    fetch(
+      consumer: string,
+      url: string,
+      options?: { allowedOnce?: boolean; onBlockedMediaHost?: (host: string) => void },
+    ) {
       calls.push({ consumer, url, allowedOnce: options?.allowedOnce === true });
-      answer?.(url);
+      answer?.(url, options?.onBlockedMediaHost);
       return Promise.resolve({
         url,
         status: 200,
@@ -40,7 +46,7 @@ afterEach(() => {
   dir.cleanup();
 });
 
-function media(answer?: (url: string) => never | undefined) {
+function media(answer?: (url: string, onBlocked?: (host: string) => void) => never | undefined) {
   const g = fakeGuarded(answer);
   let n = 0;
   const m = createMedia({
@@ -129,6 +135,33 @@ describe('remote images (L03 §3, §5.10)', () => {
     });
   });
 
+  it('revokes default and custom grants, including cached bytes, and persists the removal', async () => {
+    const { m, calls } = media();
+    const url = 'https://gitlab.com/uploads/-/system/user/avatar/1';
+    expect(m.listHosts().items).toContainEqual({
+      host: 'gitlab.com',
+      source: 'default',
+      pathPrefix: '/uploads/-/system/user/avatar/',
+    });
+    expect(await m.fetchImage({ url })).toMatchObject({ status: 'ok' });
+    m.removeHost({ host: 'GITLAB.COM.' }, feed);
+    expect(await m.fetchImage({ url })).toMatchObject({ status: 'blocked' });
+    expect(calls).toHaveLength(1);
+    m.addHost({ host: 'gitlab.com' }, feed);
+    expect(m.listHosts().items).toContainEqual({
+      host: 'gitlab.com',
+      source: 'user',
+      pathPrefix: null,
+    });
+    m.removeHost({ host: 'gitlab.com' }, feed);
+    expect(
+      media()
+        .m.listHosts()
+        .items.map((item) => item.host),
+    ).not.toContain('gitlab.com');
+    expect(() => m.removeHost({ host: 'a/b' }, feed)).toThrow();
+  });
+
   it('media.addHost refuses what is not a host name', () => {
     const { m } = media();
     for (const host of ['', 'https://x.com', 'a b', 'x.com/path', 'user@x.com', '..']) {
@@ -139,11 +172,50 @@ describe('remote images (L03 §3, §5.10)', () => {
     expect(normaliseHost('bücher.example')).toBe('xn--bcher-kva.example');
   });
 
+  it('L03 §5.10: a click also covers redirects from an already listed host', async () => {
+    const { m, calls } = media();
+    m.addHost({ host: 'img.example' }, feed);
+    const url = 'https://img.example/redirects.png';
+    const { token } = m.allowOnce({ url });
+    expect(await m.fetchImage({ url, token })).toMatchObject({ status: 'ok' });
+    expect(calls[0]?.allowedOnce).toBe(true);
+  });
+
+  it('L03 §5.10: the failed image reports the latest denied hop locally until a retry or expiry', async () => {
+    const url = 'https://img.example/a.png?size=1';
+    const hosts = ['first.example', 'second.example', 'third.example'];
+    const { m, calls } = media((_url, onBlocked) => {
+      const host = hosts.shift();
+      if (host) {
+        onBlocked?.(host);
+        throw new KodaError('net.ssrf_blocked', { detail: 'not on the media allow-list' });
+      }
+    });
+    m.addHost({ host: 'img.example' }, feed);
+    const denied = () => m.blockedRedirect({ url }).host;
+    expect(denied()).toBeNull();
+    await m.fetchImage({ url });
+    expect(denied()).toBe('first.example');
+    expect(m.blockedRedirect({ url: url + '0' }).host).toBeNull();
+    expect(media().m.blockedRedirect({ url }).host).toBeNull();
+    expect(calls).toHaveLength(1);
+    await m.fetchImage({ url });
+    expect(denied()).toBe('second.example');
+    t.clock.advance(30_000);
+    expect(denied()).toBeNull();
+    await m.fetchImage({ url });
+    expect(denied()).toBe('third.example');
+    await m.fetchImage({ url, ...m.allowOnce({ url }) });
+    expect(denied()).toBeNull();
+    expect(calls).toHaveLength(4);
+  });
+
   it('a redirect off the allow-list ends as the placeholder naming the new host; SSRF refusals stay failures', async () => {
-    const { m } = media((url) => {
+    const { m } = media((url, onBlocked) => {
       if (url.includes('redirects')) {
+        onBlocked?.('tracker.example');
         throw new KodaError('net.ssrf_blocked', {
-          detail: 'not on the media allow-list: tracker.example',
+          detail: 'not on the media allow-list',
         });
       }
       throw new KodaError('net.ssrf_blocked', { detail: 'private address' });

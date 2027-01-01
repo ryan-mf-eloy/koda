@@ -7,8 +7,8 @@ import { useChat } from '../chat-context';
 export const SEARCH_DEBOUNCE_MS = 250;
 
 /**
- * `messages.search` of the open conversation for what was typed (L06 §3.1): the Core's hits only,
- * ranked and highlighted by it. Nothing is searched locally: a Core that does not serve it
+ * `search.inConversation` for what was typed (L25 §3.1): the Core's hits only, newest first and
+ * highlighted by it. Nothing is searched locally: a Core that does not serve it
  * answers "Coming soon".
  */
 export function useMessageSearch(query: string) {
@@ -23,7 +23,7 @@ export function useMessageSearch(query: string) {
   }, [text, later]);
 
   const hits = useQuery(
-    'messages.search',
+    'search.inConversation',
     {
       conversationId: coreEntityId('cnv', conversation.id) as `cnv_${string}`,
       q: settled,

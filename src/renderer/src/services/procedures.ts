@@ -1,10 +1,23 @@
+import { automationMeta } from '@koda/contracts/automation-meta';
+import { SEARCH_TOPICS } from '@koda/contracts/topics';
+import { codeMeta } from '@koda/contracts/code-meta';
+import { connectionMeta } from '@koda/contracts/connection-meta';
+import { computerMeta } from '@koda/contracts/computer-meta';
+import { hostMeta } from '@koda/contracts/host-meta';
+import { releaseMeta } from '@koda/contracts/release-meta';
+import { remoteMeta } from '@koda/contracts/remote-meta';
+import { contextDataMeta } from '@koda/contracts/context-data-meta';
+import { KodaError } from '@koda/contracts/errors';
+import { reportMeta } from '@koda/contracts/report-meta';
+import { teamMeta } from '@koda/contracts/team-meta';
+import { workMeta } from '@koda/contracts/work-meta';
 import type { KodaClient, meta } from '@koda/contracts/rpc';
 
 /**
  * The renderer's copy of the procedure metadata it needs at run time (L30 §5.6): `kind`,
  * `sensitive`, `topics(input)` for queries and the entity a command touches. The contract's own
  * `meta` map (`@koda/contracts/rpc`) carries Zod-built functions, so the renderer may import it
- * only as a type. `kind` and `sensitive` are checked against it by the compiler (the mapped type
+ * only as a type. `kind`, `sensitive` and the `access` of a secret are checked against it by the compiler (the mapped type
  * below); `topics` by `test/contract/renderer-meta.contract.ts`.
  */
 
@@ -42,6 +55,14 @@ export type CommandValue<P extends CommandPath> =
   OutputOf<P> extends { value: infer V } ? V : never;
 
 type Sensitive<P extends ProcedurePath> = Meta[P] extends { sensitive: true } ? true : false;
+/** A command with a secret in its input that only this computer may send (L03 R14). */
+type Here<P extends ProcedurePath> = Meta[P] extends {
+  kind: 'command';
+  sensitive: true;
+  access: 'local-only';
+}
+  ? { access: 'local-only' }
+  : unknown;
 
 export interface RendererMeta<
   K extends ProcedureKind = ProcedureKind,
@@ -49,6 +70,8 @@ export interface RendererMeta<
 > {
   kind: K;
   sensitive: S;
+  /** Told for a command with a secret: the data layer sends no such command from a phone. */
+  access?: Meta[ProcedurePath]['access'];
   /** Queries: the feed topics the result depends on (L01 §5.8 grammar). */
   topics?: (input: Record<string, unknown>) => readonly string[];
   /**
@@ -58,7 +81,7 @@ export interface RendererMeta<
   entity?: (input: Record<string, unknown>) => string;
 }
 
-type Table = { [P in ProcedurePath]: RendererMeta<Meta[P]['kind'], Sensitive<P>> };
+type Table = { [P in ProcedurePath]: RendererMeta<Meta[P]['kind'], Sensitive<P>> & Here<P> };
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 const fixed =
@@ -71,10 +94,11 @@ const one = (collection: string, id: string) => () => `${collection}/${id}`;
 
 const q = { kind: 'query', sensitive: false } as const;
 const c = { kind: 'command', sensitive: false } as const;
-const secret = { kind: 'command', sensitive: true } as const;
+const secret = { kind: 'command', sensitive: true, access: 'local-only' } as const;
 const s = { kind: 'stream', sensitive: false } as const;
 
 const agentTopic = (input: Record<string, unknown>) => [`agent:${str(input['id'])}`];
+const profileEntity = one('profile', 'usr_local');
 const agentCmd = { ...c, entity: byId('agents') };
 const templateCmd = { ...c, entity: byId('templates') };
 const conversationCmd = { ...c, entity: byId('conversations') };
@@ -104,7 +128,21 @@ const settingCmd = {
   entity: (input: Record<string, unknown>) => `settings/${str(input['key'])}`,
 };
 
-export const PROCEDURES: Table = {
+type TestPath = Extract<ProcedurePath, `test.${string}`>;
+type RuntimeTable = Omit<Table, TestPath> & Partial<Pick<Table, TestPath>>;
+export const PROCEDURES: RuntimeTable = {
+  ...codeMeta,
+  'providers.subscriptionOptions': { ...q, topics: fixed('providers', 'settings') },
+  ...connectionMeta,
+  ...contextDataMeta,
+  ...workMeta,
+  ...automationMeta,
+  ...teamMeta,
+  ...reportMeta,
+  ...computerMeta,
+  ...remoteMeta,
+  ...releaseMeta,
+  ...hostMeta,
   'system.ping': q,
   'system.info': q,
   'system.hello': q,
@@ -126,6 +164,7 @@ export const PROCEDURES: Table = {
   'secrets.list': { ...q, topics: fixed('vault') },
   'secrets.set': { ...secret, entity: one('vault', 'secrets') },
   'secrets.delete': vaultCmd,
+  'secrets.setAllowOnHosts': vaultCmd,
   'secrets.reveal': secret,
   'secrets.copy': secret,
   'secrets.createForm': c,
@@ -182,14 +221,15 @@ export const PROCEDURES: Table = {
   'settings.legacyReview': { ...q, topics: fixed('settings') },
   'settings.dismissLegacyReview': { ...c, entity: one('settings', '+legacy') },
   'profile.get': { ...q, topics: fixed('profile') },
-  'profile.update': { ...c, entity: one('profile', 'usr_local') },
-  'profile.clearAvatar': { ...c, entity: one('profile', 'usr_local') },
+  'profile.update': { ...c, entity: profileEntity },
+  'profile.setAvatar': { ...contextDataMeta['profile.setAvatar'], entity: profileEntity },
+  'profile.clearAvatar': { ...c, entity: profileEntity },
   'onboarding.status': { ...q, topics: fixed('settings') },
   'onboarding.complete': { ...c, entity: one('settings', 'onboarding') },
   'app.about': q,
   'app.revealPath': c,
   'app.chooseFolder': c,
-  'search.query': { ...q, topics: fixed('agents', 'conversations') },
+  'search.query': { ...q, topics: fixed(...SEARCH_TOPICS) },
   'search.rebuild': c,
   'inbox.list': { ...q, topics: fixed('inbox') },
   'inbox.counts': { ...q, topics: fixed('inbox') },
@@ -273,7 +313,7 @@ export const PROCEDURES: Table = {
   'conversations.fork': c,
   'conversations.switchModel': conversationCmd,
   'conversations.export': conversationCmd,
-  'chat.slashCommands': { ...q, topics: conversationTopics('tools') },
+  'chat.slashCommands': { ...q, topics: conversationTopics('tools', 'skills', 'agents') },
   'tools.list': { ...q, topics: fixed('tools') },
   'tools.get': { ...q, topics: fixed('tools') },
   'tools.forSession': { ...q, topics: fixed('tools', 'conversations') },
@@ -317,8 +357,12 @@ export const PROCEDURES: Table = {
   'approvals.retry': approvalCmd,
   'approvals.continueWithout': approvalCmd,
   // L03 §3 click-to-load remote images (M3 closing).
+  'links.preview': c,
+  'media.blockedRedirect': q,
   'media.allowOnce': c,
-  'media.addHost': c,
+  'media.addHost': vaultCmd,
+  'media.removeHost': vaultCmd,
+  'media.listHosts': { ...q, topics: fixed('vault') },
   'agents.live': s,
   'usage.today': { ...q, topics: fixed('usage') },
   'status.snapshot': { ...q, topics: fixed('status') },
@@ -329,9 +373,13 @@ export const PROCEDURES: Table = {
   'needsYou.count': { ...q, topics: fixed('inbox') },
   'system.v1.listRuns': q,
   'system.v1.stopRuns': c,
-  'test.fakeModel.load': c,
-  'test.fakeModel.calls': q,
-  'test.crash': c,
+  ...(__KODA_TEST_HOOKS__
+    ? ({
+        'test.fakeModel.load': c,
+        'test.fakeModel.calls': q,
+        'test.crash': c,
+      } satisfies Pick<Table, TestPath>)
+    : {}),
 };
 
 export const PROCEDURE_PATHS = Object.keys(PROCEDURES) as ProcedurePath[];
@@ -341,21 +389,82 @@ export function isProcedurePath(path: string): path is ProcedurePath {
 }
 
 export function rendererMeta(path: ProcedurePath): RendererMeta {
-  return PROCEDURES[path];
+  const entry = PROCEDURES[path];
+  if (!entry) throw new KodaError('rpc.not_found');
+  return entry;
 }
 
 /** The feed topics a query entry depends on. */
 export function topicsOf(path: ProcedurePath, input: unknown): readonly string[] {
-  const topics = PROCEDURES[path].topics;
+  const topics = rendererMeta(path).topics;
   return topics ? topics(asRecord(input)) : [];
 }
 
 /** The `topicEntity` a command changes (per-entity serialisation, L30 §5.4 rule 6). */
 export function commandEntity(path: ProcedurePath, input: unknown): string {
-  const entity = PROCEDURES[path].entity;
-  return entity ? entity(asRecord(input)) : `procedure/${path}`;
+  const entity = rendererMeta(path).entity;
+  const data = asRecord(input);
+  if (entity) return entity(data);
+  if (Object.hasOwn(codeMeta, path)) {
+    const key =
+      data['worktreeId'] ??
+      data['repoId'] ??
+      data['id'] ??
+      data['credentialId'] ??
+      data['scope'] ??
+      data['kind'] ??
+      data['runtime'];
+    return path.split('.')[0] + '/' + (str(key) || 'collection');
+  }
+  if (Object.hasOwn(connectionMeta, path)) {
+    const group = path.split('.')[0];
+    const key = data['serverId'] ?? data['id'] ?? data['flowId'] ?? data['kind'];
+    return group + '/' + (str(key) || 'collection');
+  }
+  if (Object.hasOwn(contextDataMeta, path)) return contextEntity(path, data);
+  return workEntity(path, data) ?? 'procedure/' + path;
 }
 
+/** The row an M7 command changes: commands on one row wait for each other, a list only for itself. */
+function workEntity(path: string, data: Record<string, unknown>): string | undefined {
+  const group = path.split('.')[0];
+  if (Object.hasOwn(workMeta, path)) {
+    // Every workflow command answers with the whole workflow, so they share one queue.
+    if (group === 'workflow') return 'workflow/workflow';
+    return group + '/' + (str(data['id'] ?? data['eventId']) || '+' + path);
+  }
+  if (Object.hasOwn(automationMeta, path)) {
+    if (group === 'eventSubscriptions' || group === 'bridge') {
+      return 'integrations/' + (str(data['id'] ?? data['accountId']) || '+' + path);
+    }
+    // One table holds automations and routines (R4105).
+    return 'automations/' + (str(data['id'] ?? data['runId']) || '+' + path);
+  }
+  if (Object.hasOwn(teamMeta, path)) {
+    if (group === 'workers') return 'workers/' + str(data['workerId']);
+    if (group === 'channels') {
+      return 'conversations/' + (str(data['conversationId']) || '+' + path);
+    }
+  }
+  return undefined;
+}
+
+function contextEntity(path: string, data: Record<string, unknown>) {
+  const group = path.split('.')[0];
+  // The queue key is distinct from the scoped feed key. A command result only
+  // contains the changed row, never the entire list or the complete detail.
+  const ids = data['ids'];
+  const id =
+    data['id'] ??
+    data['uploadId'] ??
+    data['importId'] ??
+    data['skillId'] ??
+    data['messageId'] ??
+    data['conversationId'] ??
+    (Array.isArray(ids) ? ids[0] : undefined) ??
+    data['agentId'];
+  return group + '/' + (str(id) || '+' + path);
+}
 export function asRecord(input: unknown): Record<string, unknown> {
   return typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
 }

@@ -23,8 +23,10 @@ export interface SandboxProfile {
   cacheDir?: string | null;
   /** P: the realpaths of the gitdirs inside the write roots (their internals stay protected). */
   gitDirs?: readonly string[];
-  /** P: this one call carried an approved `persistent_instructions` reason (§5.10, step 17). */
-  allowInstructionWrites?: boolean;
+  /** The durable post-command inventory and the command's network provenance (§5.10, §5.15). */
+  runId?: string;
+  stepId?: string | null;
+  onExit?: () => Promise<void>;
   /** P: `guardrails.sandboxReadExtra` and `guardrails.denylistExtra` (absolute paths). */
   readExtra?: readonly string[];
   denyExtra?: readonly string[];
@@ -32,7 +34,12 @@ export interface SandboxProfile {
 
 /** Why the sandbox cannot start on this target (§5.10 fail closed). */
 export type SandboxReason =
-  'bwrap_missing' | 'socat_missing' | 'rg_missing' | 'userns_restricted' | 'seatbelt_failed';
+  | 'bwrap_missing'
+  | 'socat_missing'
+  | 'rg_missing'
+  | 'userns_restricted'
+  | 'helper_failed'
+  | 'seatbelt_failed';
 
 export interface Sandbox {
   status(): SandboxStatus;
@@ -54,6 +61,8 @@ export interface Sandbox {
   reasonKey(): string | null;
   /** P: probes the OS once (or again) and returns the new status. */
   probe(): Promise<SandboxStatus>;
+  /** Resolves when no probe is on its way. A run waits for it before it is told what it may do. */
+  answered(): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -118,9 +127,17 @@ export interface CoveredWriter {
   narrow(change: CoveredRowChange, apply: (tx: WriteTx) => void): Promise<void>;
 }
 
-/** The status of a target other than `local` (L24b hosts, M10); `null` = unknown host. */
+/**
+ * The targets other than `local` (L24b §5.7). A host without a mechanism is `unsandboxed`: it needs
+ * no switch, and every command there says so. `unavailable` is one whose mechanism does not start.
+ */
 export interface HostSandboxStatus {
+  /** `null` = unknown host. */
   status(hostId: string): SandboxStatus | null;
+  /** Why there is no sandbox, `null` where there is one. */
+  reasonKey(hostId: string): string | null;
+  /** The hosts of the user, in the order of their names. */
+  ids(): readonly string[];
 }
 
 /** The sandbox-runtime library behind an adapter (only `srt-adapter.ts` imports it). */
@@ -128,9 +145,14 @@ export interface SandboxBackend {
   /**
    * Starts the library once with the egress proxy's loopback port; idempotent. On Linux the
    * library needs ripgrep for its deny-path scan: `ripgrepCommand` is the binary the probe
-   * checked (`null`: the library's default, `rg` on PATH).
+   * checked (`null`: the library's default, `rg` on PATH), and `bwrap` the bubblewrap
+   * (`null`: the one on PATH).
    */
-  initialize(proxyPort: number, ripgrepCommand?: string | null): Promise<void>;
+  initialize(
+    proxyPort: number,
+    ripgrepCommand?: string | null,
+    bwrap?: string | null,
+  ): Promise<void>;
   /** Wraps a shell command line; resolves to the line to run with `bash -c`. */
   wrap(input: { commandLine: string; cwd: string; config: SandboxFsConfig }): Promise<string>;
   /** Frees what one wrap held (bubblewrap mount points). */

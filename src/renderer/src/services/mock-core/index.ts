@@ -1,3 +1,5 @@
+import { codeHandlers } from './code';
+import { connectionHandlers } from './connections';
 import type { KodaClient } from '@koda/contracts/rpc';
 import {
   Emitter,
@@ -6,14 +8,29 @@ import {
   type Timers,
   type Transport,
 } from '../transport/types';
+import { contextHandlers } from './context';
+import { hostHandlers } from './hosts';
+import { remoteHandlers } from './remote';
 import { createMockClient } from './client';
+import { watchAutomations } from './automations/watch';
 import { MockFeed } from './feed';
 import { agentCreateHandlers } from './handlers/agent-create';
 import { agentHistoryHandlers } from './handlers/agent-history';
 import { agentTemplateHandlers } from './handlers/agent-templates';
 import { agentHandlers } from './handlers/agents';
+import { fixtureHandlers } from './handlers/fixtures';
+import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
+import { diagnosticsHandlers } from './handlers/diagnostics';
+import { updateHandlers } from './handlers/updates';
+import { automationHandlers } from './handlers/automations';
+import { bridgeHandlers } from './handlers/bridge';
+import { channelHandlers } from './handlers/channels';
+import { browserHandlers, computerHandlers } from './handlers/computer';
 import { conversationHandlers } from './handlers/conversations';
+import { eventSubscriptionHandlers } from './handlers/event-subscriptions';
+import { reportHandlers } from './handlers/reports';
+import { messageSearchHandlers } from './handlers/search-messages';
 import { searchHandlers } from './handlers/search';
 import { settingsHandlers } from './handlers/settings';
 import { onboardingTeamHandlers } from './handlers/onboarding-team';
@@ -23,7 +40,9 @@ import { providerTestHandlers } from './handlers/providers-test';
 import { secretHandlers } from './handlers/secrets';
 import { secretRevealHandlers } from './handlers/secrets-reveal';
 import { shortcutHandlers } from './handlers/shortcuts';
-import { vaultHandlers } from './handlers/vault';
+import { folderHandlers } from './handlers/folders';
+import { importedReport, WIPED } from './import-report';
+import { startVault, vaultHandlers } from './handlers/vault';
 import {
   newIdentity,
   systemHandlers,
@@ -33,20 +52,31 @@ import {
 import { approvalHandlers } from './handlers/approvals';
 import { mediaHandlers } from './handlers/media';
 import { branchHandlers } from './handlers/branches';
+import { budgetHandlers } from './handlers/budgets';
+import { ruleHandlers } from './handlers/rules';
 import { guardrailHandlers } from './handlers/guardrails';
+import { inboxHandlers } from './handlers/inbox';
 import { liveHandlers } from './handlers/live';
 import { messageHandlers } from './handlers/messages';
+import { routineHandlers } from './handlers/routines';
+import { notificationHandlers } from './handlers/notifications';
 import { runHandlers } from './handlers/runs';
+import { transcriptHandlers } from './handlers/transcript';
 import { sessionHandlers } from './handlers/sessions';
 import { statusHandlers } from './handlers/status';
+import { catalogueHandlers } from './handlers/catalogue';
 import { toolHandlers } from './handlers/tools';
+import { workerHandlers } from './handlers/workers';
 import { usageHandlers } from './handlers/usage';
 import type { MockHandlers } from './handlers/types';
-import { MockKernel } from './kernel';
+import { fixtureId, MockKernel } from './kernel';
 import { parseMockParams, type MockParams } from './params';
 import { buildSeed } from './seed';
 import { MockSimulator } from './simulator';
 import { MockState } from './state';
+import { watchTaskRuns } from './work/runs';
+import { taskHandlers } from './work/tasks';
+import { workflowHandlers } from './work/workflow';
 
 export { MOCK_IMPLEMENTED, MOCK_PATHS, mockCapabilities, type MockPath } from './implemented';
 export { fixtureId, mockUlid, MockKernel, type MockChange } from './kernel';
@@ -79,6 +109,7 @@ export interface MockCoreOptions {
 
 export interface MockCore {
   client: KodaClient;
+  connect(): KodaClient;
   kernel: MockKernel;
   state: MockState;
   feed: MockFeed;
@@ -101,9 +132,18 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const timers = options.timers ?? realTimers;
   const kernel = new MockKernel(timers, params.live);
   const state = new MockState(kernel, buildSeed(params.seed));
+  // The demo team has a lead, so "let the lead decide" and its routing can be tried.
+  const lead = fixtureId('agt', 'nova');
+  if (state.agents.some((agent) => agent.id === lead))
+    state.settings.set('workspace.leadAgentId', lead);
   if (params.theme) state.settings.set('theme', params.theme);
   if (params.locale) state.settings.set('locale', params.locale);
-  if (params.vault) state.vault = { state: params.vault, method: null };
+  if (params.vault) startVault(state, params.vault);
+  if (params.imported) state.importReport = importedReport(state);
+  if (params.wiped) state.audit('storage.wiped', null, null, { results: WIPED });
+  if (params.update) state.updates.begin(params.update);
+  state.safeMode = params.safeMode === true;
+  if (__KODA_TEST_HOOKS__) state.skips = params.skips ?? null;
   const feed = new MockFeed(kernel);
   const identity = newIdentity(options.instance ?? 1);
   const sim = new MockSimulator({
@@ -114,17 +154,22 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     version: MOCK_CORE_VERSION,
     instance: options.instance ?? 1,
   });
+  const stopAutomations = watchAutomations({ kernel, state, feed, sim });
   const handlers: MockHandlers = {
     ...systemHandlers(identity),
     ...settingsHandlers,
     ...shortcutHandlers,
     ...searchHandlers,
     ...vaultHandlers,
+    ...folderHandlers,
     ...agentHandlers,
     ...agentCreateHandlers,
     ...agentHistoryHandlers,
     ...agentTemplateHandlers,
     ...appHandlers,
+    ...diagnosticsHandlers,
+    ...updateHandlers,
+    ...storageHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,
     ...secretHandlers,
@@ -133,36 +178,70 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...providerTestHandlers,
     ...providerModelHandlers,
     ...sessionHandlers,
+    ...transcriptHandlers,
     ...messageHandlers,
     ...branchHandlers,
     ...runHandlers,
     ...toolHandlers,
+    ...catalogueHandlers,
     ...approvalHandlers,
     ...mediaHandlers,
     ...guardrailHandlers,
+    ...budgetHandlers,
+    ...ruleHandlers,
     ...statusHandlers,
     ...liveHandlers,
+    ...inboxHandlers,
     ...usageHandlers,
+    ...reportHandlers,
+    ...contextHandlers,
+    ...connectionHandlers,
+    ...codeHandlers,
+    ...automationHandlers,
+    ...routineHandlers,
+    ...eventSubscriptionHandlers,
+    ...bridgeHandlers,
+    ...channelHandlers,
+    ...workerHandlers,
+    ...notificationHandlers,
+    ...messageSearchHandlers,
+    ...taskHandlers,
+    ...workflowHandlers,
+    ...computerHandlers,
+    ...browserHandlers,
+    ...hostHandlers,
+    ...remoteHandlers,
+    ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
-  const client = createMockClient({
-    handlers,
-    context: { kernel, state, feed, sim },
-    timers,
-    latencyMs: params.latencyMs,
-    failPaths: params.failPaths,
-    ...(options.onCall ? { onCall: options.onCall } : {}),
-  });
+  watchTaskRuns({ kernel, state, feed, sim, clientId: 'core' });
+  let nextWindow = 0;
+  const connect = () =>
+    createMockClient({
+      handlers,
+      context: { kernel, state, feed, sim, clientId: 'window-' + ++nextWindow },
+      timers,
+      latencyMs: params.latencyMs,
+      failPaths: params.failPaths,
+      ...(options.onCall ? { onCall: options.onCall } : {}),
+    });
   // The idle activity loop runs only under `?live=on` (L30 §5.2, AC 18).
   sim.start();
   return {
-    client,
+    client: connect(),
+    connect,
     kernel,
     state,
     feed,
     params,
     identity,
     sim,
-    dispose: () => sim.dispose(),
+    dispose: () => {
+      stopAutomations();
+      state.connections.dispose();
+      state.computer.dispose();
+      feed.dispose();
+      sim.dispose();
+    },
     sentinel: mockCoreMarker.sentinel,
   };
 }

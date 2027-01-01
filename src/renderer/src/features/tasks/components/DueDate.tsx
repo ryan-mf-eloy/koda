@@ -3,25 +3,26 @@ import { useTranslation } from 'react-i18next';
 import type { Task } from '@/domain';
 import { Tooltip } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { isOverdue } from '../lib/meta';
+import { useDates } from '@/shared/preferences';
+import { daysBetween } from '../lib/due-day';
+import { closedStatuses } from '../lib/meta';
 
 export interface DueDateProps {
   task: Pick<Task, 'dueAt' | 'status'>;
   className?: string;
 }
 
-function dayDiff(iso: string, now: Date): number {
-  const start = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  return Math.round((start(new Date(iso)).getTime() - start(now).getTime()) / 86_400_000);
-}
-
-/** Compact due date: "Today", "Tomorrow" or "Dec 12"; red when overdue. */
+/** Compact due date: "Today", "Tomorrow" or "Dec 12"; red once its day is over. */
 export function DueDate({ task, className }: DueDateProps) {
-  const { t, i18n } = useTranslation('tasks');
-  if (!task.dueAt) return null;
-  const now = new Date();
-  const diff = dayDiff(task.dueAt, now);
-  const overdue = isOverdue(task, now);
+  const { t } = useTranslation('tasks');
+  const dates = useDates();
+  const day = task.dueAt ? dates.dayKey(task.dueAt) : undefined;
+  const today = dates.dayKey(new Date());
+  if (!day || !today) return null;
+  const diff = daysBetween(today, day);
+  const overdue = diff < 0 && !closedStatuses.has(task.status);
+  // The day itself, whatever the zone is.
+  const plain = dates.in('UTC');
   const text =
     diff === 0
       ? t('due.today')
@@ -29,12 +30,8 @@ export function DueDate({ task, className }: DueDateProps) {
         ? t('due.tomorrow')
         : diff === -1
           ? t('due.yesterday')
-          : new Intl.DateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(
-              new Date(task.dueAt),
-            );
-  const full = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
-    new Date(task.dueAt),
-  );
+          : plain.day(day);
+  const full = plain.date(day);
   return (
     <Tooltip content={overdue ? t('due.overdueOn', { date: full }) : t('due.on', { date: full })}>
       <span

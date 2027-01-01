@@ -32,6 +32,11 @@ function preview(m: RuleMatcher, toolName: string | null) {
         args: m.args.join(' '),
         rest: m.rest,
       });
+    case 'literal_path':
+      return keyText(
+        m.scope === 'file' ? 'guardrails.rule.preview.file' : 'guardrails.rule.preview.directory',
+        { path: m.path, access: m.access },
+      );
     case 'path':
       return keyText('guardrails.rule.preview.path', { glob: m.glob, access: m.access });
     case 'host':
@@ -48,7 +53,7 @@ export function view(row: RuleRow): GuardrailRule {
   return {
     id: row.id as Id<'rul'>,
     agentId: row.agent_id as Id<'agt'> | null,
-    automationId: row.automation_id,
+    automationId: row.automation_id as Id<'aut'> | Id<'rtn'> | null,
     effect: row.effect,
     matcher,
     toolName: row.tool_name,

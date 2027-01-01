@@ -23,3 +23,10 @@ export function stepTarget(ids: string[], id: string, step: -1 | 1): string | nu
   if (step === -1) return from > 0 ? ids[from - 1] : undefined;
   return from < ids.length - 1 ? (ids[from + 2] ?? null) : undefined;
 }
+
+/** The order after `id` has moved before `beforeId`. */
+export function moved(ids: string[], id: string, beforeId: string | null): string[] {
+  const rest = ids.filter((other) => other !== id);
+  const at = beforeId === null ? rest.length : rest.indexOf(beforeId);
+  return [...rest.slice(0, at), id, ...rest.slice(at)];
+}

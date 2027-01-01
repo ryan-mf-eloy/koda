@@ -48,6 +48,7 @@ export interface ListedModel {
   tools?: boolean;
   /** Local servers (L04 §5.7): `vision` / `vlm`, `thinking`, `embedding`. */
   vision?: boolean;
+  webSearch?: boolean;
   thinking?: boolean;
   embedding?: boolean;
 }
@@ -154,6 +155,11 @@ export interface PriceLookup {
 
 /** The `SecretStore` members this module calls; never `resolve` (that is provider-net's). */
 export interface ProviderSecrets {
+  authorizeForm(
+    formId: string,
+    clientId: string,
+    target: { kind: 'provider-credential'; id?: string; probe?: boolean },
+  ): string | undefined;
   /** Claims the form's refs for the credential and binds them to `allowedOrigins` (L03 §5.4). */
   claimForm(
     tx: WriteTx,
@@ -310,4 +316,30 @@ export interface CredentialSelection {
   concurrency(connectionId: string): { maxInFlight: number; maxConcurrentRuns: number };
   /** Earliest known `resets_at` (ms) of an exhausted window of the credential, or `null`. */
   limitResetAt(credentialId: string): number | null;
+}
+
+/** Subscription probes never go through the native network adapter. */
+export interface CliAccess {
+  login(
+    connectionId: string,
+    label: string,
+  ): Promise<{ value: { credentialId: string }; changeSeq: number }>;
+  addAgent(
+    name: string,
+    command: string,
+    args: string[],
+  ): Promise<{ value: { connectionId: string }; changeSeq: number }>;
+  probe(
+    id: string,
+    project?: boolean,
+  ): Promise<{ signedIn: boolean; models: number; listing: CliListing[] }>;
+  quota(id: string): Promise<{ key: string; used: number; resetsAt: string | null }[]>;
+  expired(id: string): void;
+  remove(tx: WriteTx, id: string): void;
+  bind(apply: (connectionId: string, credentialId: string, models: CliListing[]) => void): void;
+}
+export interface CliListing {
+  slug: string;
+  efforts: ModelProfile['efforts'];
+  defaultEffort: ModelProfile['defaultEffort'];
 }

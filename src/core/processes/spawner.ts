@@ -1,5 +1,7 @@
 import { spawn as spawnChild, type ChildProcess } from 'node:child_process';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
+import { disclaimed } from './disclaim';
+import { inJob } from './job';
 import type { GroupKiller } from './kill-tree';
 import type {
   ChildEnvPolicy,
@@ -9,6 +11,7 @@ import type {
   SpawnRequest,
   SpawnedProcess,
 } from './ports';
+import { isBatchInvocation } from './windows-batch';
 import { commandHash, type ProcessRows } from './rows';
 
 /**
@@ -31,6 +34,10 @@ export interface SpawnerDeps {
   envPolicy: ChildEnvPolicy;
   /** P's sandbox; absent = every sandboxed request is refused. */
   confiner: Confiner | null;
+  /** `koda-disclaim` of a host with macOS (`disclaim.ts`). */
+  disclaim?: string | undefined;
+  /** `koda-winsup` (`job.ts`). Without it a child on Windows has no job, and its row says so. */
+  winsup?: string | undefined;
 }
 
 const DEFAULT_GRACE_MS = 3_000;
@@ -38,12 +45,25 @@ const DEFAULT_GRACE_MS = 3_000;
 export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
   return {
     async spawn(request) {
-      checkEnv(request.env, deps.envPolicy);
+      checkEnv(request, deps.envPolicy);
       const launch = await confineIfAsked(request, deps.confiner);
-      const child = await start(launch, request, deps.platform);
+      const verbatim = deps.platform === 'win32' && isBatchInvocation(launch);
+      const job =
+        deps.platform === 'win32' && deps.winsup !== undefined
+          ? inJob(deps.winsup, process.pid, launch, verbatim)
+          : undefined;
+      const child = await start(
+        { ...launch, ...(job ?? disclaimed(deps.disclaim, launch)) },
+        request,
+        deps.platform,
+        verbatim,
+      ).catch(async (error: unknown) => {
+        await launch.release();
+        throw error;
+      });
       const pid = child.pid;
       if (pid === undefined) {
-        launch.release();
+        await launch.release();
         throw new KodaError('core.internal', { detail: 'child has no pid' });
       }
       const posix = deps.platform !== 'win32';
@@ -54,19 +74,24 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
         owner: request.owner,
         runId: request.runId,
         stepId: request.stepId,
+        hostId: null,
         pid,
         pgid,
+        winJob: job ? `pid:${pid}` : null,
         procStartTime: deps.procInfo.startTime(pid),
         commandHash: commandHash(request.command, request.args),
         bootId: deps.bootId,
         startedAt: deps.clock.now(),
       });
       const exited = new Promise<{ exitCode: number | null; signal: string | null }>((resolve) => {
-        child.once('close', (code, signal) => {
-          launch.release();
-          deps.rows.end(processId, code, deps.clock.now());
-          resolve({ exitCode: code, signal });
-        });
+        child.once('close', (exitCode, signal) => resolve({ exitCode, signal }));
+      }).then(async (result) => {
+        try {
+          await launch.release();
+          return result;
+        } finally {
+          deps.rows.end(processId, result.exitCode, deps.clock.now());
+        }
       });
       const target = pgid ?? pid;
       const spawned: SpawnedProcess = {
@@ -89,9 +114,14 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
   };
 }
 
-function checkEnv(env: Readonly<Record<string, string>>, policy: ChildEnvPolicy): void {
-  for (const name of Object.keys(env)) {
-    if (!policy.isAllowedName(name)) {
+function checkEnv(request: SpawnRequest, policy: ChildEnvPolicy): void {
+  const scope = {
+    owner: request.owner,
+    ...(request.runtimeEnvKeys ? { runtimeEnvKeys: request.runtimeEnvKeys } : {}),
+    ...(request.shellEnvKeys ? { shellEnvKeys: request.shellEnvKeys } : {}),
+  };
+  for (const name of Object.keys(request.env)) {
+    if (!policy.isAllowedName(name, scope)) {
       // A caller bug, never user input: the env must come from secrets' `buildChildEnv`.
       throw new KodaError('core.internal', { detail: `child env name not allow-listed: ${name}` });
     }
@@ -102,7 +132,8 @@ interface Launch {
   command: string;
   args: readonly string[];
   env: Readonly<Record<string, string>>;
-  release(): void;
+  argv0?: string;
+  release(): void | Promise<void>;
 }
 
 async function confineIfAsked(request: SpawnRequest, confiner: Confiner | null): Promise<Launch> {
@@ -125,6 +156,7 @@ function start(
   launch: Launch,
   request: SpawnRequest,
   platform: NodeJS.Platform,
+  verbatim: boolean,
 ): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
     const child = spawnChild(launch.command, [...launch.args], {
@@ -133,18 +165,22 @@ function start(
       env: { ...launch.env },
       detached: platform !== 'win32',
       windowsHide: true,
+      windowsVerbatimArguments: verbatim,
+      ...(launch.argv0 === undefined ? {} : { argv0: launch.argv0 }),
       shell: false,
       stdio: [request.stdin ?? 'pipe', 'pipe', 'pipe'],
     });
     let started = false;
+    // The child decides when its pipes close (R4048). An asynchronous write that loses that race
+    // reports here, after the caller returned. Exit is the outcome callers already observe.
+    for (const pipe of [child.stdin, child.stdout, child.stderr]) pipe?.on('error', () => {});
     child.once('spawn', () => {
       started = true;
       resolve(child);
     });
-    // Stays registered: a later error (a failed signal, a pipe) must not crash the Core.
+    // Stays registered: a later error (a failed signal) must not crash the Core.
     child.on('error', (error) => {
       if (started) return;
-      launch.release();
       reject(
         new KodaError('tool.unavailable', {
           detail: `spawn failed: ${(error as NodeJS.ErrnoException).code ?? 'unknown'}`,

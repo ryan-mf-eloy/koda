@@ -93,6 +93,7 @@ export function syncConnection(
     const row = existing.find((candidate) => candidate.id === id);
     if (!row) {
       const next = modelRow(connection.id, connection.brand, model, false);
+      providers.applyOverride(next);
       providers.models.push(next);
       current.push(next);
       added += 1;

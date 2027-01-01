@@ -1,9 +1,8 @@
 import { INBOX_SNOOZE } from '@koda/contracts/rpc/search';
 import type { InboxFilter } from '@koda/contracts/entities/inbox';
 import { KodaError, toIso } from '../kernel';
-import type { CommandResult, WriteTx } from '../db';
+import type { CommandResult } from '../db';
 import type { InboxContext } from './context';
-import { NewInboxItemSchema, type NewInboxItem } from './item-input';
 import { AWAKE, NOT_PENDING_DECISION, filterSql } from './rows';
 
 /** Inbox commands (L25 §3.2, §4.1, §5.5). Each commits one change-feed row set on topic `inbox`. */
@@ -113,87 +112,4 @@ export function unsnooze(ctx: InboxContext, id: string): CommandResult<{ ok: tru
   }, ok);
   ctx.rearm();
   return result;
-}
-
-/** The producers' write (`InboxWriter.add`), with coalescing (L25 §5.5). */
-export function addItem(
-  ctx: InboxContext,
-  input: NewInboxItem,
-  tx: WriteTx | undefined,
-): { id: string; coalesced: boolean } {
-  const parsed = NewInboxItemSchema.safeParse(input);
-  if (!parsed.success) {
-    throw new KodaError('core.internal', { detail: 'invalid inbox item' });
-  }
-  const item = parsed.data;
-  const now = ctx.clock.now();
-  const at = item.at ?? now;
-  const json = (value: unknown) => JSON.stringify(value ?? {});
-  return ctx.inTx(tx, (inner) => {
-    const twin = item.coalesceKey
-      ? (inner.conn
-          .prepare(
-            `select id from inbox_items where coalesce_key = @key and read_at is null
-               and (${AWAKE} or (@needsYouKey is not null and needs_you_key = @needsYouKey))
-             order by at desc limit 1`,
-          )
-          .pluck()
-          .get({ key: item.coalesceKey, now, needsYouKey: item.needsYouKey ?? null }) as
-          string | undefined)
-      : undefined;
-    if (twin) {
-      inner.conn
-        .prepare(
-          `update inbox_items set count = count + 1, at = ?, body_key = ?, body_params = ?,
-             body_text = ?, detail = ?, event_seq = ? where id = ?`,
-        )
-        .run(
-          at,
-          item.bodyKey ?? null,
-          json(item.bodyParams),
-          item.bodyText ?? null,
-          item.detail ?? null,
-          item.eventSeq,
-          twin,
-        );
-      ctx.changed(inner, [twin]);
-      return { id: twin, coalesced: true };
-    }
-    const id = ctx.ids.next('inb');
-    inner.conn
-      .prepare(
-        `insert into inbox_items (id, kind, variant, title_key, title_params, body_key, body_params,
-           body_text, detail, agent_id, href, source, approval_id, needs_you_key, coalesce_key,
-           event_seq, conversation_id, message_id, task_id, automation_id, run_id, at, created_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        item.kind,
-        item.variant ?? null,
-        item.titleKey,
-        json(item.titleParams),
-        item.bodyKey ?? null,
-        json(item.bodyParams),
-        item.bodyText ?? null,
-        item.detail ?? null,
-        item.agentId ?? null,
-        item.href,
-        item.source ?? null,
-        item.approvalId ?? null,
-        item.needsYouKey ?? null,
-        item.coalesceKey ?? null,
-        item.eventSeq,
-        item.conversationId ?? null,
-        item.messageId ?? null,
-        item.taskId ?? null,
-        item.automationId ?? null,
-        item.runId ?? null,
-        at,
-        now,
-      );
-    ctx.changed(inner, [id]);
-    inner.afterCommit(() => ctx.bus.emit('inbox.item_created', { itemId: id, kind: item.kind }));
-    return { id, coalesced: false };
-  });
 }

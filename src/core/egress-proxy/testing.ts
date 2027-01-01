@@ -44,6 +44,10 @@ export async function fakeUpstream(): Promise<{
   received: string[];
   close(): Promise<void>;
 }> {
+  return upstreamOn((socket, chunk) => socket.write(`upstream:${chunk.split('\r\n')[0] ?? ''}\n`));
+}
+
+async function upstreamOn(answer: (socket: Socket, chunk: string) => unknown) {
   const received: string[] = [];
   const sockets = new Set<Socket>();
   const server: Server = createServer((socket) => {
@@ -51,7 +55,7 @@ export async function fakeUpstream(): Promise<{
     socket.on('data', (chunk) => {
       const text = chunk.toString('latin1');
       received.push(text);
-      socket.write(`upstream:${text.split('\r\n')[0] ?? ''}\n`);
+      answer(socket, text);
     });
     socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => {});
@@ -63,12 +67,24 @@ export async function fakeUpstream(): Promise<{
     port,
     received,
     close: () =>
-      new Promise((resolve) => {
+      new Promise<void>((resolve) => {
         for (const socket of sockets) socket.destroy();
         server.close(() => resolve());
       }),
   };
 }
+
+/** A site on loopback that answers each request it can read and never closes the connection. */
+export async function keepingSite(): ReturnType<typeof fakeUpstream> {
+  return upstreamOn((socket, chunk) => {
+    const requests = chunk.match(/^[A-Z]+ \S+ HTTP\/1\.1\r$/gm) ?? [];
+    for (const _ of requests) socket.write('HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok');
+  });
+}
+
+/** A site on loopback that writes exactly these bytes after each piece it gets. */
+export const rawSite = (answer: string): ReturnType<typeof fakeUpstream> =>
+  upstreamOn((socket) => socket.write(Buffer.from(answer, 'latin1')));
 
 /** Every allowed host is dialled at the fake upstream; `dialled` records the destinations. */
 export function loopbackDialer(upstreamPort: number): EgressDialer & { dialled: string[] } {

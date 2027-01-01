@@ -7,15 +7,37 @@ import type Database from 'better-sqlite3';
 /** A write transaction in progress on the single writer connection (L02 §5.3). */
 export interface WriteTx {
   readonly conn: Database.Database;
-  /** Runs after COMMIT (never after a rollback). */
-  afterCommit(fn: () => void): void;
+  /**
+   * Runs after COMMIT (never after a rollback). `once`: a function that was given several times runs
+   * one time, where it was given last. Only for a wake-up of who reads from a position of its own,
+   * because a job of many transactions runs it once for several of them (R5681).
+   */
+  afterCommit(fn: () => void, once?: boolean): void;
+}
+
+/**
+ * Sees how long this connection holds the Core thread (L27 §5.3). `sql` is the text of a statement
+ * and never a value: values are parameters.
+ */
+export interface DbObserver {
+  /** Milliseconds with their fraction, since a start that means nothing. */
+  elapsed(): number;
+  /** One statement, `ok` when it did not throw. The statements of `writeDurable` are left out. */
+  statement(sql: string, ms: number, ok: boolean): void;
+  /** One write transaction from BEGIN to COMMIT, without its `afterCommit` hooks. */
+  transaction(ms: number, durable: boolean): void;
 }
 
 export interface Db {
+  /** Availability on this connection. Restores and read workers must probe separately. */
+  readonly vector: boolean;
   /** The writer connection; use for point reads. Writes go through `write`. */
   readonly conn: Database.Database;
-  /** Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. */
-  write<T>(fn: (tx: WriteTx) => T): T;
+  /**
+   * Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. With `later`
+   * the hooks that are `once` land there after the commit, and the caller has to run them.
+   */
+  write<T>(fn: (tx: WriteTx) => T, later?: Set<() => void>): T;
   /**
    * One hook run inside every write transaction after `fn` returns, just before COMMIT; a throw
    * rolls the transaction back. The API layer uses it to write the idempotency row in the
@@ -29,6 +51,10 @@ export interface Db {
    * A throw from `fn` is logged, never propagated.
    */
   whenIdle(fn: () => void): void;
+  /** `fn` runs after each write that committed, after its hooks. It must not throw. */
+  onCommit(fn: () => void): void;
+  /** From now on `observer` sees every statement; before, nothing is measured. */
+  observe(observer: DbObserver | undefined): void;
   /**
    * `write` with `synchronous=FULL` for this one transaction (L02 §5.3 durability): its commit is
    * on disk when it returns. Only for the unknown-outcome tool calls of L08 §4.1.
@@ -92,6 +118,7 @@ export type JsonValue =
 export interface SettingsRepository {
   get(key: string): JsonValue | undefined;
   all(): Record<string, JsonValue>;
+  setIn(tx: WriteTx, key: string, value: JsonValue, principal: Principal): number;
   set(key: string, value: JsonValue, principal: Principal): CommandResult<JsonValue>;
   /**
    * Installs the read filter of covered keys (L03 §5.14, adv-m3 tools #2): `get` and `all` pass
@@ -112,6 +139,12 @@ export interface KernelMeta {
   set(tx: WriteTx, key: string, value: JsonValue): void;
 }
 
+/** Positions of the durable consumers in the stored events (L18 §2.5). */
+export interface EventCursors {
+  get(consumer: string): number | undefined;
+  set(tx: WriteTx, consumer: string, seq: number): void;
+}
+
 export interface DomainEventInput {
   name: string;
   principal: Principal;
@@ -119,6 +152,10 @@ export interface DomainEventInput {
   audit?: boolean;
   entityKind?: string;
   entityId?: string;
+  /** The run whose call made the change. It names the cause of what the event starts (L18 §5.12). */
+  runId?: string;
+  /** `host:<hst id>` when the facts come from the log of a host (L24b §5.16). */
+  origin?: `host:${string}`;
 }
 
 /** Persisted domain events (L02 §2.2 `events`). */

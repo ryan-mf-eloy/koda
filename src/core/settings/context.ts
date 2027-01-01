@@ -10,6 +10,7 @@ import type {
   SettingChange,
   SettingsCoveredWrites,
 } from './ports';
+import type { GlobalShortcuts } from './global-shortcuts';
 import type { ProfileStore } from './profile';
 import type { SettingsStore } from './store';
 import type { EnvBase } from './values';
@@ -33,6 +34,7 @@ export interface SettingsContext {
   /** The machine's defaults environment; also creates the profile on the first boot. */
   base(): Promise<EnvBase>;
   listeners: Set<(change: SettingChange) => void>;
+  globals: GlobalShortcuts;
   /** M's covered writes for `guardrails.*` (compose); absent in unit tests. */
   covered?: SettingsCoveredWrites | undefined;
 }

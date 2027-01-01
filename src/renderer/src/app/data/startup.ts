@@ -10,6 +10,8 @@ import {
 } from '@/services';
 import { connectAnswerNotice } from './answer-notice';
 import { toastFeedback } from './command-feedback';
+import { startMarks, type MarkPorts } from './marks';
+import { shownRoute } from './shown-route';
 
 let started = false;
 
@@ -28,6 +30,30 @@ export function startDataLayer(): void {
   connectSettingsProjection();
   connectSidebarFlags();
   void layer.connection.whenReady().then(() => migrateLegacyStorage());
+}
+
+/** L27 §3. Only the desktop window: `diagnostics.*` is for this computer. */
+export function markScreens(router: MarkPorts['router']): void {
+  if (KODA_TARGET !== 'desktop') return;
+  const layer = getDataLayer();
+  startMarks({
+    router,
+    shown: shownRoute,
+    cache: layer.cache,
+    page: document,
+    now: () => performance.now(),
+    nextFrame: (run) => void requestAnimationFrame(run),
+    idle: (run) => void requestIdleCallback(run),
+    mark(name) {
+      const { startTime } = performance.mark(name);
+      const atMs = performance.timeOrigin + startTime;
+      // Past the command runner: a mark that is lost costs a line in a log and shows no toast.
+      void layer.connection
+        .whenReady()
+        .then(() => layer.transport.client.diagnostics.mark({ name, atMs }))
+        .catch(() => undefined);
+    },
+  });
 }
 
 /**

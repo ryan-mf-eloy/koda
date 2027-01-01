@@ -1,17 +1,12 @@
 import type { LinkPreview } from '@/domain';
+import type { Dates } from '@/shared/lib/dates';
 import { formatAudioTime } from '../media/audio';
 
 /** "Site · Author · Dec 7" (+ the video length), the meta line of a link preview. */
-export function linkMeta(link: LinkPreview, locale: string): string {
+export function linkMeta(link: LinkPreview, dates: Dates): string {
   const parts = [link.site];
   if (link.author) parts.push(link.author);
-  if (link.publishedAt) {
-    parts.push(
-      new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(
-        new Date(link.publishedAt),
-      ),
-    );
-  }
+  if (link.publishedAt) parts.push(dates.day(link.publishedAt));
   if (link.video) parts.push(formatAudioTime(link.video.durationSeconds));
   return parts.join(' · ');
 }

@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { KodaError } from '../../kernel';
 import { insideGitDir, scopeError } from '../../workspace';
+import type { WorkspaceStat } from '../../workspace';
+import type { FileMedia } from './media';
+import type { OutputOwner } from './output';
 import type { ResultStore } from '../result-store/result-store';
 import type { ToolTaint } from '../ports';
 import { GROUP_TIMEOUTS, DEFAULT_MAX_RESULT_TOKENS, type ToolCtx } from '../registry/spec';
@@ -47,14 +50,17 @@ export function createReadLedger(): ReadLedger {
 
 export interface FileToolDeps {
   ledger: ReadLedger;
+  output?: () => OutputOwner | undefined;
+  media?: () => FileMedia | undefined;
   results: ResultStore;
-  taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten'>;
+  taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten' | 'pathMoved'>;
 }
 
 /** Tells G a file tool wrote `realPath` with `bytes` (L09 §5.15 effect 5). */
 export function recordWrite(deps: FileToolDeps, ctx: ToolCtx, realPath: string, bytes: Uint8Array) {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  deps.taint.fileWritten?.({ sessionId: ctx.sessionId, runId: ctx.runId, realPath, sha256 });
+  const { sessionId, runId, scope } = ctx;
+  deps.taint.fileWritten?.({ sessionId, runId, hostId: scope.hostId, realPath, sha256 });
 }
 
 export const FILE_BASE = {
@@ -73,6 +79,20 @@ export async function resolveFor(ctx: ToolCtx, path: string, access: 'read' | 'w
     throw scopeError('git_internal', resolved.real);
   }
   return resolved;
+}
+
+export async function assertEntry(
+  ctx: ToolCtx,
+  entry: { path: string; stat: WorkspaceStat | null },
+) {
+  const stat = await ctx.scope.workspace.lstat(entry.path);
+  if (
+    stat?.dev !== entry.stat?.dev ||
+    stat?.ino !== entry.stat?.ino ||
+    stat?.size !== entry.stat?.size ||
+    stat?.mtimeMs !== entry.stat?.mtimeMs
+  )
+    throw new KodaError('tool.stale_file');
 }
 
 export function tooLarge(detail: string): KodaError {

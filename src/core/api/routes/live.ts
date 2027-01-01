@@ -5,14 +5,14 @@ import type {
 } from '@koda/contracts/entities/status';
 import type { TodayUsage } from '@koda/contracts/entities/usage';
 import type { Principal } from '@koda/contracts/principal';
+import type { Focus } from '../../status';
 import type { NeedsYouFacade } from '../../inbox';
 import { notImplemented, type Implementer } from './shared';
 
 export type { NeedsYouFacade };
 
-interface Focus {
-  conversationId?: string | undefined;
-  worktreeId?: string | undefined;
+function windowKey(connection: string, clientId: string) {
+  return JSON.stringify([connection, clientId]);
 }
 
 /**
@@ -24,7 +24,7 @@ interface Focus {
 export interface LiveFacade {
   agentsLive(signal: AbortSignal, principal: Principal): AsyncGenerator<AgentLiveItem>;
   usageToday(): TodayUsage;
-  statusSnapshot(principal: Principal): StatusSnapshotEntity;
+  statusSnapshot(principal: Principal, focus?: Focus): StatusSnapshotEntity;
   statusWatch(options: {
     clientId: string;
     principal: Principal;
@@ -33,7 +33,7 @@ export interface LiveFacade {
     focused: boolean;
     signal: AbortSignal;
   }): AsyncGenerator<StatusWatchItem>;
-  statusSetFocus(clientId: string, focus: Focus): void;
+  statusSetFocus(clientId: string, focus: Focus, principal: Principal): void;
   statusSetVisibility(
     clientId: string,
     principal: Principal,
@@ -67,10 +67,12 @@ export function liveRoutes(os: Implementer, live?: LiveFacade) {
     },
     usage: { today: os.usage.today.handler(() => live.usageToday()) },
     status: {
-      snapshot: os.status.snapshot.handler(({ context }) => live.statusSnapshot(context.principal)),
+      snapshot: os.status.snapshot.handler(({ input, context }) =>
+        live.statusSnapshot(context.principal, input.focus),
+      ),
       watch: os.status.watch.handler(({ input, signal, context }) =>
         live.statusWatch({
-          clientId: input.clientId,
+          clientId: windowKey(context.clientId, input.clientId),
           principal: context.principal,
           focus: input.focus,
           visible: input.visible,
@@ -78,15 +80,20 @@ export function liveRoutes(os: Implementer, live?: LiveFacade) {
           signal: context.stream?.signal ?? signal ?? never,
         }),
       ),
-      setFocus: os.status.setFocus.handler(({ input }) => {
-        live.statusSetFocus(input.clientId, {
-          conversationId: input.conversationId,
-          worktreeId: input.worktreeId,
-        });
+      setFocus: os.status.setFocus.handler(({ input, context }) => {
+        live.statusSetFocus(
+          windowKey(context.clientId, input.clientId),
+          {
+            conversationId: input.conversationId,
+            worktreeId: input.worktreeId,
+            project: input.project,
+          },
+          context.principal,
+        );
         return ok();
       }),
       setVisibility: os.status.setVisibility.handler(({ input, context }) => {
-        live.statusSetVisibility(input.clientId, context.principal, {
+        live.statusSetVisibility(windowKey(context.clientId, input.clientId), context.principal, {
           visible: input.visible,
           focused: input.focused,
           detail: input.detail,

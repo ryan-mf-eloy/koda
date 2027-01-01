@@ -10,9 +10,6 @@ export interface SettingsValues {
   confirmClose: boolean;
   permissionMode: PermissionMode;
   workspaceFolder: string;
-  dateFormat: 'auto' | 'dmy' | 'mdy' | 'ymd';
-  timeFormat: '12h' | '24h';
-  timezone: string;
   doNotDisturb: boolean;
   dndFrom: string;
   dndTo: string;
@@ -20,10 +17,14 @@ export interface SettingsValues {
   branchPrefix: string;
   autoFetch: 'off' | '5m' | '15m' | '60m';
   worktreePath: string;
+  projectsFolder: string;
+  autoCleanupWorktrees: 'off' | '1d' | '7d' | '30d';
+  terminalScrollback: number;
   draftPrs: boolean;
+  mcpApps: boolean;
   coAuthor: boolean;
-  /** No registry key yet (L26 §5.6, L02): kept in memory for this window only. */
-  storeLocally: boolean;
+  automaticBackups: boolean;
+  backupRetention: number;
 }
 
 /**
@@ -36,9 +37,6 @@ export const settingsDefaults: SettingsValues = {
   confirmClose: true,
   permissionMode: 'ask',
   workspaceFolder: '',
-  dateFormat: 'auto',
-  timeFormat: '12h',
-  timezone: 'auto',
   doNotDisturb: false,
   dndFrom: '22:00',
   dndTo: '08:00',
@@ -46,9 +44,14 @@ export const settingsDefaults: SettingsValues = {
   branchPrefix: 'koda/',
   autoFetch: '15m',
   worktreePath: '',
+  projectsFolder: '',
+  autoCleanupWorktrees: 'off',
+  terminalScrollback: 10000,
   draftPrs: true,
+  mcpApps: false,
   coAuthor: true,
-  storeLocally: true,
+  automaticBackups: true,
+  backupRetention: 7,
 };
 
 interface SettingsState extends SettingsValues {
@@ -79,16 +82,19 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   update: (rowId, patch) => {
     const before = get();
     const changes = settingsToCore(patch, before);
-    set({ ...patch, lastSaved: { id: rowId, at: ++saves } });
-    if (Object.keys(changes).length === 0) return;
-    writer.write(changes).catch(() => {
-      const now = get();
-      const revert: Partial<SettingsValues> = {};
-      for (const field of Object.keys(patch) as (keyof SettingsValues)[]) {
-        if (now[field] === patch[field]) Object.assign(revert, { [field]: before[field] });
-      }
-      set({ ...revert, lastSaved: undefined });
-    });
+    set(patch);
+    if (Object.keys(changes).length === 0) return get().markSaved(rowId);
+    writer.write(changes).then(
+      () => get().markSaved(rowId),
+      () => {
+        const now = get();
+        const revert: Partial<SettingsValues> = {};
+        for (const field of Object.keys(patch) as (keyof SettingsValues)[]) {
+          if (now[field] === patch[field]) Object.assign(revert, { [field]: before[field] });
+        }
+        set(revert);
+      },
+    );
   },
   markSaved: (rowId) => set({ lastSaved: { id: rowId, at: ++saves } }),
   clearSaved: (at) => set((s) => (s.lastSaved?.at === at ? { lastSaved: undefined } : s)),

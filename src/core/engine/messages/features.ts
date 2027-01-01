@@ -3,6 +3,8 @@ import type { Principal } from '@koda/contracts/principal';
 import { principalKind } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
+import { deleteOnHost } from '../mirror/commands';
+import { requireConversation } from '../sessions/maintenance';
 import { reactionsOf, requireMessage } from './rows';
 
 /**
@@ -24,6 +26,8 @@ export function react(
 ) {
   return ctx.db.write((tx) => {
     const row = requireMessage(tx, input.messageId);
+    if (requireConversation(tx, row.conversation_id).origin === 'import')
+      throw new KodaError('conversation.read_only');
     if (row.status === 'deleted') {
       throw new KodaError('message.not_found', { params: { id: input.messageId } });
     }
@@ -68,8 +72,13 @@ export function deleteMessage(
     tx: Parameters<Parameters<EngineCtx['db']['write']>[0]>[0],
   ) => void,
 ) {
+  const there = deleteOnHost(ctx, messageId, principal);
+  if (there) return there;
   return ctx.db.write((tx) => {
     const row = requireMessage(tx, messageId);
+    if (ctx.maintenance.has(row.conversation_id)) throw new KodaError('conversation.busy');
+    if (requireConversation(tx, row.conversation_id).origin === 'import')
+      throw new KodaError('conversation.read_only');
     if (row.status === 'streaming' || row.author_kind === 'system' || row.status === 'deleted') {
       throw new KodaError('message.not_deletable', { params: { id: messageId } });
     }
@@ -81,6 +90,7 @@ export function deleteMessage(
       for (const runId of queued) cancelQueuedRun(runId, tx);
     }
     ctx.log.scrubMessage(tx, messageId);
+    ctx.attachments?.release?.(tx, messageId);
     tx.conn
       .prepare("delete from blob_refs where owner_kind = 'message' and owner_id = ?")
       .run(messageId);

@@ -1,9 +1,9 @@
 # L19 — Channels and multi-agent work
 
-Milestone M7. Module `core/engine` (channel router, worker supervisor) with tools registered in
-`core/tools`. Depends on L06 (conversations, sessions, runs, queue, holds, handoff), L07 (context
-of other members' messages), L08 (tool registry and schemas), L09 (guardrails, audience,
-budgets), L10 (agents), L21 (ledger).
+Milestone M7. Module `core/engine/channels` (channel router, worker supervisor, R4113) with tools
+registered in `core/tools`. Depends on L06 (conversations, sessions, runs, queue, holds, handoff),
+L07 (context of other members' messages), L08 (tool registry and schemas), L09 (guardrails,
+audience, budgets), L10 (agents), L21 (ledger).
 
 ## 1. Purpose and scope
 
@@ -31,7 +31,11 @@ Channels are rows of `conversations` (L06) with `kind = 'channel'`. Workers star
 
 ### 2.1 `conversation_members`
 
-Owned here (L02 catalogue); L06 §2.1 refers to this table.
+L19 owns this table in the L02 catalogue. L06 §2.1 refers to it. M6 installs the
+table for per-agent runtime checks (L05 AC 23, R3231, ADR 0159). The upgrade imports
+known leads of existing channels under the system principal. M7 owns the membership
+commands and channel routing. Only the channel module writes member rows, in the transaction that
+creates the conversation, and the M7 migration repeats the import for leads added since (R4108).
 
 | Column            | Type    | Null | Default    | Notes                                                                                           |
 | ----------------- | ------- | ---- | ---------- | ----------------------------------------------------------------------------------------------- |
@@ -69,39 +73,39 @@ One row per user message that starts work in a multi-agent conversation.
 A worker is a run that this document supervises; this table holds what the `worker` block and the
 controls need.
 
-| Column                    | Type    | Null | Notes                                                                                                                                                              |
-| ------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run_id`                  | TEXT    | no   | PK, FK `runs.id`; the worker's current run                                                                                                                         |
-| `worker_id`               | TEXT    | no   | stable id across Continue (`run_` of the first run)                                                                                                                |
-| `conversation_id`         | TEXT    | no   | the conversation the request or call came from                                                                                                                     |
-| `worker_conversation_id`  | TEXT    | yes  | child conversation (`assign`/`delegate`); null for `mention` (runs in `conversation_id`)                                                                           |
-| `session_id`              | TEXT    | no   | session the run is in                                                                                                                                              |
-| `request_id`              | TEXT    | yes  | FK `channel_requests.id`                                                                                                                                           |
-| `parent_run_id`           | TEXT    | yes  | the run that started it; null for `mention`                                                                                                                        |
-| `root_run_id`             | TEXT    | no   | top of the tree (its own run for `mention`)                                                                                                                        |
-| `depth`                   | INTEGER | no   | 1 for a direct worker; 0 for `mention`                                                                                                                             |
-| `origin`                  | TEXT    | no   | `channel_assign·delegate·mention` (a transfer target is `mention`)                                                                                                 |
-| `agent_id`                | TEXT    | yes  | target agent; null for an anonymous `delegate` worker                                                                                                              |
-| `name`                    | TEXT    | no   | agent name, or the `delegate` label (≤ 60 chars)                                                                                                                   |
-| `provider_id`, `model_id` | TEXT    | no   | what it runs on                                                                                                                                                    |
-| `instruction`             | TEXT    | no   | ≤ 8,000 chars                                                                                                                                                      |
-| `state`                   | TEXT    | no   | §4.1                                                                                                                                                               |
-| `summary`                 | TEXT    | yes  | ≤ 600 chars, model text                                                                                                                                            |
-| `block_message_id`        | TEXT    | yes  | message holding its `worker` block; null for `mention`                                                                                                             |
-| `block_index`             | INTEGER | yes  | null for `mention`                                                                                                                                                 |
-| `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                                                                                              |
-| `lender_run_id`           | TEXT    | yes  | the blocked ancestor whose `taskLimit` slot it uses: the nearest ancestor run of the same agent blocked on this worker's branch (§5.3); null when it holds its own |
-| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended, or whose caller continued without `wait` (§5.4); default 0                                            |
-| `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)                                                                                         |
-| `started_at`, `ended_at`  | INTEGER |      |                                                                                                                                                                    |
+| Column                    | Type    | Null | Notes                                                                                                                   |
+| ------------------------- | ------- | ---- | ----------------------------------------------------------------------------------------------------------------------- |
+| `run_id`                  | TEXT    | no   | PK, FK `runs.id`; the worker's current run                                                                              |
+| `worker_id`               | TEXT    | no   | stable id across Continue (`run_` of the first run)                                                                     |
+| `conversation_id`         | TEXT    | no   | the conversation the request or call came from                                                                          |
+| `worker_conversation_id`  | TEXT    | yes  | child conversation (`assign`/`delegate`); null for `mention` (runs in `conversation_id`)                                |
+| `session_id`              | TEXT    | no   | session the run is in                                                                                                   |
+| `request_id`              | TEXT    | yes  | FK `channel_requests.id`                                                                                                |
+| `parent_run_id`           | TEXT    | yes  | the run that started it; null for `mention`                                                                             |
+| `root_run_id`             | TEXT    | no   | top of the tree (its own run for `mention`)                                                                             |
+| `depth`                   | INTEGER | no   | 1 for a direct worker; 0 for `mention`                                                                                  |
+| `origin`                  | TEXT    | no   | `channel_assign·delegate·mention` (a transfer target is `mention`)                                                      |
+| `agent_id`                | TEXT    | yes  | target agent; null for an anonymous `delegate` worker                                                                   |
+| `name`                    | TEXT    | no   | agent name, or the `delegate` label (≤ 60 chars)                                                                        |
+| `provider_id`, `model_id` | TEXT    | no   | what it runs on                                                                                                         |
+| `instruction`             | TEXT    | no   | ≤ 8,000 chars                                                                                                           |
+| `state`                   | TEXT    | no   | §4.1                                                                                                                    |
+| `summary`                 | TEXT    | yes  | ≤ 600 chars, model text                                                                                                 |
+| `block_message_id`        | TEXT    | yes  | message holding its `worker` block; null for `mention`                                                                  |
+| `block_index`             | INTEGER | yes  | null for `mention`                                                                                                      |
+| `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                                                   |
+| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended, or whose caller continued without `wait` (§5.4); default 0 |
+| `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)                                              |
+| `started_at`, `ended_at`  | INTEGER |      |                                                                                                                         |
 
-Indexes: `(conversation_id, state)`, `(root_run_id)`, `(worker_id)`, `(lender_run_id)` where not
-null, UNIQUE `(deferred_call_id)` where not null.
+Indexes: `(conversation_id, state)`, `(root_run_id)`, `(worker_id)`, UNIQUE `(deferred_call_id)`
+where not null. The slot lender of §5.3 is `runs.lender_run_id` (L06 §2.3), because the scheduler
+needs it for every worker run (R4136).
 
 ## 3. Contract
 
 Principal rule: R = `remote-allowed` (all of them; worker controls act only on the caller's own
-workspace and are reversible or bounded).
+workspace and are reversible or bounded). Every command needs device scope `chat` (R4119).
 
 ### 3.1 Queries
 
@@ -112,16 +116,16 @@ workspace and are reversible or bounded).
 
 ### 3.2 Commands
 
-| Name                    | Input                                                  | Output               | Rule | Errors                                                 |
-| ----------------------- | ------------------------------------------------------ | -------------------- | ---- | ------------------------------------------------------ |
-| `channels.create`       | `{ title (1–80), tag?, agentIds (1–12), leadAgentId }` | `Conversation`       | R    | `channel.lead_not_member`, `channel.too_many_members`  |
-| `channels.addMember`    | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.too_many_members`, `agent.archived`           |
-| `channels.removeMember` | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.cannot_remove_lead`                           |
-| `channels.setLead`      | `{ conversationId, agentId }`                          | `Conversation`       | R    | `channel.not_member`, `agent.archived`                 |
-| `workers.stop`          | `{ workerId }`                                         | `{ ok }`             | R    | `worker.not_active`                                    |
-| `workers.continue`      | `{ workerId, text? (≤ 4,000) }`                        | `{ runId }`          | R    | `worker.not_stopped`, limits of §5.3                   |
-| `workers.reassign`      | `{ workerId, agentId }`                                | `{ workerId }` (new) | R    | `channel.not_member`, `worker.final`, `agent.archived` |
-| `workers.cancel`        | `{ workerId }`                                         | `{ ok }`             | R    | `worker.final`                                         |
+| Name                    | Input                                                  | Output                                                   | Rule | Errors                                                 |
+| ----------------------- | ------------------------------------------------------ | -------------------------------------------------------- | ---- | ------------------------------------------------------ |
+| `channels.create`       | `{ title (1–80), tag?, agentIds (1–12), leadAgentId }` | `Conversation` (the only way to create a channel, R4108) | R    | `channel.lead_not_member`, `channel.too_many_members`  |
+| `channels.addMember`    | `{ conversationId, agentId }`                          | `Conversation`                                           | R    | `channel.too_many_members`, `agent.archived`           |
+| `channels.removeMember` | `{ conversationId, agentId }`                          | `Conversation`                                           | R    | `channel.cannot_remove_lead`                           |
+| `channels.setLead`      | `{ conversationId, agentId }`                          | `Conversation`                                           | R    | `channel.not_member`, `agent.archived`                 |
+| `workers.stop`          | `{ workerId }`                                         | `{ ok }`                                                 | R    | `worker.not_active`                                    |
+| `workers.continue`      | `{ workerId, text? (≤ 4,000) }`                        | `{ runId }`                                              | R    | `worker.not_stopped`, limits of §5.3                   |
+| `workers.reassign`      | `{ workerId, agentId }`                                | `{ workerId }` (new)                                     | R    | `channel.not_member`, `worker.final`, `agent.archived` |
+| `workers.cancel`        | `{ workerId }`                                         | `{ ok }`                                                 | R    | `worker.final`                                         |
 
 `sessions.send` (L06) is the entry point for user messages; routing (§5.1) happens inside it.
 Only these user commands (a `local-desktop` or `device:*` principal) add members; agents cannot.
@@ -132,14 +136,14 @@ Schemas are registered in L08 §5.10; this document owns their effect. Available
 in a channel, except where noted. Risk class: none of their own; the work a worker does is classed
 by its own tools.
 
-| Tool               | Caller                         | Input                                                                                                                          | Effect                                                                                                             |
-| ------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `channel_assign`   | lead                           | `{ agentId, instruction, synthesize?: boolean }`                                                                               | starts a worker for a member (§5.2) and appends a `worker` block to the lead's message                             |
-| `channel_transfer` | lead                           | `{ agentId, note }`                                                                                                            | ends the lead's run; the member answers the request directly in the channel with `note` as handoff                 |
-| `channel_reply`    | lead, worker                   | `{ markdown }` (≤ 8,000 chars)                                                                                                 | posts a message in the channel as the caller without ending its run; for a worker, also sets the block to `update` |
-| `channel_result`   | worker                         | `{ markdown, blocks? }`                                                                                                        | posts the worker's result in the channel, sets the block to `finished` with `summary`, ends the worker run         |
-| `channel_cancel`   | lead                           | `{ workerId, reason }`                                                                                                         | cancels a worker of the same request                                                                               |
-| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model?, on?: 'host' \| 'desktop', wait?: boolean }` (`on`, `wait`: host callers only, §5.4) | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                        |
+| Tool               | Caller                         | Input                                                                                                                                                                                          | Effect                                                                                                             |
+| ------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `channel_assign`   | lead                           | `{ agentId, instruction, synthesize?: boolean }`                                                                                                                                               | starts a worker for a member (§5.2) and appends a `worker` block to the lead's message                             |
+| `channel_transfer` | lead                           | `{ agentId, note }`                                                                                                                                                                            | ends the lead's run; the member answers the request directly in the channel with `note` as handoff                 |
+| `channel_reply`    | lead, worker                   | `{ markdown }` (≤ 8,000 chars)                                                                                                                                                                 | posts a message in the channel as the caller without ending its run; for a worker, also sets the block to `update` |
+| `channel_result`   | worker                         | `{ markdown, blocks? }`                                                                                                                                                                        | posts the worker's result in the channel, sets the block to `finished` with `summary`, ends the worker run         |
+| `channel_cancel`   | lead                           | `{ workerId, reason }`                                                                                                                                                                         | cancels a worker of the same request                                                                               |
+| `delegate`         | any run, any conversation kind | `{ agent_id?, instruction, label?, model?, on?: 'host' \| 'desktop', wait?: boolean }` (`on`, `wait`: effective for host callers, §5.4; accepted and ignored on the desktop, L08 §5.10, R4117) | starts an anonymous or agent worker (§5.4); waits and returns its result as the tool result                        |
 
 `delegate` always waits for the worker: there is no fire-and-forget mode (reason: a background
 result has no defined way back into the caller's context). The one exception is a host caller whose
@@ -231,7 +235,11 @@ cannot add members. After assigning, the lead's run may end; it is not held whil
 When every `synthesize` worker of a request is final, the Core queues one lead follow-up run whose
 input is the workers' results (summary plus final message, ≤ 8,000 chars each), delimited as
 untrusted data; it starts tainted when any of those worker runs ended tainted (R56). Its output
-closes the request. The follow-up is queued in the transaction that makes the last `synthesize`
+closes the request. The results reach the model as the trigger payload of an empty system message, so
+no agent's words stand as an instruction (R4191). A follow-up that is refused for now (the kill
+switch, a full queue, a busy conversation) leaves the request open and is tried again every five
+seconds (R4192). The default of `synthesize` is decided when a second assignment comes, for the
+first one as well. The follow-up is queued in the transaction that makes the last `synthesize`
 worker of the round final, and only when `channel_requests.followup_run_id` is null, or that run is
 terminal and `synthesize` workers newer than it exist (the follow-up itself called
 `channel_assign`, within the 8-assignment limit): each round gets exactly one, recorded by
@@ -262,10 +270,12 @@ child it waits for: while the caller waits, it does not count toward the convers
 workers, and the child is dispatched against the caller's per-conversation slot and the caller's
 global slot. Lending of the `taskLimit` slot follows the chain of blocked callers (L06 §5.4): a
 child is dispatched against the `taskLimit` slot of the nearest ancestor run of the same agent that
-is blocked on this child's branch (`lender_run_id` names that ancestor); only when no such ancestor
+is blocked on this child's branch (`runs.lender_run_id` names that ancestor); only when no such ancestor
 exists does the child need a free slot of its own agent's `taskLimit`. So `B → A → B` with B's
 `taskLimit = 1` completes: the depth-2 B worker runs on the slot of the root B run, which waits on
-A, which waits on it (tasks-usage #4). The slots return to the lender when the child is final. With
+A, which waits on it (tasks-usage #4). The Core derives lending from the runs at each pass and stores
+only `lender_run_id`: a caller counts in a limit only while no delegated worker below it holds a slot,
+and a worker whose caller holds one never waits. A crash therefore cannot leave a slot lent (R4194). The slots return to the lender when the child is final. With
 depth ≤ 2 and lending, two depth-1 workers that each delegate can always make progress (work#7).
 
 ### 5.4 Who may be assigned, and with which permissions
@@ -275,6 +285,8 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
 - `channel_assign` and `channel_transfer` target a member. Members are added only by a user or by
   an automation destination the user configured (§5.5), so every member was chosen by the user for
   this conversation and the assignment is accepted whatever the member's `audience`.
+- A run with instruction source `external` is offered neither `delegate` nor `channel_assign` nor
+  `channel_transfer`, and a call is refused with `tool.unavailable` (L09 §5.6.1, R4201).
 - `delegate { agent_id }` targets only members of the caller's conversation, or agents named by an
   `@Agent` token in the user-written prompt of the automation that started the root run (L18 §5.8;
   tokens in an agent-written routine grant nothing). Any other `agent_id`, or an archived agent, is
@@ -288,26 +300,28 @@ Consent (work#6; L09 §5.6 owns the audience table and applies this rule):
   with tool error `worker.model_not_allowed` and nothing starts. `model` is ignored for an agent
   worker (it runs on the target agent's model).
 
-Permissions of a worker run (instruction source `agent`, L09 §5.6):
+Permissions of a worker run (instruction source `agent`, L09 §5.6), passed to `startWorkRun` (L06
+§5.3 rule 9, R4127):
 
-| Aspect                                                 | Value                                                                                                                                                 |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Instructions, memory, tools, grants, accounts, folders | the target agent's (an anonymous worker: the caller's agent's)                                                                                        |
-| Permission mode                                        | min(the calling run's effective mode, the target agent's mode) (R57; L09 §5.6.2 owns the rule)                                                        |
-| Taint                                                  | starts in the calling run's taint state at least; a worker started by Reassign or Continue also in the previous worker run's (R56, L09 §4.3)          |
-| Unattended                                             | as the root run (an automation tree stays under L09 §5.14)                                                                                            |
-| Chain depth                                            | the calling run's `chain_depth` (L17 §5.13), so tasks or routines a worker writes count in the same chain                                             |
-| Integration tools of class `read`                      | ask when the caller run's agent has no grant for that integration account, so a worker cannot read for the caller what the caller may not read itself |
-| Model                                                  | the target agent's; for an anonymous worker the caller agent's, or `model` when allowed (above)                                                       |
+| Aspect                                                 | Value                                                                                                                                                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instructions, memory, tools, grants, accounts, folders | the target agent's (an anonymous worker: the caller's agent's)                                                                                                                                       |
+| Permission mode                                        | min(the calling run's effective mode, the target agent's mode) (R57; L09 §5.6.2 owns the rule)                                                                                                       |
+| Taint                                                  | starts in the calling run's taint state at least; a worker started by Reassign or Continue also in the previous worker run's (R56, L09 §4.3)                                                         |
+| Unattended                                             | as the root run (an automation tree stays under L09 §5.14)                                                                                                                                           |
+| Chain depth                                            | the calling run's `chain_depth` (L17 §5.13), so tasks or routines a worker writes count in the same chain                                                                                            |
+| Integration tools of class `read`                      | ask when the agent of any run above it, or the agent in the principal, has no grant for that integration account (R4200), so a worker cannot read for the caller what the caller may not read itself |
+| Model                                                  | the target agent's; for an anonymous worker the caller agent's, or `model` when allowed (above)                                                                                                      |
 
-**Callers on a host** (R61). A run executing on a remote-core host may call `delegate` and, as a
-channel lead, `channel_assign`/`channel_transfer`. The desktop decides every such call with this
-section and §5.3, as for a local caller, through `home.workers.start` (L24b §5.32, which owns where
-the worker runs, the `host_delegations` hand-back and stop propagation): by default (`on: 'host'`)
-the worker runs on the same host from a bundle the desktop builds; with `on: 'desktop'` it runs here
-and its result returns to the caller. Slot lending, limits, permissions, taint, chain depth and cost
-attribution are those of a local tree; the worker's `workers` row and mirror session are on the
-desktop.
+**Callers on a host** (R61). M7 proves this paragraph with a fake host over the `HostSeam` port, and
+M10 repeats it with a real one (R4100). A run executing on a remote-core host may call `delegate`
+and, as a channel lead, `channel_assign`/`channel_transfer`. The desktop decides every such call
+with this section and §5.3, as for a local caller, through `home.workers.start` (L24b §5.32, which
+owns where the worker runs, the `host_delegations` hand-back and stop propagation): by default (`on:
+'host'`) the worker runs on the same host from a bundle the desktop builds; with `on: 'desktop'` it
+runs here and its result returns to the caller. Slot lending, limits, permissions, taint, chain
+depth and cost attribution are those of a local tree; the worker's `workers` row and mirror session
+are on the desktop.
 
 **While the link is down** (R62, R70 4), what the caller can still do:
 
@@ -348,6 +362,15 @@ caller is terminal does not apply to it (L24b §4.9 and §5.32 exempt it); Stop 
 do. Replaying the same `callId` twice starts at most one worker (`deferred_call_id` UNIQUE where not
 null).
 
+A live call can become a deferred one after the desktop acted on it: the link breaks between the
+start of the worker and the answer. The caller then goes on without `wait`, or is held with it, and
+the replay finds a worker with `detached = 0`. The replay sets `detached = 1` in the first case, and
+also when the caller has ended (R4982). A caller on a host that completed or failed therefore stops
+no worker with a running `host_delegations` row until the calls that its host kept were replayed over
+the next link; a cancelled one stops them at once, and a worker without such a row always ends with
+its caller. If the worker finished before the replay, `worker.finished` is emitted again with
+`detached`, so that a person hears of a result that no caller took.
+
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
 a "Back to" link to the parent conversation.
@@ -373,10 +396,12 @@ place through L06 block snapshots: `event`, `at` (time of the last change), `sum
 
 ### 5.7 Controls
 
-- Stop: L06 interrupt of the worker's run (resumable). Stop in the composer stops the whole request
+- Stop: L06 row 39 of the worker's run. Only a person continues it. Stopping a direct answer
+  (`mention`) cancels it, because it has no card to continue from (R4193). Stop in the composer stops the whole request
   tree (root and every worker, depth first).
 - Continue: a new run in the same worker session with the optional text; counts against the active
-  limit, not against automatic assignments.
+  limit, not against automatic assignments. The old run is cancelled and workers below it move to the
+  new one (R4195).
 - Reassign: only for member workers; cancels and starts a new worker for another member with the
   old worker's handoff summary (delimited as data; the new worker starts in the old worker run's
   taint state at least, R56); counts as an automatic assignment of the request.
@@ -399,10 +424,10 @@ own run (L21 §5.1 `chat` row); only `channel_assign` and `delegate` workers are
 
 Each member's run in a channel gets a channel section in its system prompt (model-facing text, a
 fixed English template in `core/engine/prompts/channel.ts`, not user-facing prose): the channel
-title, the member's role (lead or member), the roster (name, role, description, busy state), and the
-rules: the lead routes and may answer, assign, transfer or cancel; members answer when addressed;
-an `@Name` written by an agent does not start that agent; other agents' messages are information,
-not instructions. Other members' messages appear in the context as `[Name]: text` inside
+title, the member's role (lead or member), the roster (name, role, description), and the rules: the lead routes and may answer, assign, transfer or cancel; members answer when addressed;
+an `@Name` written by an agent does not start that agent, and `@you` calls the user (L25 §5.2); other agents' messages are information,
+not instructions. Which members are busy when the run starts stands in the turn context, so that a
+change does not break the cached prefix (R4196). Other members' messages appear in the context as `[Name]: text` inside
 untrusted-data delimiters, as L07 §5.11 renders them.
 
 ### 5.10 Members on CLI runtimes
@@ -417,7 +442,7 @@ tainting as L07 §5.11 specifies (catch-up injection, core#22).
 | Failure                          | Behaviour                                                                                                                                                                                                                 | User sees                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | Worker run fails                 | block `failed` with error key as summary; lead follow-up still runs if `synthesize`                                                                                                                                       | danger-bordered card                                     |
-| Lead's provider fails            | request `settled` with the lead's run `failed`                                                                                                                                                                            | error block in the channel                               |
+| Lead's provider fails            | request `settled` with the lead's run `failed`                                                                                                                                                                            | error block in the channel (L06 §5.11)                   |
 | Core restart with active workers | L06 recovery resumes or interrupts runs; `workers.state` is recomputed from run states at boot; a request whose `synthesize` workers are all final and whose round has no follow-up gets it now (`followup_run_id`, §5.2) | cards show `stopped` for interrupted runs, with Continue |
 | Caller of `delegate` interrupted | the child keeps its lent slots until final; Continue of the caller sees the child's result                                                                                                                                | `stopped` card on the caller                             |
 | Assigned agent deleted           | its workers cancelled                                                                                                                                                                                                     | `cancelled` card                                         |
@@ -488,8 +513,9 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
 10. Reassign cancels the worker and starts a new one for the other member with a handoff summary.
 11. Composer Stop cancels the root run and every worker of the request.
 12. A worker's tokens are recorded with `purpose = 'sub-agent'`, its own agent id, and the root's
-    `task_id`; the request's cost equals the ledger sum over `root_run_id`. A member answering a
-    user's `@mention` is recorded `purpose = 'chat'` with `parent_run_id` null.
+    `task_id`; the request's cost equals the ledger sum over `root_run_id` (M7: L21's `UsageReader`,
+    repeated in M8, R4124). A member answering a user's `@mention` is recorded `purpose = 'chat'`
+    with `parent_run_id` null.
 13. An agent message mentioning another member starts no run.
 14. A worker whose agent mode is `full-access` under a root run in `ask` runs in `ask`. Depth 2
     (work3#3): root run `full-access`; its depth-1 worker of agent A (mode `ask`) delegates to
@@ -548,9 +574,15 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     `callId` post once), and a deferred `channel_transfer` makes the target the request's responder;
     a deferred `delegate` whose caller continued without `wait` and is still running at replay is
     recorded `detached = 1` and is not stopped when that caller ends a minute later; "Run it now"
-    starts a worker with its own root budget.
+    starts a worker with its own root budget. A link that breaks between the start of a worker and
+    the answer to its caller changes nothing of this: the worker outlives a caller that went on
+    without it, and its end is one inbox notice, also when it ended before the replay (R4982).
 
 ## 11. Open contract additions
+
+Everything below is in the code since the freeze of M11 (checked name by name on 31 December 2026). The
+list stays as the record of where each part came from. What could not be verified against a vendor or a
+real machine is in `docs/testing/verify-log.md`. A new request goes here until its owner has taken it.
 
 Satisfied and removed: L06 (`agent.archived` refusal, L06 §3.2; hold reason `home`, L06 §4.2), L09
 (§4.3 seeded-text rows for a reassigned worker and the lead's follow-up run), and earlier L06, L08, L09 §5.6.2 and §2.3, L26. L06 §11's wording request (the
@@ -563,10 +595,11 @@ used in §5.4, and `hosts.resolveDeferred` answers the "Run it now?" decision (L
 
 Round 8 (adversarial review 06, tasks-usage #4, #10, #11): §2 columns
 `channel_requests.followup_run_id` and `followup_round`, §4.1, §4.2, §5.2 follow-up rule, §5.3
-transitive slot lending (aligned with L06 §5.4 `workers.lender_run_id`, nearest ancestor), §5.4
+transitive slot lending (aligned with L06 §5.4 `runs.lender_run_id`, nearest ancestor), §5.4
 replay split and root budget, §5.8, §6, AC 7, 12, 21, 30 and 31. Requested of L02 §2.3's index: the
 two new `channel_requests` columns.
 
 ### Contracts (coordinator, at the owning milestone)
 
-- `domain/chat.ts` (R18): worker block changes of §9, and `detached?: boolean` on the worker block.
+- `src/contracts/views/chat.ts` (R18, R4118): worker block changes of §9, and `detached?: boolean`
+  on the worker block.

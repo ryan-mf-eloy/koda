@@ -1,16 +1,18 @@
 import { GitPullRequest } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
-import type { PullRequest } from '@/domain';
+import type { PullRequestView as PullRequest } from '@/services/code';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, Tabs } from '@/design-system/primitives';
-import { services, useProfile, useResource } from '@/services';
+import { useProfile, useQuery } from '@/services';
+import { lastValue, useProject, pullInput, type Project } from '@/services/code';
+import { CodeQueryState } from '../shared/CodeQueryState';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useEffectivePull } from '../hooks/use-effective-pull';
 import { pullWorktree } from '../lib/worktree-pull';
 import { CodeFrame } from '../shared/CodeFrame';
 import { ListSkeleton } from '../shared/ListSkeleton';
-import { useChangesStore } from '../store/changes-store';
+
 import { PullDetail } from './PullDetail';
 import { PullSidebar } from './PullSidebar';
 
@@ -18,29 +20,27 @@ import { PullSidebar } from './PullSidebar';
 export function PullDetailPage() {
   const { repoId = '', number = '' } = useParams();
   const { t } = useTranslation('code');
-  const fixture = useResource(
-    () => services.code.pullRequest(repoId, Number(number)),
-    [repoId, number],
-  );
-  // Pull requests opened from the Changes flow this session only live in the store.
-  const opened = useChangesStore((s) =>
-    s.openedPulls[repoId]?.find((item) => item.number === Number(number)),
-  );
-  const pr = { status: fixture.status, data: fixture.data ?? opened };
-  const repo = useResource(() => services.code.repo(repoId), [repoId]);
+  const pr = useQuery('code.getPull', pullInput(repoId, Number(number)));
+  const pull = lastValue(pr);
+  const repo = useProject(repoId);
   // Show the PR's own worktree in the switcher when one is checked out locally.
-  const prWorktree = pullWorktree(repo.data?.worktrees, pr.data);
+  const prWorktree = pullWorktree(repo.data?.worktrees, pull);
   usePageTab({
-    title: pr.data ? `#${pr.data.number} ${pr.data.title}` : t('tabs.pulls'),
+    title: pull ? `#${pull.number} ${pull.title}` : t('tabs.pulls'),
     icon: <GitPullRequest strokeWidth={1.75} />,
   });
 
   return (
     <CodeFrame repoId={repoId} tab="pulls" worktreeId={prWorktree?.id}>
-      {pr.status !== 'ready' ? (
+      {pr.status === 'loading' || repo.status === 'loading' ? (
         <ListSkeleton />
-      ) : pr.data ? (
-        <Loaded pr={pr.data} />
+      ) : pull && repo.data ? (
+        <>
+          <CodeQueryState query={pr} />
+          <Loaded key={pull.repoId + '#' + pull.number} pr={pull} repo={repo.data} />
+        </>
+      ) : pr.status !== 'ready' ? (
+        <CodeQueryState query={pr} />
       ) : (
         <EmptyState
           className="h-full"
@@ -58,18 +58,19 @@ export function PullDetailPage() {
   );
 }
 
-function Loaded({ pr: fixture }: { pr: PullRequest }) {
-  const pr = useEffectivePull(fixture);
+function Loaded({ pr: detail, repo }: { pr: PullRequest; repo: Project }) {
+  const { pr, timeline } = useEffectivePull(detail);
   const user = useProfile();
   const [params, setParams] = useSearchParams();
   const { t } = useTranslation('code');
   const tab = params.get('tab') ?? 'conversation';
-  const threads =
-    pr.comments.length + pr.comments.reduce((n, c) => n + (c.replies?.length ?? 0), 0);
+  const threads = pr.commentCount ?? undefined;
   return (
     <>
       <PullDetail
         pr={pr}
+        repo={repo}
+        timeline={timeline}
         tab={tab}
         userName={user.data?.name ?? ''}
         tabs={
@@ -80,15 +81,23 @@ function Loaded({ pr: fixture }: { pr: PullRequest }) {
               setParams(value === 'conversation' ? {} : { tab: value }, { replace: true })
             }
             items={[
-              { value: 'conversation', label: t('pulls.tab.conversation'), count: threads },
-              { value: 'files', label: t('pulls.tab.files'), count: pr.files.length },
+              {
+                value: 'conversation',
+                label: t('pulls.tab.conversation') + (threads === undefined ? ' —' : ''),
+                count: threads,
+              },
+              {
+                value: 'files',
+                label: t('pulls.tab.files') + (pr.filesChanged === null ? ' —' : ''),
+                count: pr.filesChanged ?? undefined,
+              },
               { value: 'checks', label: t('pulls.tab.checks'), count: pr.checks.length },
             ]}
           />
         }
       />
       <RightPanelContent>
-        <PullSidebar pr={pr} />
+        <PullSidebar pr={pr} repo={repo} />
       </RightPanelContent>
     </>
   );

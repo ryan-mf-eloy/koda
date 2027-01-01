@@ -1,3 +1,5 @@
+import { useIntegrationViews, useMcpServers } from '@/services/integrations';
+import { ComingSoon, Skeleton } from '@/design-system/primitives';
 import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
@@ -29,8 +31,10 @@ const sleepy = {
 export function CatalogView({ filter, onFilterChange, query, onQueryChange }: CatalogViewProps) {
   const { t } = useTranslation('integrations');
   const text = useCatalogText();
-  const served = useIntegrations((state) => state.integrations);
-  const servers = useIntegrations((state) => state.mcpServers);
+  const served = useIntegrationViews().data ?? [];
+  const mcp = useMcpServers();
+  const servers = mcp.data;
+  const loadingServers = mcp.status === 'loading' || mcp.hasMore;
   const setMcpDialogOpen = useIntegrations((state) => state.setMcpDialogOpen);
   // Search matches the description the user actually reads, in their language.
   const integrations = served.map((item) => ({ ...item, description: text.description(item) }));
@@ -79,6 +83,11 @@ export function CatalogView({ filter, onFilterChange, query, onQueryChange }: Ca
         <FilterPills value={filter} onValueChange={pick} />
       </div>
 
+      {['error', 'unavailable'].includes(mcp.status) ? (
+        <ComingSoon errorKey={mcp.error?.code} onRetry={mcp.refetch} />
+      ) : loadingServers ? (
+        <Skeleton lines={2} />
+      ) : null}
       {sections.length > 0 ? (
         <div className="flex flex-col gap-10 pt-2">
           {sections.map((section, index) => (
@@ -87,7 +96,7 @@ export function CatalogView({ filter, onFilterChange, query, onQueryChange }: Ca
             </Reveal>
           ))}
         </div>
-      ) : query.trim() ? (
+      ) : filter === 'mcp' && (mcp.status !== 'ready' || loadingServers) ? null : query.trim() ? (
         <NoResults query={query} />
       ) : (
         <EmptyState

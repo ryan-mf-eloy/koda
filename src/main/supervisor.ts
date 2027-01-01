@@ -1,7 +1,9 @@
 import {
   CoreToMainMessageSchema,
   START_TIMEOUT_MS,
+  STEP_TIMEOUT_MS,
   type Activity,
+  type MainToCoreMethod,
   type MainToCoreMessage,
 } from '@koda/contracts/host-bridge';
 import type { KodaErrorData } from '@koda/contracts/errors';
@@ -23,6 +25,9 @@ export * from './supervisor-ports';
 /** Ids of main → Core calls other than `ping` start here; pings count up from 1. */
 const CALL_ID_BASE = 2 ** 40;
 
+/** "Updating your data…" comes only for an update that takes this long. */
+const UPDATING_AFTER_MS = 700;
+
 /**
  * The supervisor state machine of L01 §4.1, free of Electron so it runs on a fake clock and a fake
  * Core. It owns the crash history, the start timer (restarted by `boot.progress`), ping/pong, the
@@ -37,8 +42,9 @@ export class Supervisor<P> {
   private safe = false;
   private timers: (() => void)[] = [];
   private cancelStop: (() => void) | undefined;
-  private updatingShown = false;
+  private updating: { shown: boolean; cancel(): void } | undefined;
   private pinger: Pinger | undefined;
+  private relaunching = false;
   private stopping: { promise: Promise<void>; resolve: () => void } | undefined;
   private readonly broker: PortBroker<P>;
   /** Main → Core calls other than `ping`, by id (ids from `CALL_ID_BASE`, apart from pings). */
@@ -62,10 +68,14 @@ export class Supervisor<P> {
   }
 
   /**
-   * A main → Core call answered by a module (`media.fetchImage` for `koda-img`, L03 §5.8). Fails
+   * A bounded call on the private control channel. Fails
    * `core.unavailable` while no Core serves, `core.host_timeout` after the call's limit.
    */
-  callCore(method: 'media.fetchImage', params: unknown, timeoutMs: number): Promise<unknown> {
+  callCore(
+    method: Exclude<MainToCoreMethod, 'ping'>,
+    params: unknown,
+    timeoutMs: number,
+  ): Promise<unknown> {
     const child = this.child;
     if (!child || !this.serving) {
       return Promise.reject(new Error('core.unavailable'));
@@ -119,18 +129,57 @@ export class Supervisor<P> {
     this.broker.request(target, this.serving ? this.child : undefined, this.coreEpoch);
   }
 
+  clientForWindow(id: number): string | undefined {
+    return this.serving ? this.broker.clientForWindow(id) : undefined;
+  }
+
   forget(id: number): void {
     this.broker.forget(id, this.child);
   }
 
-  /** OS power and session events (L01 §5.6), for a Core that is serving; dropped otherwise. */
+  /**
+   * OS power and session events (L01 §5.6), presence and clicks (L25 §5.9), for a Core that is
+   * serving; dropped otherwise.
+   */
   notify(
     message: Extract<
       MainToCoreMessage,
-      { type: 'suspend' | 'resume' | 'screen.locked' | 'screen.unlocked' | 'network.changed' }
+      {
+        type:
+          | 'suspend'
+          | 'resume'
+          | 'screen.locked'
+          | 'screen.unlocked'
+          | 'network.changed'
+          | 'presence'
+          | 'notify.clicked'
+          | 'shortcut.fired'
+          | 'tray.action'
+          | 'computer.displaysChanged'
+          | 'computerDriver.port'
+          | 'update.state';
+      }
     >,
+    transfer?: P[],
   ): void {
-    if (this.serving) this.child?.post(message);
+    if (this.serving) this.child?.post(message, transfer);
+  }
+
+  /**
+   * Ends the Core and starts it once more, in normal mode (L29 §5.5). A quit that comes in between
+   * wins.
+   */
+  async relaunch(): Promise<void> {
+    if (this.stopping) return;
+    this.relaunching = true;
+    await this.stop('restart');
+    if (!this.relaunching) return;
+    this.relaunching = false;
+    this.stopping = undefined;
+    this.history.clear();
+    this.safe = false;
+    this.state = 'idle';
+    this.start();
   }
 
   /** Quit, update or OS shutdown, from any state. Never restarts afterwards. */
@@ -138,6 +187,7 @@ export class Supervisor<P> {
     reason: 'quit' | 'update' | 'restart' | 'os-shutdown' = 'quit',
     deadlineMs = 15_000,
   ): Promise<void> {
+    if (reason !== 'restart') this.relaunching = false;
     if (this.stopping) return this.stopping.promise;
     let resolve = (): void => undefined;
     const promise = new Promise<void>((r) => (resolve = r));
@@ -167,17 +217,15 @@ export class Supervisor<P> {
     switch (message.type) {
       case 'boot.progress':
         if (this.state !== 'starting' && this.state !== 'safe-starting') return;
-        this.armStartTimer();
-        if (!this.updatingShown) this.deps.ui.updating((this.updatingShown = true));
+        this.armStartTimer(message.step < message.of ? STEP_TIMEOUT_MS : START_TIMEOUT_MS);
+        this.showUpdating();
         return;
       case 'ready':
         return this.onReady(child);
       case 'fatal':
         return this.onFatal(message.error);
       case 'activity':
-        this.activity = message.activity;
-        this.deps.onActivity?.(message.activity);
-        return;
+        return this.setActivity(message.activity);
       case 'reply': {
         const pending = this.calls.get(message.id);
         if (!pending) {
@@ -234,9 +282,21 @@ export class Supervisor<P> {
     }
   }
 
+  private setActivity(activity: Activity | undefined): void {
+    this.activity = activity;
+    this.deps.onActivity?.(activity);
+  }
+
   private onExit(child: CoreChild<P>, code: number | null): void {
     if (child !== this.child) return;
     this.child = undefined;
+    // Before anything else: the driver of a live desktop session may hold a key.
+    const released = this.deps.onGone?.();
+    const again = () => {
+      if (released) void released.finally(() => this.start());
+      else this.start();
+    };
+    this.setActivity(undefined);
     for (const pending of this.calls.values()) {
       pending.cancel();
       pending.reject({ code: 'core.unavailable' } as KodaErrorData);
@@ -253,11 +313,19 @@ export class Supervisor<P> {
       return;
     }
     if (state === 'failed' || state === 'blocked' || state === 'stopped') return;
+    if (this.deps.once) {
+      this.enter('failed');
+      return this.deps.ui.failed(undefined);
+    }
     if (code === CORE_EXIT.restartNormally && this.serving) {
       // `system.leaveSafeMode` (or a Core-initiated restart): start normally, history cleared.
       this.history.clear();
       this.safe = false;
-      return this.start();
+      return again();
+    }
+    if (code === CORE_EXIT.wentBack && this.deps.onWentBack) {
+      this.enter('failed');
+      return this.deps.onWentBack();
     }
     this.deps.onCrash?.({ code, state });
     if (code === CORE_EXIT.usage && (state === 'starting' || state === 'safe-starting')) {
@@ -270,14 +338,14 @@ export class Supervisor<P> {
         this.enter('failed');
         return this.deps.ui.failed(undefined);
       }
-      if (state === 'safe-running') return this.start();
+      if (state === 'safe-running') return again();
     }
     const delay = this.history.crash();
     this.state = 'backoff';
     this.timers.push(
       this.deps.clock.setTimer(delay, () => {
         if (this.history.isLooping()) this.safe = true;
-        this.start();
+        again();
       }),
     );
   }
@@ -288,21 +356,34 @@ export class Supervisor<P> {
     this.state = state;
   }
 
-  private armStartTimer(): void {
+  private armStartTimer(limit = START_TIMEOUT_MS): void {
     this.clearTimers();
     const child = this.child;
     this.timers.push(
-      this.deps.clock.setTimer(START_TIMEOUT_MS, () => {
-        this.deps.log(`core sent neither ready nor boot.progress in ${START_TIMEOUT_MS} ms`);
+      this.deps.clock.setTimer(limit, () => {
+        this.deps.log(`core sent neither ready nor boot.progress in ${limit} ms`);
         child?.kill();
       }),
     );
   }
 
+  /** A first start and most updates are over before a person could read the window. */
+  private showUpdating(): void {
+    this.updating ??= {
+      shown: false,
+      cancel: this.deps.clock.setTimer(UPDATING_AFTER_MS, () => {
+        if (this.updating) this.updating.shown = true;
+        this.deps.ui.updating(true);
+      }),
+    };
+  }
+
   private hideUpdating(): void {
-    if (!this.updatingShown) return;
-    this.updatingShown = false;
-    this.deps.ui.updating(false);
+    const { updating } = this;
+    if (!updating) return;
+    this.updating = undefined;
+    updating.cancel();
+    if (updating.shown) this.deps.ui.updating(false);
   }
 
   private clearTimers(): void {

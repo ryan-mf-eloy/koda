@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { START_TIMEOUT_MS } from '@koda/contracts/host-bridge';
+import { START_TIMEOUT_MS, STEP_TIMEOUT_MS } from '@koda/contracts/host-bridge';
 import { KodaError } from '@koda/contracts/errors';
 import { CORE_EXIT, Supervisor, UNREADY_STOP_MS, failedChoices } from './supervisor';
 import {
@@ -13,6 +13,7 @@ import {
 function setup(
   handleCall: (method: string, params: unknown) => Promise<unknown> = () =>
     Promise.reject(new KodaError('core.no_host')),
+  over: { once?: true; onWentBack?: () => void } = {},
 ) {
   const clock = new FakeMainClock();
   const cores = fakeCores();
@@ -31,6 +32,7 @@ function setup(
     newClientId: () => `client-id-${++ids}`,
     onSystemPort: (port) => systemPorts.push(port),
     onCrash: (info) => crashes.push(info),
+    ...over,
   });
   const window = (id: number) => ({
     id,
@@ -53,6 +55,26 @@ function crashAndWait(t: ReturnType<typeof setup>): FakeChild {
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('supervisor (L01 §4.1)', () => {
+  it('L03 AC 57: exposes only the client of the current window and Core generation', () => {
+    const t = setup();
+    t.supervisor.requestPort(t.window(3));
+    expect(t.supervisor.clientForWindow(3)).toBeUndefined();
+    t.supervisor.start();
+    t.cores.last().send(READY);
+    const first = t.supervisor.clientForWindow(3);
+    expect(first).toBe('client-id-1');
+    expect(t.supervisor.clientForWindow(4)).toBeUndefined();
+    t.supervisor.requestPort(t.window(3));
+    expect(t.supervisor.clientForWindow(3)).not.toEqual(first);
+    t.cores.last().exit(1);
+    expect(t.supervisor.clientForWindow(3)).toBeUndefined();
+    t.clock.advance(8_000);
+    t.cores.last().send(READY);
+    expect(t.supervisor.clientForWindow(3)).toBe('client-id-3');
+    t.supervisor.forget(3);
+    expect(t.supervisor.clientForWindow(3)).toBeUndefined();
+  });
+
   it('starts, runs on ready, and hands every window a port with the epoch', () => {
     const t = setup();
     t.supervisor.requestPort(t.window(1));
@@ -162,6 +184,7 @@ describe('supervisor (L01 §4.1)', () => {
     const child = t.cores.last();
     for (let s = 0; s < 90; s += 10) {
       child.send({ type: 'boot.progress', phase: 'migrate', step: s / 10, of: 9 });
+      if (s === 0) expect(t.events).toEqual([]);
       t.clock.advance(10_000);
     }
     expect(child.killed).toBe(false);
@@ -176,6 +199,10 @@ describe('supervisor (L01 §4.1)', () => {
     t.supervisor.start();
     const child = t.cores.last();
     child.send({ type: 'boot.progress', phase: 'migrate', step: 0, of: 1 });
+    // One step can take minutes on a large database, and the Core cannot say anything in it.
+    t.clock.advance(STEP_TIMEOUT_MS - 1);
+    expect(child.killed).toBe(false);
+    child.send({ type: 'boot.progress', phase: 'migrate', step: 1, of: 1 });
     t.clock.advance(START_TIMEOUT_MS - 1);
     expect(child.killed).toBe(false);
     t.clock.advance(1);
@@ -190,6 +217,26 @@ describe('supervisor (L01 §4.1)', () => {
     expect(t.supervisor.state).toBe('safe-starting');
     t.clock.advance(START_TIMEOUT_MS);
     expect(safe.killed).toBe(true);
+  });
+
+  it('R5668: a step that never ends is ended too', () => {
+    const t = setup();
+    t.supervisor.start();
+    const child = t.cores.last();
+    child.send({ type: 'boot.progress', phase: 'backup', step: 0, of: 1 });
+    t.clock.advance(STEP_TIMEOUT_MS);
+    expect(child.killed).toBe(true);
+  });
+
+  it('R5668: a first start and a small update show no window of their own', () => {
+    const t = setup();
+    t.supervisor.start();
+    const child = t.cores.last();
+    child.send({ type: 'boot.progress', phase: 'migrate', step: 0, of: 1 });
+    t.clock.advance(300);
+    child.send(READY);
+    t.clock.advance(5_000);
+    expect(t.events).toEqual([]);
   });
 
   it('L01 AC 31: a safe-running Core that misses 3 pongs is killed and counted', () => {
@@ -361,6 +408,27 @@ describe('supervisor (L01 §4.1)', () => {
     expect(t.crashes).toHaveLength(5);
   });
 
+  it('L01 AC 35: a client without a window says so, and the Core of a removal is the only one', async () => {
+    for (const code of [CORE_EXIT.restartNormally, 1]) {
+      const t = setup(undefined, { once: true });
+      t.supervisor.requestPort({ ...t.window(-2), windowless: true });
+      t.supervisor.start();
+      const child = t.cores.last();
+      child.send(READY);
+      expect(child.posted.map(({ message }) => message)).toContainEqual(
+        expect.objectContaining({
+          ...{ type: 'attachClient', windowId: null, principal: 'local-desktop' },
+        }),
+      );
+      // The wipe asks for a new start, which would make the database again.
+      child.exit(code);
+      t.clock.advance(60_000);
+      expect(t.cores.children).toHaveLength(1);
+      expect(t.events).toEqual(['failed:exit']);
+      await t.supervisor.stop();
+    }
+  });
+
   it('ignores malformed Core messages and messages from an old Core', () => {
     const t = setup();
     t.supervisor.start();
@@ -385,6 +453,48 @@ describe('failed dialog (L01 §6)', () => {
     for (const code of ['db.newer_than_app', 'core.invalid_config', 'db.sqlite_too_old']) {
       expect(failedChoices(code)).toEqual(['open-logs', 'quit']);
     }
+    // L29 §5.5: with a copy from before the last update.
+    expect(failedChoices('db.migration_failed', true)[0]).toBe('go-back');
+    expect(failedChoices('db.newer_than_app', true)).toEqual(['go-back', 'open-logs', 'quit']);
+    expect(failedChoices('core.internal', true)[0]).toBe('restart');
+    expect(failedChoices('core.invalid_config', true)).not.toContain('go-back');
+  });
+
+  it('L29 AC 14: exit 76 is no crash: main hears it, and the Core waits', () => {
+    let heard = 0;
+    const t = setup(undefined, { onWentBack: () => (heard += 1) });
+    t.supervisor.start();
+    t.cores.last().exit(CORE_EXIT.wentBack);
+    t.clock.advance(60_000);
+    expect({ heard, cores: t.cores.children.length }).toEqual({ heard: 1, cores: 1 });
+    expect(t.crashes).toEqual([]);
+    expect(t.events).toEqual([]);
+    void t.supervisor.relaunch();
+    return flush().then(() => expect(t.cores.children).toHaveLength(2));
+  });
+
+  it('L29 AC 14: "go back" ends the Core and starts it once, and a quit wins', async () => {
+    const t = setup();
+    t.supervisor.start();
+    const first = t.cores.last();
+    first.send(READY);
+    const again = t.supervisor.relaunch();
+    void t.supervisor.relaunch();
+    expect(first.posted.at(-1)?.message).toMatchObject({
+      type: 'prepareShutdown',
+      reason: 'restart',
+    });
+    first.exit(0);
+    await again;
+    expect(t.cores.children).toHaveLength(2);
+    expect(t.supervisor.state).toBe('starting');
+    t.cores.last().send(READY);
+    void t.supervisor.relaunch();
+    const quit = t.supervisor.stop('quit');
+    t.cores.last().exit(0);
+    await quit;
+    await flush();
+    expect(t.cores.children).toHaveLength(2);
   });
 
   it('L03 §5.8: callCore answers by id; pings stay pongs; a Core exit rejects what is pending', async () => {

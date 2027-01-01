@@ -15,26 +15,17 @@ export interface ListBlockProps {
 
 /**
  * Rows of things (files, people, tasks, places): a visual, title, one secondary line, meta and an
- * action. Rows with `checked` get a checkbox you can toggle. Long lists fold after `limit` rows.
+ * action. Rows with `checked` get a mark: the list says how things stood when the agent wrote it, so
+ * it takes no ticks (R5581). Long lists fold after `limit` rows.
  */
 export function ListBlock({ block }: ListBlockProps) {
   const { t } = useBlocksT();
   const [all, setAll] = useState(false);
-  const [checked, setChecked] = useState(
-    () => new Set(block.items.filter((item) => item.checked).map((item) => item.id)),
-  );
   const limit = block.limit ?? LIST_LIMIT;
   const hidden = block.items.length - limit;
   const items = all || hidden <= 1 ? block.items : block.items.slice(0, limit);
-  const checklist = block.items.some((item) => item.checked !== undefined);
-
-  const toggle = (id: string) =>
-    setChecked((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const tasks = block.items.filter((item) => item.checked !== undefined);
+  const done = tasks.filter((item) => item.checked).length;
 
   return (
     <BlockCard narrow>
@@ -42,20 +33,15 @@ export function ListBlock({ block }: ListBlockProps) {
         <BlockCardHeader
           title={block.title}
           meta={
-            checklist
-              ? t('list.progress', { done: checked.size, total: block.items.length })
+            tasks.length > 0
+              ? t('list.progress', { done, total: tasks.length })
               : t('list.count', { count: block.items.length })
           }
         />
       ) : null}
       <ul className={cn('flex flex-col p-1.5', block.title && 'pt-1')}>
         {items.map((item) => (
-          <ListRow
-            key={item.id}
-            item={item}
-            checked={item.checked === undefined ? undefined : checked.has(item.id)}
-            onToggle={() => toggle(item.id)}
-          />
+          <ListRow key={item.id} item={item} />
         ))}
       </ul>
       {hidden > 1 ? (

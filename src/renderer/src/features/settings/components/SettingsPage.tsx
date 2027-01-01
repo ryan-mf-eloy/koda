@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import { Page, PageBody, PageHeader } from '@/design-system/primitives';
 import { useHotkey } from '@/shared/hooks/use-hotkey';
-import { RightPanelContent, usePageTab } from '@/shared/layout';
+import { usePageTab, useWayBack } from '@/shared/layout';
 import { SettingsSearchContext } from '../lib/search-context';
 import {
   filterSettings,
@@ -16,8 +16,8 @@ import {
 import { filterShortcuts } from '../lib/shortcuts';
 import { useShortcuts } from '../lib/use-shortcuts';
 import { useNarrow } from '../lib/use-narrow';
+import { RestoreDefaults } from './RestoreDefaults';
 import { SettingsNav } from './SettingsNav';
-import { SettingsRightPanel } from './SettingsRightPanel';
 import { SettingsSearchResults } from './SettingsSearchResults';
 import { SettingsSectionView } from './SettingsSectionView';
 
@@ -30,6 +30,8 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const params = useParams();
   const active: SettingsSectionId = isSectionId(params['section']) ? params['section'] : 'general';
+  // The catalogues are the other half of two sections, so the way out steps over them too.
+  const back = useWayBack(['/settings', '/providers', '/integrations'], '/');
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const [navOpen, setNavOpen] = useState(false);
@@ -44,7 +46,7 @@ export function SettingsPage() {
 
   const counts = useMemo(() => {
     if (!query.trim()) return null;
-    const matches = filterSettings(settingsIndex, query, (key) => t(key));
+    const matches = filterSettings(settingsIndex, query, (key) => t(key, { defaultValue: '' }));
     const result: Partial<Record<SettingsSectionId, number>> = {};
     for (const entry of settingsIndex) {
       if (matches.has(entry.id)) result[entry.section] = (result[entry.section] ?? 0) + 1;
@@ -64,7 +66,11 @@ export function SettingsPage() {
 
   return (
     <Page>
-      <PageHeader title={t('title')} icon={<Settings strokeWidth={1.75} />} />
+      <PageHeader
+        title={t('title')}
+        back={{ label: t('common:actions.back'), onClick: back }}
+        actions={active === 'general' && !counts ? <RestoreDefaults /> : null}
+      />
       <div ref={frameRef} className="flex min-h-0 flex-1">
         <SettingsNav
           active={active}
@@ -79,7 +85,7 @@ export function SettingsPage() {
             requestAnimationFrame(() => searchRef.current?.focus());
           }}
         />
-        <PageBody className="max-w-[680px] pb-16">
+        <PageBody className="max-w-[760px] pb-16">
           <SettingsSearchContext value={{ query, matches: counts?.matches ?? null }}>
             {counts ? (
               <SettingsSearchResults
@@ -93,9 +99,6 @@ export function SettingsPage() {
           </SettingsSearchContext>
         </PageBody>
       </div>
-      <RightPanelContent>
-        <SettingsRightPanel />
-      </RightPanelContent>
     </Page>
   );
 }

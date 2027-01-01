@@ -17,6 +17,11 @@ export function toolCheckpointsOf(
   k: Pick<Kernel, 'db'>,
   deps: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'>; workspace: Workspace },
 ): ToolCheckpoints {
+  const checkout = k.db.conn
+    .prepare(
+      'select c.worktree_id from conversations c join runs r on r.conversation_id=c.id where r.id=?',
+    )
+    .pluck();
   const known = k.db.conn
     .prepare(
       `select 1 from file_preimages p join checkpoints c on c.id = p.checkpoint_id
@@ -27,7 +32,7 @@ export function toolCheckpointsOf(
   const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
   return {
     async before(runId, path) {
-      if (recorded(runId, path)) return;
+      if (checkout.get(runId) || recorded(runId, path)) return;
       const stat = await deps.workspace.lstat(path);
       if (stat && stat.kind !== 'file') return;
       const blobId = stat

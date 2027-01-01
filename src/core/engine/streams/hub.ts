@@ -16,7 +16,7 @@ export const MAX_ITEMS_PER_FRAME = 500;
 /** Items the hub carries live (`live.snapshot`, `lagged`, `heartbeat`, `resync` are per stream). */
 export type LiveItem = Extract<
   SessionStreamItem,
-  { kind: 'event' | 'delta' | 'tool.output' | 'session.switched' }
+  { kind: 'event' | 'delta' | 'tool.output' | 'session.switched' | 'session.pending' }
 >;
 
 export interface OpenBlock {
@@ -33,6 +33,7 @@ export interface OpenBlock {
 type Listener = (items: readonly LiveItem[]) => void;
 
 export interface LiveHub {
+  needsDelivery(conversationId: string): boolean;
   subscribe(conversationId: string, listener: Listener): () => void;
   publish(conversationId: string, item: LiveItem): void;
   delta(conversationId: string, delta: SessionDeltaItem): void;
@@ -85,6 +86,7 @@ export function createLiveHub(clock: Clock): LiveHub {
   };
 
   return {
+    needsDelivery: (id) => listeners.has(id) || pending.has(id),
     subscribe(conversationId, listener) {
       const set = listeners.get(conversationId) ?? new Set<Listener>();
       set.add(listener);

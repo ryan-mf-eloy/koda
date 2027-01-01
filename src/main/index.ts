@@ -1,40 +1,105 @@
 import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
-import { CORE_PORT_REQUEST_CHANNEL, QUIT_REQUEST_CHANNEL } from '@koda/contracts/desktop-ipc';
+import { repository } from '../../package.json';
+import { app, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
+import { handleDrop } from './drop-grants';
+import {
+  CORE_PORT_REQUEST_CHANNEL,
+  QUIT_REQUEST_CHANNEL,
+  GRANT_DROPPED_FILES_CHANNEL,
+} from '@koda/contracts/desktop-ipc';
+import { AnswerBarrier } from './answer-flush';
+import { createBackground, type Background } from './background';
+import { ownKeychain } from './bridge/own-keychain';
 import { CoreSupervisor } from './core-supervisor';
-import { askQuit, supervisorUi } from './dialogs';
+import { createDesktopComputer, isSurface, type Computer } from './computer';
+import { createDesk } from './desk';
+import { desktopCrashReports, startCrashpad } from './crash/electron';
+import { crashSetting } from './crash/settings';
+import { realMainClock } from './crash-history';
+import { askLeaveWithoutAnswers, askOpenAgain, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
+import { followSettings } from './follow-settings';
+import { createLeave } from './leave';
+import { serveLocalFrames } from './local-frames';
+import { loginItem, startsHidden } from './login-item/electron';
+import type { FrameAccess } from './frame-access';
 import { hardenSessions } from './hardening';
-import { applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
-import { decideQuit, holdOsShutdown, type QuitTrigger } from './quit-gate';
-import { claimSingleInstance } from './single-instance';
+import { APP_ORIGIN, applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
+import { removalFlags } from './prepare-removal';
+import { runRemoval } from './removal-app';
+import {
+  holdOsShutdown,
+  readQuitActivity,
+  requestQuitDecision,
+  type QuitTrigger,
+} from './quit-gate';
+import { claimSingleInstance, registerChatProtocol } from './single-instance';
+import { runSmoke, smokeFlags } from './smoke';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
-import { createMainWindow } from './window';
+import { refuseBare, startedBare } from './no-sandbox';
+import { createOnlineWatch } from './online-watch';
+import { traySurface } from './tray/electron';
+import { createTray, type Tray } from './tray/tray';
+import { desktopUpdates } from './updates/desktop';
+import { repositoryPage } from './updates/names';
+import { createMainWindow, navigateChat } from './window';
+import { recoverWindow } from './window-recovery';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
+const override = app.isPackaged ? undefined : process.env['KODA_DATA_DIR'];
+/** Asking Electron for this folder makes it, and a smoke run leaves nothing in the home folder. */
+const dataDirOf = () => override || app.getPath('userData');
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
-/**
- * Data directory (L01 §5.1, L02 §5.1): `userData` of "Koda" when packaged, of "Koda Dev" when
- * unpackaged. `KODA_DATA_DIR` overrides it only in unpackaged runs (development and tests).
- */
-function resolveDataDir(): string {
-  if (!app.isPackaged) {
-    app.setPath('userData', join(app.getPath('appData'), 'Koda Dev'));
-    const override = process.env['KODA_DATA_DIR'];
-    if (override) return override;
-  }
-  return app.getPath('userData');
-}
+let frames: FrameAccess | undefined;
+let watchWindow: ((window: BrowserWindow) => void) | undefined;
+let background: Background | undefined;
+let quitting = false;
+const answers = new AnswerBarrier(
+  (signal) => askLeaveWithoutAnswers(mainStrings(app.getLocale()), signal),
+  () => quitting,
+);
+const removal = removalFlags(process.argv);
+const smoke = smokeFlags(process.argv);
+const bare = startedBare(process.argv);
+const startDesktop =
+  bare || smoke || removal
+    ? undefined
+    : claimSingleInstance(
+        (route) => {
+          const window = createMainWindow(devServerUrl, route, frames);
+          answers.watch(window);
+          watchWindow?.(window);
+          background?.left();
+          return window;
+        },
+        (window, route) => navigateChat(window, devServerUrl, route),
+      );
 
-if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(devServerUrl)))) {
-  app.quit();
+if (bare) {
+  const page = `${repositoryPage(repository.url)}/blob/main/docs/linux-sandbox.md`;
+  void refuseBare(() => mainStrings(app.getLocale()), page);
+} else if (smoke) {
+  void runSmoke(smoke).catch((error: unknown) => {
+    process.stderr.write(`smoke: ${error instanceof Error ? error.message : String(error)}\n`);
+    app.exit(1);
+  });
+} else if (removal) {
+  const print = (line: string) => void process.stdout.write(`${line}\n`);
+  void runRemoval(dataDirOf(), removal, print).then((code) => app.exit(code));
+} else if (!startDesktop) {
+  // `quit` would first let Electron come up beside the Koda that runs.
+  app.exit(0);
 } else {
+  const dataDir = dataDirOf();
+  // Blink may issue a DNS hint before a document's mutation observer can remove it.
+  app.commandLine.appendSwitch('blink-settings', 'dnsPrefetchingEnabled=false');
   registerAppScheme();
-  const dataDir = resolveDataDir();
   const log = (message: string) => console.warn(`[main] ${message}`);
+  startCrashpad(dataDir);
+  const reports = desktopCrashReports(dataDir, log);
   // Replaced by the OS locale once the app is ready; `live` always reads the current table.
   let strings = mainStrings('en');
   const live: MainStrings = {
@@ -44,17 +109,51 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
     t: (key, params) => strings.t(key, params),
   };
   const buildId = process.env['KODA_BUILD_ID'];
-  // `quitting`: the drain finished (or is running) and `app.quit()` must go through.
-  let quitting = false;
-  let draining: Promise<void> | undefined;
 
-  const drainAndQuit = (reason: 'quit' | 'os-shutdown', deadlineMs: number) => {
-    draining ??= supervisor.stop(reason, deadlineMs).finally(() => {
+  const updates = desktopUpdates({
+    ...{ dataDir, clock: realMainClock, strings: live, log },
+    activity: () => readQuitActivity(supervisor),
+    tell: (state) => supervisor.report({ type: 'update.state', update: state }),
+    leaveToInstall: () => void drainAndQuit('update', 15_000),
+    relaunchCore: () => void supervisor.relaunch(),
+    quit: () => void drainAndQuit('quit', 15_000),
+  });
+
+  const drainAndQuit = createLeave({
+    clock: realMainClock,
+    flushAnswers: (urgent) => answers.flushAll(urgent),
+    stopCore: (reason, deadlineMs) => supervisor.stop(reason, deadlineMs),
+    stopReports: () => reports.stop(),
+    updates,
+    quit() {
       quitting = true;
       app.quit();
+    },
+    leaving: () => void (quitting = true),
+  });
+
+  // L25 §5.9–§5.12 and L18 §5.4: what the Core shows, counts and schedules on this computer.
+  const desk = createDesk({
+    strings: live,
+    open: startDesktop.show,
+    post: (message) => supervisor.report(message),
+  });
+  watchWindow = (window) => {
+    desk.watch(window);
+    recoverWindow(window, {
+      clock: realMainClock,
+      ask: () => askOpenAgain(live),
+      quit: () => void gate('quit'),
+      log,
     });
-    return draining;
   };
+  const alone = createBackground({ dataDir, show: desk.show, log });
+  background = alone;
+
+  let tray: Tray | undefined;
+  let computer: Computer | undefined;
+  /** The windows of the app. The sign and the panel of computer use keep nothing open. */
+  const appWindows = () => BrowserWindow.getAllWindows().filter((window) => !isSurface(window));
 
   const supervisor: CoreSupervisor = new CoreSupervisor({
     dataDir,
@@ -62,21 +161,41 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
     ...(buildId && BUILD_ID.test(buildId) ? { buildId } : {}),
     host: electronHost(),
     strings: live,
+    desk: desk.handlers,
+    anchorKeychain: ownKeychain(),
+    tray: () => tray,
+    computer: () => computer,
+    release: { 'crash.uploadStatus': reports.status, ...updates.handlers },
+    onCore: reports.coreStarted,
+    onSystem(client, gone) {
+      void updates.coreReady().catch(() => log('the updater did not hear of the Core'));
+      void followSettings(client, realMainClock, gone, (workspace) => {
+        const crash = crashSetting(workspace);
+        if (crash) void reports.configure(crash);
+        void updates.configure(workspace).catch(() => undefined);
+      });
+    },
+    onWentBack: () => void updates.wentBack().catch(() => supervisor.restart()),
     ui: supervisorUi(live, {
       dataDir,
       restart: () => supervisor.restart(),
       retry: () => supervisor.retry(),
       quit: () => void drainAndQuit('quit', 15_000),
+      recovery: updates.recovery,
+      goBack: updates.goBack,
     }),
     log,
   });
 
   /** The quit gate of L01 §5.5. */
   async function gate(trigger: QuitTrigger): Promise<void> {
-    if (draining) return;
-    const activity = supervisor.activity;
-    const confirmClose = trigger === 'quit' ? await supervisor.system.confirmClose() : true;
-    const decision = decideQuit({ trigger, activity, confirmClose, platform: process.platform });
+    if (drainAndQuit.running && trigger !== 'os-shutdown') return;
+    // "Updating your data…" ends too, and nobody closed the app with it.
+    if (trigger === 'last-window-closed' && alone.active) return;
+    const decision = await requestQuitDecision(trigger, process.platform, supervisor, () =>
+      supervisor.system.confirmClose(),
+    );
+    if (trigger === 'last-window-closed' && appWindows().length > 0) return;
     switch (decision.kind) {
       case 'drain':
         await drainAndQuit(decision.reason, decision.deadlineMs);
@@ -85,24 +204,55 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
         const answer = await askQuit(live);
         if (answer === 'stop') await drainAndQuit('quit', 15_000);
         // Keep running in background: windows close, the Core keeps working.
-        if (answer === 'keep-running') for (const w of BrowserWindow.getAllWindows()) w.destroy();
+        if (answer === 'keep-running' && (await answers.flushAll(false))) {
+          alone.chosen();
+          for (const w of appWindows()) w.destroy();
+        }
         return;
       }
       case 'stay-alive':
+        await alone.stayed();
+        return;
       case 'stay-in-dock':
         return;
     }
   }
 
-  ipcMain.on(CORE_PORT_REQUEST_CHANNEL, (event) => supervisor.requestPort(event.sender));
+  const origin = devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN;
+  function trusted(event: Electron.IpcMainEvent) {
+    const { sender, senderFrame } = event;
+    return (
+      !sender.isDestroyed() &&
+      senderFrame === sender.mainFrame &&
+      !!BrowserWindow.fromWebContents(sender) &&
+      senderFrame.url.startsWith(origin + '/')
+    );
+  }
+  ipcMain.on(CORE_PORT_REQUEST_CHANNEL, (event) => {
+    if (trusted(event)) supervisor.requestPort(event.sender);
+  });
+  ipcMain.on(GRANT_DROPPED_FILES_CHANNEL, (event, paths: unknown) => {
+    const client = () => (trusted(event) ? supervisor.clientForWindow(event.sender.id) : undefined);
+    void handleDrop(event, paths, client, (params) =>
+      supervisor.callCore('paths.grant', params, MAIN_TO_CORE_CALLS['paths.grant'].timeoutMs),
+    ).catch(() => {});
+  });
   // Only one of our windows may ask; the request goes through the same gate as Cmd+Q.
   ipcMain.on(QUIT_REQUEST_CHANNEL, (event) => {
-    if (BrowserWindow.fromWebContents(event.sender)) void gate('quit');
+    if (trusted(event)) void gate('quit');
   });
 
-  void app.whenReady().then(() => {
+  const network = createOnlineWatch({
+    clock: realMainClock,
+    online: () => net.isOnline(),
+    visible: () => appWindows().some((w) => w.isVisible() && !w.isMinimized()),
+    post: (online) => supervisor.networkChanged(online),
+  });
+
+  void app.whenReady().then(async () => {
     strings = mainStrings(app.getLocale());
-    hardenSessions();
+    frames = await serveLocalFrames(dataDir, supervisor, devServerUrl);
+    hardenSessions(devServerUrl, frames);
     if (devServerUrl) applyDevCsp(devServerUrl);
     else serveRenderer(join(import.meta.dirname, '../renderer'));
     // L03 §5.8: remote images only through the Core's guarded fetch.
@@ -113,13 +263,42 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
         MAIN_TO_CORE_CALLS['media.fetchImage'].timeoutMs,
       ),
     );
-    supervisor.start();
-    createMainWindow(devServerUrl);
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createMainWindow(devServerUrl);
+    if (!__KODA_TEST_HOOKS__) registerChatProtocol();
+    computer = createDesktopComputer({
+      strings: live,
+      toCore: (message, port) => supervisor.computer(message, port),
+      tellCore: (by, limitMs) => supervisor.callCore('computer.stopped', { by }, limitMs),
+      requestPort: (contents) => supervisor.requestPort(contents),
+      log,
     });
+    tray = createTray({
+      surface: traySurface(() => startDesktop.show()),
+      strings: live,
+      actions: {
+        open: startDesktop.show,
+        pause() {
+          // First what main can do itself, then the Core for the rest (R4453).
+          void computer?.stop('kill-switch');
+          supervisor.report({ type: 'tray.action', action: 'engage-kill-switch' });
+        },
+        quit: () => void gate('quit'),
+      },
+    });
+    const hidden = startsHidden(process.argv);
+    if (hidden) alone.chosen();
+    supervisor.start();
+    startDesktop({ hidden });
+    try {
+      loginItem().settle();
+    } catch {
+      log('the login item could not be checked');
+    }
+    network.check();
     powerMonitor.on('suspend', () => supervisor.notify('suspend'));
-    powerMonitor.on('resume', () => supervisor.notify('resume'));
+    powerMonitor.on('resume', () => {
+      supervisor.notify('resume');
+      network.check();
+    });
     powerMonitor.on('lock-screen', () => supervisor.notify('screen.locked'));
     powerMonitor.on('unlock-screen', () => supervisor.notify('screen.unlocked'));
     // OS shutdown: no dialog, a 5 s drain (L01 §5.5).
@@ -129,6 +308,13 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
   // Windows logoff/shutdown arrives per window.
   app.on('browser-window-created', (_event, window) => {
     window.on('session-end', () => void gate('os-shutdown'));
+    window.on('show', network.check);
+    window.on('restore', network.check);
+    window.on('closed', () => {
+      // `window-all-closed` does not come while the sign or the panel is open.
+      if (!isSurface(window) && appWindows().length === 0 && BrowserWindow.getAllWindows().length)
+        void gate('last-window-closed');
+    });
   });
   app.on('window-all-closed', () => void gate('last-window-closed'));
 
@@ -140,6 +326,12 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
 
   // Exposed for the Electron smoke test (`electronApp.evaluate`), never to the renderer.
   (globalThis as { kodaSupervisor?: CoreSupervisor }).kodaSupervisor = supervisor;
+  // Test builds only: the desktop half that no screen of a test reaches by itself.
+  if (__KODA_TEST_HOOKS__)
+    Object.defineProperties(globalThis, {
+      kodaComputer: { get: () => computer },
+      kodaTray: { get: () => tray },
+    });
   exposeTestRpc(
     (deliver) => supervisor.requestHarnessPort(deliver),
     __KODA_TEST_HOOKS__,

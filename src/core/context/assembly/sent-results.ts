@@ -1,4 +1,4 @@
-import type { Db } from '../../db';
+import type { Db, WriteTx } from '../../db';
 import type { Clock } from '../../kernel';
 
 /**
@@ -8,7 +8,7 @@ import type { Clock } from '../../kernel';
  */
 export interface SentResults {
   /** Stores what the model was sent for the call (the latest wins: a `run_again`). */
-  record(stepId: string, text: string): void;
+  record(stepId: string, text: string, tx?: WriteTx): void;
   get(stepId: string): string | undefined;
 }
 
@@ -17,19 +17,21 @@ export function sentResults(deps: { db: Db; clock: Clock }): SentResults {
     .prepare('select text from context_sent_results where step_id = ?')
     .pluck();
   return {
-    record(stepId, text) {
-      deps.db.write((tx) => {
+    record(stepId, text, tx) {
+      const store = (writer: WriteTx) => {
         // A step the run no longer has (deleted with its session) has nothing to replay.
-        const exists = tx.conn.prepare('select 1 from steps where id = ?').pluck().get(stepId);
+        const exists = writer.conn.prepare('select 1 from steps where id = ?').pluck().get(stepId);
         if (exists === undefined) return;
-        tx.conn
+        writer.conn
           .prepare(
             `insert into context_sent_results (step_id, text, created_at) values (?, ?, ?)
              on conflict (step_id) do update set text = excluded.text,
                created_at = excluded.created_at`,
           )
           .run(stepId, text, deps.clock.now());
-      });
+      };
+      if (tx) store(tx);
+      else deps.db.write(store);
     },
     get: (stepId) => read.get(stepId) as string | undefined,
   };

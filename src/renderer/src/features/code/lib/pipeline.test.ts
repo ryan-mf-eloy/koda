@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Check, Pipeline, PipelineJob } from '@/domain';
 import { classifyLogLine, firstErrorLine } from './log';
-import { applyJobStatuses, defaultJob, jobKey, rollUp } from './pipeline';
+import { rerunIds, defaultJob, rollUp } from './pipeline';
 
 const job = (id: string, status: Check['status'], log?: string): PipelineJob => ({
   id,
@@ -32,21 +32,12 @@ describe('rollUp', () => {
   });
 });
 
-describe('applyJobStatuses', () => {
-  const failing = pipeline([[job('lint', 'success')], [job('e2e', 'failure')]]);
-
-  it('returns the same pipeline when nothing changes', () => {
-    expect(applyJobStatuses(failing, {})).toBe(failing);
-    expect(applyJobStatuses(failing, { [jobKey(job('e2e', 'failure'))]: 'failure' })).toBe(failing);
-  });
-
-  it('applies a re-run and recomputes the pipeline status', () => {
-    const rerun = applyJobStatuses(failing, { 'job:e2e': 'running' });
-    expect(rerun.status).toBe('running');
-    expect(rerun.stages[1]!.jobs[0]!.status).toBe('running');
-    const passed = applyJobStatuses(failing, { 'job:e2e': 'success' });
-    expect(passed.status).toBe('success');
-  });
+describe('L20 §5.11 retry targets', () => {
+  const failed = [job('a', 'failure'), job('b', 'failure')];
+  it('uses a GitHub run when retrying failures', () =>
+    expect(rerunIds('github', '42', failed)).toEqual(['run:42']));
+  it('uses individual GitLab jobs when retrying failures', () =>
+    expect(rerunIds('gitlab', '42', failed)).toEqual(['a', 'b']));
 });
 
 describe('defaultJob', () => {
@@ -78,4 +69,9 @@ describe('log classification', () => {
     expect(firstErrorLine(['$ run', 'ok', 'FAIL e2e', 'Error: boom'])).toBe(2);
     expect(firstErrorLine(['fine'])).toBe(-1);
   });
+});
+
+it('L20 §5.7: does not construct an unsupported Bitbucket or local rerun target', () => {
+  expect(rerunIds('bitbucket', '42', [{ id: 'one' }])).toEqual([]);
+  expect(rerunIds('local', '42', [{ id: 'one' }])).toEqual([]);
 });

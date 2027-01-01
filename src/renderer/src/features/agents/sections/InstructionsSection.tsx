@@ -1,59 +1,24 @@
-import { ChevronDown, History, Lightbulb } from 'lucide-react';
+import { ChevronDown, Lightbulb } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-  Button,
-  Collapsible,
-  Menu,
-  MenuItem,
-  MenuLabel,
-  Timestamp,
-} from '@/design-system/primitives';
+import { Collapsible } from '@/design-system/primitives';
 import { useDraft } from '../store/draft-context';
 import { InstructionsEditor } from '../common/InstructionsEditor';
 import { SectionFrame } from './SectionFrame';
-import { instructionVersions } from './instruction-versions';
+import { InstructionHistory } from './InstructionHistory';
 
 const tips = ['role', 'examples', 'boundaries', 'output'] as const;
 
 export function InstructionsSection() {
   const { t } = useTranslation('agents');
   const instructions = useDraft((state) => state.draft.instructions);
-  const original = useDraft((state) => state.original);
   const set = useDraft((state) => state.set);
-  const versions = instructionVersions(original.instructions, original.createdAt);
-
-  const history = (
-    <Menu
-      align="end"
-      trigger={
-        <Button size="sm" variant="ghost" icon={<History strokeWidth={1.75} />}>
-          {t('instructions.history')}
-        </Button>
-      }
-    >
-      <MenuLabel>{t('instructions.versions')}</MenuLabel>
-      {versions.map((version) => (
-        <MenuItem key={version.id} onSelect={() => set('instructions', version.text)}>
-          <span className="flex min-w-56 items-center gap-3">
-            <span className="flex flex-1 flex-col">
-              <span>{t(`instructions.version.${version.id}`)}</span>
-              <span className="text-xs text-fg-muted">
-                {t('instructions.tokensShort', { count: Math.round(version.text.length / 4) })}
-              </span>
-            </span>
-            <Timestamp date={version.at} className="text-xs" />
-          </span>
-        </MenuItem>
-      ))}
-    </Menu>
-  );
 
   return (
     <SectionFrame section="instructions">
       <InstructionsEditor
         value={instructions}
         onChange={(value) => set('instructions', value)}
-        toolbarExtra={history}
+        toolbarExtra={<InstructionHistory />}
         minHeightClassName="h-[420px]"
       />
       <Collapsible

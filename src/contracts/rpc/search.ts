@@ -2,19 +2,23 @@ import { oc } from '@orpc/contract';
 import * as z from 'zod';
 import { InboxCountsSchema, InboxFilterSchema, InboxItemSchema } from '../entities/inbox';
 import {
+  MESSAGE_MATCH_MAX,
+  MessageMatchSchema,
   SEARCH_LIMIT_MAX,
   SEARCH_QUERY_MAX,
+  SearchHomeSchema,
   SearchResultSchema,
   SearchScopeSchema,
 } from '../entities/search';
 import { defineTopics, type ProcedureMeta } from '../procedure-meta';
+import { SEARCH_TOPICS } from '../topics';
 import { idSchema } from '../schemas/ids';
 import { CursorSchema, OkResultSchema, commandInput, commandResult, page } from './common';
 
 /**
  * L25 M1 procedures (breakdown §2.2): `search.query` over agents and conversations, `search.rebuild`,
- * and the inbox shell. Deferred: `search.inConversation` (M3), `search.home`, `needsYou.*`,
- * `notifications.*` (M7). Every input is strict; error codes are listed per procedure, besides the
+ * and the inbox shell; `search.inConversation` and `search.home` (M7), whose metadata is in
+ * `team-meta.ts`. `needsYou.*` is in `live.ts`, `notifications.*` in `notifications.ts`. Every input is strict; error codes are listed per procedure, besides the
  * generic `rpc.*` ones every procedure may return (L01 §3.7).
  */
 
@@ -113,6 +117,26 @@ export const unsnooze = oc.input(commandInput({ id: InboxItemId })).output(OkRes
 
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * L25 §3.1 `search.inConversation`: newest first. `sensitive`: the answer holds pieces of
+ * messages. Errors: `conversation.not_found`.
+ */
+export const inConversation = oc
+  .input(
+    z.strictObject({
+      conversationId: idSchema('cnv'),
+      q: z.string().min(1).max(SEARCH_QUERY_MAX),
+      cursor: CursorSchema.optional(),
+      limit: z.int().min(1).max(MESSAGE_MATCH_MAX).optional(),
+    }),
+  )
+  .output(page(MessageMatchSchema, MESSAGE_MATCH_MAX));
+
+/** L25 §3.1 `search.home`: what waits for the user, most urgent first. Errors: none. */
+export const home = oc.input(NoInput).output(SearchHomeSchema);
+
+export const conversationSearch = { inConversation, home };
+
 export const searchContract = {
   search: { query, rebuild },
   inbox: { list, counts, latest, markRead, markAllRead, snooze, unsnooze },
@@ -136,7 +160,7 @@ export const searchMeta = {
     scope: 'read',
     since: '0.2',
     heavy: true,
-    topics: defineTopics<unknown>(() => ['agents', 'conversations']),
+    topics: defineTopics<unknown>(() => SEARCH_TOPICS),
     maxInputBytes: SMALL_INPUT,
   },
   'search.rebuild': {

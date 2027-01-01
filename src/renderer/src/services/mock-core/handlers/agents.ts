@@ -1,5 +1,10 @@
 import type { Agent } from '@koda/contracts/entities/agent';
+import { KodaError } from '@koda/contracts/errors';
 import { fail, optionalKey, record, result, str } from '../kernel';
+import { removeKnowledge } from '../context/library';
+import { clearAgentMemory } from '../context/memory';
+import { commitAgent, forgetMemberships } from '../connections/accounts';
+import { MOCK_SETTINGS_ENV } from '../settings-defaults';
 import { agentPage } from './lists';
 import type { MockContext, MockHandlers } from './types';
 
@@ -22,7 +27,7 @@ const SCALARS = [
   'disabledSkills',
 ] as const;
 
-function checkName(ctx: MockContext, id: string, name: unknown): void {
+export function checkName(ctx: MockContext, id: string, name: unknown): void {
   if (typeof name !== 'string' || name.trim().length < 1 || name.length > 32)
     fail('agent.invalid', 'name');
   const taken = ctx.state.agents.some(
@@ -34,6 +39,26 @@ function checkName(ctx: MockContext, id: string, name: unknown): void {
   if (taken) fail('agent.name_taken', name);
 }
 
+/**
+ * A folder outside the workspace folder has to be trusted first (L10 §5.5). The mock has no disk, so
+ * the question about it names no files.
+ */
+function checkFolders(ctx: MockContext, storage: Record<string, unknown>): void {
+  const workspace = `${String(MOCK_SETTINGS_ENV.homeDir)}/Koda`;
+  const extra = Array.isArray(storage.extraDirs) ? storage.extraDirs.map(record) : [];
+  const asked: [string, unknown][] = [
+    ['outputDir', storage.outputDir],
+    ...extra.map(({ path }): [string, unknown] => ['extraDirs', path]),
+  ];
+  for (const [field, value] of asked) {
+    if (typeof value !== 'string') continue;
+    const path = value.trim().replace(/^~(?=\/)/, String(MOCK_SETTINGS_ENV.homeDir));
+    const within = (root: string) => path === root || path.startsWith(`${root}/`);
+    if (within(workspace) || [...ctx.state.trustedFolders.keys()].some(within)) continue;
+    throw new KodaError('folder.untrusted', { params: { field, path, files: '' } });
+  }
+}
+
 /** Applies an `agents.update` patch (L10 §3.2): scalars replace, nested groups merge. */
 function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknown>): Agent {
   if (patch.name !== undefined) checkName(ctx, agent.id, patch.name);
@@ -41,14 +66,11 @@ function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknow
   const target = next as unknown as Record<string, unknown>;
   for (const key of SCALARS)
     if (patch[key] !== undefined) target[key] = structuredClone(patch[key]);
+  if (patch.disabledSkills !== undefined)
+    ctx.state.skills.setDisabled(agent.id, next.disabledSkills);
   if (typeof patch.instructions === 'string' && patch.instructions !== agent.instructions) {
     next.instructions = patch.instructions.trim();
     next.instructionsVersion = ctx.state.writeVersion(agent, next.instructions, 'user');
-  }
-  if (Array.isArray(patch.tools)) {
-    const rows = new Map(next.tools.map((row) => [row.integrationId, row]));
-    for (const row of patch.tools as Agent['tools']) rows.set(row.integrationId, row);
-    next.tools = [...rows.values()];
   }
   if (patch.permissions !== undefined)
     next.permissions = { ...next.permissions, ...record(patch.permissions) };
@@ -56,6 +78,7 @@ function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknow
     next.permissions.externalRuntimeAcks =
       patch.externalRuntimeAcks as Agent['permissions']['externalRuntimeAcks'];
   }
+  if (patch.storage !== undefined) checkFolders(ctx, record(patch.storage));
   if (patch.storage !== undefined) next.storage = { ...next.storage, ...record(patch.storage) };
   if (patch.limits !== undefined) next.limits = { ...next.limits, ...record(patch.limits) };
   return next;
@@ -81,7 +104,12 @@ function transition(path: string, from: readonly AgentState[], to: AgentState) {
     ctx.kernel.once(optionalKey(input), path, () => {
       const agent = ctx.state.agent(str(input, 'id'));
       if (!from.includes(agent.state)) fail('agent.invalid_transition', `${agent.state} → ${to}`);
-      if (to === 'archived') releaseLead(ctx, agent);
+      if (to === 'archived') {
+        // L10 §4.1: an agent with open runs is archived only with `cancelRuns`.
+        if (input.cancelRuns !== true && ctx.sim.runs.driven(agent.id)) fail('agent.busy');
+        releaseLead(ctx, agent);
+        ctx.sim.runs.stopAgent(agent.id);
+      }
       const seq = ctx.state.putAgent({ ...agent, state: to });
       return result(ctx.state.agent(agent.id), seq);
     });
@@ -94,7 +122,11 @@ export const agentHandlers: MockHandlers = {
     ctx.kernel.once(optionalKey(input), 'agents.update', () => {
       const agent = ctx.state.agent(str(input, 'id'));
       if (input.rev !== agent.rev) fail('db.conflict', `rev ${String(input.rev)} ≠ ${agent.rev}`);
-      const seq = ctx.state.putAgent(applyPatch(ctx, agent, record(input.patch)));
+      const patch = record(input.patch);
+      const next = applyPatch(ctx, agent, patch);
+      const seq = Array.isArray(patch.tools)
+        ? commitAgent(ctx, next, patch.tools as Agent['tools'])
+        : ctx.state.putAgent(next);
       return result(ctx.state.agent(agent.id), seq);
     }),
   'agents.pause': transition('agents.pause', ['active'], 'paused'),
@@ -107,6 +139,9 @@ export const agentHandlers: MockHandlers = {
       // L10 §5.4: compared after trim, case-sensitive, like the Core.
       if (str(input, 'confirmName').trim() !== agent.name) fail('agent.confirm_mismatch');
       releaseLead(ctx, agent);
+      forgetMemberships(ctx, agent.id);
+      clearAgentMemory(ctx.state, agent.id);
+      removeKnowledge(ctx.state, ctx.state.knowledge.owned(agent.id));
       ctx.state.agents = ctx.state.agents.filter((candidate) => candidate.id !== agent.id);
       return result({ ok: true }, ctx.kernel.change('agents', agent.id, 'delete'));
     }),

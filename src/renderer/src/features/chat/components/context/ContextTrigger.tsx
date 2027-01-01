@@ -1,10 +1,11 @@
-import type { ButtonHTMLAttributes, Ref } from 'react';
+import { useState, type ButtonHTMLAttributes, type Ref } from 'react';
 import { RingProgress, Tooltip } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { UnknownRing } from './UnknownRing';
 
 export interface ContextTriggerProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  ratio: number;
-  percent: number;
+  ratio?: number;
+  percent?: number;
   /** Hover hint; hidden while the breakdown is open. */
   tooltip: string;
   open: boolean;
@@ -24,8 +25,9 @@ export function ContextTrigger({
   ref,
   ...props
 }: ContextTriggerProps) {
+  const [hint, setHint] = useState(false);
   return (
-    <Tooltip content={tooltip} open={open ? false : undefined}>
+    <Tooltip content={tooltip} open={!open && hint} onOpenChange={setHint}>
       <button
         ref={ref}
         type="button"
@@ -37,8 +39,14 @@ export function ContextTrigger({
           className,
         )}
       >
-        <RingProgress value={ratio} size={16} strokeWidth={2.25} />
-        {percent}%
+        {ratio === undefined || percent === undefined ? (
+          <UnknownRing />
+        ) : (
+          <>
+            <RingProgress value={ratio} size={16} strokeWidth={2.25} />
+            {percent}%
+          </>
+        )}
       </button>
     </Tooltip>
   );

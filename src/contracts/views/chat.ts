@@ -1,5 +1,15 @@
+import type { Id } from '../ids';
+import type { UploadFlags } from '../entities/uploads';
 import type { ID, ISODate, Tone } from './common';
 import type { PermissionMode, ReasoningEffort } from './agent';
+import type {
+  ComputerActionClass,
+  ComputerEndReason,
+  ComputerKind,
+  ComputerPause,
+  ComputerState,
+  ComputerTakeover,
+} from './computer';
 
 export type ConversationKind =
   | 'dm' // one agent
@@ -20,7 +30,10 @@ export interface Conversation {
   pinned?: boolean;
   /** Set for coding sessions. */
   worktreeId?: ID;
+  notEnforced?: string[];
   modelId?: ID;
+  /** The session of the conversation is the copy of one on a host (L24b §5.24). */
+  mirror?: { hostId: ID; syncState: 'live' | 'behind' | 'detached' };
 }
 
 export type ToolCallStatus = 'running' | 'done' | 'failed';
@@ -39,6 +52,10 @@ export interface ToolCall {
   added?: number;
   removed?: number;
   output?: string;
+  /** Of an action in the browser or on the screen (L23 §9). */
+  actionClass?: ComputerActionClass;
+  /** Blob of the picture after the action. */
+  frame?: ID;
 }
 
 export interface FormField {
@@ -50,6 +67,7 @@ export interface FormField {
   kind:
     'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'toggle' | 'secret';
   label: string;
+  dateTime?: boolean | undefined;
   placeholder?: string;
   help?: string;
   required?: boolean;
@@ -70,6 +88,8 @@ export interface DiffHunk {
 }
 
 export interface DiffFile {
+  binary?: boolean;
+  truncated?: boolean;
   path: string;
   previousPath?: string;
   status: 'modified' | 'added' | 'deleted' | 'renamed';
@@ -257,6 +277,14 @@ export interface ChartBlock {
 
 /** Every rich element a message can contain. Rendered by features/chat BlockRenderer. */
 export type MessageBlock =
+  | {
+      type: 'mcp-app';
+      serverId: ID;
+      resourceUri: string;
+      frameBlobId: ID;
+      connectDomains?: string[] | undefined;
+      toolCallId?: ID | undefined;
+    }
   | { type: 'text'; markdown: string }
   | { type: 'code'; language: string; code: string; filename?: string }
   | { type: 'diff'; file: DiffFile }
@@ -270,6 +298,8 @@ export type MessageBlock =
       title: string;
       durationSeconds: number;
       waveform: number[];
+      blobId?: ID;
+      src?: string;
       transcript?: string;
     }
   | LinkBlock
@@ -281,13 +311,15 @@ export type MessageBlock =
   | CardsBlock
   | ListBlock
   | StatsBlock
-  | { type: 'file'; name: string; sizeBytes: number; mime: string }
+  | { type: 'file'; name: string; sizeBytes: number; mime: string; blobId?: ID }
   | { type: 'table'; columns: string[]; rows: string[][]; caption?: string }
   | ChartBlock
   | {
       /** The agent asks before doing something consequential. */
       type: 'decision';
       id: ID;
+      expiresAt?: string | null;
+      closedReason?: 'expired' | 'cancelled';
       title: string;
       description?: string;
       /** What exactly will happen, shown in a quiet inset. */
@@ -305,6 +337,8 @@ export type MessageBlock =
   | {
       type: 'form';
       id: ID;
+      expiresAt?: string | null;
+      closedReason?: 'expired' | 'cancelled';
       title: string;
       description?: string;
       fields: FormField[];
@@ -321,10 +355,27 @@ export type MessageBlock =
   | { type: 'artifact'; artifactId: ID; agentId: ID }
   | {
       type: 'sources';
-      sources: Pick<LinkPreview, 'title' | 'url' | 'site' | 'brand' | 'favicon'>[];
+      sources: (Pick<LinkPreview, 'title' | 'url' | 'site' | 'brand' | 'favicon'> & {
+        ref?: string;
+      })[];
     }
-  | { type: 'memory'; text: string }
-  | { type: 'error'; title: string; detail: string; retryable: boolean }
+  | {
+      type: 'memory';
+      text: string;
+      memoryId?: string;
+      approvalId?: string;
+      status?: 'saved' | 'updated' | 'pending' | 'rejected';
+      warning?: 'memory.pin_limit';
+    }
+  | {
+      /** What went wrong. The Core gives `code` and `message`; without them, `title` and `detail`. */
+      type: 'error';
+      title: string;
+      detail: string;
+      retryable: boolean;
+      code?: string;
+      message?: { key: string; params?: Record<string, string | number> };
+    }
   | {
       /** Collapsed reasoning + tool calls between replies. */
       type: 'work';
@@ -335,7 +386,10 @@ export type MessageBlock =
   | {
       /** A sub-agent started by a coordinator, or an update from it. */
       type: 'worker';
-      event: 'started' | 'update' | 'finished' | 'failed';
+      event: 'started' | 'update' | 'finished' | 'failed' | 'stopped' | 'cancelled';
+      workerId?: ID;
+      workerConversationId?: ID;
+      detached?: boolean;
       name: string;
       providerId: ID;
       /** Model id or slug the worker runs on (draws its logo). */
@@ -348,6 +402,19 @@ export type MessageBlock =
       type: 'plan';
       title: string;
       steps: { label: string; status: 'pending' | 'active' | 'done' }[];
+    }
+  | {
+      /** The browser or the screen while an agent uses it. */
+      type: 'computer';
+      computerSessionId: ID;
+      kind: ComputerKind;
+      state: ComputerState;
+      agentId: ID;
+      pausedBy?: ComputerPause;
+      takeover?: ComputerTakeover;
+      endReason?: ComputerEndReason;
+      /** Blob of the last picture. */
+      lastFrame?: ID;
     };
 
 export type MessageBlockType = MessageBlock['type'];
@@ -360,6 +427,7 @@ export interface Reaction {
 
 export interface Message {
   id: ID;
+  sessionId?: ID;
   conversationId: ID;
   author: { kind: 'user' } | { kind: 'agent'; agentId: ID } | { kind: 'system' };
   createdAt: ISODate;
@@ -378,10 +446,16 @@ export interface Message {
   versionOf?: ID;
   /** M3: `rewound` rows stay readable after a rewind (L06 §5.13). Absent means `current`. */
   branch?: 'current' | 'rewound';
+  /** M10: the host of the conversation has not shown the message so far (L24b §5.25). */
+  pending?: { state: 'sending' | 'waiting' | 'failed'; hostId: ID; runId: ID; code?: string };
 }
 
 /** A file or image attached to a message. */
 export interface MessageAttachment {
+  blobId?: ID;
+  durationMs?: number;
+  pageCount?: number;
+  flags?: UploadFlags;
   name: string;
   sizeBytes: number;
   mime: string;
@@ -396,7 +470,12 @@ export interface MessageAttachment {
 export type ConversationNotice =
   | { kind: 'agent-joined'; agentId: ID }
   /** M3: a run notice of L06 §3.4 (handoff, cleared, budget hold…), translated from `key`. */
-  | { kind: 'run'; key: string; params?: Record<string, string | number> };
+  | {
+      kind: 'run';
+      key: string;
+      compactionId?: Id<'cmp'>;
+      params?: Record<string, string | number>;
+    };
 
 export interface SlashCommand {
   id: ID;

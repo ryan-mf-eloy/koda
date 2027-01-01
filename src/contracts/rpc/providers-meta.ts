@@ -33,6 +33,12 @@ const remote = {
 } as const;
 
 export const providersMeta = {
+  'providers.subscriptionOptions': {
+    kind: 'query',
+    since: '0.7',
+    access: 'local-only',
+    topics: () => ['providers', 'settings'],
+  },
   'providers.list': query,
   'providers.models': query,
   'providers.catalogue': query,

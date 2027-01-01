@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { Pipeline } from '@/domain';
+import type { PipelineView as Pipeline } from '@/services/code';
 import { rollUp } from '../lib/pipeline';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { JobPill } from './JobPill';

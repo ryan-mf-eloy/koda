@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { SectionHeader } from '@/design-system/primitives';
 import type { MediaItem, Message } from '@/domain';
 import { useReducedMotion } from '@/shared/preferences';
+import { AttachmentPreview } from '../attachments/AttachmentPreview';
 import { useOpenFile, type SharedFileRef } from '../attachments/use-open-file';
 import { Lightbox } from '../blocks/media/Lightbox';
 import { useChat } from '../chat-context';
@@ -43,12 +44,16 @@ export function SharedFiles({ hideWhenEmpty }: SharedFilesProps) {
           {
             id: file.id,
             at: file.at,
-            attachment: { name: file.name, sizeBytes: file.sizeBytes ?? 0, mime: file.mime },
+            attachment: file.attachment ?? {
+              name: file.name,
+              sizeBytes: file.sizeBytes ?? 0,
+              mime: file.mime,
+            },
           },
         ]
       : [],
   );
-  const openFile = useOpenFile(refs);
+  const { openFile, preview, closePreview } = useOpenFile(refs);
 
   const action = (file: SharedFile): { run: () => void; hint: string } => {
     const image = images.indexOf(file);
@@ -71,6 +76,9 @@ export function SharedFiles({ hideWhenEmpty }: SharedFilesProps) {
           return <SharedFileRow key={file.id} file={file} onOpen={run} hint={hint} />;
         })
       )}
+      {preview ? (
+        <AttachmentPreview key={preview.blobId} file={preview} close={closePreview} />
+      ) : null}
       <Lightbox images={media} index={open} onIndexChange={setOpen} />
     </section>
   );

@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connectFakeCloud } from './fake-cloud';
+import { keyForm } from './key-form';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { LEGS, type ContractBackend } from './transport';
 
@@ -23,16 +25,6 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
   }
 }
 
-async function keyForm(client: KodaClient, value: string): Promise<string> {
-  const form = await client.secrets.createForm({
-    purposeKey: 'providers.add.title',
-    fields: [{ name: 'key', label: 'Key', kind: 'secret', required: true, secretKind: 'api-key' }],
-    target: { kind: 'provider-credential' },
-  });
-  await client.secrets.submitRequested({ requestId: form.value.requestId, value });
-  return form.value.requestId;
-}
-
 for (const leg of LEGS) {
   describe.runIf(leg.enabled)(`provider rules after the M2 fixes — ${leg.name} leg`, () => {
     let backend: ContractBackend | undefined;
@@ -47,6 +39,24 @@ for (const leg of LEGS) {
       });
     }, 60_000);
     afterAll(() => backend?.close());
+
+    it('L04 §2.5: the first sync and the catalogue honor an earlier user price', async () => {
+      const isolated = await leg.factory('empty');
+      try {
+        const model = await connectFakeCloud(isolated, 'anthropic');
+        const { providers } = isolated.client;
+        const connected = await providers.models({ connectionId: model.providerId });
+        const catalogue = await providers.catalogue({ brand: 'anthropic' });
+        for (const list of [connected, catalogue]) {
+          expect(list.find((row) => row.id === model.modelId)).toMatchObject({
+            inputPricePerMTok: 2,
+            outputPricePerMTok: 7,
+          });
+        }
+      } finally {
+        await isolated.close();
+      }
+    }, 30_000);
 
     /** A connected OpenAI row with one enabled chat model and its key. */
     async function connectedOpenAi() {

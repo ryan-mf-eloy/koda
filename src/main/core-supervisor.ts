@@ -1,16 +1,26 @@
+import { attachPtyHost } from './pty-supervisor';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import {
   MessageChannelMain,
+  powerSaveBlocker,
   utilityProcess,
   type MessagePortMain,
   type WebContents,
 } from 'electron';
-import type { Activity } from '@koda/contracts/host-bridge';
+import type { KodaClient } from '@koda/contracts/rpc';
+import type { Activity, MainToCoreMessage, MainToCoreMethod } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
+import type { AnchorKeychain } from './bridge/vault-anchor';
+import type { Computer } from './computer';
+import { lateComputer } from './computer/handlers';
+import { desktopCoreEnvironment } from './child-env';
 import { LineRing, writeCrashFile } from './crash-file';
 import { realMainClock } from './crash-history';
+import type { DeskHandlers } from './desk-handlers';
+import { createPowerBlocker } from './power-blocker';
+import type { ReleaseHandlers } from './release-handlers';
 import type { MainStrings } from './strings';
 import {
   Supervisor,
@@ -20,6 +30,7 @@ import {
   type SupervisorUi,
 } from './supervisor';
 import { createSystemClient } from './system-client';
+import type { Tray } from './tray/tray';
 
 export { BACKOFF_MS } from './crash-history';
 export type { SupervisorState };
@@ -31,6 +42,23 @@ export interface SupervisorOptions {
   buildId?: string;
   host: HostApi;
   strings: MainStrings;
+  /** Notifications, the badge, idle time and wake timers. */
+  desk?: DeskHandlers | undefined;
+  tray?: () => Tray | undefined;
+  /** Desktop use (L23). Read at each call: it needs the app to be ready, and this object. */
+  computer?: () => Computer | undefined;
+  /** The updater and the crash reports (L29). */
+  release?: Partial<ReleaseHandlers>;
+  /** A Core has a process now. */
+  onCore?: (core: { pid: number; safeMode: boolean }) => void;
+  /** Main's own client, for each Core, until the signal. */
+  onSystem?: (client: KodaClient, signal: AbortSignal) => void;
+  /** The Core ended with the data of the earlier version in place (L29 §5.5). */
+  onWentBack?: () => void;
+  /** Of a packaged app on macOS (L03 §5.14). The smoke run gives none, so it leaves no item. */
+  anchorKeychain?: AnchorKeychain | undefined;
+  /** For `--prepare-removal`: one Core, in safe mode so that no work begins (L01 §3.6). */
+  once?: true;
   ui: SupervisorUi;
   log: (message: string) => void;
 }
@@ -42,9 +70,10 @@ export interface SupervisorOptions {
  */
 export class CoreSupervisor {
   private readonly machine: Supervisor<MessagePortMain>;
-  readonly system = createSystemClient(realMainClock);
+  readonly system: ReturnType<typeof createSystemClient>;
 
   constructor(private readonly options: SupervisorOptions) {
+    this.system = createSystemClient(realMainClock, options.onSystem);
     this.machine = new Supervisor<MessagePortMain>({
       clock: realMainClock,
       spawn: (args, events) => this.spawn(args, events),
@@ -56,12 +85,24 @@ export class CoreSupervisor {
         host: options.host,
         clock: realMainClock,
         strings: options.strings,
+        desk: options.desk,
+        tray: options.tray,
+        computer: lateComputer(() => options.computer?.()),
+        release: options.release,
+        anchorKeychain: options.anchorKeychain,
       }),
       ui: options.ui,
       log: options.log,
       newClientId: () => randomUUID(),
+      onActivity: createPowerBlocker(realMainClock, powerSaveBlocker, options.log),
+      onGone() {
+        options.tray?.()?.coreGone();
+        return options.computer?.()?.coreGone();
+      },
       onSystemPort: (port) => this.system.setPort(port),
       onCrash: (info) => this.writeCrash(info),
+      ...(options.onWentBack ? { onWentBack: options.onWentBack } : {}),
+      once: options.once,
     });
   }
 
@@ -90,8 +131,17 @@ export class CoreSupervisor {
     this.machine.restart();
   }
 
-  /** A main → Core module call (`media.fetchImage` for `koda-img`, L03 §5.8). */
-  callCore(method: 'media.fetchImage', params: unknown, timeoutMs: number): Promise<unknown> {
+  /** "Go back": the Core ends and starts once more. */
+  relaunch(): Promise<void> {
+    return this.machine.relaunch();
+  }
+
+  /** A bounded call on the private control channel. */
+  callCore(
+    method: Exclude<MainToCoreMethod, 'ping'>,
+    params: unknown,
+    timeoutMs: number,
+  ): Promise<unknown> {
     return this.machine.callCore(method, params, timeoutMs);
   }
 
@@ -101,6 +151,35 @@ export class CoreSupervisor {
 
   notify(type: 'suspend' | 'resume' | 'screen.locked' | 'screen.unlocked'): void {
     this.machine.notify({ type });
+  }
+
+  /** Presence and clicks (L25 §5.9, §5.10), and the updater (L29 §3); dropped while no Core is serving. */
+  report(
+    message: Extract<
+      MainToCoreMessage,
+      { type: 'presence' | 'notify.clicked' | 'update.state' | 'tray.action' }
+    >,
+  ): void {
+    this.machine.notify(message);
+  }
+
+  /** Computer use: the port of a driver, a changed screen, a pressed shortcut (L23). */
+  computer(
+    message: Extract<
+      MainToCoreMessage,
+      { type: 'computerDriver.port' | 'computer.displaysChanged' | 'shortcut.fired' }
+    >,
+    port?: MessagePortMain,
+  ): void {
+    this.machine.notify(message, port ? [port] : undefined);
+  }
+
+  networkChanged(online: boolean): void {
+    this.machine.notify({ type: 'network.changed', online });
+  }
+
+  clientForWindow(id: number): string | undefined {
+    return this.machine.clientForWindow(id);
   }
 
   /** A renderer asked for a port (on every load). Handed now, or when the Core is ready. */
@@ -126,6 +205,12 @@ export class CoreSupervisor {
    */
   requestHarnessPort(deliver: (port: MessagePortMain) => void): void {
     this.machine.requestPort({ id: -1, isGone: () => false, deliver: (port) => deliver(port) });
+  }
+
+  /** The `local-desktop` client without a window of `--prepare-removal` (L01 §3.6). */
+  requestWindowlessPort(deliver: (port: MessagePortMain) => void): void {
+    const target = { id: -2, windowless: true as const, isGone: () => false };
+    this.machine.requestPort({ ...target, deliver: (port) => deliver(port) });
   }
 
   /** Asks the Core to drain and exit; kills it after the deadline. Never restarts afterwards. */
@@ -157,8 +242,7 @@ export class CoreSupervisor {
     args: { coreEpoch: number; safeMode: boolean },
     events: ChildEvents,
   ): CoreChild<MessagePortMain> {
-    const env = { ...process.env };
-    delete env['NODE_OPTIONS']; // flags such as --use-openssl-ca are rejected by Electron's Node
+    const safeMode = args.safeMode || this.options.once === true;
     const argv = [
       '--flavour',
       'desktop',
@@ -169,12 +253,18 @@ export class CoreSupervisor {
       '--app-version',
       this.options.appVersion,
       ...(this.options.buildId ? ['--build-id', this.options.buildId] : []),
-      ...(args.safeMode ? ['--safe-mode', '--safe-mode-reason', 'crash-loop'] : []),
+      ...(safeMode
+        ? ['--safe-mode', '--safe-mode-reason', args.safeMode ? 'crash-loop' : 'user']
+        : []),
     ];
     const child = utilityProcess.fork(join(import.meta.dirname, 'core.js'), argv, {
       serviceName: 'Koda Core',
       stdio: 'pipe',
-      env,
+      env: desktopCoreEnvironment(process.env, process.platform),
+    });
+    child.once('spawn', () => {
+      if (!safeMode) attachPtyHost(child);
+      if (child.pid !== undefined) this.options.onCore?.({ pid: child.pid, safeMode });
     });
     const ring = new LineRing();
     child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(chunk));

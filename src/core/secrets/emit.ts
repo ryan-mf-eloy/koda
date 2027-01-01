@@ -13,7 +13,11 @@ import type { SecretRedactor } from './ports';
 /** The L03 events this module writes (§3.2). */
 export type SecretsEventName = Extract<
   EventName,
-  `secret.${string}` | `vault.${string}` | `folder.${string}` | `secure_form.${string}`
+  | `secret.${string}`
+  | `vault.${string}`
+  | `folder.${string}`
+  | `media.${string}`
+  | `secure_form.${string}`
 >;
 
 export interface Emitter {

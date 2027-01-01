@@ -108,6 +108,26 @@ export class MockKernel {
     return () => this.changeListeners.delete(listener);
   }
 
+  private readonly writes = new Map<
+    string,
+    { fingerprint: string; reply: Promise<unknown>; until: number }
+  >();
+  writeOnce(key: string, fingerprint: string, run: () => unknown) {
+    const existing = this.writes.get(key);
+    if (existing && this.now() < existing.until) {
+      if (existing.fingerprint !== fingerprint) fail('idempotency.conflict');
+      return existing.reply;
+    }
+    const reply = Promise.resolve()
+      .then(run)
+      .then((value) => structuredClone(value));
+    this.writes.set(key, { reply, fingerprint, until: this.now() + 86_400_000 });
+    void reply.catch(() => {
+      if (this.writes.get(key)?.reply === reply) this.writes.delete(key);
+    });
+    return reply;
+  }
+
   /** L01 §5.10: a repeated key returns the stored result and applies nothing. */
   once<T>(key: string | undefined, path: string, run: () => T): T {
     if (key === undefined) return run();

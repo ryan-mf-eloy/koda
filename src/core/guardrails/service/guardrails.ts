@@ -5,13 +5,18 @@ import type {
 } from '@koda/contracts/entities/guardrails';
 import { TOOL_CLASSES, type ToolClass } from '@koda/contracts/entities/tool';
 import type { Id } from '@koda/contracts/ids';
-import type { Principal } from '@koda/contracts/principal';
+import { PrincipalSchema } from '@koda/contracts/schemas/principal';
+import type { SecretRedactor } from '../../secrets';
 import type { WriteTx } from '../../db';
 import { KodaError, type Clock } from '../../kernel';
 import type { ShellTarget } from '../argv/types';
 import type { AuditStore } from '../audit/store';
+import { sandboxApplies } from '../decide/analyse';
 import { baseOutcome } from '../decide/base-table';
+import { minMode } from '../modes/effective';
+import { readRuleFor } from '../decide/rule-match';
 import { evaluate } from '../decide/steps';
+import { isSensitiveFile } from '../paths/patterns';
 import type {
   Decision,
   DecisionInput,
@@ -20,9 +25,10 @@ import type {
   RunPolicyFacts,
   ToolClassesSource,
 } from '../ports';
+import { protectRecord, integrationCall } from './integration';
 import { deriveCallFacts } from './call-facts';
-import { modeOf, policyContextFor, type ContextDeps } from './policy-context';
-import { approvalDetails, enforcementView, explainView } from './views';
+import { machineOf, modeOf, policyContextFor, type ContextDeps } from './policy-context';
+import { approvalDetails, enforcementView, explainView, displayEvaluation } from './views';
 
 /**
  * G's `Guardrails` (L09 §5.1–§5.3): the synchronous `decide` over the run's facts and G's stores,
@@ -31,6 +37,7 @@ import { approvalDetails, enforcementView, explainView } from './views';
  */
 
 export interface GuardrailsServiceDeps extends ContextDeps {
+  redactor: SecretRedactor;
   runs: RunFactsSource;
   tools: ToolClassesSource;
   audit: AuditStore;
@@ -44,56 +51,103 @@ export interface GuardrailsService extends Guardrails {
     toolName: string,
     args: Readonly<Record<string, unknown>>,
   ): DecisionExplain;
-  enforcement(agentId: string, hostId: string | undefined): EnforcementView;
+  enforcement(agentId: string, hostId: string | undefined, sessionId?: string): EnforcementView;
+  /** The sensitive files that no read rule of the run covers now (step 18). */
+  leavesOut(runId: string): (path: string) => boolean;
   /** The `guardrail_decisions` row of an executed call, in its start transaction (AC 33). */
   recordDecision(
     tx: WriteTx,
     input: DecisionInput,
     decision: Decision,
-    extra: {
-      principal: Principal;
-      unattended: boolean;
-      classes: readonly ToolClass[];
-      approvalId: string | null;
-    },
+    approvalId: string | null,
   ): number;
 }
 
 const agentIdOf = (id: string): Id<'agt'> | null =>
   id.startsWith('agt_') ? (id as Id<'agt'>) : null;
 
+function frameDecision(e: ReturnType<typeof displayEvaluation>) {
+  const sensitive = e.classes.some((c) => c !== 'read' && c !== 'network');
+  if (e.decision === 'allow' && sensitive)
+    return {
+      ...e,
+      decision: 'ask' as const,
+      reasons: ['tainted_sensitive' as const],
+      ruleId: null,
+      alwaysOffered: false,
+      proposedRule: null,
+    };
+  return { ...e, alwaysOffered: false, proposedRule: null };
+}
+
+function asRecorded(
+  facts: RunPolicyFacts,
+  { mode, unattended, external, tainted }: NonNullable<DecisionInput['recorded']>,
+): RunPolicyFacts {
+  return {
+    ...facts,
+    originModeCap: facts.originModeCap === null ? mode : minMode(facts.originModeCap, mode),
+    unattended: facts.unattended || unattended,
+    instructionSource: external ? 'external' : facts.instructionSource,
+    ...(tainted ? { tainted } : {}),
+  };
+}
+
 export function createGuardrailsService(deps: GuardrailsServiceDeps): GuardrailsService {
   function run(
-    facts: RunPolicyFacts,
+    runFacts: RunPolicyFacts,
     input: {
       toolName: string;
+      stepId?: string;
       classes: readonly ToolClass[];
       args: Readonly<Record<string, unknown>>;
       facts?: DecisionInput['facts'];
+      mcpApp?: true;
+      appServerId?: string;
     },
     dynamicClasses: boolean,
   ) {
-    const { ctx } = policyContextFor(facts, deps);
+    const facts = input.mcpApp
+      ? {
+          ...runFacts,
+          instructionSource: 'external' as const,
+          principal: `agent:${runFacts.agentId}` as const,
+        }
+      : runFacts;
+    const tool = input.mcpApp
+      ? deps.tools.lookup(input.toolName, facts, input.appServerId)
+      : deps.tools.lookup(input.toolName, facts);
+    const decision = tool?.integration?.(input.args, facts, input.stepId);
+    const machine = machineOf(deps, facts.hostId);
+    const { ctx } = policyContextFor(facts, deps, {
+      grant: decision?.grant ?? null,
+      scopeFacts: runFacts,
+    });
+    const classes = decision
+      ? [...new Set([...input.classes, ...decision.classes])]
+      : input.classes;
     const call = deriveCallFacts({
       toolName: input.toolName,
-      classes: input.classes,
+      classes,
       args: input.args,
       facts: input.facts,
-      tool: deps.tools.lookup(input.toolName),
+      tool,
       cwd: ctx.scope.cwd,
-      shellTarget: deps.shellTarget,
-      ...(deps.machine.realpath ? { realpath: deps.machine.realpath } : {}),
+      shellTarget: machine.flavour ?? deps.shellTarget,
+      ...(machine.realpath ? { realpath: machine.realpath } : {}),
     });
+    if (tool?.integration) integrationCall(call, decision ?? null, facts, ctx);
+    else protectRecord(call, facts, input.args);
     const evaluation = evaluate(call, ctx, { agentId: agentIdOf(facts.agentId), dynamicClasses });
-    return { ctx, call, evaluation };
+    return { ctx, call, facts, evaluation: displayEvaluation(call, evaluation, deps.redactor) };
   }
 
   const dynamic = (toolName: string) => deps.tools.lookup(toolName)?.dynamicClasses ?? true;
 
   return {
     decide(input) {
-      const facts = deps.runs.forRun(input.runId);
-      if (!facts) {
+      const runFacts = deps.runs.forRun(input.runId);
+      if (!runFacts) {
         return {
           decision: 'deny',
           reasonCodes: ['not_exposed'],
@@ -105,8 +159,19 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
           proposedRule: null,
         };
       }
-      const { ctx, call, evaluation: e } = run(facts, input, dynamic(input.toolName));
+      const current = {
+        ...(input.recorded ? asRecorded(runFacts, input.recorded) : runFacts),
+        ...(input.dispatchRecheck ? { recheckStepId: input.stepId } : {}),
+      };
+      const { ctx, call, evaluation, facts } = run(current, input, dynamic(input.toolName));
+      const e = input.mcpApp ? frameDecision(evaluation) : evaluation;
       return {
+        audit: {
+          principal: facts.principal,
+          unattended: facts.unattended,
+          classes: e.classes,
+          ...(e.reasons.includes('preauthorised_send') ? { recipient: call.recipient } : {}),
+        },
         decision: e.decision,
         reasonCodes: e.reasons,
         effectiveMode: ctx.mode,
@@ -114,10 +179,19 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
         ruleId: e.ruleId,
         details:
           e.decision === 'ask'
-            ? approvalDetails(call, e, facts.instructionSource === 'external')
+            ? approvalDetails(
+                call,
+                e,
+                {
+                  external: facts.instructionSource === 'external',
+                  confined: sandboxApplies(call, ctx),
+                },
+                deps.redactor,
+              )
             : null,
         alwaysOffered: e.alwaysOffered,
         proposedRule: e.proposedRule,
+        ...(e.sessionOffered ? { sessionOffered: true } : {}),
       };
     },
 
@@ -137,6 +211,13 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       });
     },
 
+    leavesOut(runId) {
+      const facts = deps.runs.forRun(runId);
+      if (!facts) return isSensitiveFile;
+      const { ctx } = policyContextFor(facts, deps);
+      return (path) => isSensitiveFile(path) && !readRuleFor(path, ctx);
+    },
+
     effectiveMode(runId): EffectiveMode {
       const facts = deps.runs.forRun(runId);
       return facts ? modeOf(facts, deps).mode : 'plan';
@@ -152,31 +233,44 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       );
     },
 
-    enforcement(agentId, hostId) {
+    enforcement(agentId, hostId, sessionId) {
       const runtime = deps.runs.agentRuntime(agentId);
-      if (runtime === undefined) throw new KodaError('agent.not_found');
-      return enforcementView(agentId as Id<'agt'>, runtime, hostId ?? 'local');
+      if (runtime === undefined)
+        throw new KodaError(sessionId ? 'runtime.blocked_by_policy' : 'agent.not_found');
+      return (
+        deps.env.runtimeEnforcement?.(agentId, hostId, sessionId) ??
+        enforcementView(agentId as Id<'agt'>, runtime, hostId ?? 'local')
+      );
     },
 
-    recordDecision(tx, input, decision, extra) {
+    recordDecision(tx, input, decision, approvalId) {
+      const audit = decision.audit;
+      const principal = PrincipalSchema.safeParse(audit?.principal);
+      if (!audit || !principal.success)
+        throw new KodaError('core.internal', { detail: 'missing audit context' });
       const at = deps.clock.now();
       if (decision.ruleId) deps.rules.recordMatch(tx, decision.ruleId, at);
+      if (decision.decision === 'allow' && decision.reasonCodes.includes('preauthorised_send')) {
+        const { agentId, toolName } = input;
+        deps.firstUse.recordFirstUse(tx, { agentId, toolName, classes: ['send'], approvalId, at });
+        if (audit.recipient) deps.firstUse.recordRecipient(tx, agentId, audit.recipient, at);
+      }
       return deps.audit.record(
         tx,
         {
           runId: input.runId,
           stepId: input.stepId,
           agentId: input.agentId,
-          principal: extra.principal,
+          principal: principal.data,
           toolName: input.toolName,
-          classes: extra.classes,
+          classes: audit.classes,
           effectiveMode: decision.effectiveMode,
           taint: decision.taint,
-          unattended: extra.unattended,
+          unattended: audit.unattended,
           decision: decision.decision,
           reasons: decision.reasonCodes,
           ruleId: decision.ruleId,
-          approvalId: extra.approvalId,
+          approvalId,
           argsDigest: input.argsDigest,
         },
         at,

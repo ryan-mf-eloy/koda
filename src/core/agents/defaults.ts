@@ -22,6 +22,7 @@ import type {
 export const noConversations: AgentConversations = {
   openDm: () => null,
   deleteDms: () => undefined,
+  renamed: () => undefined,
 };
 
 /** L06 runs are M3: no agent has an active run. */
@@ -43,13 +44,16 @@ export const noLiveFacts: AgentLiveFactsPort = {
 export const unknownModels: ModelCatalog = { status: () => 'unknown', defaultChat: () => null };
 
 /** L03 folder trust until P2 is wired: nothing outside the workspace folder is trusted. */
-export const noTrustedFolders: FolderTrust = { isTrusted: () => false };
+export const noTrustedFolders: FolderTrust = { isTrusted: () => false, configFiles: () => [] };
 
 /** L12 skills are M4. */
 export const noSkills: SkillsPort = {
   createMany: () => undefined,
+  captureTemplate: () => undefined,
+  releaseTemplate: () => undefined,
   copy: () => undefined,
   disabledSkills: () => [],
+  librarySkills: () => [],
   setDisabled: () => undefined,
   count: () => 0,
   enabledLibrarySkills: () => [],
@@ -59,8 +63,7 @@ export const noSkills: SkillsPort = {
 /** L16 integration grants are M5. */
 export const noGrants: IntegrationGrants = {
   list: () => [],
-  set: () => undefined,
-  copy: () => undefined,
+  plan: () => ({ changes: [], prepare: async () => null, apply: () => undefined }),
 };
 
 function read<S extends z.ZodType>(

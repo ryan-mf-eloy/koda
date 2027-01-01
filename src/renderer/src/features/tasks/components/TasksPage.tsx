@@ -12,14 +12,15 @@ import {
   SegmentedControl,
   Tooltip,
 } from '@/design-system/primitives';
-import { isUnavailable } from '@/services';
+import { coreTaskId, useAgentViews, useLeadAgent, useTaskCounts } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
-import { activeFilterCount, filterTasks } from '../lib/filters';
-import { closedStatuses, statesOrBuiltin } from '../lib/meta';
-import { useTasksStore } from '../store/tasks-store';
-import { useTaskData } from '../store/use-task-data';
-import { useWorkflowStore } from '../store/workflow-store';
+import { activeFilterCount } from '../lib/filters';
+import { useBoardTasks } from '../store/use-board-tasks';
+import { useOpenTask } from '../store/use-open-task';
+import { useStates } from '../store/use-team-workflow';
 import { useTasksView, type TasksView } from '../store/view-store';
+import { LoadError } from './LoadError';
 import { TaskBoard } from './TaskBoard';
 import { TaskDrawer } from './TaskDrawer';
 import { TaskList } from './TaskList';
@@ -36,29 +37,29 @@ export function TasksPage() {
   const navigate = useNavigate();
   const { taskId } = useParams<{ taskId: string }>();
 
-  const load = useTaskData();
-  const ready = load.status === 'ready';
-
-  const tasks = useTasksStore((state) => state.tasks);
-  const agents = useTasksStore((state) => state.agents);
+  const agentRows = useAgentViews();
+  const agents = useMemo(
+    () => (agentRows.data ?? []).filter((agent) => agent.state !== 'archived'),
+    [agentRows.data],
+  );
+  const counts = useTaskCounts().data;
+  const lead = useLeadAgent();
   const view = useTasksView();
-  const workflowStates = useWorkflowStore((state) => state.states);
-  const states = useMemo(() => statesOrBuiltin(workflowStates), [workflowStates]);
+  const states = useStates();
   const openNew = useCallback((open: boolean) => useTasksView.getState().setNewTaskOpen(open), []);
   useNewParam(view.newTaskOpen, openNew);
-  const agentMap = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
-  const visible = useMemo(
-    () =>
-      filterTasks(tasks, {
-        filters: view.filters,
-        query: view.query,
-        showClosed: view.showClosed,
-        states,
-      }),
-    [tasks, view.filters, view.query, view.showClosed, states],
+  // History and old assignments can name an agent that is archived now.
+  const agentMap = useMemo(
+    () => new Map((agentRows.data ?? []).map((agent) => [agent.id, agent])),
+    [agentRows.data],
   );
-  const selected = taskId ? tasks.find((task) => task.id === taskId) : undefined;
-  const openCount = tasks.filter((task) => !closedStatuses.has(task.status));
+  const { filters, query, showClosed } = view;
+  const boardQuery = useMemo(() => ({ filters, query, showClosed }), [filters, query, showClosed]);
+  const board = useBoardTasks(states, boardQuery);
+  const { tasks } = board;
+  const opened = useOpenTask(taskId, states);
+  const selected = taskId ? opened.task : undefined;
+  const missing = taskId !== undefined && opened.status === 'error' && opened.data === undefined;
 
   usePageTab({
     title: selected ? `${selected.key} · ${t('title')}` : t('title'),
@@ -72,10 +73,12 @@ export function TasksPage() {
     [],
   );
   const filtered = activeFilterCount(view.filters) > 0 || view.query.trim() !== '';
-  const lead = agentMap.get('nova');
+  const total =
+    counts && Object.values(counts.byState).reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  const labels = useMemo(() => Object.keys(counts?.byLabel ?? {}), [counts]);
 
-  if (isUnavailable(load)) {
-    // Desktop: the tasks are not on the Core yet (L30 §5.3).
+  if (board.status === 'unavailable') {
+    // This Core does not serve tasks (L30 §5.3).
     return (
       <Page>
         <PageHeader title={t('title')} icon={<ListChecks strokeWidth={1.75} />} />
@@ -85,8 +88,10 @@ export function TasksPage() {
   }
 
   let body;
-  if (!ready) body = <TasksSkeleton />;
-  else if (tasks.length === 0)
+  if (board.status === 'loading') body = <TasksSkeleton />;
+  else if (board.status === 'error')
+    body = <LoadError error={board.error} onRetry={board.refetch} />;
+  else if (total === 0 && !filtered && tasks.length === 0)
     body = (
       <TasksEmpty
         kind="none"
@@ -95,7 +100,7 @@ export function TasksPage() {
         onClearFilters={view.clearFilters}
       />
     );
-  else if (visible.length === 0 && filtered)
+  else if (tasks.length === 0 && filtered)
     body = (
       <TasksEmpty
         kind="filtered"
@@ -107,7 +112,9 @@ export function TasksPage() {
   else if (view.view === 'board')
     body = (
       <TaskBoard
-        tasks={visible}
+        tasks={tasks}
+        lists={board.lists}
+        totals={filtered ? undefined : counts?.byState}
         agents={agentMap}
         showClosed={view.showClosed}
         onOpen={openTask}
@@ -118,10 +125,11 @@ export function TasksPage() {
     body = (
       <div className="h-full overflow-y-auto">
         <TaskList
-          tasks={visible}
+          tasks={tasks}
+          lists={board.lists}
           agents={agentMap}
           agentOrder={agents.map((agent) => agent.id)}
-          selectedId={taskId}
+          selectedId={taskId && coreTaskId(taskId)}
           onOpen={openTask}
         />
       </div>
@@ -132,7 +140,7 @@ export function TasksPage() {
       <PageHeader
         title={t('title')}
         icon={<ListChecks strokeWidth={1.75} />}
-        count={ready ? openCount.length : undefined}
+        count={counts?.open}
         actions={
           <>
             <Tooltip content={t('workflowLink')}>
@@ -167,7 +175,23 @@ export function TasksPage() {
           </>
         }
       />
-      <TasksToolbar tasks={tasks} agents={agents} />
+      <TasksToolbar labels={labels} agents={agents} />
+      {missing ? (
+        <p
+          role="alert"
+          className="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg-secondary"
+        >
+          <span className="flex-1">
+            {opened.error ? translateMessage(opened.error.messageRef) : t('loadFailed')}
+          </span>
+          <Button size="xs" variant="ghost" onClick={() => void opened.refetch()}>
+            {t('common:actions.retry')}
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => navigate('/tasks')}>
+            {t('common:actions.close')}
+          </Button>
+        </p>
+      ) : null}
       <div className="min-h-0 flex-1">{body}</div>
 
       <TaskDrawer
@@ -177,8 +201,8 @@ export function TasksPage() {
         onClose={() => navigate('/tasks')}
       />
       <NewTaskDialog agents={agents} />
-      <RightPanelContent>
-        <TasksSidePanel tasks={tasks} agents={agents} />
+      <RightPanelContent kind="overview">
+        <TasksSidePanel agents={agents} />
       </RightPanelContent>
     </Page>
   );

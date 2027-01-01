@@ -1,8 +1,8 @@
 import { CirclePause, Clock3, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useDates } from '@/shared/preferences';
 import { Button } from '@/design-system/primitives';
 import { useQuery } from '@/services';
-import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import {
   continueQueue,
@@ -13,6 +13,7 @@ import {
   useChatStore,
 } from '../model';
 import { useChat } from '../chat-context';
+import { NeedsHost } from '../NeedsHost';
 
 /** Holds that release by themselves or need no action from the person: the banner only informs. */
 const AUTO_HOLDS: ReadonlySet<string> = new Set([
@@ -34,8 +35,9 @@ const CONTINUABLE: ReadonlySet<string> = new Set(['tool', 'instructions.write', 
  * the pending card's.
  */
 export function RunBanner() {
-  const { t, i18n } = useTranslation('chat');
-  const { conversation } = useChat();
+  const { t } = useTranslation('chat');
+  const dates = useDates();
+  const { conversation, hostLink } = useChat();
   const id = conversation.id;
   const run = useChatStore((state) => state.chats[id]?.run);
   const queuePaused = useChatStore((state) => state.chats[id]?.queuePaused ?? false);
@@ -50,6 +52,21 @@ export function RunBanner() {
     ? approvals.data?.items.find((row) => row.runId === run.id && row.blocking)
     : undefined;
 
+  if (run?.state === 'paused' && hostLink?.killSwitchOn) {
+    return (
+      <Banner
+        wrap
+        icon={<CirclePause strokeWidth={1.75} className="size-3.5" />}
+        text={t('run.pausedByHost', { host: hostLink.name })}
+        actions={
+          <Button size="sm" variant="ghost" onClick={() => void stopRun(id)}>
+            {t('common:actions.stop')}
+          </Button>
+        }
+      />
+    );
+  }
+
   if (run?.state === 'paused' || run?.state === 'interrupted') {
     return (
       <Banner
@@ -57,9 +74,11 @@ export function RunBanner() {
         text={t(run.state === 'paused' ? 'run.paused' : 'run.interrupted')}
         actions={
           <>
-            <Button size="sm" variant="secondary" onClick={() => void resumeRun(run.id)}>
-              {t('run.resume')}
-            </Button>
+            <NeedsHost>
+              <Button size="sm" variant="secondary" onClick={() => void resumeRun(run.id)}>
+                {t('run.resume')}
+              </Button>
+            </NeedsHost>
             <Button size="sm" variant="ghost" onClick={() => void stopRun(id)}>
               {t('common:actions.stop')}
             </Button>
@@ -69,10 +88,11 @@ export function RunBanner() {
     );
   }
 
-  if (run?.state === 'held') {
+  // The message itself says that it waits for the host (L24b §5.25).
+  if (run?.state === 'held' && !(run.holdReason === 'offline' && hostLink)) {
     const reason = run.holdReason ?? 'other';
     const until = run.holdUntil
-      ? ` · ${t('run.heldUntil', { time: formatTime(run.holdUntil, i18n.language) })}`
+      ? ` · ${t('run.heldUntil', { time: dates.time(run.holdUntil) })}`
       : '';
     return (
       <Banner
@@ -101,9 +121,11 @@ export function RunBanner() {
                 ) : null}
               </>
             ) : !AUTO_HOLDS.has(reason) ? (
-              <Button size="sm" variant="secondary" onClick={() => void resumeRun(run.id)}>
-                {t('common:actions.retry')}
-              </Button>
+              <NeedsHost>
+                <Button size="sm" variant="secondary" onClick={() => void resumeRun(run.id)}>
+                  {t('common:actions.retry')}
+                </Button>
+              </NeedsHost>
             ) : null}
             <Button size="sm" variant="ghost" onClick={() => void stopRun(id)}>
               {t('common:actions.stop')}
@@ -120,9 +142,11 @@ export function RunBanner() {
         icon={<TriangleAlert strokeWidth={1.75} className="size-3.5" />}
         text={t('run.queuePaused')}
         actions={
-          <Button size="sm" variant="secondary" onClick={() => void continueQueue(id)}>
-            {t('run.continueQueue')}
-          </Button>
+          <NeedsHost>
+            <Button size="sm" variant="secondary" onClick={() => void continueQueue(id)}>
+              {t('run.continueQueue')}
+            </Button>
+          </NeedsHost>
         }
       />
     );
@@ -134,20 +158,22 @@ interface BannerProps {
   icon: React.ReactNode;
   text: string;
   actions: React.ReactNode;
+  /** The text says what to do, so all of it shows. */
+  wrap?: boolean;
 }
 
-function Banner({ icon, text, actions }: BannerProps) {
+function Banner({ icon, text, actions, wrap }: BannerProps) {
   return (
     <div
       role="status"
       className={cn(
-        'flex min-h-10 items-center gap-2 rounded-lg border border-warning-line bg-surface py-1 pr-1.5 pl-3 text-sm',
+        'flex min-h-10 items-center gap-2 rounded-lg bg-raised py-1 pr-1.5 pl-3 text-sm shadow-float',
       )}
     >
       <span aria-hidden className="shrink-0 text-warning">
         {icon}
       </span>
-      <span className="min-w-0 flex-1 truncate text-fg-secondary">{text}</span>
+      <span className={cn('min-w-0 flex-1 text-fg-secondary', !wrap && 'truncate')}>{text}</span>
       {actions}
     </div>
   );

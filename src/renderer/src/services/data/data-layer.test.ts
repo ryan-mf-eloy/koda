@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KodaError } from '@koda/contracts/errors';
 import { createMockCore, fixtureId, type MockCore } from '../mock-core';
-import { PROCEDURES, type ProcedurePath } from '../procedures';
-import { CONNECT_TIMEOUT_MS } from './data-layer';
-import { createHarness, delayReplies, wrapClient, type Harness } from './test-harness';
+import { rendererMeta, type ProcedurePath } from '../procedures';
+import { CONNECT_TIMEOUT_MS, DataLayer } from './data-layer';
+import { createLoopbackTransport } from '../transport/loopback';
+import { queryKey } from './keys';
+import { createHarness, delayReplies, testId, wrapClient, type Harness } from './test-harness';
 
 const nova = fixtureId('agt', 'nova');
 
@@ -54,7 +56,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
   /** Counts concurrent calls of query paths and delays their replies by 100 ms. */
   function concurrency(core: MockCore, stats: { now: number; max: number }) {
     return wrapClient(core.client, (path, call) =>
-      PROCEDURES[path].kind === 'query'
+      rendererMeta(path).kind === 'query'
         ? async (input, options) => {
             stats.now += 1;
             stats.max = Math.max(stats.max, stats.now);
@@ -70,6 +72,45 @@ describe('reconnect and resync (L30 §5.5)', () => {
     );
   }
 
+  it('L30 AC 12: a reply already queued for delivery cannot restore a grant from a dead client', async () => {
+    const core = createMockCore({ params: new URLSearchParams('live=off') });
+    const port = createLoopbackTransport();
+    let grants = 0;
+    // Hold the reply above the link, after the transport would have stopped racing a close.
+    const client = wrapClient(core.client, (path, call) =>
+      path !== 'artifacts.frameUrl'
+        ? call
+        : async () => {
+            const grant = ++grants;
+            if (grant === 1) await new Promise((resolve) => setTimeout(resolve, 1_000));
+            return { url: 'koda-artifact://' + String(grant).repeat(32) + '/file.html' };
+          },
+    );
+    const layer = new DataLayer({
+      transport: { ...port, client },
+      target: 'desktop',
+      newId: testId,
+    });
+    layer.start();
+    port.open(core.client, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    const input = { id: fixtureId('art', 'example'), version: 1 };
+    const key = queryKey('artifacts.frameUrl', input);
+    const release = layer.cache.subscribe('artifacts.frameUrl', input, () => {});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(grants).toBe(1);
+    port.close();
+    port.open(core.client, 2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(grants).toBe(2);
+    const fresh = layer.cache.peek(key)?.snapshot;
+    expect(fresh?.status).toBe('ready');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(layer.cache.peek(key)?.snapshot).toBe(fresh);
+    release();
+    layer.dispose();
+  });
+
   it('L30 AC 12: after a Core restart with the feed position held, only entries with matching items refetch', async () => {
     const h = createHarness();
     await vi.advanceTimersByTimeAsync(0);
@@ -82,7 +123,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
     await vi.advanceTimersByTimeAsync(500);
     const queries = h.calls
       .slice(before)
-      .filter((call) => PROCEDURES[call.path as ProcedurePath].kind === 'query')
+      .filter((call) => rendererMeta(call.path as ProcedurePath).kind === 'query')
       .filter((call) => call.path !== 'system.hello')
       .map((call) => `${call.path} ${JSON.stringify(call.input)}`);
     expect(queries.sort()).toEqual(['agents.list {}', `agents.get {"id":"${nova}"}`].sort());
@@ -105,7 +146,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
       h.calls
         .slice(before)
         .filter((call) => call.path !== 'system.hello' && call.path !== 'feed.changes')
-        .filter((call) => PROCEDURES[call.path as ProcedurePath].kind === 'query')
+        .filter((call) => rendererMeta(call.path as ProcedurePath).kind === 'query')
         .map((call) => `${call.path} ${JSON.stringify(call.input)}`),
     );
     expect(refetched.size).toBe(agentIds.length + 4);
@@ -173,7 +214,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
 
 describe('the window state a status.watch stream opens with (adv-m3 #20)', () => {
   it('is the real visibility and focus, only for status.watch', async () => {
-    const { windowStateOf } = await import('./data-layer');
+    const { windowStateOf } = await import('./window-state');
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     expect(windowStateOf('status.watch', { clientId: 'w', visible: true, focused: true })).toEqual({
@@ -182,6 +223,51 @@ describe('the window state a status.watch stream opens with (adv-m3 #20)', () =>
       focused: false,
     });
     expect(windowStateOf('agents.live', { a: 1 })).toEqual({ a: 1 });
+    hidden.mockRestore();
+    focus.mockRestore();
+  });
+
+  // The two tests above the data layer pass with the helper alone; these two fail when the stream
+  // registry is not given the hook (`refreshInput`), which is what the Core actually receives.
+  it('a stream opened while the window is hidden and unfocused tells the Core so', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.subscribeStream(
+      'status.watch',
+      { clientId: 'w', visible: true, focused: true },
+      () => {},
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    const [call] = h.callsTo('status.watch');
+    expect(call?.input).toMatchObject({ clientId: 'w', visible: false, focused: false });
+    hidden.mockRestore();
+    focus.mockRestore();
+  });
+
+  it('a re-opened stream sends the state of the window now, not the one it was subscribed with', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.subscribeStream(
+      'status.watch',
+      { clientId: 'w', visible: true, focused: true },
+      () => {},
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.callsTo('status.watch')[0]?.input).toMatchObject({ visible: true, focused: true });
+    // The window is hidden while the link is down; the stream re-opens on reconnect.
+    hidden.mockReturnValue(true);
+    focus.mockReturnValue(false);
+    h.transport.close();
+    await vi.advanceTimersByTimeAsync(100);
+    h.transport.open(h.client, 2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const calls = h.callsTo('status.watch');
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls.at(-1)?.input).toMatchObject({ visible: false, focused: false });
     hidden.mockRestore();
     focus.mockRestore();
   });

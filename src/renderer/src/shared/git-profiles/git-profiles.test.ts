@@ -1,14 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { GitProfile } from '@/domain';
 import {
-  assignedProfileId,
-  assignments,
+  profileFields,
   authorLine,
   isCompatible,
   profileUsage,
   profilesForHost,
   resolveRepoProfile,
-  useGitProfilesStore,
   validateProfile,
   type GitProfileInput,
 } from './index';
@@ -44,6 +42,15 @@ describe('git profile rules', () => {
     expect(resolveRepoProfile([], 'work').profile).toBeUndefined();
   });
 
+  it('R4052: does not lend the default to a project on another service', () => {
+    expect(resolveRepoProfile(all, null, 'gitlab')).toEqual({
+      profile: undefined,
+      inherited: true,
+    });
+    expect(resolveRepoProfile(all, null, 'local').profile).toBe(work);
+    expect(resolveRepoProfile(all, 'work', 'gitlab')).toEqual({ profile: work, inherited: false });
+  });
+
   it('matches profiles to hosts and lists usable ones first', () => {
     expect(isCompatible('github', 'github')).toBe(true);
     expect(isCompatible('gitlab', 'github')).toBe(false);
@@ -57,7 +64,12 @@ describe('git profile rules', () => {
   });
 
   it('counts projects per profile, including the ones on the default', () => {
-    const repos = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const repos = [
+      { id: 'a', host: 'gitlab' as const },
+      { id: 'b', host: 'github' as const },
+      { id: 'c', host: 'local' as const },
+      { id: 'd', host: 'bitbucket' as const },
+    ];
     expect(profileUsage(all, repos, { a: 'client', b: null })).toEqual({
       work: 2,
       personal: 0,
@@ -88,58 +100,15 @@ describe('git profile rules', () => {
   });
 });
 
-describe('git profiles store', () => {
-  const store = () => useGitProfilesStore.getState();
-  beforeEach(() => {
-    store().reset();
-    useGitProfilesStore.setState({ profiles: all, status: 'ready' });
+it('L20 AC 6: sends the selected author and signing reference without account metadata', () => {
+  const fields = profileFields({ ...input('Work'), handle: '@author' });
+  expect(fields).toEqual({
+    label: 'Work',
+    provider: 'github',
+    authorName: 'Maya Costa',
+    authorEmail: 'maya@acme.dev',
+    accountId: 'acc',
+    signing: { kind: 'none' },
   });
-
-  it('adds, edits and makes a profile the default', () => {
-    const id = store().add(input('Side project'));
-    expect(store().profiles.at(-1)).toMatchObject({ id, label: 'Side project', isDefault: false });
-    store().update(id, { authorEmail: 'side@acme.dev' });
-    store().setDefault(id);
-    expect(
-      store()
-        .profiles.filter((item) => item.isDefault)
-        .map((item) => item.id),
-    ).toEqual([id]);
-    expect(store().profiles.at(-1)?.authorEmail).toBe('side@acme.dev');
-  });
-
-  it('makes the first profile the default', () => {
-    store().reset();
-    store().add(input('Only'));
-    expect(store().profiles[0]?.isDefault).toBe(true);
-  });
-
-  it('assigns a profile to a project and falls back to the stored one', () => {
-    const repo = { id: 'web', gitProfileId: 'client' };
-    expect(assignedProfileId(repo, store().byRepo)).toBe('client');
-    store().assign('web', 'personal');
-    expect(assignedProfileId(repo, store().byRepo)).toBe('personal');
-    store().assign('web', null);
-    expect(assignedProfileId(repo, store().byRepo)).toBeNull();
-    expect(assignments([repo, { id: 'api' }], store().byRepo)).toEqual({ web: null, api: null });
-  });
-
-  it('moves projects when a profile is removed and keeps one default', () => {
-    store().assign('web', 'personal');
-    store().assign('api', 'personal');
-    store().remove('personal', 'client');
-    expect(store().byRepo).toEqual({ web: 'client', api: 'client' });
-    store().remove('work');
-    expect(store().profiles.map((item) => [item.id, item.isDefault])).toEqual([['client', true]]);
-    store().remove('client');
-    expect(store().profiles).toEqual([]);
-    expect(store().byRepo).toEqual({ web: null, api: null });
-  });
-
-  it('restores a snapshot to undo', () => {
-    const snapshot = { profiles: store().profiles, byRepo: store().byRepo };
-    store().remove('work');
-    store().restore(snapshot);
-    expect(store().profiles).toEqual(all);
-  });
+  expect(profileFields(input('Local', { provider: 'local' }))).not.toHaveProperty('accountId');
 });

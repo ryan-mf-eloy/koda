@@ -1,3 +1,5 @@
+export type * from './external-ports';
+export type { RuntimesService, SubscriptionService } from '@koda/contracts/rpc/connection-service';
 import type { EffortLevel } from '@koda/contracts/entities/common';
 import type {
   InterruptReason,
@@ -18,6 +20,7 @@ import type { AssembledRequest, PromptMessage } from '../context';
 
 /** The model of one step: what the run snapshot fixed at dispatch (L06 §2.3). */
 export interface TurnModel {
+  credentialId?: string | undefined;
   /** `<prv_id>:<slug>`. */
   modelId: string;
   slug: string;
@@ -36,7 +39,11 @@ export interface RuntimeTurn {
   attribution: NonNullable<UsageEventInput['attribution']>;
   /** L21 §5.2 key of the call (`<run>:<step>:<attempt>:<slug>:0`). */
   idempotencyKey: string;
+  /** Which model of the chain of the run this is (L21 §2.1). */
+  fallbackHop?: number;
   purpose: UsagePurpose;
+  /** Native: called in the turn that writes the ledger row of the call (L09 §5.13, R5755). */
+  settle?: ((left?: number) => void) | undefined;
 }
 
 /**
@@ -69,6 +76,7 @@ export interface OneShotRequest {
   maxOutputTokens: number;
   signal: AbortSignal;
   attribution?: UsageEventInput['attribution'];
+  settle?: ((left?: number) => void) | undefined;
 }
 
 /** The native runtime (L05 §5.2): one `streamText` call per step, through provider-net. */
@@ -101,6 +109,7 @@ export interface ModelStepTool {
 }
 
 export interface ModelStepInput {
+  credentialId?: string | undefined;
   modelId: string;
   purpose: UsagePurpose;
   idempotencyKey: string;
@@ -111,6 +120,7 @@ export interface ModelStepInput {
   effort?: EffortLevel | undefined;
   attribution?: UsageEventInput['attribution'];
   signal: AbortSignal;
+  settle?: ((left?: number) => void) | undefined;
 }
 
 export type ModelStepPart =
