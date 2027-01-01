@@ -222,21 +222,20 @@
   "loading": "Fazendo as contas…",
   "plans": {
     "title": "Planos e API",
-    "payg": "Chave de API · pago por uso",
-    "local": "Roda neste computador · sem cobrança",
+    "payg": "Pago por uso",
+    "local": "Sem cobrança",
     "limit": "Limite {{label}} usado",
     "billed": "{{cost}} cobrados nas chaves de API",
     "entered": "{{cost}} nos preços de plano que você informou",
-    "price": "Preço do plano que você informou: {{price}}/mês",
-    "notSet": "Preço do plano não definido",
+    "price": "{{price}}/mês, informado por você",
+    "notSet": "preço não definido",
     "limitUnknown": "Uso do limite desconhecido",
-    "equivalent": "A preços de API (est.)"
+    "equivalent": "{{cost}} a preços de API"
   },
   "spend": {
     "share": "{{share}} do custo",
     "tokens": "{{tokens}} tokens",
     "total": "Total",
-    "cache": "{{cache}} de acerto de cache",
     "daily": {
       "billed": "Cobrado por dia",
       "equivalent": "Preço de API por dia (estimativa)"
@@ -263,9 +262,14 @@
   "notes": {
     "unpriced_one": "{{count}} chamada sem preço",
     "unpriced_other": "{{count}} chamadas sem preço",
-    "estimated_one": "Inclui {{count}} chamada estimada",
-    "estimated_other": "Inclui {{count}} chamadas estimadas",
-    "cliTurns_one": "Inclui {{count}} turno de CLI, contado como uma requisição",
-    "cliTurns_other": "Inclui {{count}} turnos de CLI, cada um contado como uma requisição"
+    "estimated_one": "{{count}} estimada",
+    "estimated_other": "{{count}} estimadas",
+    "cliTurns_one": "{{count}} turno de CLI",
+    "cliTurns_other": "{{count}} turnos de CLI",
+    "explain": {
+      "unpriced": "Chamadas sem preço ficam fora do valor, por isso o ≥.",
+      "estimated": "Uma chamada estimada tem os tokens calculados pelo Koda, não informados pelo provedor.",
+      "cliTurns": "Cada turno de CLI conta como uma requisição."
+    }
   }
 }

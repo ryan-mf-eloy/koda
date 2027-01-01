@@ -30,7 +30,7 @@ export function ProviderPlansCard({ rows, totals, names }: ProviderPlansCardProp
           </CardDescription>
         </div>
       </CardHeader>
-      <ul className="grid gap-2 px-4 pb-4 @2xl:grid-cols-2 @5xl:grid-cols-4">
+      <ul className="flex flex-wrap gap-2 px-4 pb-4">
         {rows.map((row) => (
           <ProviderPlanTile key={row.id} row={row} name={names.providerRow(row)} />
         ))}

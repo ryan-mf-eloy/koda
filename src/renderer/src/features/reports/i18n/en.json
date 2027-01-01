@@ -222,21 +222,20 @@
   "loading": "Crunching the numbers…",
   "plans": {
     "title": "Plans and API",
-    "payg": "API key · pay as you go",
-    "local": "Runs on this computer · no bill",
+    "payg": "Pay as you go",
+    "local": "No charge",
     "limit": "{{label}} limit used",
     "billed": "{{cost}} billed by API keys",
     "entered": "{{cost}} in the plan prices you entered",
-    "price": "Plan price you entered: {{price}}/month",
-    "notSet": "Plan price not set",
+    "price": "{{price}}/month, entered by you",
+    "notSet": "price not set",
     "limitUnknown": "Limit use unknown",
-    "equivalent": "At API prices (est.)"
+    "equivalent": "{{cost}} at API prices"
   },
   "spend": {
     "share": "{{share}} of cost",
     "tokens": "{{tokens}} tokens",
     "total": "Total",
-    "cache": "{{cache}} cache hits",
     "daily": {
       "billed": "Billed per day",
       "equivalent": "API price per day (estimate)"
@@ -263,9 +262,14 @@
   "notes": {
     "unpriced_one": "{{count}} call without a price",
     "unpriced_other": "{{count}} calls without a price",
-    "estimated_one": "Includes {{count}} estimated call",
-    "estimated_other": "Includes {{count}} estimated calls",
-    "cliTurns_one": "Includes {{count}} CLI turn, counted as one request",
-    "cliTurns_other": "Includes {{count}} CLI turns, counted as one request each"
+    "estimated_one": "{{count}} estimated",
+    "estimated_other": "{{count}} estimated",
+    "cliTurns_one": "{{count}} CLI turn",
+    "cliTurns_other": "{{count}} CLI turns",
+    "explain": {
+      "unpriced": "Calls without a price are left out of the amount, hence the ≥.",
+      "estimated": "For an estimated call, Koda worked out the tokens; the provider did not report them.",
+      "cliTurns": "Each CLI turn counts as one request."
+    }
   }
 }

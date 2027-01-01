@@ -61,9 +61,6 @@ export function SpendCard({ report, basis, names, animationKey }: SpendCardProps
                 {t('stats.equivalent', { cost: f.money(totals.equivalentUsd, totals) })}
               </span>
             ) : null}
-            <span className="text-xs text-fg-muted tabular">
-              {t('spend.cache', { cache: f.percent(totals.cacheHitRate) })}
-            </span>
             <UsageNotes usage={totals} className="mt-1" />
           </div>
           <ChartLegend
