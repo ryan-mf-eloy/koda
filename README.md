@@ -55,7 +55,7 @@ Everything else can wait: other providers, integrations, phones and hosts are in
 groups, and what few people change is folded away.
 
 <p align="center">
-  <img src="docs/screenshots/welcome-dark.png" alt="The first screen: the logo, the language and the theme" width="49%" />
+  <img src="docs/screenshots/welcome-dark.png" alt="The first screen: the team, the language and the theme" width="49%" />
   <img src="docs/screenshots/settings-appearance-dark.png" alt="Settings in four groups" width="49%" />
 </p>
 
