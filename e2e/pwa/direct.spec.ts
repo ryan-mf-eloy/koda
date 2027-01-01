@@ -109,10 +109,13 @@ test('R5427: a phone that signs out is gone from the computer, and says it when 
     await sidebarButton(page).click();
     await page.getByRole('button', { name: /^Account/ }).click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await page.evaluate(() => Object.assign(window, { before: true }));
     await page
       .getByRole('dialog', { name: 'Sign out of this phone?' })
       .getByRole('button', { name: 'Sign out' })
       .click();
+    // The page loads again by itself. A reload of the test in the middle of that is refused.
+    await page.waitForFunction(() => !('before' in window));
     await expect(page.getByRole('heading', { name: 'Pair this phone' })).toBeVisible();
   };
   const stateOf = async (id: string) =>
