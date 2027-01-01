@@ -130,7 +130,8 @@
   },
   "hosts": {
     "label": "{{online}} hosts online, {{total}} total",
-    "short": "{{count}} hosts",
+    "short_one": "{{count}} host",
+    "short_other": "{{count}} hosts",
     "title": "Hosts",
     "own": {
       "linked_one": "{{count}} automation installed",

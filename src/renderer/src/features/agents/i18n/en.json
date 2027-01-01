@@ -890,7 +890,7 @@
       },
       "workspace": {
         "label": "Workspace",
-        "description": "Anyone in the Acme workspace can chat with it and assign it tasks."
+        "description": "Anyone in your workspace can chat with it and assign it tasks."
       },
       "anyone": {
         "label": "Anyone with the link",

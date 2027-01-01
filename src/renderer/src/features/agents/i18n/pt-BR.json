@@ -890,7 +890,7 @@
       },
       "workspace": {
         "label": "Workspace",
-        "description": "Qualquer pessoa do workspace da Acme pode conversar com ele e atribuir tarefas."
+        "description": "Qualquer pessoa do seu workspace pode conversar com ele e atribuir tarefas."
       },
       "anyone": {
         "label": "Qualquer pessoa com o link",

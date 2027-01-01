@@ -119,6 +119,8 @@ function open(path: string) {
   return userEvent.setup();
 }
 
+/** The first page of the file also loads its modules, which takes long on a busy machine. */
+const COLD = { timeout: 15_000 };
 const failure = () => screen.queryByText('This item is unavailable to the selected account.');
 /** The reads of `procedure` fail after a feed item, until the user presses the Retry beside it. */
 async function failRefresh(procedure: string, topic: string, entityId: string | null = null) {
@@ -140,7 +142,10 @@ it.each([
   'L30 §2.1: a failed refresh of %s keeps the review comment being typed',
   async (_, procedure, topic) => {
     const user = open('/code/acme-web/pulls/42');
-    await user.type(await screen.findByRole('textbox', { name: 'Add a comment' }), 'A long review');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Add a comment' }, COLD),
+      'A long review',
+    );
     await failRefresh(procedure, topic);
     expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('A long review');
     expect(screen.getAllByRole('alert')).not.toHaveLength(0);
@@ -167,7 +172,7 @@ it.each([['source control', 'sourceControl', 'worktrees']] as const)(
 
 it('L20 §9.1: a project that no longer exists is not kept on screen', async () => {
   open('/code/acme-web/pulls/42');
-  await screen.findByRole('textbox', { name: 'Add a comment' });
+  await screen.findByRole('textbox', { name: 'Add a comment' }, COLD);
   failing = 'getRepo';
   code = 'code.repo_not_found';
   act(() =>
