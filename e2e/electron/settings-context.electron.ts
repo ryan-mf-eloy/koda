@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import Database from 'better-sqlite3';
 import { test } from './desktop';
@@ -27,6 +27,9 @@ function photoCounts(dir: string) {
     db.close();
   }
 }
+
+/** The buttons of a setting, without the mark that explains it (R5783). */
+const actions = (setting: Locator) => setting.locator('button:not([data-info-tip])');
 
 test.describe('Local settings in disposable workspaces', () => {
   test.describe.configure({ mode: 'serial' });
@@ -79,7 +82,7 @@ test.describe('Local settings in disposable workspaces', () => {
     };
     const saved = async () => !!(await rpc<{ avatarUrl?: string }>(app, 'profile.get')).avatarUrl;
     try {
-      await photo.getByRole('button').first().click();
+      await actions(photo).first().click();
       await verify();
       expect(await picked.evaluate((read) => read())).toBe(true);
       expect(await saved()).toBe(true);
@@ -98,14 +101,14 @@ test.describe('Local settings in disposable workspaces', () => {
         statuses,
         failed,
         alerts: await photo.getByRole('alert').count(),
-        buttons: await photo.getByRole('button').count(),
+        buttons: await actions(photo).count(),
         busy: await photo.getByRole('status').count(),
       };
       throw new Error('Profile photo stages ' + JSON.stringify(stages), { cause });
     } finally {
       await picked.dispose();
     }
-    await photo.getByRole('button').last().click();
+    await actions(photo).last().click();
     await expect(photo.locator('img')).toHaveCount(0);
     expect((await rpc<{ avatarUrl?: string }>(app, 'profile.get')).avatarUrl).toBeUndefined();
   });
@@ -121,11 +124,11 @@ test.describe('Local settings in disposable workspaces', () => {
       ['ocr', 'raw.githubusercontent.com'],
     ] as const) {
       const row = page.locator('[data-setting="' + id + '"]');
-      await row.getByRole('button').click();
+      await actions(row).click();
       await expect(page.getByRole('dialog')).toContainText(host);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(row.getByRole('button')).toBeFocused();
+      await expect(actions(row)).toBeFocused();
     }
     await navigate(page, 'privacy');
     await expect(page.locator('[data-setting="dataFolder"]')).toBeVisible();
@@ -141,12 +144,12 @@ test.describe('Local settings in disposable workspaces', () => {
     await expect(page).toHaveURL(/#\/welcome/, { timeout: 15000 });
     await navigate(page, 'privacy');
     await page.getByRole('button', { name: /^(Maintenance|Manutenção)$/ }).click();
-    await page.locator('[data-setting="recountStorage"]').getByRole('button').click();
+    await actions(page.locator('[data-setting="recountStorage"]')).click();
     await expect(page.getByText(/Storage recounted|Armazenamento recalculado/)).toBeVisible({
       timeout: 15000,
     });
     const row = page.locator('[data-setting="clearCache"]');
-    await row.getByRole('button').click();
+    await actions(row).click();
     await page
       .getByRole('dialog')
       .getByRole('button', { name: /Clear agent caches|Limpar caches dos agentes/ })
@@ -203,13 +206,13 @@ test.describe('Local settings in disposable workspaces', () => {
       };
     }, archive);
     try {
-      await page.locator('[data-setting="exportData"]').getByRole('button').click();
+      await actions(page.locator('[data-setting="exportData"]')).click();
       await expect(page.getByText(/Your data is ready|Seus dados estão prontos/)).toBeVisible({
         timeout: 15000,
       });
       expect(await dialogs.evaluate((probe) => probe.prompted())).toBe(true);
       const add = page.locator('[data-setting="addAgents"]');
-      await add.getByRole('button').last().click();
+      await actions(add).last().click();
       const select = page.getByRole('dialog');
       const iris = select.getByRole('checkbox', { name: 'Iris' });
       await expect(iris).not.toBeChecked();
@@ -223,8 +226,8 @@ test.describe('Local settings in disposable workspaces', () => {
       expect(other.items).toHaveLength(0);
       await review.getByRole('button', { name: /^Cancel(ar)?$/ }).click();
       await expect(review).toHaveCount(0);
-      await expect(add.getByRole('button').last()).toBeEnabled();
-      await expect(add.getByRole('button')).toHaveCount(1);
+      await expect(actions(add).last()).toBeEnabled();
+      await expect(actions(add)).toHaveCount(1);
       const team = await rpc<{ items: unknown[] }>(app, 'agents.list');
       expect(team.items).toHaveLength(1);
     } finally {
