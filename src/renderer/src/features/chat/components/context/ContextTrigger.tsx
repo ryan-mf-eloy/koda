@@ -1,7 +1,7 @@
 import { useState, type ButtonHTMLAttributes, type Ref } from 'react';
-import { CircleHelp } from 'lucide-react';
 import { RingProgress, Tooltip } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { UnknownRing } from './UnknownRing';
 
 export interface ContextTriggerProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ratio?: number;
@@ -40,7 +40,7 @@ export function ContextTrigger({
         )}
       >
         {ratio === undefined || percent === undefined ? (
-          <CircleHelp aria-hidden className="size-4" />
+          <UnknownRing />
         ) : (
           <>
             <RingProgress value={ratio} size={16} strokeWidth={2.25} />

@@ -231,3 +231,23 @@ it('L20 §9.5: a retry with new job ids follows the selected job by name, else s
   expect(log('Lint')).toBeNull();
   expect(log('Build')).toBeVisible();
 });
+
+it('R5791: a failed run has one filled action, and running everything again is in the menu', async () => {
+  const rerunChecks = vi.fn(async () => ({ value: { ok: true as const }, changeSeq: 1 }));
+  peer = codePeer({ rerunChecks });
+  render(view(failed));
+  expect(screen.getByRole('button', { name: 'Fix with an agent' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: en.pipelines.rerunAll })).toBeNull();
+  const more = screen.getByRole('button', { name: en.pipelines.rerunMore });
+  act(() => more.focus());
+  fireEvent.keyDown(more, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: en.pipelines.rerunAll }));
+  await waitFor(() => expect(rerunChecks).toHaveBeenCalledOnce());
+});
+
+it('R5791: a run that passed offers no fix', () => {
+  peer = codePeer({});
+  render(view(retried));
+  expect(screen.queryByRole('button', { name: 'Fix with an agent' })).toBeNull();
+  expect(screen.getByRole('button', { name: en.pipelines.rerunAll })).toBeVisible();
+});

@@ -74,10 +74,11 @@ export function ChartBlock({ block }: ChartBlockProps) {
       {block.description ? (
         <p className="truncate px-4 pl-10 text-xs text-fg-muted">{block.description}</p>
       ) : null}
-      <div className="p-4 pt-3">
+      <div className="@container p-4 pt-3">
         {side ? (
-          <div className="flex items-center gap-6">
-            <div className="flex min-w-0 flex-1 justify-center">
+          // The legend goes under the chart where there is no room for both.
+          <div className="flex flex-col items-center gap-4 @md:flex-row @md:gap-6">
+            <div className="flex w-full min-w-0 justify-center @md:flex-1">
               {donut ? (
                 <DonutChart
                   size={168}
@@ -103,7 +104,7 @@ export function ChartBlock({ block }: ChartBlockProps) {
                 <BarChart {...shared} stacked className="w-full" />
               )}
             </div>
-            <ChartLegend layout="list" items={legend} className="w-44 shrink-0" />
+            <ChartLegend layout="list" items={legend} className="w-full shrink-0 @md:w-44" />
           </div>
         ) : (
           <div className="flex flex-col gap-3">

@@ -25,11 +25,11 @@ export function PullDetail({ pr, repo, timeline, tab, tabs, userName }: PullDeta
     ) : tab === 'checks' ? (
       <ChecksTab pr={pr} host={repo.host} />
     ) : (
-      <ConversationTab pr={pr} repo={repo} timeline={timeline} userName={userName} />
+      <ConversationTab pr={pr} timeline={timeline} userName={userName} />
     );
   const head = (
     <>
-      <PullHeader pr={pr} />
+      <PullHeader pr={pr} repo={repo} />
       <div className="flex h-10 shrink-0 items-end border-b border-line px-6">{tabs}</div>
     </>
   );

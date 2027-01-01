@@ -7,7 +7,7 @@ export interface MergeChecklistProps {
   pr: PullRequest;
 }
 
-/** Two lines inside the merge box: reviews and checks, each with its glyph. */
+/** What a merge needs, one glyph a line: reviews, checks, and no conflicts once that is known. */
 export function MergeChecklist({ pr }: MergeChecklistProps) {
   const { t } = useTranslation('code');
   const summary = summarizeChecks(pr.checks);
@@ -19,7 +19,7 @@ export function MergeChecklist({ pr }: MergeChecklistProps) {
         : 'needs-you';
   const checks: AgentStatus =
     summary.failed > 0 ? 'failed' : summary.running > 0 ? 'working' : 'done';
-  const rows = [
+  const rows: { status: AgentStatus; label: string }[] = [
     { status: review, label: t(`reviewDecision.${pr.reviewDecision}`) },
     {
       status: checks,
@@ -31,6 +31,8 @@ export function MergeChecklist({ pr }: MergeChecklistProps) {
             : t('merge.checksPassed', { count: summary.passed }),
     },
   ];
+  if (pr.mergeable === 'clean')
+    rows.push({ status: 'done', label: t('merge.noConflicts', { branch: pr.targetBranch }) });
   return (
     <ul className="flex flex-col gap-1.5 border-t border-line pt-2.5">
       {rows.map((row) => (

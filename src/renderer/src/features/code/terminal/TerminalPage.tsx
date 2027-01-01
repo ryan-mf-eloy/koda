@@ -160,9 +160,21 @@ export function TerminalSessions({ worktree }: { worktree: Checkout }) {
             second ? 'grid-cols-2 divide-x divide-line' : 'grid-cols-1',
           )}
         >
-          <TerminalPane key={active.id} session={active} active refresh={query.refetch} />
+          <TerminalPane
+            key={active.id}
+            session={active}
+            active
+            named={!!second}
+            refresh={query.refetch}
+          />
           {second && (
-            <TerminalPane key={second.id} session={second} active={false} refresh={query.refetch} />
+            <TerminalPane
+              key={second.id}
+              session={second}
+              active={false}
+              named
+              refresh={query.refetch}
+            />
           )}
         </div>
       ) : (

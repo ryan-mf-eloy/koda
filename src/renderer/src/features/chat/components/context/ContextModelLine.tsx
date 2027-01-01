@@ -6,8 +6,14 @@ import { useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { useChat } from '../chat-context';
 import { useChatStore } from '../model';
 
-/** "Running on" + the conversation's model and its effort pill (the composer's current choice). */
-export function ContextModelLine({ className }: { className?: string }) {
+export interface ContextModelLineProps {
+  /** Name what runs the model; off where the line below says it. */
+  runtime?: boolean;
+  className?: string;
+}
+
+/** The conversation's model and its effort pill (the composer's current choice). */
+export function ContextModelLine({ runtime = true, className }: ContextModelLineProps) {
   const { t } = useTranslation('chat');
   const { conversation, providers } = useChat();
   const settings = useChatStore((state) => state.chats[conversation.id]?.composer);
@@ -19,7 +25,7 @@ export function ContextModelLine({ className }: { className?: string }) {
 
   return (
     <p className={cn('flex min-w-0 items-center gap-1.5 text-xs', className)}>
-      <span className="shrink-0 text-fg-muted">{t('composer.runningOn')}</span>
+      <span className="sr-only">{t('composer.runningOn')}</span>
       <ModelIcon
         model={model?.slug ?? settings.modelId}
         provider={provider?.brand}
@@ -29,7 +35,7 @@ export function ContextModelLine({ className }: { className?: string }) {
         className="shrink-0"
       />
       <span className="min-w-0 truncate font-medium text-fg">
-        {[model?.name ?? settings.modelId, model && labels.runtime(model)]
+        {[model?.name ?? settings.modelId, runtime && model && labels.runtime(model)]
           .filter(Boolean)
           .join(' · ')}
       </span>

@@ -45,6 +45,8 @@ export interface ModelSelectProps {
   triggerAddon?: ReactNode;
   /** The model thinks as hard as it can: its drawing goes on behind the name, small and quiet. */
   atMaximumEffort?: boolean;
+  /** `false`: what runs the model is said in the list only, so a compact trigger keeps the name whole. */
+  runtimeInTrigger?: boolean;
   id?: string;
   'aria-label'?: string;
   disabled?: boolean;
@@ -69,6 +71,7 @@ export function ModelSelect({
   footer,
   triggerAddon,
   atMaximumEffort = false,
+  runtimeInTrigger = true,
   id,
   'aria-label': ariaLabel,
   disabled,
@@ -101,7 +104,7 @@ export function ModelSelect({
         className={cn('shrink-0', drawn ? 'effort-ink' : 'text-fg-secondary')}
       />
       <span className={cn('truncate', nameColor)}>{current.model.name}</span>
-      {labels.runtime?.(current.model) && (
+      {runtimeInTrigger && labels.runtime?.(current.model) && (
         <span className={cn('truncate text-xs', drawn ? 'effort-ink-quiet' : 'text-fg-muted')}>
           {labels.runtime(current.model)}
         </span>

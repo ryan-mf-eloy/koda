@@ -58,20 +58,22 @@ export function SessionPanel() {
   return (
     <div className="flex flex-col gap-4 p-3">
       {worktree ? (
-        <div className="flex flex-col gap-1.5 rounded-lg border border-line bg-surface p-3">
-          <span className="text-xs text-fg-muted">
-            {repo ? `${repo.owner}/${repo.name}` : null}
+        <div className="flex flex-col gap-0.5 px-2">
+          <span className="flex items-start gap-1.5 font-mono text-xs text-fg">
+            <GitBranch
+              aria-hidden
+              strokeWidth={1.75}
+              className="mt-0.5 size-3.5 shrink-0 text-fg-muted"
+            />
+            <span className="min-w-0 wrap-anywhere">{worktree.branch}</span>
           </span>
-          <span className="flex items-center gap-1.5 font-mono text-xs text-fg">
-            <GitBranch strokeWidth={1.75} className="size-3.5 text-fg-muted" />
-            <span className="truncate">{worktree.branch}</span>
-          </span>
-          <span className="font-mono text-xs tabular">
-            <span className="text-success">+{worktree.added}</span>{' '}
-            <span className="text-danger">−{worktree.removed}</span>
-            <span className="ml-2 font-sans text-fg-muted">
-              {t('panel.vsBase', { base: worktree.baseBranch })}
-            </span>
+          <span className="pl-5 text-xs text-fg-muted">
+            {[
+              repo ? `${repo.owner}/${repo.name}` : null,
+              t('panel.vsBase', { base: worktree.baseBranch }),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         </div>
       ) : null}
@@ -111,8 +113,8 @@ export function SessionPanel() {
                   <span className="ml-1.5 text-xs text-fg-muted">{dir}</span>
                 </span>
                 <span className="shrink-0 font-mono text-2xs tabular">
-                  <span className="text-success">+{change.added}</span>{' '}
-                  <span className="text-danger">−{change.removed}</span>
+                  {change.added ? <span className="text-success">+{change.added}</span> : null}{' '}
+                  {change.removed ? <span className="text-danger">−{change.removed}</span> : null}
                 </span>
               </Link>
             );

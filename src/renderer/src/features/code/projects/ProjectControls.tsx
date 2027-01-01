@@ -1,11 +1,12 @@
-import { Settings2, GitBranchPlus } from 'lucide-react';
+import { Ellipsis, GitBranchPlus, Settings2, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { lazyPart } from '@/shared/feature';
 import { useDates } from '@/shared/preferences';
 import { useNavigate } from 'react-router';
-import { Button, IconButton, MenuItem } from '@/design-system/primitives';
+import { Button, IconButton, Menu, MenuItem } from '@/design-system/primitives';
 import { useCommand } from '@/services';
+import { GitProfileSubmenu } from '../shared/GitProfileSubmenu';
 import { projectInput, type Project, type RepoDetails } from '@/services/code';
 
 // The sidebar is there from the start; its dialogs are not.
@@ -39,22 +40,36 @@ export function ProjectDialogs({
     );
   return null;
 }
+/** What a project is asked to do now and then, in one menu. A project to review says so in sight. */
 export function ProjectControls({ repo }: { repo: Project<RepoDetails> }) {
   const { t } = useTranslation('code');
   const [dialog, open] = useState<ProjectDialog>();
   return (
     <>
       {repo.trust === 'untrusted' && (
-        <Button size="sm" variant="ghost" onClick={() => open('settings')}>
-          {t('review.required')}
+        <Button
+          size="sm"
+          icon={<ShieldAlert strokeWidth={1.75} className="text-warning" />}
+          title={t('review.required')}
+          onClick={() => open('settings')}
+        >
+          {t('review.short')}
         </Button>
       )}
-      <IconButton label={t('trees.new')} onClick={() => open('new')}>
-        <GitBranchPlus strokeWidth={1.75} />
-      </IconButton>
-      <IconButton label={t('projects.settings')} onClick={() => open('settings')}>
-        <Settings2 strokeWidth={1.75} />
-      </IconButton>
+      <Menu
+        align="end"
+        trigger={
+          <IconButton label={t('header.more')}>
+            <Ellipsis strokeWidth={1.75} />
+          </IconButton>
+        }
+      >
+        <ProjectMenuItems open={open} />
+        {/* The header button says it from a tablet up. */}
+        <div className="md:hidden">
+          <GitProfileSubmenu repo={repo} />
+        </div>
+      </Menu>
       <ProjectDialogs repo={repo} dialog={dialog} onClose={() => open(undefined)} />
     </>
   );

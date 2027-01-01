@@ -24,11 +24,13 @@ import { useChat } from '../chat-context';
 import { ClearConversationDialog } from '../context/ClearConversationDialog';
 import { deleteConversation, finishConversation, reopenConversation, useChatStore } from '../model';
 import { ExportConversationDialog } from '../ExportConversationDialog';
+import { PinItem } from './PinItem';
+import { usePinned } from './use-pinned';
 
 type Ask = 'export' | 'clear' | 'finish' | 'delete';
 const icon = (Icon: LucideIcon) => <Icon strokeWidth={1.75} />;
 
-/** The ⋯ menu of a conversation: its link and file, and how it ends (L06 §4.3). */
+/** The ⋯ menu of a conversation: its pin, link and file, and how it ends (L06 §4.3). */
 export function ConversationMenu() {
   const { t } = useTranslation('chat');
   const navigate = useNavigate();
@@ -38,6 +40,7 @@ export function ConversationMenu() {
   const row = useQuery('conversations.get', { id: coreEntityId('cnv', id) as `cnv_${string}` }).data
     ?.conversation;
   const [ask, setAsk] = useState<Ask>();
+  const pin = usePinned();
   const name = conversation.kind === 'channel' ? `#${conversation.title}` : conversation.title;
   // A chat with an agent goes on, so only a session or a fork has an end. A worker ends by itself,
   // and an import is a record.
@@ -69,6 +72,7 @@ export function ConversationMenu() {
         align="end"
         trigger={<IconButton label={t('common:actions.more')}>{icon(Ellipsis)}</IconButton>}
       >
+        <PinItem pin={pin} />
         <MenuItem
           icon={icon(Link2)}
           onSelect={() => {

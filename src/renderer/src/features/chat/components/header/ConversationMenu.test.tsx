@@ -75,3 +75,13 @@ it('L06 AC 31: a phone is not offered what only this computer may do', async () 
   expect(item('Export transcript')).toBeNull();
   expect(item('Delete conversation')).toBeNull();
 });
+
+it('R5796: pins from the menu, and offers to unpin a pinned conversation', async () => {
+  const harness = await open('dm-sage', 'Sage');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Pin conversation' }));
+  await waitFor(() =>
+    expect(harness.callsTo('conversations.update')[0]?.input).toMatchObject({ pinned: true }),
+  );
+  menu();
+  expect(await screen.findByRole('menuitem', { name: 'Unpin conversation' })).toBeInTheDocument();
+});

@@ -57,7 +57,9 @@ function TargetMenu({
             aria-label={t('composer.permission', { mode: t(`common:permission.${value}`) })}
             className={cn('shrink-0 px-2', full && 'text-warning hover:text-warning')}
             icon={<Icon strokeWidth={1.75} className="size-3.5" />}
-            iconRight={<ChevronDown strokeWidth={1.75} className="size-3 opacity-60" />}
+            iconRight={
+              <ChevronDown strokeWidth={1.75} className="hidden size-3 opacity-60 @sm:block" />
+            }
           >
             {value === 'ask' ? null : (
               // The mode name drops out on a narrow composer; the icon and the label stay.

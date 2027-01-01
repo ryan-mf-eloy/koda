@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Checkout, Project } from '@/services/code';
 import { AgentAvatar } from '@/design-system/mascots';
-import { KeyValue, StatusGlyph } from '@/design-system/primitives';
+import { StatusGlyph } from '@/design-system/primitives';
 import { useConversationViews } from '@/services';
 import { useAgents } from '../hooks/use-agents';
 import { overallChecks } from '../lib/merge-state';
@@ -30,32 +30,20 @@ export function WorktreePanel({ repo, worktree }: WorktreePanelProps) {
   return (
     <div className="flex flex-col gap-5 p-3">
       <PanelSection title={t('panel.worktree')}>
-        <KeyValue
-          className="px-1"
-          items={[
-            {
-              label: t('panel.status'),
-              value: (
-                <span className="inline-flex items-center gap-1.5">
-                  <StatusGlyph status={worktree.status} size={12} />
-                  {t(`worktreeStatus.${worktree.status}`)}
-                </span>
-              ),
-            },
-            {
-              label: t('panel.branch'),
-              value: <span className="font-mono text-xs">{worktree.branch}</span>,
-            },
-            {
-              label: t('panel.base'),
-              value: <span className="font-mono text-xs">{worktree.baseBranch}</span>,
-            },
-            {
-              label: t('panel.path'),
-              value: <span className="font-mono text-xs">{worktree.displayPath ?? '—'}</span>,
-            },
-          ]}
-        />
+        <div className="flex flex-col gap-1 px-1">
+          <span className="flex items-center gap-2 text-sm text-fg">
+            <StatusGlyph status={worktree.status} size={14} />
+            <span className="min-w-0 truncate">{worktree.name}</span>
+            <span className="ml-auto shrink-0 text-xs text-fg-muted">
+              {t(`worktreeStatus.${worktree.status}`)}
+            </span>
+          </span>
+          {worktree.displayPath ? (
+            <span className="pl-5.5 font-mono text-xs break-all text-fg-muted">
+              {worktree.displayPath}
+            </span>
+          ) : null}
+        </div>
       </PanelSection>
       <PanelSection title={t('panel.sessions', { count: sessions.length })}>
         <div className="flex flex-col">
@@ -88,7 +76,7 @@ export function WorktreePanel({ repo, worktree }: WorktreePanelProps) {
         {pullRequest ? (
           <Link
             to={`/code/${repo.id}/pulls/${pullRequest.number}`}
-            className="flex items-start gap-2 rounded-md border border-line bg-surface p-2.5 hover:bg-hover"
+            className="flex items-start gap-2 rounded-md px-1.5 py-1.5 hover:bg-hover"
           >
             <PullStateIcon state={pullRequest.state} />
             <span className="flex min-w-0 flex-col gap-0.5">

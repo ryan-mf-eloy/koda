@@ -11,31 +11,27 @@ import {
   PageHeader,
   Skeleton,
 } from '@/design-system/primitives';
-import { useQuery } from '@/services';
 import { ProjectControls, ForgeNotice } from '../projects/ProjectControls';
 import { CodeQueryState } from './CodeQueryState';
 import { useRepo } from '../hooks/use-repo';
 import { CodeTabs, type CodeTab } from './CodeTabs';
 import { GitProfileButton } from './GitProfileButton';
-import { HostChip } from './HostChip';
+import { HostMark } from './HostMark';
 import { WorktreeSwitcher } from './WorktreeSwitcher';
 
 export interface CodeFrameProps {
   repoId: string;
   tab: CodeTab;
   worktreeId?: string;
-  /** Extra buttons in the header, before the Git profile and the host chip. */
-  actions?: ReactNode;
   children: ReactNode;
 }
 
-/** The project header every Code route shares: repo, Git profile, host, worktree switcher and tabs. */
-export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFrameProps) {
+/** The project header every Code route shares: host mark, name, Git profile, worktree and one menu. */
+export function CodeFrame({ repoId, tab, worktreeId, children }: CodeFrameProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
   const query = useRepo(repoId, worktreeId);
   const { status, repo, worktree, unavailable } = query;
-  const hosts = useQuery('code.listHosts', {});
 
   if (unavailable) {
     return (
@@ -77,7 +73,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
   return (
     <Page className="@container/code">
       <PageHeader
-        icon={<FolderGit2 strokeWidth={1.75} />}
+        icon={repo ? <HostMark repo={repo} /> : <FolderGit2 strokeWidth={1.75} />}
         title={
           repo ? (
             <span>
@@ -91,16 +87,11 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
         actions={
           repo ? (
             <>
-              {actions}
-              <ProjectControls key={repo.id} repo={repo} />
-              <GitProfileButton repo={repo} />
-              <span className="hidden @3xl/code:flex">
-                <HostChip
-                  host={repo.host}
-                  machine={hosts.data?.find((h) => h.id === repo.hostId)}
-                />
+              <span className="flex min-w-0 max-md:hidden">
+                <GitProfileButton repo={repo} />
               </span>
               {worktree && <WorktreeSwitcher repo={repo} current={worktree} />}
+              <ProjectControls key={repo.id} repo={repo} />
             </>
           ) : null
         }

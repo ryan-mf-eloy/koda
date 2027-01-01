@@ -88,6 +88,19 @@ const renderPicker = (modelId = 'claude-sonnet') => {
 };
 
 describe('ModelPicker', () => {
+  it('R5795: the button keeps the name of the model; what runs it is in the list', () => {
+    const [provider] = providers;
+    const [first] = provider!.models;
+    Object.assign(first!, { runtime: 'claude-cli' });
+    renderPicker();
+    const trigger = screen.getByRole('combobox', { name: 'Model' });
+    const via = /runtime\.via|via Claude Code/;
+    expect(trigger).not.toHaveTextContent(via);
+    fireEvent.click(trigger);
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent(via);
+    Object.assign(first!, { runtime: undefined });
+  });
+
   it('shows the model and the level on the button', () => {
     renderPicker();
     const trigger = screen.getByRole('combobox', { name: 'Model' });

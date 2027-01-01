@@ -24,12 +24,12 @@ export function PullRow({ pr }: PullRowProps) {
   return (
     <Link
       to={`/code/${legacyEntityId(pr.repoId)}/pulls/${pr.number}`}
-      className="group flex items-start gap-3 border-b border-line px-6 py-2.5 transition-colors duration-(--duration-fast) last:border-b-0 hover:bg-hover"
+      className="group flex items-start gap-3 border-b border-line px-6 py-2.5 transition-colors duration-(--duration-fast) last:border-b-0 hover:bg-hover max-md:px-4"
     >
       <PullStateIcon state={pr.state} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-sm font-medium text-fg">{pr.title}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <span className="line-clamp-2 text-sm font-medium text-fg">{pr.title}</span>
           {pr.labels.map((label) => (
             <LabelTag key={label} name={label} />
           ))}
@@ -38,13 +38,17 @@ export function PullRow({ pr }: PullRowProps) {
           <span className="tabular">#{pr.number}</span>
           <span aria-hidden>·</span>
           <AuthorAvatar author={pr.author} size="xs" />
-          <span className="truncate">{t('pulls.openedBy', { name: pr.author.name })}</span>
-          <span aria-hidden>·</span>
+          <span className="truncate max-md:sr-only">
+            {t('pulls.openedBy', { name: pr.author.name })}
+          </span>
+          <span aria-hidden className="max-md:hidden">
+            ·
+          </span>
           <GitBranch strokeWidth={1.75} className="size-3 shrink-0" />
           <span className="truncate font-mono">{pr.sourceBranch}</span>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-3 pt-0.5 text-xs text-fg-muted">
+      <div className="flex shrink-0 items-center gap-3 pt-0.5 text-xs text-fg-muted max-md:w-24 max-md:flex-wrap-reverse max-md:justify-end max-md:gap-x-2 max-md:gap-y-1">
         {checks !== 'none' ? (
           <Tooltip content={t(`checksSummary.${checks}`)}>
             <span className="inline-flex">
@@ -61,7 +65,7 @@ export function PullRow({ pr }: PullRowProps) {
             </>
           ) : null}
         </span>
-        <Timestamp date={pr.updatedAt} className="w-10 text-right tabular" />
+        <Timestamp date={pr.updatedAt} className="min-w-16 text-right tabular" />
       </div>
     </Link>
   );

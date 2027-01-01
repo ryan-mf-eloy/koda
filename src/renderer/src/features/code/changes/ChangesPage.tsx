@@ -117,9 +117,9 @@ function Changes({
   );
   const current = files[index];
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @lg/code:flex-row @lg/code:overflow-visible">
       <aside
-        className="flex w-60 shrink-0 flex-col border-r border-line @4xl/code:w-[280px]"
+        className="max-@lg/code:border-b flex shrink-0 flex-col border-line @lg/code:w-60 @lg/code:border-r @4xl/code:w-[280px]"
         aria-label={t('changes.files', { count: files.length })}
       >
         <BranchRow
@@ -150,7 +150,7 @@ function Changes({
           refreshing={refreshing}
         />
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="max-@lg/code:h-[70vh] max-@lg/code:flex-none flex min-w-0 flex-1 flex-col">
         {current ? (
           <SelectedDiff
             key={String(current.staged) + current.path}

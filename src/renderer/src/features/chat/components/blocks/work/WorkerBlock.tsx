@@ -42,7 +42,8 @@ export function WorkerBlock({ block, context }: WorkerBlockProps) {
         ) : null}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-h-8 min-w-0 items-center gap-2">
+          <span className="sr-only">{t(`worker.kind.${block.event}`)}</span>
           {target ? (
             <Link
               to={`/chat/${legacyEntityId(target)}`}
@@ -61,6 +62,9 @@ export function WorkerBlock({ block, context }: WorkerBlockProps) {
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs">
             <WorkerState event={block.event} />
+            <time dateTime={block.at} className="text-fg-muted max-md:hidden">
+              {time}
+            </time>
             {block.workerId && context?.answers ? (
               <WorkerMenu
                 block={block}
@@ -70,11 +74,8 @@ export function WorkerBlock({ block, context }: WorkerBlockProps) {
             ) : null}
           </span>
         </div>
-        <p className="truncate text-xs text-fg-muted">
-          {t(`worker.kind.${block.event}`)} · <time dateTime={block.at}>{time}</time>
-        </p>
         {block.summary ? (
-          <div className={cn('mt-1 text-fg-secondary', failed && 'text-fg')}>
+          <div className={cn('text-fg-secondary', failed && 'text-fg')}>
             <Markdown compact>{block.summary}</Markdown>
           </div>
         ) : null}

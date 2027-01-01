@@ -1,7 +1,14 @@
 import { Eraser, Pencil, RotateCcw, Square } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, ConfirmDialog, Dialog, IconButton, Input } from '@/design-system/primitives';
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  IconButton,
+  Input,
+  StatusDot,
+} from '@/design-system/primitives';
 import { useRemoteHost } from '@/features/hosts';
 import { useCommand } from '@/services';
 import { useNow } from '@/shared/live';
@@ -13,6 +20,8 @@ import { TerminalViewport } from './TerminalViewport';
 interface PaneProps {
   session: TerminalView;
   active: boolean;
+  /** Beside another pane: the bar names its terminal, as the tabs mark only one. */
+  named?: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -77,11 +86,15 @@ function StopTerminal({
 
 function TerminalActions({
   session,
+  named,
+  exit,
   refresh,
   clear,
   reattach,
 }: {
   session: TerminalView;
+  named?: boolean;
+  exit?: number | null;
   refresh: () => Promise<void>;
   clear: () => void;
   reattach: () => void;
@@ -95,6 +108,9 @@ function TerminalActions({
   const restart = useCommand('code.restartTerminal');
   const busy = [rename, kill, restart].some((command) => command.state === 'pending');
   const { id } = session;
+  const ended = session.state === 'exited' || exit !== undefined;
+  const code = exit === undefined ? session.exitCode : exit;
+  const dot = ended ? (code ? 'danger' : 'neutral') : reconnecting ? 'warning' : 'success';
   async function save() {
     if (!title?.trim() || busy) return;
     const result = await rename.run({ id, title: title.trim() });
@@ -110,15 +126,23 @@ function TerminalActions({
   return (
     <>
       <div className="flex items-center gap-1 border-b border-line px-2 py-1 text-xs text-fg-muted">
-        <span className="min-w-0 flex-1 truncate">{session.title}</span>
-        {host ? (
+        {named ? <span className="truncate pl-1 text-fg-secondary">{session.title}</span> : null}
+        <span className="flex min-w-0 items-center gap-1.5 px-1" role="status">
+          <StatusDot tone={dot} size={6} />
+          <span className="truncate">
+            {reconnecting && host
+              ? t('terminal.reconnectHost', { name: host.name })
+              : !ended
+                ? t(`terminal.state.${session.state}`)
+                : typeof code === 'number'
+                  ? t('terminal.exit', { code })
+                  : t('terminal.ended')}
+          </span>
+        </span>
+        {host && !reconnecting ? (
           <span className="max-w-40 truncate">{t('terminal.on', { name: host.name })}</span>
         ) : null}
-        <span className="max-w-60 truncate" role="status">
-          {reconnecting && host
-            ? t('terminal.reconnectHost', { name: host.name })
-            : t(`terminal.state.${session.state}`)}
-        </span>
+        <span className="flex-1" />
         <IconButton size="sm" label={t('terminal.clear')} onClick={clear}>
           <Eraser strokeWidth={1.75} />
         </IconButton>
@@ -186,16 +210,22 @@ function TerminalActions({
   );
 }
 
-export function TerminalPane({ session, active, refresh }: PaneProps) {
+export function TerminalPane({ session, active, named, refresh }: PaneProps) {
+  const [exit, setExit] = useState<number | null>();
   const [clear, setClear] = useState(0);
   const [revision, reattach] = useState(0);
   return (
     <section aria-label={session.title} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TerminalActions
         session={session}
+        named={named}
+        exit={exit}
         refresh={refresh}
         clear={() => setClear((n) => n + 1)}
-        reattach={() => reattach((n) => n + 1)}
+        reattach={() => {
+          setExit(undefined);
+          reattach((n) => n + 1);
+        }}
       />
       {!!session.remoteInput?.length && <RemoteInput session={session} refresh={refresh} />}
       <TerminalViewport
@@ -204,6 +234,7 @@ export function TerminalPane({ session, active, refresh }: PaneProps) {
         active={active}
         clear={clear}
         refresh={refresh}
+        onExit={setExit}
       />
     </section>
   );

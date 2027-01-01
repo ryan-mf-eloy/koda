@@ -52,20 +52,22 @@ export function IssuesPage() {
   return (
     <CodeFrame repoId={repoId} tab="issues">
       <PageToolbar>
-        <Tabs
-          variant="pill"
-          size="sm"
-          label={t('issues.filter')}
-          value={filter}
-          onValueChange={(value) => setFilter(value as Filter)}
-          items={(['open', 'closed'] as const).map((value) => {
-            const page = value === 'open' ? openIssues : closedIssues;
-            return {
-              value,
-              ...pageCount(t(`issues.stateValue.${value}`), page.items.length, page),
-            };
-          })}
-        />
+        <div className="shrink-0">
+          <Tabs
+            variant="pill"
+            size="sm"
+            label={t('issues.filter')}
+            value={filter}
+            onValueChange={(value) => setFilter(value as Filter)}
+            items={(['open', 'closed'] as const).map((value) => {
+              const page = value === 'open' ? openIssues : closedIssues;
+              return {
+                value,
+                ...pageCount(t(`issues.stateValue.${value}`), page.items.length, page),
+              };
+            })}
+          />
+        </div>
         <span className="flex-1" />
         <SearchInput
           size="sm"
@@ -73,7 +75,7 @@ export function IssuesPage() {
           onValueChange={setQuery}
           placeholder={t('issues.search')}
           aria-label={t('issues.search')}
-          containerClassName="w-60"
+          containerClassName="w-60 shrink-0 max-md:w-40"
         />
       </PageToolbar>
       <PageBody padded={false}>

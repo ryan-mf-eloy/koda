@@ -27,7 +27,7 @@ export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps)
       onClick={onOpen}
       aria-current={selected || undefined}
       className={cn(
-        'flex w-full items-center gap-3 border-b border-line px-6 py-2.5 text-left transition-colors duration-(--duration-fast) hover:bg-hover',
+        'flex w-full items-center gap-3 border-b border-line px-6 py-2.5 text-left transition-colors duration-(--duration-fast) hover:bg-hover max-md:px-4',
         selected && 'bg-selected',
       )}
     >
@@ -36,16 +36,23 @@ export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps)
           <BrandIcon brand={issue.source} size={15} label={t(`issues.source.${issue.source}`)} />
         </span>
       </Tooltip>
-      <span className="w-12 shrink-0 font-mono text-xs text-fg-muted tabular">#{issue.number}</span>
-      <span
-        className={cn(
-          'min-w-0 truncate text-sm',
-          issue.state === 'closed' ? 'text-fg-muted line-through' : 'text-fg',
-        )}
-      >
-        {issue.title}
+      <span className="hidden w-12 shrink-0 font-mono text-xs text-fg-muted tabular @3xl/code:inline">
+        #{issue.number}
       </span>
-      <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">
+      <span className="flex min-w-0 flex-col">
+        <span
+          className={cn(
+            'min-w-0 truncate text-sm',
+            issue.state === 'closed' ? 'text-fg-muted line-through' : 'text-fg',
+          )}
+        >
+          {issue.title}
+        </span>
+        <span className="font-mono text-xs text-fg-muted tabular @3xl/code:hidden">
+          #{issue.number}
+        </span>
+      </span>
+      <span className="hidden min-w-0 shrink items-center gap-2.5 overflow-hidden @3xl/code:flex">
         {issue.labels.map((label) => (
           <LabelTag key={label.name} name={label.name} hue={label.hue} />
         ))}
@@ -64,10 +71,14 @@ export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps)
           ) : null}
         </span>
         <span className="inline-flex w-8 items-center gap-1 tabular">
-          <MessageSquare strokeWidth={1.75} className="size-3.5" />
-          {issue.commentCount ?? '—'}
+          {issue.commentCount !== 0 ? (
+            <>
+              <MessageSquare aria-hidden strokeWidth={1.75} className="size-3.5" />
+              {issue.commentCount ?? '—'}
+            </>
+          ) : null}
         </span>
-        <Timestamp date={issue.createdAt} className="w-8 text-right tabular" />
+        <Timestamp date={issue.createdAt} className="min-w-16 text-right tabular" />
       </span>
     </button>
   );

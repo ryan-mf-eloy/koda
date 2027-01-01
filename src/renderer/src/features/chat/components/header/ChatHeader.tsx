@@ -49,5 +49,8 @@ function FinishedMark() {
 
 function ChatGuarantee({ target }: { target: RuntimeTarget }) {
   const policy = useRuntimePolicy(target);
-  return <RuntimeGuarantee policy={policy} compact />;
+  const mark = <RuntimeGuarantee policy={policy} compact />;
+  // Weak protection keeps its words. Otherwise the shield is enough: it opens what is covered.
+  const words = policy.view && !['full', 'partial'].includes(policy.view.guarantee);
+  return words ? mark : <span className="@container flex w-9 shrink-0">{mark}</span>;
 }

@@ -9,6 +9,7 @@ import { ClearConversationDialog } from './ClearConversationDialog';
 import { LastSummary } from './SummaryLink';
 import { ContextModelLine } from './ContextModelLine';
 import { ContextControls } from './ContextControls';
+import { ContextSource } from './ContextSource';
 import { ContextUsagePanel } from './ContextUsagePanel';
 import { hasUsage, useConversationContext } from './use-conversation-context';
 
@@ -61,12 +62,9 @@ export function ConversationContextPanel({
   return (
     <>
       <div className={cn('flex flex-col gap-3', className)}>
-        {heading === false ? <ContextModelLine /> : null}
-        <div className="flex flex-col gap-1 text-xs text-fg-muted" role="status">
-          <span>{t(`context.sources.${usage.source}`)}</span>
-          {usage.managedBy ? (
-            <span>{t('context.managed', { runtime: usage.managedBy })}</span>
-          ) : null}
+        {heading === false ? <ContextModelLine runtime={!usage.managedBy} /> : null}
+        <div className="flex flex-col gap-1 text-xs text-fg-muted empty:hidden" role="status">
+          <ContextSource usage={usage} summary={variant === 'summary'} />
           {dropped > 0 ? (
             <span className="text-warning">{t('context.dropped', { count: dropped })}</span>
           ) : null}
@@ -101,7 +99,9 @@ export function ConversationContextPanel({
         {usage.lastCompaction && variant === 'full' ? (
           <LastSummary conversationId={conversation.id} compactionId={usage.lastCompaction.id} />
         ) : null}
-        {heading === false ? null : <ContextModelLine className="border-t border-line pt-3" />}
+        {heading === false ? null : (
+          <ContextModelLine runtime={!usage.managedBy} className="border-t border-line pt-3" />
+        )}
       </div>
       {onRequestClear ? null : (
         <ClearConversationDialog open={confirmClear} onOpenChange={setConfirmClear} />

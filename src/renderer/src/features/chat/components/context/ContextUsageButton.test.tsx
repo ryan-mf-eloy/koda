@@ -122,6 +122,8 @@ describe('ContextUsageButton', () => {
       categories: [],
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
+    // An unknown share is said in words where the ring is explained, never as a number.
+    expect(screen.getByText('Context usage unavailable')).toBeVisible();
     expect(screen.getByText('Managed by CLI')).toBeVisible();
     expect(screen.queryByText(/of context used/)).toBeNull();
   });
