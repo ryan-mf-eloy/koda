@@ -14,12 +14,13 @@ models grouped by provider with their `ModelIcon`),
 
 ### Overview
 
-1. **Plans and API** — one tile per provider (`ProviderIcon`, name, billing line). Subscription
-   providers show the plan name, the price that the user entered, a `Meter` for the tightest usage
-   window ("Unknown" when the login does not report one), and their work at API prices.
-   Pay-as-you-go providers show what was billed. Local providers show "no bill". Data: `UsageReport.byProvider`
-   (`ProviderUsageRow`).
-2. **Spend** — billed total (big tabular number), work at API prices below it, with a list legend per provider (icon, cost, share,
+1. **Plans and API** — one compact tile per provider, in rows that always fill the width: logo, name,
+   what was billed, and how it is paid ("Pay as you go", "No charge", or the plan with the price that
+   the user entered or "price not set"). A plan adds its work at API prices and a `Meter` for the
+   tightest usage window ("Unknown" when the login does not report one) (R5818). Data:
+   `UsageReport.byProvider` (`ProviderUsageRow`).
+2. **Spend** — billed total (big tabular number), work at API prices below it, one line with the calls
+   without a price, the estimated ones and the CLI turns (how each counts is behind its mark), and a list legend per provider (icon, cost, share,
    tokens), next to a **daily** stacked bar chart (300px) by provider. A control picks billed money or
    API prices when the period has both. Series colours come from
    `brandColor`, falling back to the `chartSeries` palette for monochrome brands

@@ -46,7 +46,8 @@ export function CatalogRow({
         </button>
         <span
           className={cn(
-            'truncate text-sm',
+            // Two lines when the column is narrow: nothing that matters is cut.
+            'line-clamp-2 text-sm wrap-anywhere @4xl:line-clamp-1',
             tone === 'warning'
               ? 'text-warning'
               : tone === 'danger'

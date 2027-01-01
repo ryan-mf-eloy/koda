@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Card,
   EffortSlider,
+  InfoTip,
   ModelSelect,
   PageBody,
   Switch,
@@ -10,11 +11,10 @@ import {
 } from '@/design-system/primitives';
 import { setDefaultEffort, setFallback } from '../lib/actions';
 import { useProvidersData } from '../lib/data';
-import { allModels, pickFallback, type DefaultRole } from '../store';
+import { allModels, pickFallback } from '../store';
+import { defaultRoles } from '../lib/role-icons';
 import { DefaultRoleRow } from './DefaultRoleRow';
 import { useEffortLabels, useModelSelectLabels } from '@/shared/models';
-
-const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
 /** Which model does what by default, the fallback, and default reasoning effort (L04 §5.8). */
 export function DefaultsTab() {
@@ -39,14 +39,14 @@ export function DefaultsTab() {
   return (
     <PageBody maxWidth="md" className="flex flex-col gap-10 px-8 pt-8 pb-12">
       <section aria-labelledby="defaults-roles" className="flex flex-col gap-3">
-        <div className="flex flex-col">
+        <div className="flex items-center gap-2">
           <h2 id="defaults-roles" className="text-lg font-medium">
             {t('defaults.title')}
           </h2>
-          <p className="text-sm text-fg-secondary">{t('defaults.description')}</p>
+          <InfoTip>{t('defaults.description')}</InfoTip>
         </div>
         <Card className="divide-y divide-line p-0">
-          {roles.map((role) => (
+          {defaultRoles.map((role) => (
             <DefaultRoleRow key={role} role={role} />
           ))}
         </Card>

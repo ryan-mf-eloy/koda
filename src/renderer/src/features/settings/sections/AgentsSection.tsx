@@ -43,13 +43,9 @@ export function AgentsSection() {
 
   return (
     <>
-      <SettingGroup id="lead">
+      <SettingGroup untitled id="runs">
         <GroupNotice query={query}>
           <LeadRow leadId={settings.values?.['workspace.leadAgentId']} write={write} />
-        </GroupNotice>
-      </SettingGroup>
-      <SettingGroup id="runs">
-        <GroupNotice query={query}>
           {row('globalLimit', 'runs.globalLimit', [1, 32])}
           <SettingRow id="autoResume">
             {resume === 'off' || resume === 'safe' ? (

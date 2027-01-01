@@ -61,7 +61,8 @@
       "none": "Local connection",
       "authorize-token": "Authorize token",
       "client-credentials": "Client credentials"
-    }
+    },
+    "accountAttention": "{{account}} needs attention"
   },
   "credentials": {
     "shop": "Store subdomain",
@@ -284,7 +285,7 @@
     "ended": "Stream ended.",
     "edit": "Edit server",
     "review": "Review",
-    "runtime": "Runtimes",
+    "runtime": "Programs for MCP servers",
     "disabled": "Disabled",
     "signIn": "Sign in",
     "clientId": "OAuth client ID",
@@ -322,7 +323,7 @@
     "selectLimit": "Select at most 100 servers at a time.",
     "unsupported": "Unsupported transport",
     "scanAgain": "Scan again",
-    "preferManaged": "Prefer runtimes installed by Koda",
+    "preferManaged": "Prefer those installed by Koda",
     "node": "Node.js",
     "uv": "uv",
     "source-system": "System",
@@ -331,9 +332,8 @@
     "install": "Install {{name}} for Koda",
     "installHint": "Koda updates this installation with app releases. A new major version needs your approval.",
     "remove": "Remove {{name}} from Koda?",
-    "removeHint": "This stops servers using this runtime and deletes the managed installation.",
-    "pin": "Pinned version",
-    "unavailable": "No managed download is available for this platform.",
+    "removeHint": "Servers that use it stop, and the copy that Koda installed is deleted.",
+    "unavailable": "No download for this system",
     "step-download": "Downloading",
     "step-verify": "Verifying",
     "step-unpack": "Unpacking",
@@ -400,7 +400,7 @@
   },
   "catalog": {
     "github": {
-      "description": "Repositories, pull requests, issues and Actions for acme/web and acme/internal.",
+      "description": "Repositories, PRs, issues and Actions",
       "scopes": {
         "repo_read": {
           "label": "Read repositories",
@@ -425,7 +425,7 @@
       }
     },
     "gitlab": {
-      "description": "Merge requests, pipelines and issues on GitLab.com or self-managed.",
+      "description": "Merge requests, pipelines and issues",
       "scopes": {
         "read_repository": {
           "label": "Read repositories",
@@ -442,7 +442,7 @@
       }
     },
     "linear": {
-      "description": "Create, triage and update issues and cycles in the Acme workspace.",
+      "description": "Issues, projects and cycles",
       "scopes": {
         "read": {
           "label": "Read issues",
@@ -463,7 +463,7 @@
       }
     },
     "jira": {
-      "description": "Sync issues, sprints and transitions from Jira Cloud.",
+      "description": "Issues, sprints and transitions",
       "scopes": {
         "read_jira-work": {
           "label": "Read issues",
@@ -476,7 +476,7 @@
       }
     },
     "slack": {
-      "description": "Read channels, post updates and answer mentions in #launch and #eng.",
+      "description": "Read channels and answer mentions",
       "scopes": {
         "channels_read": {
           "label": "Read channels",
@@ -497,7 +497,7 @@
       }
     },
     "discord": {
-      "description": "Answer questions in your community server and route bugs to tasks.",
+      "description": "Answer questions in your server",
       "scopes": {
         "messages_read": {
           "label": "Read messages",
@@ -510,7 +510,7 @@
       }
     },
     "gmail": {
-      "description": "Triage the inbox, draft replies and send follow-ups after approval.",
+      "description": "Triage and draft email",
       "scopes": {
         "gmail_readonly": {
           "label": "Read email",
@@ -527,7 +527,7 @@
       }
     },
     "google-calendar": {
-      "description": "Check availability, schedule meetings and prepare agendas.",
+      "description": "Availability, meetings and agendas",
       "scopes": {
         "calendar_readonly": {
           "label": "Read events",
@@ -540,7 +540,7 @@
       }
     },
     "google-drive": {
-      "description": "Search docs and sheets and use them as agent knowledge.",
+      "description": "Docs and sheets",
       "scopes": {
         "drive_readonly": {
           "label": "Read files",
@@ -553,7 +553,7 @@
       }
     },
     "notion": {
-      "description": "Read specs and wikis, and keep pages like the launch plan up to date.",
+      "description": "Pages, specs and wikis",
       "scopes": {
         "read_content": {
           "label": "Read pages",
@@ -566,7 +566,7 @@
       }
     },
     "figma": {
-      "description": "Read frames, comments and variables to critique and implement designs.",
+      "description": "Frames, comments and variables",
       "scopes": {
         "file_read": {
           "label": "Read files",
@@ -579,7 +579,7 @@
       }
     },
     "sentry": {
-      "description": "Investigate errors and link stack traces to the code that caused them.",
+      "description": "Errors and their cause",
       "scopes": {
         "event_read": {
           "label": "Read issues and events",
@@ -592,7 +592,7 @@
       }
     },
     "vercel": {
-      "description": "Preview deployments, build logs and environment variables.",
+      "description": "Deployments, logs and variables",
       "scopes": {
         "deployments_read": {
           "label": "Read deployments",
@@ -605,7 +605,7 @@
       }
     },
     "postgres": {
-      "description": "Explore schemas and query data with the permissions you grant.",
+      "description": "Schemas and queries, as you allow",
       "scopes": {
         "select": {
           "label": "Run read queries",
@@ -618,7 +618,7 @@
       }
     },
     "stripe": {
-      "description": "Look up customers, invoices and promo codes for pricing work.",
+      "description": "Customers, invoices and promo codes",
       "scopes": {
         "read": {
           "label": "Read billing data",
@@ -631,7 +631,7 @@
       }
     },
     "telegram": {
-      "description": "Talk to your agents from your phone through a Telegram bot.",
+      "description": "Talk to your agents through a bot",
       "scopes": {
         "messages": {
           "label": "Send and receive messages",
@@ -644,7 +644,7 @@
       }
     },
     "webhook": {
-      "description": "Trigger automations from any service with a signed HTTPS endpoint.",
+      "description": "Start automations from any service",
       "scopes": {
         "receive": {
           "label": "Receive events",
@@ -657,7 +657,7 @@
       }
     },
     "supabase": {
-      "description": "Query tables, run migrations and read logs of a Supabase project.",
+      "description": "Tables, migrations and logs",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -670,7 +670,7 @@
       }
     },
     "cloudflare": {
-      "description": "Deploy workers, read analytics and manage DNS records.",
+      "description": "Workers, analytics and DNS",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -683,7 +683,7 @@
       }
     },
     "datadog": {
-      "description": "Query logs, metrics and monitors when something breaks.",
+      "description": "Logs, metrics and monitors",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -696,7 +696,7 @@
       }
     },
     "hugging-face": {
-      "description": "Search models and datasets, and run inference endpoints.",
+      "description": "Models, datasets and inference",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -709,7 +709,7 @@
       }
     },
     "docker": {
-      "description": "List containers and images, read logs and restart services.",
+      "description": "Containers, images and logs",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -722,7 +722,7 @@
       }
     },
     "bitbucket": {
-      "description": "Repositories, pull requests and pipelines on Bitbucket.",
+      "description": "Repositories, PRs and pipelines",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -735,7 +735,7 @@
       }
     },
     "asana": {
-      "description": "Create and update tasks, and follow project timelines.",
+      "description": "Tasks and timelines",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -748,7 +748,7 @@
       }
     },
     "trello": {
-      "description": "Move cards across boards and keep checklists up to date.",
+      "description": "Boards, cards and checklists",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -761,7 +761,7 @@
       }
     },
     "clickup": {
-      "description": "Tasks, docs and sprints in your ClickUp workspace.",
+      "description": "Tasks, docs and sprints",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -774,7 +774,7 @@
       }
     },
     "confluence": {
-      "description": "Read and draft pages in your team wiki.",
+      "description": "Pages of your team wiki",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -787,7 +787,7 @@
       }
     },
     "dropbox": {
-      "description": "Find, read and save files in your Dropbox.",
+      "description": "Find, read and save files",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -800,7 +800,7 @@
       }
     },
     "airtable": {
-      "description": "Read and update records in your bases.",
+      "description": "Records in your bases",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -813,7 +813,7 @@
       }
     },
     "zoom": {
-      "description": "Schedule meetings and fetch recordings and transcripts.",
+      "description": "Meetings, recordings and transcripts",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -826,7 +826,7 @@
       }
     },
     "whatsapp": {
-      "description": "Message your agents from WhatsApp.",
+      "description": "Message your agents from WhatsApp",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -839,7 +839,7 @@
       }
     },
     "intercom": {
-      "description": "Read conversations and draft replies to customers.",
+      "description": "Customer conversations and replies",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -852,7 +852,7 @@
       }
     },
     "pagerduty": {
-      "description": "See who is on call and acknowledge incidents.",
+      "description": "On-call and incidents",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -865,7 +865,7 @@
       }
     },
     "mongodb": {
-      "description": "Run read queries on collections you allow.",
+      "description": "Read-only queries",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -878,7 +878,7 @@
       }
     },
     "redis": {
-      "description": "Inspect keys and queues in a Redis instance.",
+      "description": "Keys and queues",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -891,7 +891,7 @@
       }
     },
     "shopify": {
-      "description": "Look up orders, products and discounts in your store.",
+      "description": "Orders, products and discounts",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -904,7 +904,7 @@
       }
     },
     "hubspot": {
-      "description": "Contacts, deals and campaigns in your CRM.",
+      "description": "Contacts, deals and campaigns",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -917,7 +917,7 @@
       }
     },
     "youtube": {
-      "description": "Fetch video details and transcripts for research.",
+      "description": "Video details and transcripts",
       "scopes": {
         "read": {
           "label": "Read data",
@@ -930,7 +930,7 @@
       }
     },
     "zapier": {
-      "description": "Trigger zaps and connect thousands of other apps.",
+      "description": "Zaps and thousands of other apps",
       "scopes": {
         "read": {
           "label": "Read data",

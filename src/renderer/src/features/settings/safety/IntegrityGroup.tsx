@@ -48,7 +48,7 @@ export function IntegrityGroup() {
   const pending = Boolean(integrity && (integrity.reviewPending || integrity.resets.length > 0));
 
   return (
-    <SettingGroup id="integrity" tone={pending ? 'danger' : 'default'}>
+    <SettingGroup untitled id="integrity" tone={pending ? 'danger' : 'default'}>
       <GroupNotice query={state}>
         <SettingRow
           id="integrityReview"

@@ -196,7 +196,8 @@
     "behaviour": "When something goes wrong",
     "fallbackModel": "Fallback model",
     "allowCrossing": "Fall back to another provider",
-    "allowCrossingHint": "When a limit is reached, the conversation is sent to the fallback model's provider."
+    "allowCrossingHint": "When a limit is reached, the conversation is sent to the fallback model's provider.",
+    "none": "No model"
   },
   "add": {
     "title": "Add provider",

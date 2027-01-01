@@ -1,9 +1,12 @@
 import { Cpu, Plus } from 'lucide-react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { Button, EmptyState, Page, PageHeader, Tabs } from '@/design-system/primitives';
 import { errorCode } from '@/services';
 import { RightPanelContent, usePageTab, useWayBack } from '@/shared/layout';
 import { useProvidersData } from '../lib/data';
+import { PROVIDER_PARAM } from '../lib/deep-link';
 import { allModels, useProviders, type ProvidersTab as Tab } from '../store';
 import { AddProviderDialog } from './AddProviderDialog';
 import { DefaultsTab } from './DefaultsTab';
@@ -26,6 +29,17 @@ export function ProvidersPage() {
   const setAddOpen = useProviders((state) => state.setAddOpen);
   const ready = status === 'ready';
   const modelCount = allModels(providers).length;
+
+  // `?provider=…` (from Settings) opens that provider once; then the parameter goes away.
+  const [params, setParams] = useSearchParams();
+  const linked = params.get(PROVIDER_PARAM);
+  useEffect(() => {
+    if (!ready || !linked) return;
+    const { setTab: show, select } = useProviders.getState();
+    show('providers');
+    if (providers.some(({ id }) => id === linked)) select(linked);
+    setParams({}, { replace: true });
+  }, [ready, linked, providers, setParams]);
 
   return (
     <Page>

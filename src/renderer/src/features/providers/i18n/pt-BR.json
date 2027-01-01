@@ -196,7 +196,8 @@
     "behaviour": "Quando algo dá errado",
     "fallbackModel": "Modelo reserva",
     "allowCrossing": "Usar outro provedor como reserva",
-    "allowCrossingHint": "Ao atingir um limite, a conversa é enviada ao provedor do modelo de reserva."
+    "allowCrossingHint": "Ao atingir um limite, a conversa é enviada ao provedor do modelo de reserva.",
+    "none": "Nenhum modelo"
   },
   "add": {
     "title": "Adicionar provedor",

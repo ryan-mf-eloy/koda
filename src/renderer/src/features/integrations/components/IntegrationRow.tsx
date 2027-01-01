@@ -1,9 +1,9 @@
-import { Check } from 'lucide-react';
+import { Check, Server } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { automationsFeature } from '@/features/automations';
 import type { CatalogueItem } from '@/services/integrations';
-import { Button } from '@/design-system/primitives';
+import { Button, IconButton } from '@/design-system/primitives';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useCatalogText } from '../lib/use-catalog-text';
 import { pillAction } from '../lib/pill';
@@ -18,7 +18,7 @@ function useRowAction(integration: CatalogueItem) {
 
   const { openConnect, setMcpDialogOpen } = useIntegrations();
 
-  const { id, name, kind, accounts, available } = integration;
+  const { id, kind, accounts, available } = integration;
   const broken = accounts.find((row) => row.status !== 'connected');
   const alternative =
     !available || broken?.statusReason?.key === 'integrations.vendor_auth_changed';
@@ -46,7 +46,7 @@ function useRowAction(integration: CatalogueItem) {
   const description = broken?.statusReason
     ? translateMessage(broken.statusReason)
     : broken
-      ? t('core.attention', { name, account: broken.handle })
+      ? t('core.accountAttention', { account: broken.handle })
       : !available
         ? t('core.later')
         : text.description(integration);
@@ -66,9 +66,9 @@ export function IntegrationRow({ integration }: { integration: CatalogueItem }) 
       onOpen={accounts.length ? () => openDrawer(id) : act}
       extra={
         !accounts.length && available && kind !== 'link' ? (
-          <Button size="sm" variant="ghost" onClick={() => openDrawer(id)}>
-            {t('core.hosts')}
-          </Button>
+          <IconButton size="sm" label={t('core.hosts')} onClick={() => openDrawer(id)}>
+            <Server strokeWidth={1.75} />
+          </IconButton>
         ) : undefined
       }
       action={

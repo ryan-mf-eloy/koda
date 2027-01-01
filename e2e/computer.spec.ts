@@ -172,7 +172,7 @@ test.describe('without data', () => {
     await expect(page).not.toHaveURL(/#\/welcome$/);
     await go(page, '#/settings/computer');
     await page.getByRole('button', { name: 'Install', exact: true }).click();
-    await expect(page.getByText('Ready to use.')).toBeVisible();
+    await expect(page.getByText('Ready', { exact: true })).toBeVisible();
     expect(await blockingViolations(page)).toEqual([]);
   });
 });

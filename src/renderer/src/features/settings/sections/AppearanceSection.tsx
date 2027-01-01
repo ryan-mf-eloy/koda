@@ -18,7 +18,7 @@ export function AppearanceSection() {
   return (
     <>
       <SettingGroup id="theme">
-        <SettingRow id="theme" below={<ThemeCards />} />
+        <SettingRow bare id="theme" below={<ThemeCards />} />
       </SettingGroup>
 
       <SettingGroup id="layout">

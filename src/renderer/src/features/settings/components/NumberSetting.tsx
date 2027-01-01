@@ -13,6 +13,8 @@ export interface NumberSettingProps {
   /** Text after the number, such as "minutes". */
   unit?: string;
   disabled?: boolean;
+  /** A number that is an address, not an amount (a port): no − and +. */
+  plain?: boolean;
   /** How far one press of − or + goes; read from the range when it is left out. */
   step?: number;
   /** Stores the number and answers whether the Core took it. */
@@ -40,6 +42,7 @@ export function NumberSetting({
   max,
   unit,
   disabled,
+  plain = false,
   step = stepOf(min, max),
   onSave,
 }: NumberSettingProps) {
@@ -97,15 +100,17 @@ export function NumberSetting({
         <span className="text-xs text-fg-muted">{t('query.unavailable')}</span>
       ) : (
         <div className="flex items-center gap-0.5">
-          <IconButton
-            size="sm"
-            label={t('number.less')}
-            aria-controls={`setting-${id}`}
-            disabled={disabled || number <= min}
-            onClick={() => nudge(-1)}
-          >
-            <Minus strokeWidth={1.75} />
-          </IconButton>
+          {plain ? null : (
+            <IconButton
+              size="sm"
+              label={t('number.less')}
+              aria-controls={`setting-${id}`}
+              disabled={disabled || number <= min}
+              onClick={() => nudge(-1)}
+            >
+              <Minus strokeWidth={1.75} />
+            </IconButton>
+          )}
           <Input
             id={`setting-${id}`}
             inputMode="numeric"
@@ -125,21 +130,23 @@ export function NumberSetting({
             onKeyDown={(event) => {
               if (event.key === 'Enter') void commit();
               if (event.key === 'Escape') setDraft(undefined);
-              if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+              if (!plain && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
                 event.preventDefault();
                 nudge(event.key === 'ArrowUp' ? 1 : -1);
               }
             }}
           />
-          <IconButton
-            size="sm"
-            label={t('number.more')}
-            aria-controls={`setting-${id}`}
-            disabled={disabled || number >= max}
-            onClick={() => nudge(1)}
-          >
-            <Plus strokeWidth={1.75} />
-          </IconButton>
+          {plain ? null : (
+            <IconButton
+              size="sm"
+              label={t('number.more')}
+              aria-controls={`setting-${id}`}
+              disabled={disabled || number >= max}
+              onClick={() => nudge(1)}
+            >
+              <Plus strokeWidth={1.75} />
+            </IconButton>
+          )}
         </div>
       )}
     </SettingRow>

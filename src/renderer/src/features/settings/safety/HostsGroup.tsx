@@ -1,14 +1,18 @@
-import { Plus, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { EgressHost } from './types';
-import { Button, IconButton } from '@/design-system/primitives';
+import { Button } from '@/design-system/primitives';
 import { useCommand, usePagedQuery } from '@/services';
 import { SettingGroup } from '../components/SettingGroup';
 import { useAgentRows } from '../lib/use-agent-rows';
 import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { AddHostDialog } from './AddHostDialog';
+import { HostChips } from './HostChips';
 import { GroupNotice } from './GroupNotice';
+
+/** What can leave this computer comes first. */
+const CLASSES: EgressHost['class'][] = ['write-capable', 'fetch-only'];
 
 /** The hosts that commands may reach from inside the sandbox, with their class (L09 §5.11). */
 export function HostsGroup() {
@@ -55,30 +59,22 @@ export function HostsGroup() {
           {hosts.items.length === 0 ? (
             <p className="py-4 text-sm text-fg-muted">{t('safety.hosts.empty')}</p>
           ) : (
-            <ul aria-label={t('groups.egressHosts')} className="flex flex-col py-2">
-              {hosts.items.map((row) => (
-                <li
-                  key={`${row.scope}:${row.scopeId ?? ''}:${row.host}`}
-                  className="flex min-h-control-md items-center gap-3"
-                  data-host={row.host}
-                >
-                  <span className="min-w-0 flex-1 font-mono text-xs break-all text-fg">
-                    {row.host}
-                  </span>
-                  <span className="text-xs text-fg-muted">
-                    {[owner(row), t(`safety.hosts.class.${row.class}`)].filter(Boolean).join(' · ')}
-                  </span>
-                  <IconButton
-                    size="sm"
-                    label={t('list.remove', { item: row.host })}
-                    disabled={remove.state === 'pending'}
-                    onClick={() => drop(row)}
-                  >
-                    <X strokeWidth={1.75} />
-                  </IconButton>
-                </li>
+            <div
+              role="group"
+              aria-label={t('groups.egressHosts')}
+              className="flex flex-col gap-4 py-3.5"
+            >
+              {CLASSES.map((kind) => (
+                <HostChips
+                  key={kind}
+                  kind={kind}
+                  rows={hosts.items.filter((row) => row.class === kind)}
+                  owner={owner}
+                  disabled={remove.state === 'pending'}
+                  onRemove={drop}
+                />
               ))}
-            </ul>
+            </div>
           )}
           {hosts.hasMore ? (
             <div className="py-3">

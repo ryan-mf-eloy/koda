@@ -1,8 +1,11 @@
 import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
-import { Button } from '@/design-system/primitives';
+import { Button, Meter } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import { formatPercent } from '@/shared/lib/format';
+import { knownWindows } from '@/shared/models';
+import { useUsageLabel } from '../lib/use-usage-label';
 import { providerAction, statusLine } from '../lib/status';
 import { useProviders } from '../store';
 import { ProviderGlyph } from './ProviderGlyph';
@@ -11,14 +14,18 @@ export interface ProviderRowProps {
   provider: Provider;
 }
 
-const pill = 'rounded-full border-transparent bg-hover px-3.5 text-fg shadow-none hover:bg-active';
+export const pill =
+  'rounded-full border-transparent bg-hover px-3.5 text-fg shadow-none hover:bg-active';
 
-/** Logo tile, name, one status line (plan, key or local address) and one action. */
+/** Logo tile, name, one status line (plan, key or local address), the tightest limit and one action. */
 export function ProviderRow({ provider }: ProviderRowProps) {
   const { t } = useTranslation('providers');
+  const usageLabel = useUsageLabel();
   const select = useProviders((state) => state.select);
   const line = statusLine(provider);
   const action = providerAction(provider);
+  // The limit that ends first is the one to know about.
+  const limit = knownWindows(provider.usage).sort((a, b) => b.used - a.used)[0];
   const open = () => select(provider.id);
 
   return (
@@ -34,16 +41,23 @@ export function ProviderRow({ provider }: ProviderRowProps) {
         </button>
         <span
           className={cn(
-            'truncate text-sm',
+            'line-clamp-2 text-sm wrap-anywhere @4xl:line-clamp-1',
             line.tone === 'danger' ? 'text-danger' : 'text-fg-secondary',
           )}
         >
-          {line.key === 'notConnected'
-            ? t(`providerDescriptions.${provider.brand}`, {
-                defaultValue: provider.brand === 'custom' ? provider.description : '',
-              })
-            : t(`line.${line.key}`, line.values)}
+          {t(`line.${line.key}`, line.values)}
         </span>
+        {limit ? (
+          <span className="mt-1.5 flex max-w-56 items-center gap-2 text-xs text-fg-muted tabular">
+            <Meter
+              value={limit.used}
+              aria-label={usageLabel(limit)}
+              valueText={formatPercent(limit.used)}
+              className="flex-1"
+            />
+            {formatPercent(limit.used)}
+          </span>
+        ) : null}
       </div>
       <span className="relative z-10 flex shrink-0 items-center">
         {action.kind === 'models' ? (

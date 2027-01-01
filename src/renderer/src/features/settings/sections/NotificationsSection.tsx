@@ -1,6 +1,6 @@
+import { AppWindow, Moon, Volume2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Preferences } from '@/domain';
-import { Select } from '@/design-system/primitives';
 import { useQuery } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { SettingGroup } from '../components/SettingGroup';
@@ -9,15 +9,16 @@ import { SettingSwitch } from '../components/SettingSwitch';
 import { playChime } from '../lib/chime';
 import { useSettingsStore } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
-import { EscalationRows } from './EscalationRows';
+import { notificationIcons } from '../notifications/icons';
+import { QuietHours } from '../notifications/QuietHours';
 import {
-  PreviewButton,
+  TestMenu,
   useNotificationPreview,
   type NotificationEvent,
-} from './NotificationPreview';
+} from '../notifications/TestMenu';
+import { EscalationRows } from './EscalationRows';
 
 const EVENTS: NotificationEvent[] = ['needsYou', 'finished', 'failed', 'mentions'];
-const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
 
 export function NotificationsSection() {
   const { t } = useTranslation('settings');
@@ -38,10 +39,12 @@ export function NotificationsSection() {
           {t('preview.blocked')}
         </p>
       ) : null}
-      <SettingGroup id="events">
+      <SettingGroup
+        id="events"
+        action={<TestMenu events={EVENTS} disabled={pending} onSend={send} />}
+      >
         {EVENTS.map((key) => (
-          <SettingRow key={key} id={key}>
-            <PreviewButton rowId={key} disabled={pending} onClick={() => send(key)} />
+          <SettingRow key={key} id={key} icon={notificationIcons[key]}>
             <SettingSwitch
               rowId={key}
               checked={notifications[key]}
@@ -53,51 +56,25 @@ export function NotificationsSection() {
       {system?.blocked ? null : answer}
 
       <SettingGroup id="delivery">
-        <SettingRow id="sounds">
-          <PreviewButton rowId="sounds" onClick={playChime} />
+        <SettingRow id="sounds" icon={Volume2}>
           <SettingSwitch
             rowId="sounds"
             checked={notifications.sounds}
-            onCheckedChange={(value) => setNotification('sounds', value)}
+            onCheckedChange={(value) => {
+              setNotification('sounds', value);
+              // Hearing it is the answer to "what does it sound like?".
+              if (value) playChime();
+            }}
           />
         </SettingRow>
-        <SettingRow
-          id="doNotDisturb"
-          below={
-            s.doNotDisturb ? (
-              <div className="flex items-center gap-2 text-xs text-fg-muted">
-                <span>{t('options.dndFrom')}</span>
-                <Select
-                  size="md"
-                  className="w-24"
-                  value={s.dndFrom}
-                  onValueChange={(dndFrom) => save.settings('doNotDisturb', { dndFrom })}
-                  options={HOURS.map((value) => ({ value, label: value }))}
-                  aria-label={t('options.dndFrom')}
-                />
-                <span>{t('options.dndTo')}</span>
-                <Select
-                  size="md"
-                  className="w-24"
-                  value={s.dndTo}
-                  onValueChange={(dndTo) => save.settings('doNotDisturb', { dndTo })}
-                  options={HOURS.map((value) => ({ value, label: value }))}
-                  aria-label={t('options.dndTo')}
-                />
-                <span className="ml-1">
-                  {t(s.dndFrom === s.dndTo ? 'options.dndAllDay' : 'options.dndHint')}
-                </span>
-              </div>
-            ) : null
-          }
-        >
+        <SettingRow id="doNotDisturb" icon={Moon} below={s.doNotDisturb ? <QuietHours /> : null}>
           <SettingSwitch
             rowId="doNotDisturb"
             checked={s.doNotDisturb}
             onCheckedChange={(doNotDisturb) => save.settings('doNotDisturb', { doNotDisturb })}
           />
         </SettingRow>
-        <SettingRow id="badge">
+        <SettingRow id="badge" icon={AppWindow}>
           <SettingSwitch
             rowId="badge"
             checked={s.badge}

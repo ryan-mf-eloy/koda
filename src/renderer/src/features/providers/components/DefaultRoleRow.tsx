@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { ModelSelect, toast } from '@/design-system/primitives';
+import { InfoTip, ModelSelect, toast } from '@/design-system/primitives';
 import { formatCost } from '@/shared/lib/format';
 import { blendedPrice } from '../lib/models';
 import { useOneShotProviders } from '../runtimes/roles';
 import { setDefault } from '../lib/actions';
 import { useProvidersData } from '../lib/data';
+import { roleIcons } from '../lib/role-icons';
 import { allModels, type DefaultRole } from '../store';
 import { useModelSelectLabels } from '@/shared/models';
 
@@ -30,21 +31,25 @@ export function DefaultRoleRow({ role }: DefaultRoleRowProps) {
     (role === 'title' || role === 'fast') && provider && provider.auth !== 'local'
       ? t(`role_consent.${role}`, { provider: provider.name })
       : null;
+  const Icon = roleIcons[role];
   const title = t(`defaults.roles.${role}.title`);
 
   return (
     <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-medium">{title}</span>
-        <span className="text-sm text-fg-secondary">{t(`defaults.roles.${role}.hint`)}</span>
-        <span className="text-xs text-fg-muted tabular">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <Icon aria-hidden strokeWidth={1.75} className="size-4 text-fg-muted" />
+          {title}
+          <InfoTip>{t(`defaults.roles.${role}.hint`)}</InfoTip>
+        </span>
+        <span className="pl-6 text-xs text-fg-muted tabular">
           {price === null
             ? t('price_unknown')
             : price > 0
               ? t('defaults.estimate', { price: formatCost(price, i18n.language) })
               : t('defaults.estimateFree')}
         </span>
-        {consent ? <span className="text-xs text-fg-muted">{consent}</span> : null}
+        {consent ? <span className="pl-6 text-xs text-fg-muted">{consent}</span> : null}
       </div>
       <ModelSelect
         providers={options}

@@ -1,5 +1,6 @@
+import { Sparkles, TextSearch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/design-system/primitives';
+import { Button, Progress } from '@/design-system/primitives';
 import { useCommand, useQuery, type OutputOf } from '@/services';
 import { QueryNotice } from '../components/QueryNotice';
 import { SettingGroup } from '../components/SettingGroup';
@@ -12,16 +13,23 @@ type Status = OutputOf<'memory.embeddingStatus'>;
 function IndexStatus({ status }: { status: Status }) {
   const { t } = useTranslation('settings');
   const { active, building } = status;
+  const Now = active ? Sparkles : TextSearch;
   return (
     <div role="status" className="flex flex-col gap-1 text-xs text-fg-secondary">
-      <span>{active ? t('memory.active', { model: active.model }) : t('memory.text')}</span>
+      <span className="flex items-center gap-1.5">
+        <Now aria-hidden strokeWidth={1.75} className="size-3.5 text-fg-muted" />
+        {active ? t('memory.active', { model: active.model }) : t('memory.text')}
+      </span>
       {building && (
-        <span>
-          {t('memory.building', {
-            model: building.model,
-            percent: Math.floor(building.progress * 100),
-          })}
-        </span>
+        <>
+          <span>
+            {t('memory.building', {
+              model: building.model,
+              percent: Math.floor(building.progress * 100),
+            })}
+          </span>
+          <Progress value={building.progress} aria-label={t('rows.searchMode.label')} />
+        </>
       )}
       {building?.paused && (
         <span>{t(building.paused.reason === 'budget' ? 'memory.budget' : 'memory.paused')}</span>
@@ -42,9 +50,9 @@ function ModeControls({ status }: { status: Status }) {
   return (
     <SettingRow
       id="searchMode"
+      detail={<IndexStatus status={status} />}
       below={
         <>
-          <IndexStatus status={status} />
           {command.state === 'error' && (
             <p role="alert" className="text-xs text-danger">
               {t('memory.rejected')}

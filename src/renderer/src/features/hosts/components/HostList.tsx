@@ -7,7 +7,7 @@ import { HostDialog } from '../dialogs/HostDialog';
 import { NamespaceDialog } from '../dialogs/NamespaceDialog';
 import { RemoveHostDialog } from '../dialogs/RemoveHostDialog';
 import { LOCAL_HOST, useHere, useHosts } from '../hooks/use-hosts';
-import { HostDot } from './HostDot';
+import { HostMark } from './HostDot';
 import { HostNotice } from './HostNotice';
 import { HostRow, type HostAction } from './HostRow';
 
@@ -53,8 +53,8 @@ export function HostList({ autonomy }: { autonomy: HostAutonomySlots }) {
   return (
     <>
       <ul className="flex flex-col divide-y divide-line">
-        <li className="flex items-center gap-2 py-3 text-sm text-fg">
-          <HostDot host={{ kind: 'local', status: 'online' }} />
+        <li className="flex min-h-13 items-center gap-3 py-3 text-sm text-fg">
+          <HostMark host={{ kind: 'local', status: 'online' }} />
           {t('thisComputer', here)}
         </li>
         {remote.map((host) => (

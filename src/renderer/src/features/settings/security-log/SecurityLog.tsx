@@ -18,7 +18,7 @@ export function SecurityLogGroup() {
   const button = useDialogTrigger(open);
   if (!local) return null;
   return (
-    <SettingGroup id="securityLog">
+    <SettingGroup untitled id="securityLog">
       <SettingRow id="securityLog">
         <Button ref={button} size="sm" variant="secondary" onClick={() => setOpen(true)}>
           {t('actions.open')}

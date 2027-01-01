@@ -42,7 +42,7 @@
     "notReplaced": "Nothing was replaced: the archive couldn't be imported."
   },
   "privacy": {
-    "export_warning": "This export is not encrypted. Conversations, memories and tool output can include private information or secrets you pasted.",
+    "export_warning": "Not encrypted. It can include private information and secrets you pasted.",
     "export_folder_title": "Choose a folder for the diagnostics",
     "export_dumps_title": "Include the crash dumps?",
     "export_dumps_risk": "Crash dumps can contain passwords, API keys and conversation text and are not redacted. Give this file only to people you trust.",
@@ -198,7 +198,7 @@
     "confirmTitle": "Confirm indexing cost",
     "useProvider": "Use provider",
     "confirm": "Confirm and start",
-    "connect": "Connect a provider with an enabled embedding model to use provider search.",
+    "connect": "Connect a provider with an embedding model.",
     "resume": "Resume {{provider}} · {{model}}",
     "changed": "The provider or indexing job changed. Review the current settings before trying again.",
     "rejected": "This change failed. Check your settings and try again."
@@ -233,7 +233,7 @@
   "title": "Settings",
   "saved": "Saved",
   "sections": {
-    "memory": "Memory and knowledge",
+    "memory": "Memory",
     "profile": "Profile",
     "general": "General",
     "appearance": "Appearance",
@@ -255,26 +255,12 @@
     "computer": "Computer use"
   },
   "sectionDescriptions": {
-    "memory": "Choose how Koda searches your data and reads text in images.",
-    "profile": "Your local identity on this computer.",
-    "general": "How Koda starts and how conversations behave.",
-    "appearance": "Theme, density and motion. Changes apply right away.",
-    "language": "Language, dates, times and timezone.",
-    "notifications": "Choose what interrupts you, and when.",
-    "shortcuts": "Keyboard shortcuts. Click a shortcut to record a new one.",
-    "providers": "Model providers connected to Koda.",
-    "integrations": "Apps and services your agents can use.",
-    "git": "Profiles, branches, commits and pull requests made by your agents.",
+    "shortcuts": "Click a shortcut to record a new one.",
     "privacy": "What Koda stores and what leaves your machine.",
-    "about": "Version, updates and the people behind Koda.",
-    "labs": "Connect agent CLIs and manage their process limits.",
     "tasks": "Where tasks come from besides Koda.",
-    "automations": "Limits, how Koda looks for events, and the address of your webhooks.",
     "safety": "What agents may do on their own, and what stops them.",
-    "agents": "How many agents work at once, and how they share work.",
     "remote": "Use Koda from your phone, while this computer does the work.",
-    "hosts": "Computers that agents can work on over SSH.",
-    "computer": "The browser and the screen that agents may use."
+    "hosts": "Computers that agents can work on over SSH."
   },
   "groups": {
     "memorySearch": "Search",
@@ -289,22 +275,19 @@
     "motion": "Motion",
     "statusBar": "Status bar",
     "language": "Language",
-    "formats": "Formats",
     "events": "Events",
     "delivery": "Delivery",
     "providers": "Providers",
     "integrations": "Integrations",
     "profiles": "Profiles",
-    "branches": "Branches",
-    "commits": "Commits",
-    "pullRequests": "Pull requests",
+    "commits": "Branches, commits and pull requests",
     "diagnostics": "Diagnostics",
     "storage": "Storage",
     "danger": "Danger zone",
     "updates": "Updates",
-    "imageHosts": "Remote images",
+    "imageHosts": "Images that load without asking",
     "backups": "Backups",
-    "agentRuntimes": "CLI runtimes",
+    "agentRuntimes": "Agent CLIs",
     "taskSources": "Sources",
     "automationLimits": "Limits and schedule",
     "automationEvents": "Events of connected apps",
@@ -319,7 +302,6 @@
     "runLimits": "Limits",
     "sandbox": "Sandbox",
     "decisionLog": "Decision log",
-    "lead": "Workspace lead",
     "runs": "Runs",
     "agentTools": "Tools",
     "channelLimits": "Channels",
@@ -331,7 +313,7 @@
     "remoteAccess": "Access",
     "remoteDevices": "Devices",
     "remoteWebhooks": "Webhooks",
-    "sshHosts": "Hosts",
+    "sshHosts": "Computers",
     "owedHosts": "Still to clean up",
     "vault": "Vault",
     "securityLog": "Security log",
@@ -341,7 +323,9 @@
     "browserLimits": "Browser limits",
     "screenLimits": "Limits on this computer",
     "runtimeLimits": "Process limits",
-    "maintenance": "Maintenance"
+    "maintenance": "Maintenance",
+    "folders": "Folders and worktrees",
+    "mcpRuntimes": "Programs for MCP servers"
   },
   "rows": {
     "addAgents": {
@@ -349,8 +333,7 @@
       "description": "Add some of its agents, or replace everything with it."
     },
     "recountStorage": {
-      "label": "Agent storage",
-      "description": "Recalculate how much space each agent uses."
+      "label": "Agent storage"
     },
     "clearCache": {
       "label": "Agent caches",
@@ -370,7 +353,7 @@
     },
     "localSearch": {
       "label": "Local search model",
-      "description": "Finds related meanings on this computer. Nothing is sent."
+      "description": "Finds related meanings and sends nothing."
     },
     "providerSearch": {
       "label": "Provider search",
@@ -386,11 +369,10 @@
     },
     "previousSettings": {
       "label": "Review earlier settings",
-      "description": "They can widen what agents may do. Apply only what you trust."
+      "description": "They can widen what agents may do. Apply only what you recognize."
     },
     "displayName": {
-      "label": "Display name",
-      "description": ""
+      "label": "Display name"
     },
     "localEmail": {
       "label": "Email",
@@ -401,144 +383,115 @@
       "description": "Koda crops the image to a square and removes metadata."
     },
     "launchAtLogin": {
-      "label": "Launch at login",
-      "description": ""
+      "label": "Launch at login"
     },
     "landingPage": {
-      "label": "Default landing page",
-      "description": ""
+      "label": "Default landing page"
     },
     "sendWith": {
       "label": "Send messages with",
       "description": "The other combination inserts a new line."
     },
     "confirmClose": {
-      "label": "Confirm before closing",
-      "description": ""
+      "label": "Confirm before closing"
     },
     "permissionMode": {
-      "label": "Default permission mode",
-      "description": "How much new agents can do before asking you."
+      "label": "Default permission mode"
     },
     "workspaceFolder": {
       "label": "Workspace folder",
       "description": "Where Koda keeps projects, attachments and exports."
     },
     "theme": {
-      "label": "Theme",
-      "description": ""
+      "label": "Theme"
     },
     "density": {
-      "label": "Density",
-      "description": "Compact fits more rows in lists and tables."
+      "label": "Density"
     },
     "fontSize": {
-      "label": "Interface font size",
-      "description": ""
+      "label": "Interface font size"
     },
     "chatWidth": {
-      "label": "Chat width",
-      "description": ""
+      "label": "Chat width"
     },
     "animateMascots": {
-      "label": "Animate agents",
-      "description": ""
+      "label": "Animate agents"
     },
     "reduceMotion": {
-      "label": "Reduce motion",
-      "description": ""
+      "label": "Reduce motion"
     },
     "usageDisplay": {
-      "label": "Usage shown as",
-      "description": ""
+      "label": "Usage shown as"
     },
     "statusBarDetail": {
-      "label": "Status bar detail",
-      "description": "Compact hides when each usage limit resets."
+      "label": "Status bar detail"
     },
     "language": {
-      "label": "Language",
-      "description": ""
+      "label": "Language"
     },
     "dateFormat": {
-      "label": "Date format",
-      "description": ""
+      "label": "Date format"
     },
     "timeFormat": {
-      "label": "Time format",
-      "description": ""
+      "label": "Time format"
     },
     "timezone": {
-      "label": "Timezone",
-      "description": ""
+      "label": "Timezone"
     },
     "needsYou": {
-      "label": "Needs you",
-      "description": ""
+      "label": "Needs you"
     },
     "finished": {
-      "label": "Agent finished",
-      "description": ""
+      "label": "Agent finished"
     },
     "failed": {
-      "label": "Agent failed",
-      "description": ""
+      "label": "Agent failed"
     },
     "mentions": {
-      "label": "Mentions",
-      "description": ""
+      "label": "Mentions"
     },
     "sounds": {
-      "label": "Sounds",
-      "description": ""
+      "label": "Sounds"
     },
     "doNotDisturb": {
-      "label": "Do not disturb schedule",
-      "description": ""
+      "label": "Do not disturb schedule"
     },
     "badge": {
-      "label": "Badge the app icon",
-      "description": ""
+      "label": "Badge the app icon"
     },
     "providersList": {
-      "label": "Connected providers",
-      "description": "Models your agents can use."
+      "label": "Connected providers"
     },
     "mcpApps": {
       "label": "MCP Apps (Labs)",
-      "description": "Shows interactive results. On paired devices, one can send what it shows, or what you type, to another site."
+      "description": "Interactive results. On a paired device, an app can send what it shows, or what you type, to another site."
     },
     "integrationsList": {
-      "label": "Connected integrations",
-      "description": "Tools your agents can reach."
+      "label": "Connected integrations"
     },
     "gitProfiles": {
       "label": "Git profiles",
       "description": "Who signs the work: the GitHub, GitLab or Bitbucket account, author name and email, and signing key."
     },
     "branchPrefix": {
-      "label": "Default branch prefix",
-      "description": ""
+      "label": "Default branch prefix"
     },
     "autoFetch": {
-      "label": "Auto-fetch interval",
-      "description": "How often Koda fetches from remotes."
+      "label": "Auto-fetch interval"
     },
     "worktreePath": {
-      "label": "Create worktrees in",
-      "description": ""
+      "label": "Create worktrees in"
     },
     "coAuthor": {
       "label": "Co-author agent commits",
       "description": "Add the agent as a Co-authored-by trailer."
     },
     "draftPrs": {
-      "label": "Open pull requests as draft",
-      "description": "Agents open drafts until you mark them ready."
+      "label": "Open pull requests as draft"
     },
     "crashReports": {
       "label": "Send crash reports",
-      "description": "A short report when Koda crashes. Off deletes those waiting."
+      "description": "Turning it off deletes those not sent yet."
     },
     "crashAddress": {
       "label": "Address for crash reports",
@@ -562,7 +515,7 @@
     },
     "deleteAll": {
       "label": "Delete all data",
-      "description": "Removes everything Koda stored on this computer."
+      "description": "Everything Koda stored on this computer."
     },
     "removeKoda": {
       "label": "Remove Koda from this computer",
@@ -572,64 +525,54 @@
       "label": "Check for updates"
     },
     "changelog": {
-      "label": "Changelog",
-      "description": ""
+      "label": "Changelog"
     },
     "licenses": {
-      "label": "License",
-      "description": ""
+      "label": "License"
     },
     "notices": {
       "label": "Third-party notices",
       "description": "The open source software inside Koda, with its licenses."
     },
     "github": {
-      "label": "Source code",
-      "description": "Report issues and contribute on GitHub."
+      "label": "Source code"
     },
     "dataFolder": {
       "label": "Data folder",
       "description": "Koda encrypts only keys and secrets. Your system's disk encryption protects the rest."
     },
     "remoteImages": {
-      "label": "Allowed hosts",
-      "description": "Images from these places load without asking."
+      "label": "Allowed hosts"
     },
     "automaticBackups": {
-      "label": "Automatic backups",
-      "description": "Save a local backup every day."
+      "label": "Automatic backups"
     },
     "backupRetention": {
       "label": "Daily backups to keep",
-      "description": "Deleted content stays in a backup until it expires."
+      "description": "What you delete stays in a backup until it expires."
     },
     "backupNow": {
       "label": "Local backups",
-      "description": "Restoring a backup replaces current data and restarts Koda."
+      "description": "Restoring replaces the current data and restarts Koda."
     },
     "projectsFolder": {
-      "label": "Projects folder",
-      "description": ""
+      "label": "Projects folder"
     },
     "autoCleanupWorktrees": {
       "label": "Clean up merged worktrees",
-      "description": "Removes idle worktrees without changes after a merge."
+      "description": "Only idle ones without changes."
     },
     "terminalScrollback": {
-      "label": "Terminal scrollback",
-      "description": "Lines kept per terminal, from 1,000 to 100,000."
+      "label": "Terminal scrollback"
     },
     "agentClis": {
-      "label": "Agent CLIs",
-      "description": "Claude Code, Codex, GitHub Copilot, Grok Build and ACP subscriptions"
+      "label": "Agent CLIs"
     },
     "maxProcesses": {
-      "label": "Simultaneous CLI processes",
-      "description": ""
+      "label": "Simultaneous CLI processes"
     },
     "idleProcessMinutes": {
-      "label": "Stop idle processes after",
-      "description": ""
+      "label": "Stop idle processes after"
     },
     "turnCapMinutes": {
       "label": "Maximum time per turn",
@@ -641,11 +584,10 @@
     },
     "maxRunsPerHour": {
       "label": "Runs per hour",
-      "description": "For all automations together. Later runs wait or are skipped."
+      "description": "All automations together. Later runs wait or are skipped."
     },
     "autoPauseAfter": {
-      "label": "Pause after failures",
-      "description": "An automation pauses when it fails this many times in a row."
+      "label": "Pause an automation after"
     },
     "wakeToRun": {
       "label": "Wake this computer to run",
@@ -669,7 +611,7 @@
     },
     "relayWebhooks": {
       "label": "Receive webhooks through the relay",
-      "description": "For computers without a tunnel."
+      "description": "For computers without a tunnel. While this computer is off, senders are told to try again."
     },
     "escalateAfterMinutes": {
       "label": "Tell my devices after",
@@ -684,8 +626,8 @@
       "description": "What services send to this address, and whether it arrives."
     },
     "killSwitch": {
-      "label": "Stop every agent",
-      "description": "Pauses all agents at once and starts nothing new. Nothing is lost."
+      "label": "Kill switch",
+      "description": "Pauses every agent at once and starts nothing new. Nothing is lost."
     },
     "integrityReview": {
       "label": "Changes made outside Koda",
@@ -768,8 +710,7 @@
       "description": "Every action that Koda allowed, asked about or blocked, and why."
     },
     "auditRetentionDays": {
-      "label": "Keep decisions for",
-      "description": ""
+      "label": "Keep decisions for"
     },
     "workspaceLead": {
       "label": "Workspace lead",
@@ -789,7 +730,7 @@
     },
     "trashRetentionDays": {
       "label": "Keep deleted files for",
-      "description": "How long you can bring back what an agent deleted."
+      "description": "After this they cannot be brought back."
     },
     "assignmentsPerRequest": {
       "label": "Assignments per request",
@@ -816,8 +757,7 @@
       "description": "A browser of its own, with none of your sign-ins."
     },
     "browserEngine": {
-      "label": "Browser",
-      "description": ""
+      "label": "Browser"
     },
     "browserHeadless": {
       "label": "Hide the browser window",
@@ -844,24 +784,20 @@
       "description": "It can use every app. It asks before each session."
     },
     "permissionScreen": {
-      "label": "Screen recording permission",
-      "description": ""
+      "label": "Screen recording permission"
     },
     "permissionAccessibility": {
-      "label": "Accessibility permission",
-      "description": ""
+      "label": "Accessibility permission"
     },
     "uinputOptIn": {
       "label": "Use a virtual mouse and keyboard",
       "description": "The input reaches every window, also the lock screen."
     },
     "desktopMaxMinutes": {
-      "label": "Longest session on this computer",
-      "description": ""
+      "label": "Longest session on this computer"
     },
     "desktopMaxActions": {
-      "label": "Most actions in one session",
-      "description": ""
+      "label": "Most actions in one session"
     },
     "desktopTypeDelay": {
       "label": "Pause between keys",
@@ -896,8 +832,7 @@
       "description": "The https address of the relay that you or your team run."
     },
     "remotePort": {
-      "label": "Port",
-      "description": ""
+      "label": "Port"
     },
     "remoteCertificate": {
       "label": "Certificate",
@@ -915,8 +850,7 @@
       "label": "Paired devices"
     },
     "sshHosts": {
-      "label": "SSH hosts",
-      "description": "Servers and other computers where agents work."
+      "label": "SSH hosts"
     },
     "hostAutonomy": {
       "label": "Run on its own",
@@ -963,16 +897,14 @@
       "description": "For a report of a problem."
     },
     "logsFolder": {
-      "label": "Logs folder",
-      "description": ""
+      "label": "Logs folder"
     },
     "maxRetries": {
       "label": "Retries",
       "description": "When a provider is busy or the network fails."
     },
     "testTimeoutSeconds": {
-      "label": "Connection test limit",
-      "description": "How long Koda waits for an answer when it tests a key."
+      "label": "Connection test limit"
     },
     "catalogueRefreshHours": {
       "label": "Refresh the model list every",
@@ -1000,11 +932,14 @@
     },
     "usageRetentionDays": {
       "label": "Keep detailed usage for",
-      "description": "Older requests are kept as hourly totals."
+      "description": "After this, only hourly totals stay."
     },
     "catalogueNetwork": {
       "label": "Refresh the model list online",
       "description": "A public list from models.dev. Off uses the built-in one."
+    },
+    "mcpRuntimes": {
+      "label": "Node.js and uv"
     }
   },
   "options": {
@@ -1060,18 +995,13 @@
       "15m": "Every 15 minutes",
       "60m": "Every hour"
     },
-    "collected": {
-      "crashes": "Crash reports and error messages",
-      "performance": "Startup time and screen load times",
-      "features": "Which features are used, as counts",
-      "never": "Never your messages, code, files or keys."
-    },
     "escalateNever": "Never",
     "escalateNow": "Right away",
     "escalateAfter_one": "{{count}} minute",
     "escalateAfter_other": "{{count}} minutes",
     "dndAllDay": "The same time twice means all day.",
-    "noLimit": "No limit"
+    "noLimit": "No limit",
+    "hour": "{{hour}}h"
   },
   "preview": {
     "used": "{{value}} used",
@@ -1095,7 +1025,7 @@
     "backup": "Back up now",
     "restore": "Restore",
     "deleteBackup": "Delete backup",
-    "previewOf": "Preview: {{name}}"
+    "previewSound": "Sound"
   },
   "toasts": {
     "folderChanged": "Workspace folder changed to {{path}}",
@@ -1176,15 +1106,18 @@
       "subscription": "Subscription",
       "local": "Local"
     },
-    "manageModels": "Manage models",
-    "manageIntegrations": "Manage integrations",
-    "needsAttention": "Needs attention"
+    "needsAttention": "Needs attention",
+    "manage": "Manage",
+    "providers_one": "{{count}} provider connected",
+    "providers_other": "{{count}} providers connected",
+    "integrations_one": "{{count}} integration connected",
+    "integrations_other": "{{count}} integrations connected"
   },
   "confirm": {
     "deleteTitle": "Delete all data?",
     "deleteDescription": "Koda will erase conversations, agents, settings, secrets, backups, browser data and caches. It will try to remove registered webhooks, grants, paired devices, remote files and the login item. This cannot be undone.",
     "memoryTitle": "Clear memory for all agents?",
-    "memoryDescription": "All seven agents will forget the facts and preferences they learned. Conversations are kept."
+    "memoryDescription": "All agents forget the facts and preferences they learned. Conversations are kept."
   },
   "about": {
     "version": "Version {{version}}",
@@ -1223,7 +1156,7 @@
   "commands": {
     "go": "Go to Settings",
     "section": {
-      "memory": "Settings · Memory and knowledge",
+      "memory": "Settings · Memory",
       "profile": "Settings · Profile",
       "general": "Settings: General",
       "appearance": "Settings: Appearance",
@@ -1323,7 +1256,6 @@
       "removed": "Profile “{{label}}” removed",
       "defaultChanged": "“{{label}}” is now the default profile"
     },
-    "usedByAccount": "{{account}}: used by {{labels}}",
     "accountStatus": {
       "expired": "needs a new sign-in",
       "error": "rejected"
@@ -1352,10 +1284,9 @@
     "defaultHost": "Default path",
     "includingFiles": "Include workspace files",
     "deleteFiles": "Also delete files in {{folder}} and Koda worktrees",
-    "workspace": "the workspace",
+    "workspace": "your workspace",
     "typeToDelete": "Type {{word}} to confirm",
-    "word": "DELETE",
-    "remove": "Remove"
+    "word": "DELETE"
   },
   "gitOptions": {
     "choose": "Choose",
@@ -1487,13 +1418,12 @@
   "units": {
     "runs_one": "run",
     "runs_other": "runs",
-    "failures_one": "failure",
-    "failures_other": "failures",
+    "failures_one": "failure in a row",
+    "failures_other": "failures in a row",
     "seconds_one": "second",
     "seconds_other": "seconds",
     "minutes_one": "minute",
     "minutes_other": "minutes",
-    "port": "port",
     "actions_one": "action",
     "actions_other": "actions",
     "milliseconds_one": "ms",
@@ -1503,7 +1433,8 @@
     "hours_one": "hour",
     "hours_other": "hours",
     "retries_one": "retry",
-    "retries_other": "retries"
+    "retries_other": "retries",
+    "lines": "lines"
   },
   "number": {
     "range": "Enter a number from {{min}} to {{max}}.",
@@ -1517,14 +1448,14 @@
     "addressPlaceholder": "https://hooks.example.com",
     "saveAddress": "Save address",
     "addressInvalid": "Enter an address that starts with https:// and has no path.",
-    "addressSet": "Koda shows webhook URLs with this address. It does not check that the tunnel is up.",
+    "addressSet": "Webhook URLs use this address. Koda does not check that the tunnel is up.",
     "addressMissing": "Without an address, only programs on this computer can reach your webhooks.",
     "thisComputerOnly": "Change these on the computer that runs Koda.",
-    "relay_webhooks_risk": "Whoever runs the relay can read the content of your webhooks on their way. While this computer is off, senders are told to try again.",
+    "relay_webhooks_risk": "Whoever runs the relay can read the content of your webhooks.",
     "wake_failed": "Your system did not let Koda set the timer the last time this computer went to sleep. What was due then follows the rule of each automation.",
-    "wake_to_run_note": "A closed laptop lid, battery saver and the rules of your system still win. This does not work on macOS and Linux yet.",
+    "wake_to_run_note": "A closed lid and battery saver still win. This does not work on macOS and Linux yet.",
     "relayOff": "Turn on remote access over a relay to use this.",
-    "relayNotForAll": "Slack and WhatsApp do not send through the relay. They need a tunnel."
+    "relayNotForAll": "Slack and WhatsApp do not send through the relay: they need a tunnel."
   },
   "localOnly": "Change these on the computer that runs Koda.",
   "list": {
@@ -1773,7 +1704,7 @@
       "msedge": "Microsoft Edge"
     },
     "install": {
-      "ready": "Ready to use.",
+      "ready": "Ready",
       "missing": "Not installed yet. The download is about 170 MB.",
       "start": "Install",
       "again": "Try again",
@@ -1867,11 +1798,11 @@
       "relay": "Relay"
     },
     "reachNote": {
-      "local": "For development. No phone can connect.",
-      "tailscale": "Your private network. Tailscale must run here and on the device.",
-      "tunnel": "Your own tunnel brings an https address to this computer.",
-      "lan": "Devices in the same network. The browser warns once about the certificate, and there are no notifications or biometrics.",
-      "relay": "A relay that you or your team run. It forwards what it cannot read."
+      "local": "No other device can connect.",
+      "tailscale": "Over your private network. Tailscale must run here and on the device.",
+      "tunnel": "Through your own tunnel, with an https address.",
+      "lan": "In the same network. The browser warns once about the certificate. No notifications or biometrics.",
+      "relay": "Through a relay that you or your team run. It forwards what it cannot read."
     },
     "needs": {
       "tunnel": "Enter the public address to use the tunnel.",
