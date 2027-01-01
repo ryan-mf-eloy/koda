@@ -1562,7 +1562,7 @@
     },
     "budgets": {
       "intro": "Koda asks you when a limit is reached.",
-      "monthly": "Set the monthly budget in Reports",
+      "monthly": "Monthly budget",
       "upTo": "up to {{amount}}",
       "upToTokens": "up to {{tokens}} tokens",
       "spent": "{{amount}} today",

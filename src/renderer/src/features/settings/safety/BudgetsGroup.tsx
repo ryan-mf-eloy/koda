@@ -74,13 +74,12 @@ export function BudgetsGroup() {
     <>
       <SettingGroup
         id="safetyBudgets"
-        description={
-          <>
-            {t('safety.budgets.intro')}{' '}
-            <Link asChild>
-              <RouterLink to="/reports">{t('safety.budgets.monthly')}</RouterLink>
-            </Link>
-          </>
+        description={t('safety.budgets.intro')}
+        action={
+          // In the line and not behind the mark: nothing in a tooltip can be reached.
+          <Link asChild className="text-xs">
+            <RouterLink to="/reports">{t('safety.budgets.monthly')}</RouterLink>
+          </Link>
         }
       >
         <GroupNotice query={query}>

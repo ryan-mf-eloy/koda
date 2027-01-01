@@ -176,6 +176,13 @@ describe('Settings → Permissions & safety: hosts and budgets', () => {
     await waitFor(() => expect(within(list).queryByText('npm.example.com')).toBeNull());
   }, 60_000);
 
+  it('L09 §5.13: the way to the monthly budget is in sight, not inside an explanation', async () => {
+    await open();
+    const link = await screen.findByRole('link', { name: 'Monthly budget' });
+    expect(link).toHaveAttribute('href', '/reports');
+    expect(link.closest('.sr-only')).toBeNull();
+  });
+
   it('L09 §5.13: changes the budget of a run and gives an agent its own', async () => {
     const h = await open();
     await h.user.click(await screen.findByRole('button', { name: 'Change Budget of a run' }));

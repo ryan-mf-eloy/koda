@@ -1562,7 +1562,7 @@
     },
     "budgets": {
       "intro": "O Koda pergunta quando um limite é atingido.",
-      "monthly": "Defina o orçamento mensal em Relatórios",
+      "monthly": "Orçamento mensal",
       "upTo": "até {{amount}}",
       "upToTokens": "até {{tokens}} tokens",
       "spent": "{{amount}} hoje",
