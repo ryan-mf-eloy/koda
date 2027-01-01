@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Switch } from '@/design-system/primitives';
+import { RuntimeMark } from './RuntimeMark';
 import {
   active,
   detected,
@@ -38,8 +39,9 @@ export function RuntimeStatus({
   const Name = entry.hostId === localTarget ? 'h4' : 'h5';
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-col">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <RuntimeMark kind={entry.kind} />
+        <div className="flex min-w-0 flex-1 basis-36 flex-col">
           <Name className="truncate font-medium">{name}</Name>
           <p className="text-xs text-fg-muted">
             {needsTrust
@@ -52,7 +54,7 @@ export function RuntimeStatus({
             {entry.version && ' · ' + entry.version}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {children}
           {showFlag && (
             <Switch
@@ -65,9 +67,9 @@ export function RuntimeStatus({
         </div>
       </div>
       {labs && enabled && entry.oneShot === false && (
-        <p className="text-xs text-fg-muted">{t('runtime.degraded', { name })}</p>
+        <p className="pl-8 text-xs text-fg-muted">{t('runtime.degraded', { name })}</p>
       )}
-      {!labs && !enabled && <p className="text-xs text-fg-muted">{t('runtime.labs')}</p>}
+      {!labs && !enabled && <p className="pl-8 text-xs text-fg-muted">{t('runtime.labs')}</p>}
     </>
   );
 }

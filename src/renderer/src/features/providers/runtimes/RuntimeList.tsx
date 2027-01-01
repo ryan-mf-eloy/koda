@@ -12,6 +12,7 @@ import {
   targetOf,
   type Installation,
 } from './installations';
+import { RuntimeMark } from './RuntimeMark';
 import { RuntimeRow } from './RuntimeRow';
 import { RuntimeTerminal, type SignInTerminal } from './terminal';
 
@@ -99,14 +100,19 @@ export function RuntimeList({
             />
           ))}
           {labs && !flag && (
-            <div className="flex items-center justify-between gap-2 py-3 text-sm">
-              <p>
-                {t('runtime.name.acp')} · {t('runtime.acpSetup')}
-              </p>
-              <Switch checked={false} disabled aria-label={t('runtime.name.acp')} />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 text-sm">
+              <RuntimeMark kind="acp:acp_none" />
+              <div className="flex min-w-0 flex-1 basis-36 flex-col">
+                <h4 className="font-medium">{t('runtime.name.acp')}</h4>
+                <p className="text-xs text-fg-muted">{t('runtime.acpSetup')}</p>
+              </div>
+              <div className="ml-auto flex shrink-0 items-center gap-3">
+                {local && add ? <AddAcpAgent onChanged={changed} /> : null}
+                <Switch checked={false} disabled aria-label={t('runtime.name.acp')} />
+              </div>
             </div>
           )}
-          {local && add && (
+          {local && add && !(labs && !flag) && (
             <div className="pt-3">
               <AddAcpAgent onChanged={changed} />
             </div>

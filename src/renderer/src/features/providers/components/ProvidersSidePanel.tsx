@@ -5,10 +5,9 @@ import { Meter, Stat } from '@/design-system/primitives';
 import { formatPercent } from '@/shared/lib/format';
 import { useUsageLabel } from '../lib/use-usage-label';
 import { useProvidersData } from '../lib/data';
-import { allModels, useProviders, type DefaultRole } from '../store';
+import { allModels, useProviders } from '../store';
+import { defaultRoles } from '../lib/role-icons';
 import { ProviderGlyph } from './ProviderGlyph';
-
-const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
 /** Right panel: model counts, limits across providers and current defaults. */
 export function ProvidersSidePanel() {
@@ -71,7 +70,7 @@ export function ProvidersSidePanel() {
 
       <section className="flex flex-col gap-1">
         <h2 className="pb-1 text-2xs font-medium text-fg-muted">{t('panel.defaults')}</h2>
-        {roles.map((role) => {
+        {defaultRoles.map((role) => {
           const model = models.find((item) => item.id === defaults[role]);
           return (
             <div key={role} className="flex h-7 items-center justify-between gap-2">

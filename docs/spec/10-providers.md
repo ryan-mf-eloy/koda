@@ -10,12 +10,17 @@ language as the integrations catalog: logos without tiles, quiet rows, one actio
 
 ### Providers
 
-A list, or the detail of one provider (no two-pane split).
+The list, or the detail of one provider (no two-pane split). `?provider=<id>` opens a detail, which is
+how the logos in Settings lead here.
+
+- **Connected** — the rows below. **Defaults** — four tiles, one per kind of work, with its model;
+  each opens the Defaults tab. **Available** — logo, name and "Connect", in up to three columns
+  (R5816).
 
 - **Row** (no card borders): the provider logo in colour, without a tile, name, one
   status line and exactly one action.
   - Status line: "Max 20x · 12 models on", "API key · 8 models on", "Local · localhost:11434",
-    "Invalid API key" (danger), or "Not connected".
+    "Invalid API key" (danger). A plan with known limits has a `Meter` of the one that ends first.
   - Action: "Connect" when not connected, "Fix" on error, otherwise a chevron that opens the detail.
 - **Detail** ("All providers" back link):
   - Header: large logo, name, status line, `⋯` (Remove for custom providers).
@@ -46,7 +51,7 @@ pricing, context, capabilities, "Used by" agents, "Set as default for…".
 ### Defaults
 
 Settings-group card with one row per role: **Chat**, **Coding**, **Fast tasks**, **Titles &
-summaries** — label, one-line explanation, and a `ModelSelect` (models grouped by provider with
+summaries** — icon, label with its explanation behind the mark, price, who receives the text, and a `ModelSelect` (models grouped by provider with
 logos; each option shows model icon, name, tier, context window and price). Below: "Behaviour"
 group with the fallback model (`ModelSelect` + switch) and the default reasoning effort
 (`EffortSlider`, Faster ↔ Smarter).

@@ -48,7 +48,7 @@ export function LoginRow({ entry, login, local, away, onTerminal, onChanged }: L
       },
     );
   return (
-    <div className="flex flex-col gap-1.5 border-l border-line pl-3">
+    <div className="flex flex-col gap-1.5 pl-8">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 truncate font-medium">{login.label}</span>
         <span className="text-xs text-fg-muted">{t('runtime.state.' + login.status)}</span>
