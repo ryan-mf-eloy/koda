@@ -19,7 +19,7 @@ One scrolling catalog, no tabs and no side rail.
   switches to that category's pill), "Remote MCP servers". Other filters show one flat section;
   search shows "Results".
 - **Rows** (two columns at wide widths, no borders or cards): the logo in its colours, without a tile, with the
-  real brand colour, name, one-line description, exactly one action:
+  real brand colour, name, what it brings in two to five words so that nothing is cut off (R5815), exactly one action:
   - not connected → "Connect" ("Webhooks" opens a new automation with that trigger);
   - connected → "✓ Connected" or "✓ 2 accounts" (opens the detail drawer);
   - an account expired or errored → "Reconnect" (opens the connect dialog for that account).

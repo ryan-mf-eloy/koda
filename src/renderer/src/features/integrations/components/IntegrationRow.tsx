@@ -18,7 +18,7 @@ function useRowAction(integration: CatalogueItem) {
 
   const { openConnect, setMcpDialogOpen } = useIntegrations();
 
-  const { id, name, kind, accounts, available } = integration;
+  const { id, kind, accounts, available } = integration;
   const broken = accounts.find((row) => row.status !== 'connected');
   const alternative =
     !available || broken?.statusReason?.key === 'integrations.vendor_auth_changed';
@@ -46,7 +46,7 @@ function useRowAction(integration: CatalogueItem) {
   const description = broken?.statusReason
     ? translateMessage(broken.statusReason)
     : broken
-      ? t('core.attention', { name, account: broken.handle })
+      ? t('core.accountAttention', { account: broken.handle })
       : !available
         ? t('core.later')
         : text.description(integration);

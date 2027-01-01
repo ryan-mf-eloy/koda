@@ -85,7 +85,7 @@ function RuntimeRow({ item, refresh }: RowProps) {
   const [job, setJob] = useState('');
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<string[]>([]);
-  const { kind, pinned, url, directory, bytes } = item;
+  const { kind, url, directory, bytes } = item;
   const name = t('mcpManage.' + kind);
   const managed = item.source === 'managed' || item.consentedMajor !== undefined;
   const disabled = busy || state !== 'ready';
@@ -114,43 +114,51 @@ function RuntimeRow({ item, refresh }: RowProps) {
     void refresh();
   }
   return (
-    <div className="flex flex-col gap-2 py-3 wrap-anywhere">
-      <p>
-        <strong>
-          {name} {item.version}
-        </strong>{' '}
-        · {t('mcpManage.source-' + item.source)}
-      </p>
-      {item.path && <code>{item.path}</code>}
-      <p className="text-xs text-fg-muted">
-        {t('mcpManage.pin')} · {pinned}
-      </p>
-      {error && <p role="alert">{translateMessage(error.messageRef)}</p>}
-      {job && <Progress jobId={job} key={job} finish={finish} />}
-      {stopped.length > 0 && (
-        <p>
-          {t('mcpManage.stopped')} · {stopped.join(', ')}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {url && bytes && directory && supported ? (
-          <Button size="sm" disabled={disabled} onClick={() => setConfirm('install')}>
-            {label}
-          </Button>
-        ) : (
-          <p>{t('mcpManage.unavailable')}</p>
-        )}
+    <div className="flex flex-col gap-2 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="text-sm text-fg">
+            {name} <span className="text-fg-muted tabular">{item.version}</span>
+          </p>
+          <p className="truncate text-xs text-fg-muted" title={item.path}>
+            {t('mcpManage.source-' + item.source)}
+            {item.path && (
+              <>
+                {' · '}
+                <span className="font-mono">{item.path}</span>
+              </>
+            )}
+          </p>
+        </div>
         {managed && (
           <Button
             size="sm"
-            variant="danger"
+            variant="ghost"
             disabled={disabled}
             onClick={() => setConfirm('remove')}
           >
             {t('common:actions.remove')}
           </Button>
         )}
+        {url && bytes && directory && supported ? (
+          <Button size="sm" disabled={disabled} onClick={() => setConfirm('install')}>
+            {label}
+          </Button>
+        ) : (
+          <p className="text-xs text-fg-muted">{t('mcpManage.unavailable')}</p>
+        )}
       </div>
+      {error && (
+        <p role="alert" className="text-xs text-danger">
+          {translateMessage(error.messageRef)}
+        </p>
+      )}
+      {job && <Progress jobId={job} key={job} finish={finish} />}
+      {stopped.length > 0 && (
+        <p className="text-xs text-fg-secondary">
+          {t('mcpManage.stopped')} · {stopped.join(', ')}
+        </p>
+      )}
       <RuntimeConfirmation
         item={item}
         confirm={confirm}
@@ -169,27 +177,35 @@ function Preference() {
   const value = settings.data?.workspace[key];
   if (settings.status !== 'ready') return <McpQueryState query={settings} />;
   return typeof value === 'boolean' ? (
-    <Switch
-      label={t('mcpManage.preferManaged')}
-      checked={value}
-      disabled={command.state === 'pending'}
-      onCheckedChange={(next) => void command.run({ key, value: next })}
-    />
+    <div className="flex min-h-11 items-center justify-between gap-4 py-2 text-sm">
+      <span id="mcp-prefer-managed">{t('mcpManage.preferManaged')}</span>
+      <Switch
+        aria-labelledby="mcp-prefer-managed"
+        checked={value}
+        disabled={command.state === 'pending'}
+        onCheckedChange={(next) => void command.run({ key, value: next })}
+      />
+    </div>
   ) : null;
 }
-export function McpRuntimes() {
+export interface McpRuntimesProps {
+  /** The place around it already says what these are. */
+  untitled?: boolean;
+}
+
+export function McpRuntimes({ untitled = false }: McpRuntimesProps) {
   const { t } = useTranslation('integrations');
   const runtimes = useQuery('mcp.listRuntimes', {});
   if (runtimes.status !== 'ready' || !runtimes.data) return <McpQueryState query={runtimes} />;
   return (
-    <section className="flex flex-col gap-3 text-sm">
-      <h3 className="font-medium">{t('mcpManage.runtime')}</h3>
-      <Preference />
-      {!runtimes.data.length && <p>{t('mcpManage.unavailable')}</p>}
-      <div className="divide-y divide-line">
+    <section aria-label={t('mcpManage.runtime')} className="flex flex-col text-sm">
+      {untitled ? null : <h3 className="pb-1 font-medium">{t('mcpManage.runtime')}</h3>}
+      {!runtimes.data.length && <p className="py-3 text-fg-muted">{t('mcpManage.unavailable')}</p>}
+      <div className="flex flex-col divide-y divide-line">
         {runtimes.data.map((item) => (
           <RuntimeRow key={item.kind} item={item} refresh={runtimes.refetch} />
         ))}
+        <Preference />
       </div>
     </section>
   );
