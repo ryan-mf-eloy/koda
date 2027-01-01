@@ -42,9 +42,10 @@ were green:
 | The package installed and opened on six systems, and the `deb` on the newest Ubuntu |               7 jobs |           0 |
 | Speed                                                                               |         2, 18 and 10 |           0 |
 
-The one failure on Ubuntu was in a test: it moved the clock of a host while a run was still on its way (L24b AC 59). It is corrected in
-the commit after that revision, which changes two files of tests and no code of the app. The checks of
-[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) ran everything again with that correction, and it is merged only with all of them green.
+The one failure on Ubuntu was in a test: it moved the clock of a host while a run was still on its way (L24b AC 59). It is corrected
+after that revision, and so is a test that [the next run](https://github.com/ryan-mf-eloy/koda/actions/runs/53098116580) found, which
+expected an order of two questions. Both corrections change tests only and no code of the app. The checks of
+[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) ran everything again with them, and it is merged only with all of them green.
 
 ## Revisions that failed
 
@@ -73,6 +74,7 @@ revision came first.
 | [`de0929d0`](https://github.com/ryan-mf-eloy/koda/actions/runs/53049333311) | Ubuntu 1, macOS 1                                                                                                                                                                                              | Two tests that a slow hosted machine could not finish in time.                                                                                                                                                                                                                                                                                               |
 | [`80e56a7c`](https://github.com/ryan-mf-eloy/koda/actions/runs/53074129580) | The app 1 on each of three systems and 2 more on one Ubuntu machine, the app on a phone 2                                                                                                                      | The way to the monthly budget had gone into an explanation where nobody could press it. A quit asked about the answers of a page that had ended already. The rest were tests: one took a box for a button, and one loaded a page that was loading again. Every test of `pnpm check` passed on the three systems.                                             |
 | [`e2cabab8`](https://github.com/ryan-mf-eloy/koda/actions/runs/53086378130) | Ubuntu 1                                                                                                                                                                                                       | A test moved the clock of a host while the run that had waited for its lease was on its way.                                                                                                                                                                                                                                                                 |
+| [`8cb38bd3`](https://github.com/ryan-mf-eloy/koda/actions/runs/53098116580) | Ubuntu 1                                                                                                                                                                                                       | On a slow machine two questions of one run wait together, and the list of them begins with the newest. A test expected the order in which they were asked.                                                                                                                                                                                                   |
 
 ## Gate evidence
 

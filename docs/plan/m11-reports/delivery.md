@@ -55,9 +55,10 @@ were green:
 | The package installed and opened on six systems, and the `deb` on the newest Ubuntu |               7 jobs |           0 |
 | Speed                                                                               |         2, 18 and 10 |           0 |
 
-The one failure on Ubuntu was in a test: it moved the clock of a host while a run was still on its way (L24b AC 59). It is corrected in
-the commit after that revision, which changes two files of tests and no code of the app. The checks of
-[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) ran everything again with that correction, and it is merged only with all of them green.
+The one failure on Ubuntu was in a test: it moved the clock of a host while a run was still on its way (L24b AC 59). It is corrected
+after that revision, and so is a test that [the next run](https://github.com/ryan-mf-eloy/koda/actions/runs/53098116580) found, which
+expected an order of two questions. Both corrections change tests only and no code of the app. The checks of
+[pull request 9](https://github.com/ryan-mf-eloy/koda/pull/9) ran everything again with them, and it is merged only with all of them green.
 
 A test is skipped where what it needs is not there. On Windows that is, among others, the sandbox of commands, which it does not have, and
 POSIX shells, sockets and permissions of files. The rest belong to another system, or need a container that a job of its own has. The job `smoke`, which calls real vendors, is
