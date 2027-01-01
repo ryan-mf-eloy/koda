@@ -171,10 +171,11 @@ A `rounded-2xl bg-surface border` box, min 2 rows, grows to 10. Every toolbar co
 - **Bottom row, left**: `+`, permission mode menu (Ask first · Auto-edit · Full access · Plan only;
   the default shows only its icon, other modes show their name, full access is amber).
 - **Bottom row, right**: model picker — the shared `ModelSelect` (ghost, opens upward): the trigger
-  shows the `ModelIcon`, the model name and the effort as an uppercase `EffortPill`; the popover has
+  shows the `ModelIcon`, the model name and the level of effort, and at the last level of the model its drawing goes on
+  behind them, also while the picker is closed (R5785); the popover has
   search, models grouped by provider (logo heading; each row: icon, name, tier, context window,
-  price, check on the current one) and, under the list, the `EffortSlider` (Low → Max, "Faster" ↔
-  "Smarter" ends). Context control (ring + "58%" button with a hover state; tooltip "58% of
+  price, check on the current one) and, under the list, the `EffortSlider` with the levels
+  of the chosen model, or "No reasoning control" for one without. Context control (ring + "58%" button with a hover state; tooltip "58% of
   context used · 580K of 1M tokens — click for details"; click opens the full breakdown, see
   below), voice button (click →
   recording state with live waveform and timer, click again to stop), Send (primary circular

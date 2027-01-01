@@ -49,7 +49,7 @@ Settings-group card with one row per role: **Chat**, **Coding**, **Fast tasks**,
 summaries** — label, one-line explanation, and a `ModelSelect` (models grouped by provider with
 logos; each option shows model icon, name, tier, context window and price). Below: "Behaviour"
 group with the fallback model (`ModelSelect` + switch) and the default reasoning effort
-(`EffortSlider`, Faster ↔ Smarter).
+(`EffortSlider` with the levels of the chat model; without them the row is not there).
 
 Model selectors offer connected providers' enabled models; the current model stays visible even
 when its provider is offline.

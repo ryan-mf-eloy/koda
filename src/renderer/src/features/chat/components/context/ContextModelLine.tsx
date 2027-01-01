@@ -33,7 +33,9 @@ export function ContextModelLine({ className }: { className?: string }) {
           .filter(Boolean)
           .join(' · ')}
       </span>
-      <EffortPill effort={settings.effort} label={efforts[settings.effort]} size="sm" />
+      {model?.efforts.length === 0 ? null : (
+        <EffortPill effort={settings.effort} label={efforts[settings.effort]} size="sm" />
+      )}
     </p>
   );
 }

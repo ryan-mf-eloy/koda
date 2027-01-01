@@ -6,14 +6,13 @@ import {
   ModelSelect,
   PageBody,
   Switch,
-  effortLevels,
   sortEfforts,
 } from '@/design-system/primitives';
 import { setDefaultEffort, setFallback } from '../lib/actions';
 import { useProvidersData } from '../lib/data';
 import { allModels, pickFallback, type DefaultRole } from '../store';
 import { DefaultRoleRow } from './DefaultRoleRow';
-import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
+import { useEffortLabels, useModelSelectLabels } from '@/shared/models';
 
 const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 
@@ -23,19 +22,19 @@ export function DefaultsTab() {
   const { providers, defaults } = useProvidersData();
   const fallback = defaults.fallback;
   const effortLabels = useEffortLabels();
-  const ends = useEffortEnds();
   const labels = useModelSelectLabels();
   // Unset: a suggestion only, saved when the user picks it (the Core owns the fallback).
   const shownFallback = fallback.modelId ?? pickFallback(providers, defaults);
   // The default applies to every model (each rounds it, §5.6): the levels any enabled model has.
-  const levels = useMemo(() => {
-    const listed = sortEfforts(
-      allModels(providers)
-        .filter((model) => model.enabled)
-        .flatMap((model) => model.efforts),
-    ).filter((level) => level !== 'none');
-    return listed.length > 0 ? listed : effortLevels;
-  }, [providers]);
+  const levels = useMemo(
+    () =>
+      sortEfforts(
+        allModels(providers)
+          .filter((model) => model.enabled)
+          .flatMap((model) => model.efforts),
+      ).filter((level) => level !== 'none'),
+    [providers],
+  );
 
   return (
     <PageBody maxWidth="md" className="flex flex-col gap-10 px-8 pt-8 pb-12">
@@ -105,23 +104,22 @@ export function DefaultsTab() {
               onCheckedChange={(allowCrossing) => void setFallback(fallback, { allowCrossing })}
             />
           </div>
-          <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="text-sm font-medium">{t('defaults.effort')}</span>
-              <p className="text-sm text-fg-secondary">{t('defaults.effortHint')}</p>
+          {levels.length > 0 ? (
+            <div className="flex min-h-13 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="text-sm font-medium">{t('defaults.effort')}</span>
+                <p className="text-sm text-fg-secondary">{t('defaults.effortHint')}</p>
+              </div>
+              <EffortSlider
+                levels={levels}
+                value={defaults.effort}
+                onValueChange={(effort) => void setDefaultEffort(effort)}
+                labels={effortLabels}
+                aria-label={t('defaults.effort')}
+                className="w-64"
+              />
             </div>
-            <EffortSlider
-              levels={levels}
-              value={defaults.effort}
-              onValueChange={(effort) => void setDefaultEffort(effort)}
-              labels={effortLabels}
-              aria-label={t('defaults.effort')}
-              startLabel={ends.start}
-              endLabel={ends.end}
-              size="sm"
-              className="w-64"
-            />
-          </div>
+          ) : null}
         </Card>
       </section>
     </PageBody>

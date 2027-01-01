@@ -7,7 +7,6 @@ import { Button, EffortSlider, Field, Select, Switch } from '@/design-system/pri
 import { countText, knownMemoryCount } from '../lib/counts';
 import { applyAgentEdit } from '../store/agent-writes';
 import { permissionModes } from '../lib/permissions';
-import { AgentEffortPill } from '../common/AgentEffortPill';
 import { ModelPicker } from '../common/ModelPicker';
 import { ExternalAccess } from '../sections/ExternalAccess';
 import {
@@ -16,7 +15,7 @@ import {
   RuntimeGuarantee,
   usePermissionGate,
 } from '@/features/providers';
-import { useEffortEnds, useEffortLabels } from '@/shared/models';
+import { useEffortLabels } from '@/shared/models';
 
 export interface HomeSettingsTabProps {
   agent: AgentView;
@@ -26,8 +25,7 @@ export interface HomeSettingsTabProps {
 export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
   const { t } = useTranslation('agents');
   const effortLabels = useEffortLabels();
-  const ends = useEffortEnds();
-  const { levels } = useModelEfforts(agent.modelId);
+  const { levels, drawing } = useModelEfforts(agent.modelId);
   // Each switch saves at once (`agents.update`); a refusal is toasted by the data layer.
   const patch = (next: Partial<AgentView>) =>
     void applyAgentEdit(agent, { ...agent, ...next }).catch(() => undefined);
@@ -57,22 +55,17 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
       </Field>
 
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-medium text-fg-secondary">{t('model.effort')}</span>
-          <AgentEffortPill effort={agent.effort} />
-        </div>
+        <span className="text-sm font-medium text-fg-secondary">{t('model.effort')}</span>
         {levels && levels.length === 0 ? (
           <p className="text-xs text-fg-muted">{t('providers:no_reasoning_control')}</p>
         ) : null}
         <EffortSlider
-          size="sm"
           levels={levels}
+          model={drawing}
           value={agent.effort}
           onValueChange={(effort) => patch({ effort })}
           labels={effortLabels}
           aria-label={t('model.effort')}
-          startLabel={ends.start}
-          endLabel={ends.end}
         />
       </div>
 

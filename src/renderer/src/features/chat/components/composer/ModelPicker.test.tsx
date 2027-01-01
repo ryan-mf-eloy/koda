@@ -18,7 +18,7 @@ const conversation: Conversation = {
   unread: 0,
 };
 
-const model = (id: string, name: string): Model => ({
+const model = (id: string, name: string, efforts: Model['efforts']): Model => ({
   id,
   providerId: 'anthropic',
   name,
@@ -29,7 +29,7 @@ const model = (id: string, name: string): Model => ({
   capabilities: [],
   enabled: true,
   tier: 'balanced',
-  efforts: [],
+  efforts,
   available: true,
   profileSource: 'catalogue',
   kind: 'chat',
@@ -50,7 +50,11 @@ const providers: Provider[] = [
     removable: false,
     maxInFlight: 4,
     maxConcurrentRuns: 4,
-    models: [model('claude-sonnet', 'Sonnet'), model('claude-opus', 'Opus')],
+    models: [
+      model('claude-sonnet', 'Sonnet', ['low', 'medium', 'high', 'max']),
+      model('claude-opus', 'Opus', ['low', 'medium', 'high']),
+      model('claude-plain', 'Plain', []),
+    ],
   },
 ];
 
@@ -65,13 +69,15 @@ const context: ChatContextValue = {
   agentHref: () => undefined,
 };
 
-const renderPicker = () => {
+const drawing = () => document.querySelector('[data-effort-drawing]');
+
+const renderPicker = (modelId = 'claude-sonnet') => {
   const onModelChange = vi.fn();
   const onEffortChange = vi.fn();
   render(
     <ChatContext value={context}>
       <ModelPicker
-        modelId="claude-sonnet"
+        modelId={modelId}
         effort="high"
         onModelChange={onModelChange}
         onEffortChange={onEffortChange}
@@ -82,11 +88,31 @@ const renderPicker = () => {
 };
 
 describe('ModelPicker', () => {
-  it('shows the model and the effort pill on the button', () => {
+  it('shows the model and the level on the button', () => {
     renderPicker();
     const trigger = screen.getByRole('combobox', { name: 'Model' });
     expect(trigger).toHaveTextContent('Sonnet');
     expect(trigger.querySelector('[data-effort="high"]')).toHaveTextContent('High');
+  });
+
+  it('the button is animated at the last level of the model, with the picker closed', () => {
+    renderPicker('claude-opus');
+    expect(screen.getByRole('combobox', { name: 'Model' })).toContainElement(
+      drawing() as HTMLElement,
+    );
+    expect(drawing()).toHaveAttribute('data-effort-drawing', 'mosaic');
+  });
+
+  it('is quiet below it: the same level is not the last one of another model', () => {
+    renderPicker('claude-sonnet');
+    expect(drawing()).toBeNull();
+  });
+
+  it('offers no level for a model without them, or one that is not listed', () => {
+    renderPicker('claude-plain');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.getByText(/no_reasoning_control/)).toBeInTheDocument();
   });
 
   it('changes the model and the effort from the popover', () => {

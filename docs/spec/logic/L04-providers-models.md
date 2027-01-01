@@ -1247,10 +1247,10 @@ for local, and `null` when unknown (§9.1); `capabilities`: `vision` ⇐ `image 
 1. `ReasoningEffort` becomes the 7-level ladder; `useEffortLabels` adds `none`, `minimal`, `xhigh`
    (en, pt-BR), and `agents:model.efforts.<level>.description` adds the three.
 2. `EffortSlider` takes `levels: readonly ReasoningEffort[]` (from `profile.efforts`); steps and
-   keyboard use that list; the "max" glow applies to the last level. With `levels = []` the slider
-   and `EffortPill` are not rendered and the composer shows "No reasoning control". The constant
-   `effortLevels` in `design-system/primitives/effort-levels.ts` becomes the canonical ladder used
-   only for rounding display.
+   keyboard use that list; the drawing of the maximum (R5785) is there at the last level of the model only, and there is none for one level. With `levels = []`, or while they are unknown, the slider
+   and `EffortPill` are not rendered and the composer shows "No reasoning control". No screen has
+   a list of levels of its own; `EFFORT_LADDER` in `design-system/primitives/effort-levels.ts` is
+   the canonical order, used only for rounding display.
 3. `EffortControl`, composer `ModelPicker`, `HomeSettingsTab`, `DefaultsTab` and automations
    `AdvancedFields` pass the selected model's levels and call `providers.resolveEffort` on model
    change (toast on adjustment).
