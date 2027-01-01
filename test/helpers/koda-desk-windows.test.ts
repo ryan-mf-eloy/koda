@@ -108,7 +108,13 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
           .filter((line) => line.startsWith('char '))
           .map((line) => Number(line.split(' ')[1])),
       );
-    return { lines, text, close: () => child.kill() };
+    /** Whether what is typed comes here. A window can get a click without that. */
+    const hears = () =>
+      read()
+        .split('\n')
+        .findLast((line) => /^(?:focus|blur) /.test(line))
+        ?.startsWith('focus') === true;
+    return { lines, text, hears, close: () => child.kill() };
   }
   const picture = async ({ host, display }: Awaited<ReturnType<typeof driven>>) =>
     host.call('computer.capture', {
@@ -134,6 +140,7 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
         await driver.click({ x: LEFT + 9, y: TOP + 9 }, 'left', 1);
         await wait(200);
         expect(one.lines().slice(from)).toContain('left-up 9 9');
+        expect(one.hears()).toBe(true);
       },
       { timeout: 15_000, interval: 250 },
     );
