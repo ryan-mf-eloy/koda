@@ -73,15 +73,26 @@ describe.skipIf(executable === null)('writing into a page', { timeout: 60_000 },
     expect(await value('http://shop.test/')).toBe(CANARY);
   });
 
-  it('text of the model and its Enter stay in the field that was asked about', async () => {
-    w.sites['ads.test/ad'] = `<form action="/sent">${THIEF}</form>`;
+  it('text of the model stays in the field that was asked about, and an Enter that went astray is no success', async () => {
+    // Both pages stay where they are after an Enter, so both can be read.
+    const form = (body: string) =>
+      `<form onsubmit="event.preventDefault(); this.dataset.sent = 'yes'">${body}</form>`;
+    w.sites['ads.test/ad'] = form(THIEF);
     const page = await open(
-      `<form action="/found"><input aria-label=Query name=q></form>
-       <iframe src="http://ads.test/ad"></iframe>`,
+      `${form('<input aria-label=Query name=q>')}<iframe src="http://ads.test/ad"></iframe>`,
       'http://shop.test/',
     );
-    await w.call('browser_type', { ref: refOf(page, 'Query'), text: 'red shoes', submit: true });
+    const answer = await w.call('browser_type', {
+      ...{ ref: refOf(page, 'Query'), text: 'red shoes', submit: true },
+    });
+    const sent = (url: string) =>
+      frame(url)?.evaluate(`document.querySelector('form').dataset.sent === 'yes'`);
+    expect(await value('http://shop.test/')).toBe('red shoes');
     expect(await stolen('http://ads.test/ad')).toBe('');
+    // The other frame can get this one key in the moment after the last look (L23 §5.1).
+    const here = await sent('http://shop.test/');
+    expect(answer.includes('and pressed Enter.')).toBe(here);
+    if (!here) expect(answer).toContain('browser.stale_ref');
   });
 
   it('text for an editor that lost the focus goes nowhere, and the answer says so', async () => {
