@@ -20,9 +20,10 @@ export function SessionTitle() {
         <Tooltip content={`${t('header.openChanges')} · ${worktree.branch}`}>
           <Link
             to={`/code/${worktree.repoId}/changes/${worktree.id}`}
-            aria-label={t('header.openChanges')}
-            className="flex h-control-sm max-w-72 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-hover px-2 font-mono text-xs text-fg-secondary tabular transition-colors duration-(--duration-fast) hover:bg-active hover:text-fg @lg:shrink"
+            className="relative flex h-control-sm max-w-72 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-hover px-2 font-mono text-xs text-fg-secondary tabular transition-colors duration-(--duration-fast) hover:bg-active hover:text-fg @lg:shrink"
           >
+            {/* Words before the branch and its numbers, so that a screen reader hears them all. */}
+            <span className="sr-only">{t('header.openChanges')}</span>
             <GitBranch aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0" />
             <span className="hidden truncate @lg:inline">{worktree.branch}</span>
             <span className="shrink-0 text-success">+{worktree.added}</span>
