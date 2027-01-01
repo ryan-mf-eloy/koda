@@ -123,6 +123,20 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
     });
 
   let one: Awaited<ReturnType<typeof window>>;
+  /**
+   * Gives the window the keyboard. Something else of Windows can lie over it for a moment, and then a
+   * click goes there and what is typed after it too.
+   */
+  const focus = (driver: Awaited<ReturnType<typeof driven>>['driver']) =>
+    vi.waitFor(
+      async () => {
+        const from = one.lines().length;
+        await driver.click({ x: LEFT + 9, y: TOP + 9 }, 'left', 1);
+        await wait(200);
+        expect(one.lines().slice(from)).toContain('left-up 9 9');
+      },
+      { timeout: 15_000, interval: 250 },
+    );
   beforeAll(async () => {
     one = await window();
   });
@@ -239,7 +253,7 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
       else expect(code).toBeUndefined();
     }
     expect(stop).toBeDefined();
-    await driver.click({ x: LEFT + 9, y: TOP + 9 }, 'left', 1);
+    await focus(driver);
     const from = one.text().length;
     const typing = driver.type('x'.repeat(100), 50);
     typing.catch(() => undefined);
@@ -252,14 +266,14 @@ describe.skipIf(!there)('koda-desk.exe at a screen', { timeout: 60_000 }, () => 
     await wait(200);
     expect(one.text().slice(from)).toMatch(/^x{2,99}$/);
     await made.host.driver('koda-desk', display);
-    await driver.click({ x: LEFT + 9, y: TOP + 9 }, 'left', 1);
+    await focus(driver);
     await driver.type('z', 0);
     await seen(() => one.text().slice(from)).toContain('z');
   });
 
   it('a release ends what runs, and lets go of what holds', async () => {
     const { driver } = await driven();
-    await driver.click({ x: LEFT + 9, y: TOP + 9 }, 'left', 1);
+    await focus(driver);
     const from = one.text().length;
     await driver.down({ x: LEFT + 20, y: TOP + 20 }, 'left');
     await seen(() => one.lines().at(-1)).toBe('left 20 20');
