@@ -28,8 +28,9 @@ function photoCounts(dir: string) {
   }
 }
 
-/** The buttons of a setting, without the mark that explains it (R5783). */
-const actions = (setting: Locator) => setting.locator('button:not([data-info-tip])');
+/** The buttons of a setting, without the mark that explains it (R5783) and a box to check. */
+const actions = (setting: Locator) =>
+  setting.locator('button:not([data-info-tip]):not([role="checkbox"])');
 
 test.describe('Local settings in disposable workspaces', () => {
   test.describe.configure({ mode: 'serial' });
